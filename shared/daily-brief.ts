@@ -8,6 +8,8 @@ import { HEADLINE_WORD, type HeadlineKey } from "./headline";
 import type { BriefPaneModel, HomeModel, Workstream } from "./home";
 import { zoned } from "./linear-queue";
 import { nobodyRow, type NobodyNeed } from "./nobody";
+import { alertId, type Alert } from "./alerts";
+import { approvalIdOf } from "./approvals";
 
 /** A meeting as the morning read kept it: an ISO start (or "HH:MM" from a text reply), maybe an end. */
 export type BriefMeetingInput = { title: string; start: string | null; end?: string | null; url: string | null };
@@ -28,15 +30,23 @@ export type DayLine = {
   longest: { from: number; to: number } | null;
 };
 
-/** Where a line goes: a Home row (its workspace or agent), or an issue nobody's on (Dispatch, Start…). */
-export type BriefOpen = { kind: "row"; key: string } | { kind: "issue"; key: string; url: string | null };
+/**
+ * Where a line goes: a Home row (its workspace or agent), an issue nobody's on (Dispatch, Start…), or a Home-level row
+ * (another plugin's ask, an agent's request for approval), whose buttons live on its row in Needs you.
+ */
+export type BriefOpen = { kind: "row"; key: string } | { kind: "issue"; key: string; url: string | null } | { kind: "alert"; id: string };
+/** A Home-level Needs-you row as the list needs it (shared/alerts.ts `Alert`; an approval request is one too). */
+export type BriefAlert = Pick<Alert, "source" | "key" | "title" | "detail" | "severity"> & { action: { label: string } | null };
 export type TodayItem = {
-  id: string; kind: "needs" | "nobody";
+  id: string; kind: "needs" | "nobody" | "alert";
   title: string; why: string;
   /** What the right side says: the workspace or PR it opens, or "Start…". */
   where: string;
   open: BriefOpen;
-  /** The agent tool that does what this line's click leads to (agent parity). */
+  /**
+   * The agent tool that does what this line's click leads to (agent parity). "none": only the developer acts on it (an
+   * agent's request for approval, invariant 310: an agent can't approve itself).
+   */
   tool: string;
   /**
    * The workspace view's card the line is about, for the view to open at (null: Dispatch, no workspace yet). The
@@ -163,17 +173,24 @@ function nobodyItem(n: NobodyNeed, now: number, timeZone: string): TodayItem {
   return { id: `issue:${n.key}`, kind: "nobody", title: `${n.key}: ${n.title}`, why: `${row.word} · ${row.reason}`, where: "Start…", open: { kind: "issue", key: n.key, url: n.url }, tool: "dispatch", section: null };
 }
 
+function alertItem(a: BriefAlert): TodayItem {
+  const why = [a.severity === "critical" ? "Urgent" : null, a.detail].filter(Boolean).join(" · ");
+  return { id: `alert:${alertId(a)}`, kind: "alert", title: a.title, why, where: a.action?.label ?? "Needs you", open: { kind: "alert", id: alertId(a) },
+    tool: approvalIdOf(a) ? "none" : a.action ? "alert_action" : "dismiss_item", section: null };
+}
+
 /**
- * The brief: the day's headline and line, then one list of what needs the developer today in Home's order (issues
- * nobody's on head it, as they head Needs you), capped at TODAY_MAX, then what's already sorted.
+ * The brief: the day's headline and line, then one list of what needs the developer today in Home's order, the rows
+ * Needs you lists and no others (invariant 311): Home-level rows first (other plugins' asks and approval requests, as
+ * Home holds them; then issues nobody's on), then the workspace rows, capped at TODAY_MAX, then what's already sorted.
  */
 export function dailyBrief(input: { model: HomeModel; pane: Pick<BriefPaneModel, "headline" | "cleared" | "away">; nobody: readonly NobodyNeed[];
-  meetings: readonly BriefMeetingInput[] | null; now: number; timeZone: string }): DailyBrief {
+  alerts: readonly BriefAlert[]; meetings: readonly BriefMeetingInput[] | null; now: number; timeZone: string }): DailyBrief {
   const { model, pane, nobody, meetings, now, timeZone } = input;
   const day = meetings ? dayLine(meetings, now, timeZone) : null;
   const group = (id: string) => model.groups.find(g => g.id === id)?.items ?? [];
   const needs = group("needs");
-  const all = [...nobody.map(n => nobodyItem(n, now, timeZone)), ...needs.map(needsItem)];
+  const all = [...input.alerts.map(alertItem), ...nobody.map(n => nobodyItem(n, now, timeZone)), ...needs.map(needsItem)];
   return {
     headline: day ? dayHeadline(day) : pane.headline,
     day,

@@ -165,11 +165,21 @@ export function curatedPart(changelog, version) {
   return out.filter(l => l.trim() && !/^\s*<!--/.test(l));
 }
 /**
+ * A curated line that points at a version's full changelog by hand ("More in the [full changelog](…/releases/tag/vX)").
+ * What's new links every version's full changelog itself (invariant 313, `every-version-links-its-full-changelog`),
+ * so a hand-written one would show twice, and on the GitHub release page it would link to itself. check:notes refuses it.
+ */
+export const handChangelogLink = line => /\]\([^)]*\/releases\/tag\/v?\d/i.test(line) || /\b(?:more|see|read)\b[^.]{0,20}\[?full changelog\]?\s*(?:\(|\.|$)/i.test(line);
+
+/**
  * The next stable version, picked right before a release from what it carries (AGENTS.md, "Versioning"): a pending
  * `feat-*` note makes a minor, anything else a patch, counted from the newest stable section. A major is Tom's call.
  * Never inherited from the beta line: 2.0.1 kept its betas' number and shipped features as a patch (2026-11-14).
+ * After an rc, the final release is the rc's version: X.Y.Z-rc.N already wrote `## X.Y.Z`, so while a `vX.Y.Z-rc.*`
+ * tag exists and `vX.Y.Z` doesn't, X.Y.Z is next (Tom approved its notes in the rc; docs/releasing.md "Permission").
+ * `tags` is `git tag --list` (null: count from the sections alone).
  */
-export function nextVersion(changelog, names) {
+export function nextVersion(changelog, names, tags = null) {
   // Sections only: a heading inside a <details> list (an archive) isn't a release of its own.
   let folded = false; const sections = [];
   for (const line of changelog.split("\n")) {
@@ -177,11 +187,18 @@ export function nextVersion(changelog, names) {
     if (/^\s*<details/i.test(line)) { folded = !/<\/details>/i.test(line); continue; }
     const h = HEADING.exec(line); if (h) sections.push(h[1]);
   }
-  const last = sections.filter(v => SEMVER.test(v) && !isPrerelease(v)).sort((a, b) => {
+  const stables = sections.filter(v => SEMVER.test(v) && !isPrerelease(v)).sort((a, b) => {
     const x = a.split(".").map(Number), y = b.split(".").map(Number);
     return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
-  })[0];
+  });
+  const last = stables[0];
   if (!last) throw new Error("CHANGELOG.md has no stable section to count from");
+  const rcs = (tags ?? []).filter(t => t.startsWith(`v${last}-rc.`) && isRc(t.slice(1)));
+  if (rcs.length && !(tags ?? []).includes(`v${last}`)) {
+    const shipped = stables.find(v => v !== last) ?? last;
+    const features = names.filter(n => n.startsWith("feat-"));
+    return { last: shipped, version: last, reason: `the final release of ${last}: ${rcs.sort((a, b) => +a.split("-rc.")[1] - +b.split("-rc.")[1]).at(-1)} carried its notes${features.length ? `; ${features.length} feature note(s) pending since (${features.join(", ")}) join it` : ""}` };
+  }
   const [major, minor, patch] = last.split(".").map(Number);
   const features = names.filter(n => n.startsWith("feat-"));
   const version = features.length ? `${major}.${minor + 1}.0` : `${major}.${minor}.${patch + 1}`;
@@ -215,6 +232,7 @@ async function check() {
     const b = /^[-*]\s+(.*)$/.exec(line);
     if (b && current) for (const p of lintBullet(b[1])) problems.push(`CHANGELOG.md ${current}: ${p}: ${b[1]}`);
   }
+  for (const v of seen) for (const l of curatedPart(changelog, v)) if (handChangelogLink(l)) problems.push(`CHANGELOG.md ${v}: drop the hand-written full changelog line; What's new links every version's full changelog itself (invariant 313): ${l.trim()}`);
   for (const v of seen) {
     if (isPrerelease(v) || isMajor(v) || draftIn(changelog, v)) continue;
     const part = curatedPart(changelog, v);
@@ -290,8 +308,9 @@ if (isMain) {
   const args = process.argv.slice(2);
   try {
     if (args.includes("--next-version")) {
-      const { last, version, reason } = nextVersion(await readFile(CHANGELOG, "utf8"), (await fragments()).map(f => f.name));
-      console.log(`${version}  (${reason}; last stable ${last}. A major is Tom's call. Ask Tom for this exact version before releasing.)`);
+      const tags = spawnSync("git", ["tag", "--list", "v*"], { cwd: ROOT, encoding: "utf8" });
+      const { last, version, reason } = nextVersion(await readFile(CHANGELOG, "utf8"), (await fragments()).map(f => f.name), tags.status === 0 ? tags.stdout.split("\n").filter(Boolean) : null);
+      console.log(`${version}  (${reason}; last stable ${last}. A major is Tom's call. A minor or major ships only after Tom approves its notes in an rc; a patch needs no ask. See docs/releasing.md "Permission".)`);
     } else if (args.includes("--check")) {
       const problems = await check();
       if (problems.length) { console.error(problems.join("\n")); process.exit(1); }

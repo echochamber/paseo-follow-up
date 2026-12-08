@@ -11,7 +11,8 @@ you, in one place, ranked.
 - **Every workspace in one place.** All your workspaces, across every project, on one screen, each with its state, a
   one-line summary, and the issues, threads and docs it's about.
 - **One inbox of what needs you, ranked by AI.** Questions, failed checks, reviews and merges from every workspace in
-  one list. Agents ask for decisions as cards with lettered options and a recommendation, so you answer in seconds.
+  one list. Agents ask for decisions as cards with lettered options and a recommendation, so you answer in seconds, right from the
+  row. Your other Paseo plugins can put what they need from you there too.
 - **Automatic follow-ups, through merge, deploy and after.** Failed checks, conflicts and review comments go back to
   the agent that made the PR. After the merge, its tasks come due when the PR deploys or on a set day.
 - **Dispatch starts new work** from a Linear issue, a link or a sentence: Follow-up makes the workspace, starts the
@@ -30,6 +31,9 @@ It never merges, requests reviewers, archives, answers a question for you or wak
 
 You need Paseo 0.15 or later and Node 22+ on the machine Paseo runs on. A signed-in GitHub CLI there is optional and
 turns on the PR features. Then open Follow-up in Paseo's sidebar: a two-minute setup walks you through the rest.
+
+The optional Send to Paseo setup installs and starts the send-to-paseo package from npm, only after you click Install
+or approve an agent's request.
 
 It runs on your machine with your own sign-ins.
 [What it reads and writes](https://github.com/tomgrin10/paseo-follow-up/blob/main/docs/data-access.md).

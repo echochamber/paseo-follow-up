@@ -44,7 +44,7 @@ import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
 import { CHIP_SLOP_DOWN } from "../shared/row-chips";
 import { linkedQuestion } from "../shared/task-status";
-import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needWords, needsCount, needsEntries, needSubs, needsHeading, isUpdateRow, readerAsks, readerPlace, updateEntry, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
+import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, dockOneLine, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needWords, needsCount, needsEntries, needSubs, needsHeading, isUpdateRow, readerAsks, readerPlace, updateEntry, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
 import { ResizableSplit } from "./split";
 import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
@@ -69,9 +69,12 @@ import type { ContextRequest } from "../shared/catch-up";
 import { answerLine, askingNow, questionLine, unreadAnswer } from "../shared/your-questions";
 import { HEADLINE_ICON, HEADLINE_WORD } from "../shared/headline";
 import { CardBoundary, orLogged } from "./card-boundary";
+import { CONTEXT_MAX, CONTEXT_MIN, MEASURE_PX, QUESTION_ROW_MAX, READER_CARD_MAX, READER_TEXT_MAX, WIDE_FORM_MAX } from "../shared/question-layout";
+/** A reader page's title line: a question's title spans its text and answers columns, never the context column. */
+const HEAD_MAX = MEASURE_PX + 28 + WIDE_FORM_MAX;
 
 /**
- * The new workspace view (the default since 2.7; Display `use_previous_workspace_view` brings back the previous one; invariant 220): an index and a reader. A narrow
+ * The new workspace view (an opt-in beta, Display `enable_workspace_view_beta`; invariant 220): an index and a reader. A narrow
  * index lists everything in the workspace as one-line rows under today's section names; the reader shows the selected
  * row whole. Off, the view draws as it always did (client/panel.tsx); nothing here runs.
  *
@@ -91,8 +94,8 @@ import { CardBoundary, orLogged } from "./card-boundary";
  *   Esc or ← goes back to the index.
  * - Selecting is view state, never an action: every action in the reader is the same RPC and tool as before.
  * - The tab's index shows at most 5 rows a section (the 4 first and "N more", which opens the whole list in the
- *   reader). The side panel and phone (invariant 225) are Needs you and a dock: six one-line tiles under the header
- *   that never move (`Dock`), the goal on one line, then Needs you filling what is left (`NeedsFill`); a tile opens its
+ *   reader). The side panel and phone (invariant 225) are Needs you and a dock: five tiles under the header
+ *   that never move (`Dock`; a row that can't fit its words on one line puts each status on a second line), the goal on one line, then Needs you filling what is left (`NeedsFill`); a tile opens its
  *   list in Needs you's place with Back. A stack row opens its PRs in place; an agent row has its own Open chat.
  */
 
@@ -714,6 +717,8 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
   const pad = compact ? 16 : 28;
   const beside = place === "panel";
   const [replying, setReplying] = useState(false);
+  // The reader's content width, measured: whether a card's reply box fits beside it (invariant 301).
+  const [readerW, setReaderW] = useState(0);
   // The Overview's goal (two lines until Read all) and its grouped rows, opened in place.
   const [goalOpen, setGoalOpen] = useState(false);
   // A queued fix and why it waits (invariant 295): Home's Sending answer, the governor's hold included.
@@ -722,11 +727,11 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
   const [openGroups, setOpenGroups] = useState<readonly string[]>([]);
   const bigTitle = compact ? t.title : { color: c.foreground, fontSize: 18, lineHeight: 25, fontWeight: "600" as const };
   // The reply box under agent, PR and card items; never under a question (one text box at a time), never beside the chat.
-  const reply = (agentId: string, about: string | null, name = "the main agent") => beside ? null : <View style={{ marginTop: 20, marginHorizontal: -14 }}>
-    <ReplyBox theme={theme} compact={compact} agentName={name} hint={null} placeholder={`Reply to ${name}`} target={{ kind: "agent", agentId }} docked={false}
+  const reply = (agentId: string, about: string | null, name = "the main agent", inRow = false) => beside ? null : <View style={{ marginTop: inRow ? 0 : 20, marginHorizontal: -14 }}>
+    <ReplyBox theme={theme} compact={compact} agentName={name} hint={null} placeholder={`Reply to ${name}`} target={{ kind: "agent", agentId }} docked={inRow}
       onSend={async (words, images) => { await paseo.agents.ref(agentId).send(about ? `About ${about}: ${words}` : words, images?.length ? { images } : undefined); }} />
   </View>;
-  const head = (icon: string, color: string, title: string | { id: string; title: string }, meta?: ReactNode) => <View style={{ gap: 4, marginBottom: 14 }}>
+  const head = (icon: string, color: string, title: string | { id: string; title: string }, meta?: ReactNode) => <View style={{ gap: 4, marginBottom: 14, maxWidth: HEAD_MAX }}>
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
       <View style={{ paddingTop: compact ? 4 : 3 }}><RowGlyph icon={icon} color={color} size={16} theme={theme} /></View>
       {typeof title === "string" ? <RichText plain style={[bigTitle, { flex: 1, minWidth: 0 }]}>{title}</RichText>
@@ -829,10 +834,16 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
         break;
       }
       const card = cards.byId.get(open.id);
-      body = card ? <>
+      const cardReply = (inRow: boolean) => card && reply(card.by, `"${card.title}"`, card.by === w.mainAgentId ? "the main agent" : card.byTitle?.trim() || "the agent", inRow);
+      // Wide (invariant 301): the card up to READER_CARD_MAX, its reply box beside it once the reader holds both, else
+      // under it at the card's width.
+      body = card ? wide && readerW >= READER_CARD_MAX + 28 + CONTEXT_MIN ? <View testID="follow-up-card-row" style={{ flexDirection: "row", alignItems: "flex-start", gap: 28 }}>
+        <View style={{ flex: 1, minWidth: 0, maxWidth: READER_CARD_MAX }}><View style={{ marginHorizontal: compact ? -16 : 0 }}><ShownCard card={card} workspace={w} theme={theme} compact={compact} now={now} place="large" openQuestion={id => { const it = needsYou(w, now).find(x => x.kind === "question" && x.questionId === id); if (it) onPick({ kind: "need", item: it }); }} /></View></View>
+        <View style={{ flex: 1, minWidth: CONTEXT_MIN, maxWidth: CONTEXT_MAX }}>{cardReply(true)}</View>
+      </View> : <View style={{ maxWidth: READER_CARD_MAX }}>
         <View style={{ marginHorizontal: compact ? -16 : 0 }}><ShownCard card={card} workspace={w} theme={theme} compact={compact} now={now} place="large" openQuestion={id => { const it = needsYou(w, now).find(x => x.kind === "question" && x.questionId === id); if (it) onPick({ kind: "need", item: it }); }} /></View>
-        {reply(card.by, `"${card.title}"`, card.by === w.mainAgentId ? "the main agent" : card.byTitle?.trim() || "the agent")}
-      </> : <Text style={t.meta}>This card is no longer shown.</Text>;
+        {cardReply(false)}
+      </View> : <Text style={t.meta}>This card is no longer shown.</Text>;
       break;
     }
     case "task": case "tasks-done": {
@@ -955,7 +966,9 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       {/* Cards read at full width; everything else keeps a readable measure. */}
       {/* The item open here is the selected one, so its Remove x shows without hover, as on Home's detail pane and Catch
           up's card (dismissing-anything-in-needs-you-sends-the-agent-nothing). */}
-      <DismissReveal.Provider value="always"><View style={{ width: "100%", maxWidth: open.kind === "card" ? undefined : 760 }}>{body}</View></DismissReveal.Provider>
+      {/* Wide screens (invariant 301): a question takes its columns (shared/question-layout.ts), a card reads up to
+          READER_CARD_MAX, and running text keeps READER_TEXT_MAX. */}
+      <DismissReveal.Provider value="always"><View onLayout={e => { const next = Math.round(e.nativeEvent.layout.width); if (Math.abs(next - readerW) > 1) setReaderW(next); }} style={{ width: "100%", maxWidth: open.kind === "card" ? READER_CARD_MAX + 28 + CONTEXT_MAX : wide && open.kind === "need" && open.item.kind === "question" ? QUESTION_ROW_MAX : READER_TEXT_MAX }}>{body}</View></DismissReveal.Provider>
     </ScrollView>
   </View>;
 }
@@ -1261,7 +1274,7 @@ function NothingNeedsYou(p: PanelProps) {
   </View>;
 }
 
-/** The dock: one-line tiles in two rows under the header (what you reach for, then the machinery), the same at any count but Resources (none pinned or found: no tile); a tile opens its list here. */
+/** The dock: tiles in two rows under the header (what you reach for, then the machinery), the same at any count but Resources (none pinned or found: no tile); a tile opens its list here. A row whose one-line words don't fit puts each status under its name and count (`dockOneLine`): a tile never cuts its words. */
 function DockBody(p: PanelProps) {
   const { index, theme, compact, pane, setPane } = p;
   const c = theme.colors;
@@ -1269,23 +1282,46 @@ function DockBody(p: PanelProps) {
   const press = (d: DockTile) => setPane(pane === d.key ? null : d.key);
   const ink = (d: DockTile) => d.tone === "danger" ? c.statusDanger : d.tone === "warning" ? readable(c.statusWarning, c) : c.foregroundMuted;
   const grow = (d: DockTile) => d.key === "prs" ? 1.7 : 1;
+  const size = compact ? 13 : 12;
+  // Each tile's one-line words, measured off screen at the selected weight (the wider one), and each row's width.
+  const [wordsW, setWordsW] = useState<Record<string, number>>({});
+  const [rowW, setRowW] = useState<number[]>([]);
+  const label = (d: DockTile, bold: boolean, status: boolean) => <>
+    {d.label}{d.count != null && <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{` ${d.count}`}</Text>}
+    {status && !!d.words && <Text style={{ color: ink(d), fontWeight: bold ? "600" : "500" }}>{` · ${d.words}`}</Text>}
+  </>;
   return <View testID="follow-up-dock" style={{ flexShrink: 0, gap: 6, paddingHorizontal: compact ? 10 : 8, paddingTop: 8, paddingBottom: compact ? 10 : 8, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface0 }}>
-    {dockRows(tiles).map((line, i) => <View key={i} style={{ flexDirection: "row", gap: 6 }}>
+    <View pointerEvents="none" aria-hidden style={{ position: "absolute", width: 0, height: 0, overflow: "hidden", opacity: 0 }}>
+      <View style={{ width: 2000, alignItems: "flex-start" }}>
+        {tiles.map(d => <Text key={d.key} onLayout={e => { const w = Math.ceil(e.nativeEvent.layout.width); setWordsW(m => m[d.key] === w ? m : { ...m, [d.key]: w }); }} style={{ fontSize: size, lineHeight: 16, fontWeight: "600" }}>{label(d, true, true)}</Text>)}
+      </View>
+    </View>
+    {dockRows(tiles).map((line, i) => {
+      // Icon 13, gap 5, padding 8 + 8, border 1 + 1.
+      const one = dockOneLine(line.map(d => wordsW[d.key] ?? 0), rowW[i] ?? 0, { chrome: 36, gap: 6, compact });
+      return <View key={i} onLayout={e => { const w = Math.floor(e.nativeEvent.layout.width); setRowW(r => r[i] === w ? r : Object.assign([...r], { [i]: w })); }} style={{ flexDirection: "row", gap: 6 }}>
       {line.map(d => {
         const on = pane === d.key;
         const words = [d.label, d.count != null ? String(d.count) : null, d.words].filter(Boolean).join(" · ");
+        const two = !one && !!d.words;
         return <Pressable key={d.key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => press(d)}
           accessibilityLabel={`${words}, the list here`}
-          style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), flexGrow: grow(d), flexShrink: 1, flexBasis: "auto", minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, height: compact ? 44 : 32, paddingHorizontal: 8, borderRadius: 7, borderWidth: 1,
+          style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), flexGrow: one ? grow(d) : 1, flexShrink: 1, flexBasis: "auto", minWidth: 0, flexDirection: two ? "column" : "row", alignItems: "center", justifyContent: "center", gap: two ? 1 : 5, ...(one ? { height: compact ? 44 : 32 } : { minHeight: compact ? 44 : 32, paddingVertical: compact ? 5 : 4 }), paddingHorizontal: 8, borderRadius: 7, borderWidth: 1,
             borderColor: on ? c.foregroundMuted : c.border, backgroundColor: on ? c.surface2 : (s as { hovered?: boolean }).hovered ? c.surface2 : d.muted ? c.surface0 : c.surface1 })}>
-          <Icon name={d.icon} size={13} color={d.tone === "plain" ? c.foregroundMuted : ink(d)} />
-          <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: compact ? 13 : 12, lineHeight: 16, color: d.muted ? c.foregroundMuted : c.foreground, fontWeight: on ? "600" : "500" }}>
-            {d.label}{d.count != null && <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{` ${d.count}`}</Text>}
-            {!!d.words && <Text style={{ color: ink(d), fontWeight: "500" }}>{` · ${d.words}`}</Text>}
-          </Text>
+          {two ? <>
+            {/* Two lines (invariant 225): the name and count, then the status under them, wrapping rather than cut. */}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+              <Icon name={d.icon} size={13} color={ink(d)} />
+              <Text style={{ fontSize: size, lineHeight: 16, color: d.muted ? c.foregroundMuted : c.foreground, fontWeight: on ? "600" : "500" }}>{label(d, on, false)}</Text>
+            </View>
+            <Text style={{ fontSize: compact ? 12 : 11, lineHeight: compact ? 15 : 14, textAlign: "center", color: ink(d), fontWeight: "500" }}>{d.words}</Text>
+          </> : <>
+            <Icon name={d.icon} size={13} color={d.tone === "plain" ? c.foregroundMuted : ink(d)} />
+            <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: size, lineHeight: 16, color: d.muted ? c.foregroundMuted : c.foreground, fontWeight: on ? "600" : "500" }}>{label(d, false, true)}</Text>
+          </>}
         </Pressable>;
       })}
-    </View>)}
+    </View>; })}
   </View>;
 }
 

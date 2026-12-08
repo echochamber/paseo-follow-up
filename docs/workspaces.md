@@ -239,6 +239,12 @@ back (`heldTasks`), or a settled message (Done). The batch is the internal deliv
   `retryTask`, the `retry_batch` tool with `task`) records the sends so far in `taskRetries`, re-arming that one
   condition. 2.0 betas that blocked a batch for this are settled by `recover()`, and a message the retired "three
   batches" rule blocked before it went out is re-formed under the cap.
+- **An answered change request is handled** (invariant 305). GitHub keeps CHANGES_REQUESTED until the reviewer
+  reviews again, which a review bot may never do. A change request with no open thread stops being a repair once the
+  head moved past the commit its review was on (`reviewAsks`, `pushedSinceReview`, from `Snapshot.changesRequested`),
+  or once the agent acknowledged a message carrying it (`changeRequestOnly`: no wait for a newer GitHub read, so no
+  "nothing to fix" round trips). Its fingerprint is the review (its `submittedAt`), not the head, so the agent's own push
+  never makes it new work; a newer review, bot or person, is. Open threads keep the usual rule.
 - **Auto per task.** The task sheet's Auto-send switch (`follow.control` `taskAuto`, the `set_auto_send` tool with
   `task`) adds the task key to `manualTasks`; `reconcile` holds it as `manual` ("Auto off · stays with you").
 - **Done.** A task that went out and is gone from GitHub is Done: "Billing fix finished it" when acknowledged,

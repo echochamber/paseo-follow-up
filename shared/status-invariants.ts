@@ -10,7 +10,7 @@ import { BATCH_PREFIXES, RECOVERY_TITLES } from "./legacy";
 import { applyEntryPatch, diffEntry, listEntrySchema, sameJson, type ListWorkspace as Workspace } from "./list";
 import { z } from "zod";
 import { decodeLastKnown, encodeLastKnown } from "./last-known";
-import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
+import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen, isOther, pointedQuestions, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
 import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, newEntry, prEndEvent, REASONS, reduce, type InboxRow } from "./inbox";
@@ -46,7 +46,7 @@ import { emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "
 import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
 import { questionText } from "./questions";
-import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout } from "./question-layout";
+import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout, questionColumns, MEASURE_PX, PANE_PX, WIDE_MIN, WIDE_READERS } from "./question-layout";
 export { reopenViolations } from "./reopen";
 
 /**
@@ -922,6 +922,23 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "a-pointer-ask-is-its-question",
+    why: "2026-12-07, the developer: a Needs-you card titled \"Waiting on your answer to Q30\", with a PR's chips and Open PR, sat apart from Q30 itself (\"why don't just bump the question?\"). An ask that only points at open questions is recorded as those questions (pointedQuestions), so the question shows once in the brief's place; a mixed ask keeps its card, and an id that isn't open never folds.",
+    check(w, now) {
+      const items = needsYou(w, now);
+      for (const q of w.questions ?? []) {
+        const pointer = { kind: "review", ask: `Waiting on your answer to ${q.id}` };
+        const folded = pointedQuestions(pointer, w.questions ?? []).map(x => x.id);
+        if (isOpen(q) !== folded.includes(q.id)) return isOpen(q) ? `an ask that only points at ${q.id} wouldn't fold into it` : `an ask pointing at ${q.id}, which isn't open, folds into it`;
+        if (pointedQuestions({ kind: "review", ask: `Answer ${q.id}, then merge the release PR` }, w.questions ?? []).length) return `an ask that adds something to ${q.id} folds and hides it`;
+        if (!isOpen(q)) continue;
+        const block = needsYouBlock(items, { questionIds: folded, kind: "decision" }, w.questions);
+        if (block.cards.some(c => c.kind === "brief")) return `a pointer at ${q.id} still draws its own card`;
+      }
+      return null;
+    },
+  },
+  {
     id: "one-decision-one-card",
     why: "2026-11-22, the developer: \"a lot of the time, 2 questions are created for the same thing\". An agent asked Q1 with options and marked its task blocked with ask \"Q1: may I …?\"; Follow-up made Q2 from the task, the same decision with no options (live: 33 of 96 task-made questions). A blocked task covered by a question (it names it, it was asked with task set, or it reads the same) makes no card and no decision item (shared/questions.ts findTaskCover, server/questions.ts syncTaskQuestions).",
     check(w, now) {
@@ -1104,9 +1121,28 @@ export const INVARIANTS: Invariant[] = [
         for (const width of [720, 960, 1280]) {
           const l = questionLayout({ width, phone: false, text, contextLines: 2, options });
           if (l.kind !== "newspaper") continue;
-          const whole = l.rest ? `${l.lead} ${l.rest}` : l.lead;
+          const whole = [l.lead, l.rest].filter(Boolean).join(" ");
           if (whole.replace(/\s+/g, " ") !== text.replace(/\s+/g, " ")) return `${q.id}: the lead and the rest don't make the question at ${width}px`;
-          if (!l.lead) return `${q.id}: an empty lead at ${width}px`;
+          // From WIDE_MIN (invariant 301) there is no full-width lead: the whole question reads at the measure.
+          if (!l.lead && width < WIDE_MIN) return `${q.id}: an empty lead at ${width}px`;
+        }
+      }
+      return null;
+    },
+  },
+  {
+    id: "wide-screens-use-their-width",
+    why: "2026-12-07 (AGENTS.md invariant 301): on a large monitor (a 2000x1050 window) the workspace view's reader was a 760 px box on the left, then a ~570 px empty band (~1100 px at 2560), and the question's context stayed folded behind More. Every render ran at 1440 or on a phone, so nobody saw it. Wide readers now give a question its columns (text at the measure, wider answers, the context beside from BESIDE_MIN), so running text keeps its measure and no band beside it is wider than a pane.",
+    check(w) {
+      // The reader's content width in a 2000 and a 2560 px window (Paseo's 320 px sidebar, the 380 px index, the padding).
+      for (const q of w.questions.slice(-5)) {
+        const text = questionText(q.question, q.links ?? []).text.trim();
+        if (!text) continue;
+        const options = q.options.map(o => ({ label: o.label, consequence: o.consequence ?? null }));
+        for (const width of WIDE_READERS) {
+          const cols = questionColumns(width, questionLayout({ width, phone: false, text, contextLines: 2, options }));
+          if (cols.text > MEASURE_PX) return `${q.id}: its text runs ${cols.text}px wide in a ${width}px reader (measure ${MEASURE_PX})`;
+          if (width - cols.used > PANE_PX) return `${q.id}: a ${width - cols.used}px empty band beside it in a ${width}px reader`;
         }
       }
       return null;

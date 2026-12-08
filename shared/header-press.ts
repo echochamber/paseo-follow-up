@@ -1,5 +1,5 @@
 /**
- * A press on Follow-up's button in a workspace's header (invariant 304, `header-button-opens-what-settings-say`).
+ * A press on Follow-up's button in a workspace's header (invariant 315, `header-button-opens-what-settings-say`).
  *
  * Display `header_button_opens` picks the target:
  * - "view" (the default): the workspace view as a tab in the main area. A second press while that tab is in front goes

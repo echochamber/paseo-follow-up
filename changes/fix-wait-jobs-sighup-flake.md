@@ -1,1 +1,0 @@
-- Stopping a waited-for background command right as it starts now stops it, instead of leaving it running.

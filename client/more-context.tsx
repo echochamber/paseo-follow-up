@@ -73,9 +73,11 @@ export function useQuestionContext(workspaceId: string, questionId: string): { r
  * button. Open, it is Catch up's panel (suggestions, then your own words) in Catch up's sheet; asked, the card says it
  * is waiting; answered, the answer sits on the question. `children` are the row's other quiet links (they follow it).
  */
-export function QuestionMoreContext({ workspace: w, question: q, theme, compact, openAgent, children, controlled }: { workspace: Pick<ListWorkspace, "id" | "mainAgentId">; question: Pick<ListQuestion, "id" | "title" | "askedBy">; theme: Theme; compact: boolean; openAgent?: (agentId: string) => void; children?: ReactNode;
+export function QuestionMoreContext({ workspace: w, question: q, theme, compact, openAgent, children, controlled, blank = false }: { workspace: Pick<ListWorkspace, "id" | "mainAgentId">; question: Pick<ListQuestion, "id" | "title" | "askedBy">; theme: Theme; compact: boolean; openAgent?: (agentId: string) => void; children?: ReactNode;
   /** The question block opens it from an icon in its action row (MoreContextButton): no text link here, only the sheet and the answer. */
-  controlled?: { open: boolean; setOpen: (open: boolean) => void } }) {
+  controlled?: { open: boolean; setOpen: (open: boolean) => void };
+  /** Open because of the layout (MorePanel `blank`): nothing picked or drafted. */
+  blank?: boolean }) {
   const c = theme.colors;
   const { request, ask } = useQuestionContext(w.id, q.id);
   const [own, setOwn] = useState(false);
@@ -96,7 +98,7 @@ export function QuestionMoreContext({ workspace: w, question: q, theme, compact,
     {request && <ContextAnswer theme={theme} compact={compact} request={request} waiting={false} onQuestion agent="the agent"
       openChat={() => { if (chatOf) openAgent?.(chatOf); }} chatDisabled={!openAgent || !chatOf} openAgent={openAgent} />}
     {open && ask && <MoveResult place="sheet" inset theme={theme} label="More context">
-      <MorePanel theme={theme} compact={compact} onClose={() => setOpen(false)} onAsk={onAsk} target={{ kind: "workspace", workspaceId: w.id }}
+      <MorePanel theme={theme} compact={compact} blank={blank} onClose={() => setOpen(false)} onAsk={onAsk} target={{ kind: "workspace", workspaceId: w.id }}
         footnote="Keep going meanwhile: the answer shows on this question here, on Home and in Catch up." />
     </MoveResult>}
     {(link || children) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 16 }}>{link}{children}</View>}
@@ -162,7 +164,12 @@ export function ContextAnswer({ theme, compact, request, waiting, agent, openCha
  * the card's workspace's main agent, the one that can answer on the card (an-ask-goes-only-to-an-agent-that-can-answer-
  * it). It may wake, because the developer asked. The deck moves on and this workspace comes back when the answer is ready.
  */
-export function MorePanel({ theme, compact, onClose, onAsk, footnote = CATCH_UP_FOOTNOTE, target }: { theme: Theme; compact: boolean; onClose: () => void;
+export function MorePanel({ theme, compact, onClose, onAsk, footnote = CATCH_UP_FOOTNOTE, target, blank = false }: { theme: Theme; compact: boolean; onClose: () => void;
+  /**
+   * Opened by the layout, not by a press (a wide reader's context column, invariant 301): no suggestion picked and an
+   * empty field, so nothing is drafted until the developer chooses. Its own kept draft, never the pressed panel's.
+   */
+  blank?: boolean;
   /** `images`: pasted on the ask (every-agent-field-takes-images); they ride the ask to the card's main agent. */
   onAsk: (words: string, images?: ImageUpload[]) => Promise<void>; /** What happens while the agent answers, in this surface's terms. */ footnote?: string;
   /** The card's workspace: its main agent gets the ask (an-ask-goes-only-to-an-agent-that-can-answer-it). */
@@ -170,8 +177,8 @@ export function MorePanel({ theme, compact, onClose, onAsk, footnote = CATCH_UP_
   const c = theme.colors; const t = text(c, compact);
   const img = useImageAttachments({ target });
   const where = target ? JSON.stringify(target) : "none";
-  const [words, setWords] = useKept<string>(`more:${where}:words`, CONTEXT_ASKS[0].text);
-  const [picked, setPicked] = useKept<string>(`more:${where}:picked`, CONTEXT_ASKS[0].id);
+  const [words, setWords] = useKept<string>(`more:${where}:${blank ? "open:" : ""}words`, blank ? "" : CONTEXT_ASKS[0].text);
+  const [picked, setPicked] = useKept<string>(`more:${where}:${blank ? "open:" : ""}picked`, blank ? "" : CONTEXT_ASKS[0].id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // What happens while the agent answers sits behind the ? beside the title (client/hint.tsx), not under the field.

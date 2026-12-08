@@ -24,8 +24,10 @@ import { classify, compactionOnly, finishedReply, turnPrompt, type Sources } fro
 import { isCompactCommand } from "../shared/status";
 import { STALE_BRIEF } from "../shared/errors";
 import type { Question } from "../shared/questions";
-import { askExpired, briefAnswer, briefReply, briefAsks, briefAnswers, briefOrigin, briefQuestionsEvent, briefStep, pickBrief, shouldReopen, validPick, type Brief, type BriefEvent, type BriefKind, type BriefSources, type NeedsYouRecord, type PrState } from "../shared/brief";
+import { askExpired, briefAnswer, briefReply, briefAsks, briefAnswers, briefOrigin, briefQuestionsEvent, briefStep, pickBrief, shouldReopen, validPick, wholeBrief, type Brief, type BriefEvent, type BriefKind, type BriefSources, type NeedsYouRecord, type PrState } from "../shared/brief";
 import { OTHER_LABEL, isOther } from "../shared/questions";
+import { foldPointerBrief } from "../shared/needs-block";
+import { cacheAge } from "../shared/cache-age";
 // The brief answer texts live with the brief (shared, so the status invariants build the same message).
 export { briefAnswer, briefAnswers } from "../shared/brief";
 
@@ -148,7 +150,7 @@ export class InboxStore {
     Object.freeze(entries); Object.freeze(next);
     const lastSeenOnly = top.length === 1 && top[0] === "lastSeen" && !changes.fields.has("entries");
     // A lastSeen-only change rides a write that is already waiting, else waits for LAST_SEEN_WRITE_MS.
-    if (lastSeenOnly && !this.persist.queued && this.written && this.now() - this.written.at < LAST_SEEN_WRITE_MS) { this.unsaved = next; return; }
+    if (lastSeenOnly && !this.persist.queued && this.written && cacheAge(this.now(), this.written.at) < LAST_SEEN_WRITE_MS) { this.unsaved = next; return; }
     this.unsaved = next; this.persist.set(next);
     if (this.writeMs <= 0) await this.persist.flush();
   }
@@ -1173,6 +1175,28 @@ export class Inbox {
   }
 
   /**
+   * One-time repair (invariant 302, a-pointer-ask-is-its-question): an open brief stored before the fold, whose ask only
+   * points at open questions, becomes the questions it points at (`foldPointerBrief`), in the inbox and in the chat
+   * (the timeline item is re-appended with the same id). `questionsOf` gives the questions of the brief's workspace.
+   * Decided on the frozen snapshot; nothing is drafted when no brief is a pointer.
+   */
+  async foldPointers(questionsOf: (agentId: string, workspaceId: string | null) => readonly Question[] | undefined): Promise<string[]> {
+    const snap = await this.store.snapshot();
+    const fold = (agentId: string, b: Brief | null | undefined) => { const qs = b ? questionsOf(agentId, b.workspaceId ?? null) : undefined; return b && qs ? foldPointerBrief(wholeBrief(b), qs) : null; };
+    const due = Object.entries(snap.entries).filter(([agentId, e]) => fold(agentId, e?.brief));
+    if (!due.length) return [];
+    const appends: { agentId: string; brief: Brief }[] = [];
+    await this.store.mutate(s => {
+      for (const [agentId] of due) {
+        const folded = fold(agentId, s.entries[agentId]?.brief);
+        if (folded) { s.entries[agentId]!.brief = folded; appends.push({ agentId, brief: folded }); }
+      }
+    });
+    await this.flush(appends);
+    return appends.map(a => a.agentId);
+  }
+
+  /**
    * Dismiss an agent's turn-end brief (dismissing-anything-in-needs-you-sends-the-agent-nothing): a sign-off that sends
    * the agent nothing and remembers the ask, so a needs_you restating it isn't flagged again (`dismissedAsk`). Undo
    * brings the row and its card back. An agent can't dismiss its own brief.
@@ -1231,7 +1255,7 @@ export class Inbox {
     const now = this.now();
     // Stale-while-revalidate: answer from the last directory snapshot and refresh after; the client polls this list, so
     // the next poll carries the fresh one. Only the very first list waits, briefly (tests/rpc-ack.test.ts).
-    if (!this.cache || now - this.cache.at > LIST_FRESH_MS) void this.refreshDirectory().catch(() => undefined);
+    if (!this.cache || cacheAge(now, this.cache.at) > LIST_FRESH_MS) void this.refreshDirectory().catch(() => undefined);
     if (!this.cache) await Promise.race([this.directoryRefresh?.catch(() => undefined), new Promise(r => setTimeout(r, this.firstListMs))]);
     if (!this.cache) throw new Error("Paseo's agent list is still loading");
     const { agents, workspaces } = this.cache;

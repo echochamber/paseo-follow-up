@@ -1,1 +1,0 @@
-- A workspace that needs you while its agents are still working now says both: its Needs you row shows how many agents are running.

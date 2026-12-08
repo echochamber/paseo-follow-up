@@ -158,14 +158,17 @@ invariant 197, `the-brief-is-one-model`). Top to bottom:
 - **Catch up** stays the pane's one filled button, with no number (`MODE.buttonPlain`): the deck counts asks and the
   list counts workspaces, so "Catch up · 6 asks" beside "Needs you today · 5" read as a mismatch. Home's strip and a
   phone's list keep the counted button. The old "Open <workspace>" fallback is gone: the first Needs-you row is that move.
-- **Needs you today** (`TodayList`): one numbered list, issues nobody's on first, then Home's Needs you in Home's
-  order, at most `TODAY_MAX` (7) lines, the rest "+N more in Needs you". Phones only, where the brief is its own
-  screen: on desktop Home's own Needs you sits right beside the pane in the same order, so the pane doesn't say it
-  again (`daily_brief` still returns the list). Each line is a title, why it's here (the row's
-  word and line, or the raise and its source) and where it goes: a Needs-you line selects its row, which opens the
-  workspace view in Home's pane (`section` names the card it's about, as the redesigned view's `CardKey`: `needs`, or `work` for a merge or
-  reviewers line, for the view to open at); an issue opens New on it (Start…). `daily_brief` gives agents each line's
-  tool (`answer_question`, `merge`, `sign_off`, `dispatch`, …), so every click has its agent action.
+- **Needs you today** (`TodayList`): one numbered list of exactly the rows Needs you lists (invariant 311), in Home's
+  order: other plugins' asks and agents' approval requests first, then issues nobody's on, then the workspace rows; at
+  most `TODAY_MAX` (7) lines, the rest "+N more in Needs you". Phones only, where the brief is its own screen: on
+  desktop Home's own Needs you sits right beside the pane in the same order, so the pane doesn't say it again
+  (`daily_brief` still returns the list). Each line is a title, why it's here (the row's word and line, the raise and
+  its source, or the plugin's detail) and where it goes: a Needs-you line selects its row, which opens the workspace
+  view in Home's pane (`section` names the card it's about, as the redesigned view's `CardKey`: `needs`, or `work` for
+  a merge or reviewers line, for the view to open at); an issue opens New on it (Start…); another plugin's ask or an
+  approval request opens Needs you, where its buttons are. `daily_brief` gives agents each line's tool
+  (`answer_question`, `merge`, `sign_off`, `dispatch`, `alert_action`, …), so every click has its agent action; an
+  approval request's is `none`, since only the developer answers it (invariant 310).
 - **Since** (the Linear queue's block), unchanged.
 - **Already sorted**: one block for what used to be three (Cleared, Done while away, Waiting on others): what cleared
   since the last workday ended, one line for what Follow-up did on its own with View log, and "N waiting on others":
@@ -178,7 +181,7 @@ invariant 197, `the-brief-is-one-model`). Top to bottom:
 | Headline "Start with X. …" | The day's shape when the calendar was read today; else "Start with X" as before. X is line 1 of the list |
 | Catch up · N asks, or Open X | Catch up, no number (the list beside it counts workspaces) |
 | — | The day line |
-| — | Phones: Needs you today, numbered, each line opening its row or Start…. Desktop: none (Home's Needs you is beside it) |
+| — | Phones: Needs you today, numbered, each line opening its row, Needs you, or Start…. Desktop: none (Home's Needs you is beside it) |
 | Since block | Since block |
 | Waiting on others · Cleared since · Done while away (header, 4 log rows, a note) | Already sorted: three short lines and View log; waiting is "N waiting on others", a tap to that group |
 | Sources (header and dots) | One line of dots |

@@ -1,3 +1,4 @@
+import { approvalActInput, approvalActOutput } from "./approvals";
 import { FEATURE_IDS, type FeatureId } from "./features.mjs";
 import { workspaceBundleSchema } from "./workspace-transfer";
 import { queueViewSchema } from "./queue";
@@ -371,8 +372,9 @@ export const questionActionRpc = defineRpc({ name: "follow.question-action", inp
  * The daily brief (shared/daily-brief.ts, invariant 197): Home's brief pane and `daily_brief` read the same model.
  * `meetings` is the morning read's calendar for today (null: none read today); the client builds the rest live.
  */
-const dailyBriefItemSchema = z.object({ id: z.string(), kind: z.enum(["needs", "nobody"]), title: z.string(), why: z.string(), where: z.string(),
-  open: z.union([z.object({ kind: z.literal("row"), key: z.string() }), z.object({ kind: z.literal("issue"), key: z.string(), url: z.string().nullable() })]), tool: z.string(),
+const dailyBriefItemSchema = z.object({ id: z.string(), kind: z.enum(["needs", "nobody", "alert"]), title: z.string(), why: z.string(), where: z.string(),
+  open: z.union([z.object({ kind: z.literal("row"), key: z.string() }), z.object({ kind: z.literal("issue"), key: z.string(), url: z.string().nullable() }),
+    z.object({ kind: z.literal("alert"), id: z.string() })]), tool: z.string(),
   section: z.enum(["needs", "work"]).nullable() });
 export const dailyBriefRpc = defineRpc({ name: "follow.daily-brief", input: z.strictObject({}), output: z.object({
   meetings: z.array(z.object({ title: z.string(), start: z.string().nullable(), end: z.string().nullable().optional(), url: z.string().nullable() })).nullable(),
@@ -577,6 +579,9 @@ export const alertsRpc = defineRpc({ name: "follow.alerts", input: z.object({}),
   home: z.array(alertSchema), workspaces: z.array(z.object({ workspaceId: idSchema, title: z.string().nullable(), alerts: z.array(alertSchema) })) }) });
 /** The row's one button: runs the item's action on the plugin that sent it. `id` is `<source>/<key>`. */
 export const alertActRpc = defineRpc({ name: "follow.alert-act", input: z.strictObject({ id: z.string().min(3).max(200) }), output: z.object({ ok: z.boolean(), gone: z.boolean().optional(), text: z.string() }) });
+// Approve or Decline on an agent's request to install or start outside code (shared/approvals.ts, invariant 310). The
+// developer's only: an agent's call is refused, so no agent tool runs it.
+export const approvalActRpc = defineRpc({ name: "follow.approval-act", input: approvalActInput, output: approvalActOutput });
 
 /**
  * Subscriptions (Paseo 0.16, `client.subscribe`): the polled reads above as pushes from the worker's own state

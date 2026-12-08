@@ -471,8 +471,8 @@ const BADGE_LABEL: Record<HomeGroupId, string> = { needs: "Needs you", updates: 
  * The sidebar view's status badges: one small badge per status group the list holds ("12 Needs you", "4 Working"), in
  * the list's group order, under the filter bar. A tap is the same one-group filter Home's strip sets (HomeList's
  * `filter`); the badge on shows an × and a second tap shows everything again. Counts are `arrangedCounts`, so each
- * equals the rows its tap lists. Zero counts don't show (the filtered one stays, so it can be cleared). It wraps
- * rather than scrolls, so no badge hides past the sidebar's edge.
+ * equals the rows its tap lists. Zero counts don't show (the filtered one stays, so it can be cleared). Desktop wraps;
+ * phones scroll one compact row with edge fades showing more badges.
  */
 export function StatusBadges({ theme, counts, filter, onFilter, touch }: { theme: Theme; counts: HomeCounts; filter: HomeGroupId | null; onFilter: (g: HomeGroupId | null) => void; touch: boolean }) {
   const c = theme.colors;
@@ -484,7 +484,7 @@ export function StatusBadges({ theme, counts, filter, onFilter, touch }: { theme
   type St = { hovered?: boolean; pressed?: boolean; focused?: boolean };
   const items = shown.map(g => {
     const n = counts[g], on = filter === g, needs = g === "needs" && n > 0;
-    const pill = (st: St) => ({ flexDirection: "row" as const, alignItems: "center" as const, gap: 4, height: touch ? BADGE_PILL : 20, paddingHorizontal: touch ? 9 : 7, borderRadius: 999, borderWidth: 1,
+    const pill = (st: St) => ({ flexDirection: "row" as const, alignItems: "center" as const, gap: 4, height: touch ? BADGE_PILL : 20, paddingHorizontal: touch ? 8 : 7, borderRadius: 999, borderWidth: 1,
       // The badge on is the one filled chip (inverted), so which filter is on reads at a glance; Needs you at rest keeps
       // only its amber number and a faint amber edge, quieter than the badge on.
       borderColor: on ? c.foreground : needs ? withAlpha(c.statusWarning, 0.3) : c.border,
@@ -509,7 +509,7 @@ export function StatusBadges({ theme, counts, filter, onFilter, touch }: { theme
   // and scrolls sideways; a fade marks each edge with more past it (nothing-hides-past-the-edge's visible sign).
   const left = edge.w > 0 && edge.x > 1, right = edge.w > 0 && edge.content - edge.x - edge.w > 1;
   return <View testID="follow-up-status-badges" accessibilityRole="toolbar" accessibilityLabel="Filter by status" style={{ marginHorizontal: -12, marginBottom: -BADGE_TUCK }}>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} scrollEventThrottle={32} style={Platform.OS === "web" ? edgeMask(left, right) : undefined} contentContainerStyle={{ flexDirection: "row", columnGap: 8, paddingHorizontal: 12 }}
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} scrollEventThrottle={32} style={Platform.OS === "web" ? edgeMask(left, right) : undefined} contentContainerStyle={{ flexDirection: "row", columnGap: 4, paddingHorizontal: 12 }}
       onLayout={e => { const w = e.nativeEvent.layout.width; setEdge(p => p.w === w ? p : { ...p, w }); }}
       onContentSizeChange={(content: number) => setEdge(p => p.content === content ? p : { ...p, content })}
       onScroll={e => { const x = e.nativeEvent.contentOffset.x; setEdge(p => p.x === x ? p : { ...p, x }); }}>{items}</ScrollView>

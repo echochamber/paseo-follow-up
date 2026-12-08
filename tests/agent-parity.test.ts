@@ -157,7 +157,7 @@ test("sidebar_sort: an agent sets one surface's order without moving the other",
   await assert.rejects(f.agent.run("a", "set_display", { values: { sidebar_sort: "loudest" } }), /sidebar_sort/);
 });
 
-test("header_button_opens (invariant 304): an agent reads the default and changes what the header button opens", async () => {
+test("header_button_opens (invariant 315): an agent reads the default and changes what the header button opens", async () => {
   const f = rpcFixture();
   const read = await f.agent.run("a", "display_settings", {}) as { values: { header_button_opens: string }; header_button_opens: string[] };
   assert.equal(read.values.header_button_opens, "view");

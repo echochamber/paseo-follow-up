@@ -1,5 +1,5 @@
 /**
- * Invariant 304 (`header-button-opens-what-settings-say`): the workspace header's Follow-up button opens what Display
+ * Invariant 315 (`header-button-opens-what-settings-say`): the workspace header's Follow-up button opens what Display
  * `header_button_opens` says, and a second press goes back (the tab) or hides the side panel, as Paseo's own side panel
  * button does. Without Paseo 0.19's layout handle every press opens, as before.
  */

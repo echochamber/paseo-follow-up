@@ -101,7 +101,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
-| Agent tools and agent parity | `server/mcp.mjs`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
+| Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
 | Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
@@ -111,7 +111,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
-| The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
+| The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `shared/composer-text.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
@@ -209,6 +209,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      workspace, a tick saves and runs `onChanged` once (`Store.batch`), an untouched workspace isn't copied or
      re-checked, and a save validates only changed workspaces. Per-tick work never scales with workspaces × agents.
      See [docs/architecture.md](docs/architecture.md); guarded by `tests/tick-copies.test.ts` and `test:scale`.
+   - **Start-up commits once** (`start-up-commits-once`): the worker's start-up mutations (recovery, every one-time
+     migration, history pruning) run inside one `Store.batch`, so state.json is scheduled and `onChanged` (scopes for
+     every workspace, the inbox's questions pass, the feeds) runs once for all of them, never once per migration. A
+     host that hasn't run them (an upgrade, and every cold start of `test:scale`'s seed, which records none) otherwise
+     pays a whole commit per migration in the start-up peak. 2026-12-06/07: two new migrations (drop-unsent-answers,
+     the pointer fold) moved CI's judged peak 328 → 333-334 MB; a seed that already recorded one read 5 MB lower on the
+     same code. Guarded by `tests/start-up-commits-once.test.ts` and `test:scale`.
    - **A nudge costs its workspace** (`a-nudge-costs-its-workspace`): a nudge (turn end, action, tool) reads, observes
      and discovers only its workspaces. Discovery there rescans only their dirty agents, from the turn read already kept
      (`TurnTimeline.since`, no daemon request) or, without one, with the nudge's own read of that agent, so nothing is
@@ -1735,8 +1742,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    390×844, light and dark; writes `onboarding-<variant>.json`).
 
 120. **Release notes show what they're written with** (`release-notes-show-their-bold`). What's new and every
-   version's notes render a line's `**bold**` as semibold runs (`inlineRuns`, `shared/changelog.ts`), links read as
-   their label, and no markdown marker (`**`, a backtick) reaches the screen: not in a curated section, a bullets-only
+   version's notes render a line's `**bold**` as semibold runs (`inlineRuns`, `shared/changelog.ts`), an http(s)
+   `[label](url)` as a link run (`url`) that opens where it points, and no markdown marker (`**`, a backtick) reaches the screen: not in a curated section, a bullets-only
    note or a version's one-line preview. 2026-11-26, the developer: 2.4.0's bullets lead with bold, and What's new
    showed them as plain text; a bullets-only note would have shown the asterisks. 2.4.0 still showed them plain: the
    parser emitted the runs, but `follow.release-notes`' schema (`releaseNoteSchema`) didn't list them and zod dropped
@@ -1745,14 +1752,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    puts `system-ui` first, the VM's `system-ui` was a regular-only font (WenQuanYi Zen Hei), and fontconfig synthesizes
    bold only from 700, so every semibold on a phone render (headings and buttons too) drew regular. A render shows
    weight: the harness browser's fonts come from `scripts/harness-fonts.conf` (set by `harness()`), and screenshots
-   refuse to render when 600 draws like 400 (`fontWeightProblem`, `scripts/font-weights.mjs`).
+   refuse to render when 600 draws like 400 (`fontWeightProblem`, `scripts/font-weights.mjs`). 2026-12-08, the
+   developer: "the 2.7.0 release notes say 'More in the full changelog', but where's the link?": the parser reduced
+   every link to its label and a run had no field for the address, so a link the notes were written with reached the
+   screen as dead text (this invariant said "links read as their label"). A run carries what the line is written
+   with, its link included, and the schema carries the run.
    **The notes read like one feed** (`notes-read-like-one-feed`): What's new and the release notes are one scroll, like
    Paseo's own: every stable version's curated notes, newest first (`notesFeed`), each under a header row with its
    number, an Installed pill on the running version and its date, then its intro as the first paragraph and every
    bullet, heading and image. Nothing folds: no "Show all", no folded older versions, no "See all release notes". It
    opens at the newest; older versions are a scroll away. Betas never appear (they ship no curated notes). The full
-   changelog stays on the GitHub release pages, behind the header's open-in-browser icon (`releasesUrl`), the one URL
-   the notes open. 2026-11-26, the developer: "make the release notes more like paseo's own, so no need to open any
+   changelog stays on the GitHub release pages: every release behind the header's open-in-browser icon
+   (`releasesUrl`), each version's own behind its Full changelog link (invariant 313). The notes open those, and the
+   links a curated note is written with; a screenshot opens the image viewer, never a browser. 2026-11-26, the developer: "make the release notes more like paseo's own, so no need to open any
    section in it, just release number and changes and I can scroll em all". Guarded by `tests/changelog.test.ts`,
    `tests/native-render.test.ts`, `tests/image-viewer.test.ts` and `tests/harness-fonts.test.ts`.
 121. **A scheduled task arrives once, at its time** (`a-scheduled-task-arrives-once-at-its-time`). A task's trigger can
@@ -2018,7 +2030,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    pinned rows in their group). 2026-11-29, the developer: "show a small row above the Pinned workspaces, below the
    filter bar, of small badges for each status". On a phone the badges are one row (Needs you first, the list's order,
    zero counts hidden as before) that scrolls sideways under an edge fade on each side with more (`EdgeFade`,
-   `client/kit.tsx`; on web a mask, since the drawer's ground is no theme colour), each a 24 pill in a 44 touch box; the filter draws 40 tall in its 44 target (`FILTER_BOX`) and the
+   `client/kit.tsx`; on web a mask, since the drawer's ground is no theme colour), with 4 px gaps and 8 px side padding,
+   each a 24 pill in a 44 touch box grown vertically only, so adjacent targets never overlap; the filter draws 40 tall in its 44 target (`FILTER_BOX`) and the
    bar's padding is 4, so the first workspace row sits 56 px higher. The desktop sidebar still wraps. 2026-12-06, the
    developer on beta.24's phone: the badges wrapped to two rows with a big gap, "vertical space is very important… make
    them fit in one row". Guarded by `tests/home-arrange.test.ts`, `tests/status-badges.test.ts` and
@@ -2608,7 +2621,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 199. **Follow-up's text follows its own language** (`follow-up-text-follows-its-language`). Every converted UI string
    (phase 1: the moves Sign off, Sign off & next, Later and its times, wherever they render: the pill, Home's pane head
    and phone dock, Catch up, the row menu, ⌘K; and the Language setting) comes from one layer, `shared/i18n.ts`, in
-   the language Display `language` picks: Same as Paseo (the default) reads the app's language from the SDK, any
+   the language Display `language` picks: Same as Paseo (the default) reads the app's language from the host's
+   `client.i18n` (never a host hook, invariant 303), any
    other choice is Follow-up's alone, so a language Paseo doesn't offer can still ship. A lookup falls back key by key
    to English and never shows a raw key; resources keep the SDK's `defineTranslations` shape; a word with several
    meanings has a key per meaning; agent-facing text stays English. Settings shows the Language row only once a second language ships
@@ -2631,7 +2645,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`keepInPlace`) reading "Sending … [Undo]", then "Sent"; that row's Undo is the only one on every surface (no toast
    over the list; Ctrl+Z still undoes). In the new workspace view (invariant 220) each index Needs-you question row
    carries the same line (`needChips`, on `needsEntries`' rows: no row or count of its own, invariant 224); its Read
-   opens the row in the reader. A line draws no chip until it is measured. 2026-12-02, the developer on the 11-29 chips: "you see a small
+   opens the row in the reader. A line draws no chip until it is measured. **A whole label is never capped**
+   (`a-whole-label-is-never-capped`): a pick `fitChips` gives room for its whole label is `whole` and draws at its own
+   width (no `maxWidth`), so the glyph estimate (0.64 em, which undercounts capitals and wide glyphs) never decides
+   whether a short label clips; only a label the fit cuts is capped, and a 3-letter answer never is. 2026-12-07: the
+   recommended "CSV" drew "A C…" on Home's row and in the panel with room to spare. 2026-12-02, the developer on the 11-29 chips: "you see a small
    snippet of text for the question and the answers ... For this to be usable it needs to actually give the full info
    to the user, a lot of the time we have large questions with lots of text." Guarded by `tests/needs-you-chips.test.ts`
    (rules, the fit at phone and sidebar widths, the pin, the phone's Undo, the index) and `tests/home-cost.test.ts`
@@ -2807,15 +2825,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/harness-browser.test.ts` (the key and value Paseo reads, every context and page, and a scan for any script
    that launches Chromium itself) ([docs/testing.md](docs/testing.md#rules-for-harness-daemons)).
 
-220. **The new workspace view is the default and never costs more** (`new-view-is-the-default`). Since 2.7.0 the
+220. **The new workspace view is an opt-in beta and never costs more** (`new-view-is-an-opt-in-beta`). The
    index-and-reader view (`client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`;
-   [docs/client.md](docs/client.md#the-new-workspace-view)) draws for everyone unless the Display field
-   `use_previous_workspace_view` is on (default off; unset or unreadable reads off, invariant 7; `set_display` sets
-   it), which brings back the previous view for one version: Settings says so, and the next version removes it. Every
-   reader asks `newViewOn` (`shared/display.ts`). The 2.7 betas' opt-in `enable_new_workspace_view` is never read
-   (zod drops it), since every install that never touched it saved false: a fresh install, an update with it stored
-   false and one with it true all get the new view (2026-12-06, Q238 = A). With the previous view on, `WorkspaceView`
-   draws exactly what it drew before. Opening the view and
+   [docs/client.md](docs/client.md#the-new-workspace-view-beta)) draws only while the Display field
+   `enable_workspace_view_beta` is on: Settings → Chats & display → **New workspace view (beta)**, off by default
+   (unset or unreadable reads off, invariant 7; `set_display` sets it). Every reader asks `newViewOn`
+   (`shared/display.ts`). Neither key the 2.7 betas stored is read (zod drops both): `enable_new_workspace_view` was
+   saved false when never touched, then `use_previous_workspace_view` false when never touched meant the new view, so
+   no stored value tells a choice apart (2026-12-07, the developer: "make it beta again and not the default";
+   supersedes Q238). Off, `WorkspaceView` draws exactly what it drew before. Opening the view and
    a new question arriving draw no more texts or views and make no more reads than the previous view on the same packed
    workspace (`tests/support/view-r-cost.ts`; 2026-12-03: tab 1440 open 243 texts · 244 views · 5 reads against
    296 · 572 · 8, side panel 440 92 · 103 · 5 against 297 · 536 · 8). Every section of the index folds from its header
@@ -2858,10 +2876,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    sidebar said Answer over "Nothing needs you right now". Guarded by `tests/view-r.test.ts`.
 225. **The panel is Needs you and a dock** (`the-panel-is-needs-you-and-a-dock`). In the new view on a narrow surface
    (the side panel, a phone), the header is two short lines whose status keeps every number ("3/20 merged") and puts
-   what waits first, then the dock: five one-line tiles in two rows in the index's order (Resources, Cards; Agents,
+   what waits first, then the dock: five tiles in two rows in the index's order (Resources, Cards; Agents,
    PRs, Tasks; `dockTiles`, `shared/view-r.ts`, invariant 272) that never move, appear or drop with a count; the count
    and the most urgent state change in place. Resources is the one exception: with nothing pinned it reads "Resources ·
-   2 found", muted, still first; with nothing pinned or found there is no Resources tile. Under them the goal on one line, then Needs you filling what is left:
+   2 found", muted, still first; with nothing pinned or found there is no Resources tile. A tile never cuts its name, count or
+   status: a row whose one-line words (measured) don't fit its width puts each status on a second line under the
+   name and count, wrapping rather than cut (`dockOneLine`); a row that fits stays one line (a wide side panel, a
+   phone's Resources · Cards). Guarded on the phone (360, 390, 412 px) and the side panel (1440 and wider) by
+   `dock words cut` in the view-r-panel renders. Under them the goal on one line, then Needs you filling what is left:
    every entry that fits its height and "N more" (`fitCount`), so at rest the panel never scrolls. A tile opens its list
    in Needs you's place under the view's one plain Back (invariant 270); a stack row opens its PRs in place and an
    agent row has its own Open chat. Nothing needs you is never a blank box: one line, then what is moving in the Agents
@@ -3391,8 +3413,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `shared/tab-showing.ts`: IntersectionObserver plus `offsetParent`, since a hidden tab or panel is `display: none`); no
    upstream API is needed. The tab lists what the panel lists while handed over (`useIndexRows` with wide), so a pick
    names the same row; the column answers no keys (the tab beside it does). Phones, Home and a panel without the tab
-   open are unchanged. Only the old view (Display `use_previous_workspace_view` on) has no column, so beside its tab the
-   panel still draws one line, its title and "Showing in the tab" (`ShowingInTab`); it goes with that switch.
+   open are unchanged. Only the previous view (the default; Display `enable_workspace_view_beta` off) has no column, so beside its tab the
+   panel still draws one line, its title and "Showing in the tab" (`ShowingInTab`); it goes when the new view stops being a beta.
    2026-12-06, the developer: "Showing in the tab" wasted the sidebar (reported at narrow width); the panel should show
    the view's column and drive the tab. This replaces invariant 135's one-line rule (Q198). Guarded by
    `tests/panel-drives-tab.test.ts`, `tests/side-panel-one-line.test.ts` and
@@ -3593,7 +3615,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    189), and both report to the drop log (`section` `catch-up`). 2026-12-06, the developer on 2.7.0-beta.24 in the
    Android app: Catch up showed only "Plugin failed: Cannot convert undefined value to object" while web drew the same
    deck; the throw didn't reproduce on fictional data (the native stand-in, and Hermes 0.13 with block scoping off), so
-   the boundaries' drop reports name it next time. Guarded by `tests/hermes-sees-what-v8-sees.test.ts` (the built
+   the boundaries' drop reports name it next time. They did: 2026-12-07, beta.28 in the Android app, question cards read
+   "Cannot read property 'includes' of undefined", because the asking agent's composer came with no `prompt` though Paseo
+   types it a string. So a host composer is typed as the host may really hand it over (`prompt` unknown,
+   `shared/composer-text.ts`): every read of its text goes through `composerText` (`""` when missing), and a composer
+   whose text isn't a string counts as no composer (Put in chat falls back to Copy, the reply box keeps its own words;
+   `tests/composer-text.test.ts`, which also fails on a bare `.prompt` read in the client). Guarded by `tests/hermes-sees-what-v8-sees.test.ts` (the built
    entry has no `let` or `const`, imports only Paseo's externals, and is built at pack time; `CLIENT_EXTERNALS` equals the list the installed Paseo's compiler reads, `compileTarget` in its `compiler-build.js`, so a change there fails CI) and
    `tests/catch-up-phone.test.ts` (the whole Catch up deck under the native stand-in; a card that throws is one line
    with Skip, reported, and the deck goes on; the inbox's rows keep one identity while it is off).
@@ -3612,7 +3639,165 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`HISTORY_KEPT`) held. The workspace view still lists every open item. 2026-12-07 (#570): a contributor's Later hid a
    question while the main agent worked, a put-off question was dealt through a linked brief, and a removed question's
    old options came back once 30 newer questions cut it from the screen. Guarded by `tests/needs-you-eligibility.test.ts`.
-304. **The header button opens what Settings says** (`header-button-opens-what-settings-say`). The Follow-up button in a
+301. **Wide screens use their width** (`wide-screens-use-their-width`). On a large monitor (2000×1050 and up) the spare
+   width goes to more columns, never to longer lines or an empty band: no empty band wider than one pane (the 380 px
+   index, `PANE_PX`), and running text keeps its measure (`MEASURE_PX`, 680 px, about 90 characters). The workspace
+   view's reader: a question gets its columns from `WIDE_MIN` (its text at the measure, the answers at 440-480 px,
+   the note unfolded) and from `BESIDE_MIN` its context in a third column (the note whole, links, the PR, More
+   context's ask open until closed); a card reads up to `READER_CARD_MAX` with its reply box beside it; other pages
+   keep `READER_TEXT_MAX` (`shared/question-layout.ts`, `questionColumns`). The index is 380 px from a 1600 px view. 1440
+   and narrower read as before. `scripts/screenshots.mjs` shoots every desktop shot again at each `--wide` size
+   (default 2000×1050; `-w<width>` names), so every render check sees a wide screen. A wide copy's checks measure the window it is drawn in
+   (`scrollsSideways`, never a size constant) and its log lines carry its width (`[shots w2000]`): 2026-12-07, ov-tab's
+   2000 copy logged "FAIL scrolls sideways" against the 1440 constant, read as a 1440 failure. 2026-12-07, the developer on a
+   2000×1050 window: the reader was capped and left-aligned, then a ~500 px empty band, then the column, the page
+   empty from a third of the way down and the question's context still behind More: "redesign all the screens to look
+   their best on a large screen". Guarded by `tests/wide-screens.test.ts` (fails on 2.7.0-beta.29) and the
+   `wide-screens-use-their-width` status invariant; renders: `scripts/screenshots.mjs --only view-r --wide
+   2000x1050,2560x1440`.
+
+302. **A pointer ask is its question** (`a-pointer-ask-is-its-question`). A `needs_you` ask that only points at the
+   workspace's open questions ("Waiting on your answer to Q30") is those questions: the worker records it as
+   `questions: [...]` would (`pointedQuestions` in `shared/questions.ts`, run by `needsYouQuestions`), kind decision, so
+   invariant 300's linked-brief rule shows the question once in the brief's place and time on Home, the sidebar, both
+   Catch up decks, the workspace view and the chat card, counted once, and answering it settles the brief
+   (`briefQuestionsEvent`). Only the one-line ask is read: a word beyond pointing ("Answer Q30, then merge #12") keeps
+   the card as written, with the question its own item (two asks, two counts); links and context never count. An id
+   that isn't open (answered, withdrawn, dismissed, never stored) is plain text and never folds. A pointer brief stored before this rule folds once on install (`POINTER_FOLD_MIGRATION`, `Inbox.foldPointers`,
+   `foldPointerBrief`), in the inbox and the chat card. The tool text already
+   said to use `questions`, and agents still wrote the pointer, so the fold is the server's. 2026-12-07, the developer:
+   a review card titled "Waiting on your answer to Q30", with a PR's chips and Open PR, sat apart from Q30 ("why don't
+   just bump the question?"). Guarded by `tests/needs-you-pointer.test.ts` and `INVARIANTS`.
+
+303. **Every hook runs every render** (`every-hook-runs-every-render`). No client hook call sits inside a `try` block,
+   and none sits behind a condition that can change while a component is mounted (invariant 277 covers early returns; a
+   check fixed for the app's lifetime, such as "this Paseo has `useComposers`", is fine). React matches hooks by call
+   order, so a hook that throws part-way and is caught leaves the component with a different number of hooks on the
+   next render, and every later hook reads another hook's slot. 2026-12-07, the developer on 2.7.0-beta.30 in the Paseo
+   Android app: Catch up's first card read "This card couldn't be shown · Cannot convert undefined value to object",
+   thrown in React's `updateMemo` under `useText` (CardViewBody's first line). Hermes words `undefined[1]` exactly so:
+   `updateMemo` read `prevState[1]` from a slot holding undefined. `useAppLocale` called the SDK's `useTranslation`
+   inside try/catch. It now reads the app's language from the host's `client.i18n` through `useSyncExternalStore`
+   (`setAppLocaleSource`, English when absent), and `useComposer` (`client/composers.ts`) calls the host's
+   `useComposers` unconditionally. Every Paseo surface is inside that hook's provider, the same one `useRpc` needs, so
+   a throw from it goes to the surface's boundary. Guarded by `tests/hooks-every-render.test.ts`: a card through
+   `useText` draws on three renders when the host's `useTranslation` throws on the first one, either after its first
+   slot or before any; Same as Paseo follows `client.i18n` live; and a scan of `client/` and `index.client.tsx`
+   (`tests/support/hook-calls.ts`, `@babel/parser`) fails on any hook called inside a `try`.
+
+305. **An answered change request is handled** (`an-answered-change-request-is-handled`). A change request with no
+   open thread (GitHub's `reviewDecision` CHANGES_REQUESTED) is the agent's to repair once: it stops being a repair when
+   the PR's head is a commit after the one the newest change request reviewed (`pushedSinceReview`, from
+   `Snapshot.changesRequested`, read from `latestReviews` for any author, a bot included), or when the agent acknowledged
+   a message carrying it (`changeRequestOnly` in `reconcile`'s delivered set: settled without waiting for a newer read;
+   the developer's Retry or Hand back to agent re-arms it, `taskRetries`),
+   until a NEW review (a newer `submittedAt`) arrives. Its task fingerprint is that review, never the head, so the
+   agent's own push doesn't make the same review new work. Open threads keep the read-after-acknowledgment rule and the
+   no-progress cap. A snapshot without the review's identity (older ones) still asks, and the PR row still says
+   "Changes requested". 2026-12-07: a review bot's CHANGES_REQUESTED on another org's PR stayed after the fix (new head,
+   reply, 0 threads), and "Use /fix-pr for … (changes requested)" went out three times in a day, each acknowledged
+   "nothing to fix". Guarded by `tests/answered-change-request.test.ts`.
+
+306. **A popover pads and scrolls on every Paseo** (`popover-pads-and-scrolls-on-every-paseo`). Paseo 0.20 hands
+   plugin popovers a raw canvas (getpaseo/paseo#12088): no 12px padding, no scroller, a desktop popover capped at
+   440px, a phone sheet at 80% of the screen. Older Paseo still pads and scrolls the body. Every host popover (today
+   the composer pill, `client/pill.tsx`) draws in the kit's `popover-canvas`, vendored at `client/popover-canvas` (never
+   edited; the kit isn't installed, and CI's `vendored-kit-matches-its-tag` step checks the copy against the kit tag its
+   header names). On 0.20+ it pads 12px, scrolls the body and
+   pins the footer; on older Paseo it passes the body through, so the padding never doubles. 2026-12-07, Paseo 0.20:
+   the pill's popover drew flush to its edges on desktop and phones. Paseo 0.20's New Tab launcher also lists every
+   parameterless workspace panel by title (#12327), so the side panel is titled "Follow-up side panel", apart from the
+   "Follow-up" tab. Guarded by `tests/popover-canvas.test.ts`.
+
+307. **A docked half scrolls on its own** (`a-docked-half-scrolls-on-its-own`). Every pane split into a scrolling
+   part and a part docked under it (`DockedPane`: a card with its question docked below, Catch up's phone bar and its
+   More context or Later sheet, Home's and the Overseer's dock, the side panel's, dialogs) bounds the dock to a share
+   of the pane (`dockMaxHeight` in `client/dock.ts`: 60 %, 85 % while a field in the dock has focus) and scrolls the
+   dock on its own when what it holds is taller, on the web and the native app. No dock caps its own height: a cap with
+   no scroller cuts off what is past it. 2026-12-07, the developer on 2.7.0-beta.33 in the Paseo Android app: in Catch
+   up a question's card link opened the card on top and the question docked under it, and a long question's options
+   and Send ran past the screen with no way to scroll to them. `DockedPane` drew the dock as a plain View and
+   `CardScreen` capped it at 420 px (360 on desktop). The workspace view's reader keeps its own rule (a sticky foot
+   inside the reader's scroller, `footPin`), and Catch up on desktop has no dock. Guarded by
+   `tests/dock-scrolls.test.ts` (the real `DockedPane` under the native stand-in: the last option and Send sit in the
+   dock's own scroller, the dock's frame is capped at its share; no dock in `CardScreen` sets a `maxHeight`) and
+   `scripts/screenshots.mjs --only split-scroll` (Catch up at 390×844 and 390×640, light and dark: the card link opens
+   the split, and scrolling the question's half brings its last option and Send fully on screen).
+
+308. **Every Catch up key acts** (`every-catch-up-key-acts`). The keys sheet (S) lists only keys that do something:
+   every `CATCH_UP_KEYS` action (`shared/catch-up.ts`) has a case in the screen's key handler (`client/catch-up.tsx`),
+   and a case gives up only when the control it presses isn't on the card (or the host lacks dictation, which the
+   sheet's `needs` already filters), never on a deck count the deck can't reach. A move that can't act is removed, not
+   listed. 2026-12-07: since Catch up dealt one card per Needs-you row (2026-12-04), `groupOf(cardKey)` is that row, so
+   every group held one card and Skip workspace (the card's top-right button, ⇧J, the phone's "Skip workspace · N
+   cards" peek) could never act while the sheet listed ⇧J. 2.7.1 removed it; the phone's left swipe skips the card, as
+   J does (`applySwipe`). Guarded by `tests/catch-up-keys.test.ts` (fails on 2.7.0-rc.0).
+
+309. **A clock stepping back never freezes a cache** (`a-clock-stepping-back-never-freezes-a-cache`). Every cached
+   reading's age in `server/` goes through `cacheAge(now, x.at)` (`shared/cache-age.ts`): a reading stamped after now
+   (an NTP correction, a VM resumed from a snapshot) is infinitely old, so it is stale and read again, never kept
+   "fresh" for as long as the clock stepped back. 2026-12-07: `Inbox.list` refreshed Paseo's directory only when
+   `now - cache.at > LIST_FRESH_MS`, so after a step back the agent list froze until the clock caught up; the same
+   pattern held in about 20 other caches and backoffs (usage, onboarding, PR workflow, the daemon's gates, the turn
+   reads). Guarded by `tests/cache-age.test.ts` (a scan of `server/` for a bare `now - x.at` compared with a limit) and
+   `tests/rpc-cached.test.ts` (Inbox.list after the clock steps back an hour; both fail on 2.7.0-rc.0).
+
+310. **Outside code waits for the developer** (`outside-code-waits-for-the-developer`). Agent parity stays (an agent
+   can ask for every action the developer can click), but an action that installs, updates, downloads or starts code
+   from outside Follow-up runs only on the developer's Approve. The one list is `OUTSIDE_CODE` in `shared/approvals.ts`,
+   keyed by RPC: `follow.set-up-send-to-paseo` (install and turn-on), `follow.install-update`, `follow.retry-move`, and
+   `follow.set-updates` when it turns on mode auto or channel beta. The agent tool's dry run says what and from where;
+   its confirm files a request (`server/approvals.ts`) shown as a Home-level Needs-you row with Approve and Decline
+   (`client/alert-rows.tsx`), and runs nothing. Approve runs it once as the asking agent; Decline drops it;
+   `follow.approval-act` refuses any caller but the developer. The worker's RPC bridge (`server/rpc-bridge.ts`) refuses
+   an agent's direct call to any listed RPC, so no other path skips the request. The developer's own buttons run
+   directly, as before. A new RPC that installs or starts code joins `OUTSIDE_CODE`. 2026-12-07, Paseo's plugin review
+   of 2.7.0: the agent that planned "install Send to Paseo" could confirm it itself, which installed and started the
+   `send-to-paseo` npm package with no action by the developer. Guarded by `tests/agent-install-approval.test.ts`.
+
+311. **The brief counts and lists what Needs you lists** (`the-brief-counts-and-lists-what-needs-you-lists`). Home's brief pane headline
+   (and `daily_brief`'s, from the same `briefPane`) starts where Needs you starts and counts the same rows: Home-level
+   rows with no workspace (another plugin's ask, an agent's request for approval, an issue nobody's on; `raisedLeads`,
+   in the order they head the group) lead it ("Start with Disk at 97%. It's urgent."), then the first workspace row, and
+   "N other things after that" is the strip's one Needs-you number. It never says "Nothing needs you" while Needs you
+   counts a row; a count it has no row for reads "1 thing needs you." 2026-12-07, renders of an agent's approval
+   request: the strip read "1 Needs you" and listed the row while the pane said "Nothing needs you.", since `briefPane`
+   read workspace rows only. The brief's Needs you today list (phones, `daily_brief`; `dailyBrief`) lists the same rows
+   in the same order: Home-level rows first (other plugins' asks and approval requests as Home holds them, then issues
+   nobody's on), then the workspace rows, so its lines plus "+N more" equal the headline's count. `dailyBrief` takes the
+   `alerts` as a required input, so no caller can leave them out; an approval request's line names tool `none` (only the
+   developer acts). Same day: the list had left out other plugins' asks and approval requests. Guarded by
+   `tests/brief-counts-raised.test.ts`.
+
+312. **Daemon clients use the local credential** (`daemon-clients-use-the-local-credential`). Every `DaemonClient`
+   Follow-up builds (the worker, the standalone bridge, the update watchdog's install and move via `jobClientOptions`)
+   takes its auth from `daemonAuth` (`server/daemon-url.mjs`), in this order: an explicit password (`PASEO_PASSWORD`,
+   `PASEO_PASSWORD_FILE`), then `$PASEO_HOME/local-credential`, then the legacy `~/paseo-hub/secrets/daemon-password`,
+   so a stale legacy file never shadows a working token. The token is read at each connect and sent only while that
+   home's `paseo.pid` says its daemon listens at the address being dialled (`localCredentialFor`), stricter than
+   Paseo's `normalizeLoopbackToLocalhost` because another process can own the same port elsewhere. TCP matches only a
+   numeric host in the same family: itself, or `0.0.0.0` for `127.0.0.1` and `::` for `::1` (no hostname, no
+   cross-family); ports compare by value (ws's default is 80; `wss` never matches). A socket matches only the absolute
+   path the lock records, taken literally, and only when the path `ws` dials (it re-parses the URL, the dialled `~`
+   expanded to the user's home) is that path. A changed `daemon.listen`, a blank, relative or missing lock, a bare
+   number (Paseo writes TCP as host:port, so that's a relative socket's name) or a `PASEO_DAEMON_URL` elsewhere gets
+   no token. Paseo rewrites the token at every start and deletes it at stop, and
+   each connect re-reads it, so the next connection picks up a rotated token; a token that is stale while Paseo runs
+   (an old file restored) shadows the legacy file until the file changes or Paseo restarts. The watchdog's job carries
+   the home and passwords (`auth`), never the token. Guarded by `tests/daemon-clients.test.ts` (the hello the worker,
+   the generated bridge, the install and the move each send, on their own listener, across the listener and password
+   cases; the sweep of every `DaemonClient` the plugin builds).
+313. **Every version links its full changelog** (`every-version-links-its-full-changelog`). In What's new and the
+   release notes every version ends in one Full changelog link to its own GitHub release
+   (`versionReleaseUrl(releases, tag)`, `<releasesUrl>/tag/v<tag>`), added by the code for every stable version, and
+   for an rc while it runs or is on offer to its own tag (`FeedNote.tag`, `notesFeed`'s `offered`), because X.Y.Z's
+   page doesn't exist until X.Y.Z ships. No release pages known (`releases` null): no link. Nobody writes one by
+   hand: check:notes refuses a curated line that links a release page or says "More in the full changelog"
+   (`handChangelogLink`, `scripts/release-notes.mjs`), which would show twice and, on the GitHub release itself, link
+   to itself. 2026-12-08, the developer: "Maybe put that in every version mechanically, so the user could go the the
+   full release notes if he wanted"; 2.6.0 and 2.7.0 had hand-written lines, which showed as dead text (invariant 120),
+   and other versions had none. Guarded by `tests/changelog.test.ts` and `tests/native-render.test.ts`.
+315. **The header button opens what Settings says** (`header-button-opens-what-settings-say`). The Follow-up button in a
    workspace's header opens the target Display `header_button_opens` names, read at press time: `view` (the default;
    unset or unknown reads it, invariant 7) the workspace view's main-area tab, `side` the side panel beside the chat.
    A second press does what Paseo's own side panel button does: `side` hides the side panel while Follow-up is the tab
@@ -3675,11 +3860,16 @@ up-to-date image is always to hand. It stays out of the npm package; the README'
 
 See [docs/releasing.md](docs/releasing.md). In short:
 
-- **A release needs Tom's manual permission, every time.** No agent releases on its own. Features and fixes ship to a
-  beta by default (`X.Y.Z-beta.N`, npm `beta` dist-tag). Anything else needs Tom's explicit OK for that exact version
-  before it's tagged: an rc (`2.0.0-rc.0`), a stable version, npm `latest`, or a hotfix (a hotfix skips the beta, not
-  the permission). Ask him for the exact version (see Versioning), and quote his OK in the release commit body or the
-  annotated tag. His OK covers that version only: a different number needs a new OK.
+- **A release needs Tom's permission; what counts as it depends on the kind** (Tom, 2026-12-08: "Please don't
+  release minor version before me approving the release notes in an rc" / "patch versions are fine, I trust you").
+  No agent releases outside these rules. Features and fixes ship to a beta by default (`X.Y.Z-beta.N`, npm `beta`
+  dist-tag); betas need no ask.
+  - **A minor or major stable** (`X.Y.0`) ships only after an rc (`X.Y.0-rc.N`) carried its final curated notes, was
+    installed, and Tom approved those notes. Cut the rc, install it, tell him, and wait. His OK naming the version is
+    not enough on its own. Quote his approval of the notes in the release commit body or the annotated tag.
+  - **A patch** (fixes only) needs no per-version ask: beta first, then tell Tom it shipped. A stable hotfix is a
+    patch too and needs no ask either (Tom, 2026-12-05: "If it's not that hard I give you perms to release a patch by yourself"); it may skip its own beta when the fixed code already ran live in a beta.
+    Tell Tom after it ships.
 - A PR that changes something users see adds `changes/<branch>.md` (rules in `changes/README.md`).
 - The orchestrator (Tom, or the coordinating agent he runs releases from), not the feature PR, runs
   `npm run release:notes <version>`, then bumps the version in the same release commit, tags `vX.Y.Z`, and lets the
@@ -3697,8 +3887,8 @@ See [docs/releasing.md](docs/releasing.md). In short:
 - **A stable hotfix ships from the last stable tag** (invariant 156, docs/releasing.md "Stable hotfix"): a
   `release/vX.Y.Z` branch from that tag, `git cherry-pick -x` of the approved `main` commits (plus `main`'s
   two workflow files while the tag predates them), curated patch notes and the bump in the release commit, `vX.Y.Z`
-  tagged on the branch after Tom's OK naming the version. `latest` moves; `beta` stays. Then a small PR on `main` adds
-  the hotfix's CHANGELOG section and removes the shipped fragment.
+  tagged on the branch (a patch, so no ask; tell Tom after it ships). `latest` moves; `beta` stays. Then a small PR on `main` adds the hotfix's CHANGELOG section and removes the
+  shipped fragment.
 
 ### Versioning
 
@@ -3713,8 +3903,9 @@ Pick the version right before the release, never by keeping the betas' number:
 
 1. `npm run release:version` prints the next stable version and why. It counts from the newest stable section:
    a pending `changes/feat-*.md` makes a minor, and anything else a patch.
-2. Ask Tom for that exact version, with the reason. Nothing that isn't a beta (a stable, an rc, a hotfix) is ever cut
-   without his OK, and his OK names the version.
+2. A minor or major: cut its rc with the final curated notes, install it, and ask Tom to approve those notes; the
+   stable waits for that approval (How releases work). A patch, a stable hotfix included, needs no ask; tell Tom it
+   shipped.
 3. `npm run release:notes <version>` drafts the section. It refuses a patch while a feature note is pending
    (`--allow-features` only with Tom's OK). Never hand-write a version's section, and bump only in the release commit.
 
@@ -3736,7 +3927,8 @@ Guarded by `npm run check:notes` and `release:notes` (`scripts/release-notes.mjs
 - **Write for the person using Follow-up.** Name what they can now do or what stopped bothering them, in their words:
   no PR numbers, file names, internal terms (worker, RPC, store), or measurements nobody asked for.
 - **The full list stays collapsed.** `release:notes` puts every fragment in the `<details>` "Full changelog" block.
-  It shows on GitHub, never in the app, and doesn't count toward the limits above. Don't copy it into the curated part.
+  It shows on GitHub, never in the app, and doesn't count toward the limits above. Don't copy it into the curated part,
+  and don't link to it: What's new ends every version with its own Full changelog link (invariant 313).
 - **Fragments** follow `changes/README.md`: one to three plain bullets per PR, named after the branch (`feat-`,
   `fix-`, `perf-`), which is how `release:version` and `release:notes` tell a feature from a fix.
 

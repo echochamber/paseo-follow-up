@@ -1,1 +1,0 @@
-- A click on a question row's title opens it instead of answering it, phone options are easier to tap, and picking an option no longer blanks Home. "All pull requests, base to top" now reads "See all pull requests".

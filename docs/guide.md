@@ -26,7 +26,7 @@ The page checks GitHub and your agents (with the fix to copy for anything missin
 chats or uses your model usage: Follow-up's cards in chats, the composer pill, asking agents to state what they need,
 Trust bypass, following every workspace, auto-send, Summaries and AI priority. Each says what it costs. It ends with
 an optional card for Send to Paseo, which shows each pull request's workspace on GitHub and Graphite: one click
-installs its plugin, then you add the Chrome extension and pair it, and the card says which steps are done. Everything
+installs its plugin (the `send-to-paseo` package from npm, only after you click Install or approve an agent's request), then you add the Chrome extension and pair it, and the card says which steps are done. Everything
 else (how you ship PRs, who reviews, updates, other agents' models, where Follow-up shows) is in Settings, and the page
 says where. A fresh install's updates install on their own when no agent is busy; Settings → General changes that.
 Every switch is the same one Settings shows. Run it again from Settings → General → **Set up Follow-up again**.
@@ -152,7 +152,7 @@ show only in Settings → General.
 
 After an update that brings new release notes, Follow-up shows **What's new** once: every version's changes in one
 scroll, newest first, each with its date and an **Installed** tag on the one you run. Scroll down for older versions;
-the open-in-browser icon shows each version's full changelog on GitHub. Betas install quietly and don't appear there.
+each version ends with a **Full changelog** link to its GitHub release, and the open-in-browser icon opens every release. Betas install quietly and don't appear there.
 To stop it, turn off **Show What's new after updates** in Settings → General. Release notes are there too, and in
 [CHANGELOG.md](../CHANGELOG.md).
 

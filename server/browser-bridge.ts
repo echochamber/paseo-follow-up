@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { browserBatches, browserCommandSchema, type BrowserCommand, type BrowserPr, type BrowserResult } from "../shared/pr-actions";
+import { cacheAge } from "../shared/cache-age";
 
 type Pending = { command: BrowserCommand; clientId: string | null; timer: ReturnType<typeof setTimeout>; resolve: (r: BrowserResult) => void };
 export class BrowserBridge {
@@ -7,12 +8,12 @@ export class BrowserBridge {
   private pending = new Map<string, Pending>();
   private observations = new Map<string, { at: number; pr: BrowserPr }>();
   status(repo?: string) {
-    const ready = [...this.clients.values()].some(c => c.ready && c.repositories.length > 0 && (!repo || c.repositories.includes(repo.toLowerCase())) && Date.now() - c.at < 15_000);
+    const ready = [...this.clients.values()].some(c => c.ready && c.repositories.length > 0 && (!repo || c.repositories.includes(repo.toLowerCase())) && cacheAge(Date.now(), c.at) < 15_000);
     return { ready, reason: ready ? null : "Open Graphite in Chrome and grant this machine access to the repository in Send to Paseo settings." };
   }
   cached(repo: string, number: number, head: string): BrowserPr | null {
     const saved = this.observations.get(`${repo}#${number}`);
-    return saved && Date.now() - saved.at < 15_000 && saved.pr.head === head ? saved.pr : null;
+    return saved && cacheAge(Date.now(), saved.at) < 15_000 && saved.pr.head === head ? saved.pr : null;
   }
   exchange(clientId: string, ready: boolean, results: BrowserResult[], acceptJobs = true, repositories: string[] = []): { jobs: BrowserCommand[]; accepted: string[] } {
     const accepted: string[] = [];

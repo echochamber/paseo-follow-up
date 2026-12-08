@@ -244,6 +244,30 @@ test("What's new on a phone and on desktop: every version in one scroll, nothing
   }
   const { r } = await render(createElement(WhatsNewSheet, { open: true, name: "Follow-up", feed, releases: null, theme, compact: true, onClose: () => {} }));
   assert.equal(r!.root.findAll(n => n.props.accessibilityLabel === "Release notes on GitHub").length, 0, "no release pages known: no link");
+  assert.equal(r!.root.findAll(n => /full changelog on GitHub$/.test(String(n.props.accessibilityLabel))).length, 0, "nor a version's");
+});
+
+// every-version-links-its-full-changelog (invariant 313) and release-notes-show-their-bold (invariant 120): each
+// version ends in a link to its own GitHub release, and a link written in the notes opens where it points.
+test("What's new on a phone and on desktop: every version links its full changelog, and a written link opens", async () => {
+  const { WhatsNewSheet } = await import("../client/release-notes");
+  const { notesFeed, parseChangelog } = await import("../shared/changelog");
+  const log = parseChangelog("## 3.2.0 (2026-04-02)\n\nIntro, with the [guide](https://example.com/guide).\n\n- **New:** a thing.\n\n## 3.1.0 (2026-03-01)\n\n- See [the demo](https://example.com/demo).\n");
+  for (const compact of [true, false]) {
+    const opened: string[] = [];
+    const { r, error } = await render(createElement(WhatsNewSheet, { open: true, name: "Follow-up", feed: notesFeed(log, "3.2.0-rc.1"), releases: "https://github.com/example/app/releases", theme, compact, onClose: () => {}, openUrl: (u: string) => { opened.push(u); } }));
+    assert.equal(error, null, `crashed (${compact ? "phone" : "desktop"}): ${(error as Error)?.message}`);
+    // One node per control: the renderer lists a Pressable and the host views it renders under the same props.
+    const links = r!.root.findAll(n => /full changelog on GitHub$/.test(String(n.props.accessibilityLabel)) && typeof n.props.onPress === "function")
+      .filter((n, i, all) => all.findIndex(m => m.props.accessibilityLabel === n.props.accessibilityLabel) === i);
+    assert.deepEqual(links.map(n => n.props.accessibilityLabel), ["3.2.0-rc.1 full changelog on GitHub", "3.1.0 full changelog on GitHub"], "one per version, the running rc's own");
+    for (const l of links) await act(async () => { (l.props.onPress as () => void)(); });
+    const written = r!.root.findAll(n => n.type === "Text" && n.props.accessibilityRole === "link" && typeof n.props.onPress === "function")
+      .filter((n, i, all) => all.findIndex(m => m.props.children === n.props.children) === i);
+    assert.deepEqual(written.map(n => n.props.children), ["guide", "the demo"], "a link in an intro and in a bullet is a link");
+    for (const l of written) await act(async () => { (l.props.onPress as () => void)(); });
+    assert.deepEqual(opened, ["https://github.com/example/app/releases/tag/v3.2.0-rc.1", "https://github.com/example/app/releases/tag/v3.1.0", "https://example.com/guide", "https://example.com/demo"]);
+  }
 });
 
 // What an agent shows (docs/cards.md) on a phone: every block type at once, folded and open, its ⋯ menu, and the
@@ -326,4 +350,25 @@ test("another plugin's run on a phone renders under the phone's rules: the notic
   await act(async () => { (open.props.onPress as () => void)(); });
   assert.equal(opened, "main-agent", "opens the run's agent");
   assert.ok(r!.root.findAll(n => n.props.accessibilityLabel === "Answer Coupon stacking, Progress Q1").length, "the Progress question's Answer");
+});
+
+// Invariant 301: a wide reader opens More context by its layout. Opened that way it drafts nothing: no suggestion
+// picked, an empty field (its placeholder), and Ask the agent disabled, so nothing is sent or costs anything until the
+// developer chooses. 2026-12-07 review of #581: it opened with "I don't get it" picked and its message filled in.
+test("More context opened by a wide layout (blank) picks nothing and drafts nothing", async () => {
+  const asked: string[] = [];
+  const { r, error } = await render(createElement(MorePanel, { theme, compact: false, blank: true, onClose: () => {}, onAsk: async (words: string) => { asked.push(words); }, target: { kind: "workspace", workspaceId: "ws-blank-301" } }));
+  assert.equal(error, null, (error as Error)?.message);
+  const radios = r!.root.findAll(n => n.props.accessibilityRole === "radio" && typeof n.type !== "string");
+  assert.ok(radios.length > 0, "the suggestions are on screen");
+  assert.ok(radios.every(n => !(n.props.accessibilityState as { checked?: boolean } | undefined)?.checked), "no suggestion picked");
+  const field = r!.root.findAll(n => n.props.accessibilityLabel === "What do you want to know?" && "value" in n.props)[0];
+  assert.equal(field?.props.value, "", "the field starts empty");
+  const ask = r!.root.findAll(n => n.props.title === "Ask the agent")[0];
+  assert.equal(ask?.props.disabled, true, "Ask the agent waits for words");
+  assert.deepEqual(asked, [], "nothing asked");
+  // Pressed open (no `blank`), it still starts on "I don't get it", as on every surface.
+  const pressed = await render(createElement(MorePanel, { theme, compact: false, onClose: () => {}, onAsk: async () => {}, target: { kind: "workspace", workspaceId: "ws-pressed-301" } }));
+  const first = pressed.r!.root.findAll(n => n.props.accessibilityRole === "radio" && typeof n.type !== "string")[0];
+  assert.equal((first?.props.accessibilityState as { checked?: boolean }).checked, true);
 });

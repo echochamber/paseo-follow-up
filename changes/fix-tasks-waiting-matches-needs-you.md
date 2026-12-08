@@ -1,1 +1,0 @@
-- "Waiting on you" counts only what Needs you lists: an answered task reads "Answered · waits on the agent", and an unread answer to your question shows in the workspace's Needs you too.

@@ -76,3 +76,42 @@ export async function homeRow(page, title, { timeout = 15_000, failShot } = {}) 
     await page.waitForTimeout(250);
   }
 }
+
+/**
+ * Opens a workspace's Home row by its title, never its middle: a question row's one-click chips answer it, and once its
+ * options wrap onto two lines the row's centre lands on the first chip line (shared/row-chips.ts chipLineTop). A centre
+ * click there answered Billing retries' Q1 and emptied every later frame of its question (2026-12-06).
+ */
+export async function openHomeRow(page, title, options) {
+  const row = await homeRow(page, title, options);
+  const own = row.getByText(title, { exact: true }).first();
+  await ((await own.count()) ? own : row.getByText(title).first()).click();
+  return row;
+}
+
+/**
+ * Catch up's entry button, as either Home shows it (shared/catch-up.ts MODE): the numbered one on a phone ("Catch up on
+ * 3 asks that need you, one at a time") and the daily brief's plain one, desktop's only entry since 2026-12-01
+ * ("Catch up on what needs you, one at a time"). Every script opens Catch up through `openCatchUp`, never its own pattern:
+ * eight copies of the numbered pattern missed the plain button and timed out on every desktop Catch up (2026-12-07).
+ */
+export const CATCH_UP_ENTRY = /^Catch up on (\d+ asks? that need you|what needs you), one at a time$/;
+
+/**
+ * Clicks Catch up's entry on Home and waits for Catch up's heading. Fails within `timeout` naming the step and what it
+ * waited for, and the Catch up buttons that were on screen, instead of the click's bare 30-minute timeout.
+ */
+export async function openCatchUp(page, { timeout = 15_000, failShot, click = true } = {}) {
+  const entry = page.getByRole("button", { name: CATCH_UP_ENTRY }).filter({ visible: true }).first();
+  try { await entry.waitFor({ state: "visible", timeout }); }
+  catch {
+    if (failShot) await page.screenshot({ path: failShot }).catch(() => {});
+    const near = await page.getByRole("button", { name: /^Catch up/ }).evaluateAll(els => els.map(e => e.getAttribute("aria-label") || e.textContent)).catch(() => []);
+    throw new Error(`openCatchUp: no visible Catch up entry within ${timeout} ms (waited for a button named ${CATCH_UP_ENTRY}). Catch up buttons on the page: ${JSON.stringify(near)}. url=${page.url()}${failShot ? ` screenshot=${failShot}` : ""}`);
+  }
+  if (!click) return entry;
+  await entry.click({ timeout });
+  try { await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor({ timeout }); }
+  catch { throw new Error(`openCatchUp: clicked the entry but no Catch up heading showed within ${timeout} ms. url=${page.url()}`); }
+  return entry;
+}

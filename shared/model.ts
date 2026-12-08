@@ -42,6 +42,12 @@ export const snapshotSchema = z.object({
   head: z.string(), base: z.string(), trunk: z.string(), draft: z.boolean(),
   headBranch: z.string().default(""), graphiteMergeStatus: z.string().nullable().default(null),
   conflict: z.boolean(), reviewDecision: z.string(),
+  /**
+   * The newest CHANGES_REQUESTED review (any author, a bot included): when it was submitted and the commit it reviewed.
+   * A head past that commit, or an acknowledged repair carrying it, answers it until a newer one arrives (invariant 305,
+   * `reviewAsks`). Absent on older snapshots and when GitHub didn't say.
+   */
+  changesRequested: z.object({ at: z.string(), commit: z.string().nullable() }).nullable().optional(),
   reviewers: z.object({ author: z.string().nullable(), requested: z.array(z.string()), teams: z.array(z.string()), reviewed: z.array(z.string()), complete: z.boolean() }).optional(),
   mergeWhenReady: z.enum(["on", "off", "unknown"]).default("unknown"),
   threads: z.array(z.object({ id: z.string(), updatedAt: z.string() })),

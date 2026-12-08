@@ -827,24 +827,43 @@ const MOVE: Partial<Record<HeadlineKey, string>> = {
 };
 const keyOfWord = (word: string | null): HeadlineKey | null => (Object.entries(HEADLINE_WORD).find(([, w]) => w === word)?.[0] as HeadlineKey | undefined) ?? null;
 
+/**
+ * A Needs-you row with no workspace (another plugin's Home-level ask, an agent's request for approval, a raised issue):
+ * they head the Needs-you group, so the brief's headline starts with the first of them (invariant 311).
+ */
+export type RaisedLead = { title: string; urgent: boolean };
+/** Home-level rows as Needs you draws them: other plugins' asks (critical first, as given), then Nobody's on it. */
+export function raisedLeads(alerts: readonly { title: string; severity: string }[], nobody: readonly { title: string }[]): RaisedLead[] {
+  return [...alerts.map(a => ({ title: a.title, urgent: a.severity === "critical" })), ...nobody.map(n => ({ title: n.title, urgent: false }))];
+}
+
 /** Brief pane v0 (design §4): a headline that names the first move, the waiting note, what cleared, Done while away. */
 /** `counts`: Home's status counts as the list shows them (arrangedCounts), the one Needs-you number; absent, the model's own. */
-export function briefPane(input: { model: HomeModel; rows: InboxRow[]; tracked: Workspace[]; now: number; counts?: HomeCounts }): BriefPaneModel {
+/**
+ * Invariant 311 (the-brief-counts-and-lists-what-needs-you-lists): the headline counts exactly what Needs you lists, Home-level
+ * rows (`raised`, in the order they head the group) included, and never says "Nothing needs you" while it lists one.
+ */
+export function briefPane(input: { model: HomeModel; rows: InboxRow[]; tracked: Workspace[]; now: number; counts?: HomeCounts; raised?: readonly RaisedLead[] }): BriefPaneModel {
   const { model, rows, tracked, now } = input;
   const since = lastWorkdayEnd(now);
   const get = (id: HomeGroupId) => model.groups.find(g => g.id === id)?.items ?? [];
   const needs = get("needs"), sending = get("sending"), waiting = get("waiting");
   // invariant 240: "N running" counts every workspace with a running agent, whichever group it's in.
   const running = model.running ?? get("running").length;
-  const first = needs[0] ?? null;
+  const raised = input.raised ?? [];
+  // Home-level rows head the group, so the first of them is the first move; then the first workspace row.
+  const lead = raised[0];
+  const first = lead ? null : needs[0] ?? null;
+  // The one Needs-you number (invariant 249): the brief line beside this headline says the same count.
+  const total = Math.max(input.counts?.needs ?? homeCounts(model).needs, raised.length + needs.length);
+  const more = total > 1 ? ` ${plural(total - 1, "other thing", "other things")} after that.` : "";
   let headline: string;
-  if (first) {
+  if (lead) headline = `Start with ${lead.title.trim().replace(/[.?!:]+$/, "")}. ${lead.urgent ? "It's urgent." : "It needs you."}${more}`;
+  else if (first) {
     const key = keyOfWord(first.word);
-    // The one Needs-you number (invariant 249): the brief line beside this headline says the same count.
-    const total = input.counts?.needs ?? needs.length;
-    const more = total > 1 ? ` ${plural(total - 1, "other thing", "other things")} after that.` : "";
     headline = `Start with ${first.title}. ${(key && MOVE[key]) ?? "It needs you."}${more}`;
-  } else headline = sending.length || running
+  } else if (total > 0) headline = `${plural(total, "thing needs", "things need")} you.`;
+  else headline = sending.length || running
     ? `Nothing needs you. ${[running ? `${running} running` : "", sending.length ? `${sending.length} sending` : ""].filter(Boolean).join(", ")}.`
     : "Nothing needs you.";
   const oldestWait = waiting[0];
