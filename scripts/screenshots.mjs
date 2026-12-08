@@ -15228,11 +15228,17 @@ async function subagentsIdleShots({ shoot: shootAny, call, seeded }) {
       await page.setViewportSize(TAB);
       await page.getByText(spec.title, { exact: true }).first().click({ timeout: 30000 }); await page.waitForTimeout(1500);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.locator('[data-testid="follow-up-view-tab"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(2500);
+      await page.locator('[data-testid="follow-up-view-tab"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
       const head = index(page).getByRole("button", { name: /^Agents(,|$)/ }).first();
-      if (await head.getAttribute("aria-expanded") === "false") { await head.click(); await page.waitForTimeout(500); }
+      await head.waitFor({ timeout: 30_000 });
+      if (await head.getAttribute("aria-expanded") === "false") await head.click();
+      // Wait on the UI, not a sleep: the agents are in once "Main agent" shows; then the subagent row, bounded. With
+      // --si-before (main's code) the row is expected to be missing, so a timeout there records that instead of failing.
+      await index(page).getByText("Main agent", { exact: true }).first().waitFor({ timeout: 30_000 });
+      const subRow = index(page).getByRole("button", { name: /subagents? of Main agent$/ });
+      await subRow.first().waitFor({ timeout: argv.includes("--si-before") ? 10_000 : 30_000 }).catch(() => {});
       await page.mouse.move(720, 8); await page.waitForTimeout(500);
-      const subs = await index(page).getByRole("button", { name: /subagents? of Main agent$/ }).count();
+      const subs = await subRow.count();
       log(`subagents-idle ${theme}: "N subagents" rows under Main agent: ${subs}`);
       if (!subs && !argv.includes("--si-before")) throw new Error("si-agents-idle: no \"N subagents\" row under the idle main agent");
     });
