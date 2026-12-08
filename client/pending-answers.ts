@@ -32,17 +32,51 @@ export const CONFIRMED_KEEP_MS = 30_000;
 export const RELOAD_GRACE_MS = 20_000;
 export const RELOADED = "Follow-up was reloaded before Paseo confirmed it";
 
-const KEY = "follow-up:pending-answers";
+/**
+ * One localStorage key per answer (`shared-browser-storage-is-written-per-entry`). With two hosts on one page Paseo
+ * evaluates this module once per host, each copy with its own `entries`, over one localStorage: a copy writes and removes
+ * only the entries it changed, never its whole map, so neither drops the other host's answers in flight.
+ */
+const PREFIX = "follow-up:pending-answer:";
+/** Where 2.7.2 and earlier kept every answer as one map; read once, moved to per-answer keys. */
+const LEGACY_KEY = "follow-up:pending-answers";
 const DAY_MS = 24 * 3_600_000;
-type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void };
+type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem?(k: string): void; key?(i: number): string | null; length?: number };
 const storage = (): Store | null => { try { const s = (globalThis as { localStorage?: Store }).localStorage; return typeof s?.getItem === "function" ? s : null; } catch { return null; } };
+
+/** Every answer kept on this device, whichever host's copy wrote it. */
+function readKept(s: Store): Record<string, PendingAnswer> {
+  const kept: Record<string, PendingAnswer> = {};
+  const legacy = s.getItem(LEGACY_KEY);
+  let moved: Record<string, PendingAnswer> = {};
+  if (legacy) {
+    // The old map goes only once every answer in it is in its own key: a failed write keeps it for the next load.
+    let copied = true;
+    try { moved = JSON.parse(legacy) as Record<string, PendingAnswer>; } catch { moved = {}; }
+    for (const [k, p] of Object.entries(moved)) { try { s.setItem(PREFIX + k, JSON.stringify(p)); } catch { copied = false; } }
+    if (copied) s.removeItem?.(LEGACY_KEY);
+  }
+  for (let i = 0; i < (s.length ?? 0); i++) {
+    const k = s.key?.(i); if (!k?.startsWith(PREFIX)) continue;
+    try { kept[k.slice(PREFIX.length)] = JSON.parse(s.getItem(k) ?? "") as PendingAnswer; } catch { kept[k.slice(PREFIX.length)] = null as unknown as PendingAnswer; }
+  }
+  // An answer the old map held but no key does (its write failed) is still restored from the map.
+  for (const [k, p] of Object.entries(moved)) if (!(k in kept)) kept[k] = p;
+  return kept;
+}
+
+/** Removes the kept records `restore` dropped (expired, confirmed or unreadable), and only those. */
+function dropRejected(s: Store, kept: Record<string, PendingAnswer>, restored: Record<string, PendingAnswer>) {
+  for (const k of Object.keys(kept)) if (!(k in restored)) { try { s.removeItem?.(PREFIX + k); } catch { /* stays until the next load */ } }
+}
 
 let entries: Record<string, PendingAnswer> = (() => {
   try {
-    const raw = storage()?.getItem(KEY); const parsed = raw ? JSON.parse(raw) as Record<string, PendingAnswer> : {};
+    const s = storage(); if (!s) return {};
     // A reload mid-send: an entry without a reply stays in flight for RELOAD_GRACE_MS (expireReloaded), then not sent.
-    const now = Date.now();
-    return restore(parsed, now);
+    const kept = readKept(s); const restored = restore(kept, Date.now());
+    dropRejected(s, kept, restored);
+    return restored;
   } catch { return {}; }
 })();
 
@@ -66,10 +100,21 @@ function unsentAfterReload(p: PendingAnswer, why: string): PendingAnswer {
 }
 const listeners = new Set<() => void>();
 const key = (workspaceId: string, questionId: string) => `${workspaceId}/${questionId}`;
+/** Writes only the entries that changed from `entries` to `next` (added, replaced or removed). */
 function commit(next: Record<string, PendingAnswer>) {
-  entries = next;
-  try { storage()?.setItem(KEY, JSON.stringify(entries)); } catch { /* Memory still holds it. */ }
+  const before = entries; entries = next;
+  try {
+    const s = storage();
+    if (s) for (const k of new Set([...Object.keys(before), ...Object.keys(next)])) {
+      if (before[k] === next[k]) continue;
+      if (next[k]) s.setItem(PREFIX + k, JSON.stringify(next[k])); else s.removeItem?.(PREFIX + k);
+    }
+  } catch { /* Memory still holds it. */ }
   for (const l of listeners) l();
+}
+/** Whether the device still keeps this answer: another host's copy may have settled it since this copy read it. */
+function stillKept(k: string): boolean {
+  try { const s = storage(); return !s || s.getItem(PREFIX + k) != null; } catch { return true; }
 }
 
 export const pendingAnswer = (workspaceId: string, questionId: string): PendingAnswer | undefined => entries[key(workspaceId, questionId)];
@@ -105,7 +150,12 @@ export function settlePendingAnswers(keys: readonly string[]) {
 /** The entries a reload left in flight that never showed up in the server's copy come back as not sent. */
 export function expireReloaded(now = Date.now()) {
   const late = Object.entries(entries).filter(([, p]) => !p.error && !p.confirmed && !inFlightHere.has(p) && now - p.at >= RELOAD_GRACE_MS);
-  if (late.length) commit({ ...entries, ...Object.fromEntries(late.map(([k, p]) => [k, unsentAfterReload(p, RELOADED)])) });
+  if (!late.length) return;
+  // A reload reads every host's answers; one another host's copy settled meanwhile leaves, never comes back as not sent.
+  const gone = new Set(late.filter(([k]) => !stillKept(k)).map(([k]) => k));
+  const next = Object.fromEntries(Object.entries(entries).filter(([k]) => !gone.has(k)));
+  for (const [k, p] of late) if (!gone.has(k)) next[k] = unsentAfterReload(p, RELOADED);
+  commit(next);
 }
 /** Entries this page sent (their RPC is still running here); only the ones a reload carried over can expire. */
 const inFlightHere = new WeakSet<PendingAnswer>();

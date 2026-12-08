@@ -202,14 +202,14 @@ test("295: one source for agent state: a compacting main agent reads compacting 
   const ctx = { needs: [], cards: [], permissions: 0, brief: null };
   const w = workspace({ repo: "acme/shop", mainBusy: "compacting" } as never);
   for (const status of ["idle", "running"]) {
-    const rows = [{ agentId: w.mainAgentId, title: "Main", status, subagents: 0 }] as never[];
+    const rows = [{ agentId: w.mainAgentId, title: "Main", status }] as never[];
     const main = workspaceNow(w, rows, clock).find(n => n.role === "main")!;
     assert.equal(main.state.kind, "compacting", `${status}: the Overview's main agent row`);
     assert.equal(sectionSummary("agents", w, clock, { ...ctx, rows }).state, "1 compacting", `${status}: the index's Agents line says what the Overview says`);
   }
   const free = workspace({ repo: "acme/shop" });
-  assert.equal(sectionSummary("agents", free, clock, { ...ctx, rows: [{ agentId: free.mainAgentId, title: "Main", status: "idle", subagents: 0 }] as never[] }).state, "idle");
-  assert.equal(sectionSummary("agents", free, clock, { ...ctx, rows: [{ agentId: free.mainAgentId, title: "Main", status: "running", subagents: 2 }] as never[] }).state, "1 working · 2 subagents");
+  assert.equal(sectionSummary("agents", free, clock, { ...ctx, rows: [{ agentId: free.mainAgentId, title: "Main", status: "idle" }] as never[] }).state, "idle");
+  assert.equal(sectionSummary("agents", free, clock, { ...ctx, rows: [{ agentId: free.mainAgentId, title: "Main", status: "running" }] as never[], subagents: { [free.mainAgentId]: { live: 2, all: 2 } } }).state, "1 working · 2 subagents");
   const src = await readFile(new URL("../shared/view-r.ts", import.meta.url), "utf8");
   const agents = src.slice(src.indexOf('case "agents"'), src.indexOf('case "tasks"'));
   assert.match(agents, /workspaceNow\(/, "the Agents line counts the same lines the Overview draws");

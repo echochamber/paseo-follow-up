@@ -2841,8 +2841,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (click or Enter), per device (`useFold`, invariant 132), and folded keeps its count and most urgent state in words
    (`sectionSummary`). Guarded by `tests/view-r.test.ts`.
 221. **Agents are a tree, read without waking anyone** (`agents-as-a-tree`). An agent's subagents are Paseo's
-   parentAgentId links: the inbox row carries how many live ones it has (`subagents`, counted once per list from the
-   directory snapshot the worker holds), and opening its "N subagents" row reads `follow.agent-tree` (`Inbox.tree`,
+   parentAgentId links: `follow.inbox-list` carries how many live ones each agent has (`subagents`, counted once per
+   list from the directory snapshot the worker holds; invariant 316), and opening its "N subagents" row reads `follow.agent-tree` (`Inbox.tree`,
    `agentTree` in `server/inbox.ts`): every live descendant, nested to any depth, from the same snapshot. No daemon
    request and no timeline read (invariant 1); archived and background agents (invariant 9) aren't listed. Any
    subagent opens in the reader, whose Chat reads through `follow.agent-turn`. The "N subagents" row only folds and
@@ -3798,6 +3798,41 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    to itself. 2026-12-08, the developer: "Maybe put that in every version mechanically, so the user could go the the
    full release notes if he wanted"; 2.6.0 and 2.7.0 had hand-written lines, which showed as dead text (invariant 120),
    and other versions had none. Guarded by `tests/changelog.test.ts` and `tests/native-render.test.ts`.
+314. **Shared browser storage is written per entry** (`shared-browser-storage-is-written-per-entry`). Paseo evaluates
+   each host's client bundle on its own, so with two hosts on one page every Follow-up module runs twice, each copy with
+   its own memory, over one localStorage, sessionStorage and per-plugin device document. A module that keeps something
+   there writes only the entries it changed (a key per entry: pending answers `follow-up:pending-answer:<workspace>/<question>`,
+   answer drafts, reply drafts; or one value per key), never its whole in-memory map to one fixed key, and never brings
+   back an entry the storage no longer holds (the other copy settled it). The device document `follow-up-view` saves
+   only the keys a write changed, on top of the latest saved document, and reloads and tries again when a save is
+   refused (`documentSync`, `client/view-store.ts`). 2026-12-08 (the multi-host audit): both hosts' copies wrote their
+   whole pending-answers map to `follow-up:pending-answers`, so answering on one host dropped the other host's answer in
+   flight and a reload lost it; the view document was saved whole from each copy's own snapshot the same way. Guarded by
+   `tests/shared-browser-storage.test.ts` (each module loaded twice against one storage, and a scan for `setItem` on a
+   fixed key in `client/` and `shared/`).
+315. **A user-level file is shared by every daemon of the user** (`a-user-level-file-is-shared-by-every-daemon`). Two
+   Paseo daemons under one OS user (two `PASEO_HOME`s: a desktop-managed and a CLI daemon, a second test daemon) each run
+   a Follow-up worker, and both write the same user-level files: Claude Code's `settings.json` and every Codex home's
+   `hooks.json`. A worker adds and removes only its own entry there (the one that runs its own data dir's
+   `agent-hook.mjs`, either spelling) and 1.x's, never another daemon's (`reconcileHooks`, `server/agent-hooks.ts`), so
+   no start replaces another worker's hook and no stop removes it. Each hook therefore runs for every daemon's agents,
+   so the worker stamps every launch with its data dir (`FOLLOW_UP_DATA_DIR`, `withTools` in `index.server.ts`) and a
+   hook gives an agent stamped by another data dir nothing (`ownAgent`, `server/agent-hook.mjs`); an unstamped agent
+   (opened before the update) is served as before. Any new user-level write follows the same rule. The other user-level
+   writes are removals only (1.x's global MCP entries, `server/mcp-registrations.ts`), which every daemon agrees on.
+   2026-12-08 (the multi-host audit): each start dropped every Follow-up hook and added its own, so the last worker to
+   start won, the other daemon's agents ran a hook reading the wrong data dir (no workspace context, no turn-end nudge,
+   the wrong brief), and either stop removed both. Guarded by `tests/hooks-per-daemon.test.ts`.
+
+316. **A subagent count is the tree's** (`a-subagent-count-is-the-tree-s`). How many subagents an agent has doesn't
+   depend on its own run state, or on whether the Needs-you inbox is on. `follow.inbox-list` carries every agent's
+   counts apart from its rows (`subagents`: `live` and `all` per agent id, `subagentCounts` in `server/inbox.ts`, from
+   the directory snapshot and live status `follow.agent-tree` reads), and every surface that counts subagents reads
+   that map through `subagentsOf` (`shared/inbox.ts`): the Agents tab's "N subagents" and "Show all N" rows and the
+   Agents section's header (`sectionSummary`). An inbox row never carries a count: a row exists only while its agent is
+   flagged, running or signed off today. 2026-12-08, the developer, on 2.7.2: the Agents tab showed "Main agent" with
+   "19 subagents" while it ran; once it went idle the row vanished, not even Show all, though its subagents still ran,
+   and it came back on the main agent's next turn. Guarded by `tests/subagents-idle-parent.test.ts` and `INVARIANTS`.
 316. **Alike asks are one row** (`alike-asks-are-one-row`). Needs you lists what the developer has to act on, once per
    decision. Items of one kind that take the same action on the same target fold into one `group` row where the first
    of them stood ("Add alice and bob as reviewers on 18 PRs"), with one action that does all of them (each member's own

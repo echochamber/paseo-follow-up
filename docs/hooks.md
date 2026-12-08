@@ -11,6 +11,11 @@
 - **When it's written.** `AgentHooks.start()` rewrites `agent-hook.mjs` and the settings entries on every worker
   start (each plugin load or reload). `stop()` removes them at teardown.
 - **Reversible.** Entries end with `# paseo-follow-up-hook`, and `reconcileHooks` removes them.
+- **One entry per daemon** (invariant 315). Two Paseo daemons under one OS user share these files. Each worker adds
+  and removes only the entry that runs its own data dir's script, so both daemons' hooks stay installed side by side
+  and one stopping leaves the other's. Every agent launch carries `FOLLOW_UP_DATA_DIR` (the launching worker's data
+  dir), and a hook gives an agent stamped by another data dir nothing, so each agent hears from its own daemon's
+  Follow-up only.
 - **The same for every user.** When `plugin-data/follow-up` is under the home dir, the command spells the script
   from `$HOME`, so a settings file kept in a dotfiles repo and shared between machines reads the same everywhere
   and isn't rewritten on each one. A data dir outside the home dir keeps its absolute path.

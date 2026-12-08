@@ -13,7 +13,7 @@ import { decodeLastKnown, encodeLastKnown } from "./last-known";
 import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen, isOther, pointedQuestions, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
 import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
-import { endedPrs, finishOutlived, flagFate, newEntry, prEndEvent, REASONS, reduce, type InboxRow } from "./inbox";
+import { endedPrs, finishOutlived, flagFate, inboxRowSchema, newEntry, prEndEvent, REASONS, reduce, subagentsOf, type InboxRow } from "./inbox";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
 import { isDismissedNeed, liveLine, liveNeedItems, needsYou, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
@@ -168,6 +168,22 @@ export const INVARIANTS: Invariant[] = [
       const tasks = followUpObligations(w);
       const t = sectionSummary("tasks", w as never, now, { rows: [], needs: [], cards: [], permissions: 0, brief: null, tasks });
       if (t.count !== tasks.filter(o => !finishedTask(o)).length) return `the Tasks count says ${t.count}`;
+      return null;
+    },
+  },
+  {
+    id: "a-subagent-count-is-the-tree-s",
+    why: "2026-12-08, the developer, on 2.7.2's Agents tab: \"Main agent\" with \"19 subagents\" under it while it ran; once it went idle the row vanished, not even Show all, though its subagents still ran, and came back on its next turn. The count rode on the main agent's inbox row, which exists only while the agent is flagged, running or signed off today. Every surface reads one per-agent count (follow.inbox-list subagents), whatever the parent's run state.",
+    check(w, now) {
+      if ("subagents" in inboxRowSchema.shape || "subagentsAll" in inboxRowSchema.shape) return "an inbox row carries a subagent count again";
+      const counts = { [w.mainAgentId]: { live: 3, all: 5 } };
+      const ctx = { needs: [], cards: [], permissions: 0, brief: null, subagents: counts };
+      for (const status of ["running", "idle", "closed", null]) {
+        const rows = status ? [{ agentId: w.mainAgentId, status }] : [];
+        const state = sectionSummary("agents", w as never, now, { ...ctx, rows }).state ?? "";
+        if (!state.includes("3 subagents")) return `the main agent ${status ?? "with no inbox row"}: the Agents section reads "${state}"`;
+      }
+      if (subagentsOf(counts, w.mainAgentId).all !== 5) return "Show all doesn't count every live subagent";
       return null;
     },
   },
