@@ -249,8 +249,9 @@ the Summaries role's model when it is Claude and Haiku otherwise, with `--settin
 skills or CLAUDE.md; the claude.ai connectors still load), user-scoped servers passed with `--mcp-config` from Claude
 Code's own file, and the job guard granting exactly ToolSearch and the planned tool. Nothing runs unset
 (`nothing-runs-unset`, invariant 315): on the agent reader a recipe starts off, a read uses only servers the developer
-turned on, and the morning's background check lists only those; Settings opening and Check sources again list the
-rest. Measured 2026-12-08 (Claude Code 2.1, Haiku): a listing turn of two servers (39 tools) ~40 s and ~2 cents; `claude
+turned on, and the morning's background check lists only those. Viewing never spends: Settings opening asks only the
+CLIs' lists, so a server no turn has looked at shows as found, with the CLI's health and a switch; turning it on lists
+it, and Check sources again lists the rest. Measured 2026-12-08 (Claude Code 2.1, Haiku): a listing turn of two servers (39 tools) ~40 s and ~2 cents; `claude
 mcp list` ~8 s for 23 servers.
 
 **Discovery:** the host's tool list (every read-only tool: its server, name, description and input schema) and its
@@ -272,8 +273,9 @@ shape and input schema.
 
 GitHub (every `gh` account's review requests) and Paseo (Follow-up's own state, always on) are built in. A server
 with read tools but no recipe is an [Ask](#ask) source, off until previewed and turned on; one with no read tools at all
-is listed under "more Follow-up can't read", folded, with no switch (on the agent reader, so is a server whose tools
-aren't listed yet, saying so). The developer's own chat id is read
+is listed under "more Follow-up can't read", folded, with no switch. On the agent reader a found server whose tools
+aren't listed yet is folded there too ("more not read"), with a switch: turning it on lists its tools (one fast-model
+turn), and an Ask source found that way stays off until previewed. The developer's own chat id is read
 from the chat tool's description at run time.
 
 **Only reads** (`sources-are-read-only`): `SourceDirectory` is the one place that reads: `mcpproxy call` is always

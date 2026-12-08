@@ -4,7 +4,8 @@ import type { AskItem } from "../shared/ask";
 import type { AskPlan, AskResult } from "./ask";
 import { clockFor, isWorkday, zoned } from "../shared/linear-queue";
 import type { MorningBriefStore } from "./morning-brief";
-import type { SourceDirectory } from "./source-tools";
+import { LIST_RANK, type SourceDirectory } from "./source-tools";
+import type { ListScope } from "./source-hosts";
 
 /** The ranker's sources as the Sources card names them. */
 const RANK_TO_RECIPE = { slack: "chat", calendar: "calendar", mail: "mail" } as const;
@@ -48,6 +49,7 @@ const oneLine = (e: unknown) => String((e as Error)?.message ?? e).split("\n")[0
 export class BriefSources {
   private upstreamList: Upstream[] | null = null;
   private checking: Promise<void> | null = null;
+  private checkingList: ListScope = "none";
   private lastError: string | null = null;
   private retrying = new Set<string>();
   private previewing = new Set<string>();
@@ -60,13 +62,20 @@ export class BriefSources {
   private now() { return this.d.now?.() ?? Date.now(); }
 
   /**
-   * Ask the host again: its servers and their read tools. One check at a time. `background` (the morning tick): on the
-   * agent reader, only servers the developer turned on get a listing turn.
+   * Ask the host again: its servers and their read tools. One check at a time; a wider one asked during a narrower one
+   * runs after it. `list` (the agent reader): which servers not listed yet get a listing turn. "none" when only
+   * viewing (Settings opening: viewing never spends), "wanted" (the morning, turning a server on: the ones that are
+   * on), "all" (Check sources again).
    */
-  check(opts: { background?: boolean } = {}): Promise<void> {
-    return this.checking ??= (async () => {
+  check(opts: { list?: ListScope } = {}): Promise<void> {
+    const list = opts.list ?? "none";
+    if (this.checking && LIST_RANK[this.checkingList] >= LIST_RANK[list]) return this.checking;
+    const before = this.checking;
+    this.checkingList = list;
+    const run: Promise<void> = (async () => {
+      await before?.catch(() => undefined);
       try {
-        const [, upstreams] = await Promise.all([this.d.tools.discover("always", { list: opts.background ? "wanted" : "all" }), this.d.tools.upstreams(true)]);
+        const [, upstreams] = await Promise.all([this.d.tools.discover("always", { list }), this.d.tools.upstreams(true)]);
         // The agent reader's notes (listed, not yet, failed) are written by the discovery, so read the list after it.
         this.upstreamList = this.d.tools.host() === "agent" ? await this.d.tools.upstreams() : upstreams; this.lastError = null;
       } catch (e) {
@@ -74,7 +83,8 @@ export class BriefSources {
         this.d.log?.(`[follow-up] morning brief: ${this.lastError}`);
       }
       await this.d.store.mutate(f => { f.sources.checkedAt = new Date(this.now()).toISOString(); });
-    })().finally(() => { this.checking = null; this.d.onChange?.(); });
+    })().finally(() => { if (this.checking === run) this.checking = null; this.d.onChange?.(); });
+    return this.checking = run;
   }
 
   /** The rows, with each source's last read: the newest of the ranker's run, the sweep and a Retry. */
@@ -103,7 +113,7 @@ export class BriefSources {
     return briefSources({ upstreams: this.upstreamList ?? [], matched, on: file.sources.on, reads, github: { accounts, off: this.githubOff }, asked: file.sources.asked, now: this.now(), defaultsOff });
   }
 
-  /** The card's rows. `check` (Settings opening) asks the host again after replying; so does a first read. */
+  /** The card's rows. `check` (Settings opening) asks the host again after replying; so does a first read. Viewing never spends: neither runs a listing turn. */
   async view(opts: { check?: boolean } = {}): Promise<SourcesView> {
     if (opts.check || (!this.upstreamList && !this.lastError)) void this.check();
     const sources = await this.rows();
@@ -131,7 +141,9 @@ export class BriefSources {
     const next = applySourcesChange((await this.d.store.read()).sources.on, rows, change, this.now());
     if (!next.ok) throw new Error(next.error);
     await this.d.store.mutate(f => { f.sources.on = next.on; });
-    if (change.check) void this.check();
+    // Check sources again lists every server; turning one on that isn't listed yet lists it (the ones that are on).
+    if (change.check) void this.check({ list: "all" });
+    else if (Object.entries(change.on ?? {}).some(([id, v]) => v && rows.find(r => r.id === id)?.kind === "skipped")) void this.check({ list: "wanted" });
     if (change.retry && !this.retrying.has(change.retry)) {
       const row = rows.find(r => r.id === change.retry)!;
       this.retrying.add(row.id);
@@ -223,7 +235,7 @@ export class BriefSources {
     const [h, m] = file.queue.sweepAt.split(":").map(Number);
     if (z.hour * 60 + z.minute < h * 60 + m) return;
     const sweptAt = now - (z.hour * 60 + z.minute - h * 60 - m) * 60_000;
-    if (!(file.sources.checkedAt && zoned(Date.parse(file.sources.checkedAt), clock.timeZone).day === z.day && Date.parse(file.sources.checkedAt) >= sweptAt)) await this.check({ background: true });
+    if (!(file.sources.checkedAt && zoned(Date.parse(file.sources.checkedAt), clock.timeZone).day === z.day && Date.parse(file.sources.checkedAt) >= sweptAt)) await this.check({ list: "wanted" });
     await this.morningAsks(sweptAt);
   }
 }

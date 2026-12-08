@@ -10,6 +10,8 @@ import { briefSources, matchRecipe, matchServers, RECIPES, sourceId, upstreamHea
 import { AgentReader, CODEX_ONLY, readerArgs, SourceToolsStore } from "../server/source-hosts";
 import { NoSourceError, SourceDirectory } from "../server/source-tools";
 import { AiJobs } from "../server/ai-jobs";
+import { BriefSources } from "../server/brief-sources";
+import { MorningBriefStore } from "../server/morning-brief";
 import { GRANT_ENV } from "../server/job-guard";
 
 // sources-need-no-proxy: a host without mcpproxy reads through the developer's own agent CLI. Every server name, tool
@@ -155,7 +157,7 @@ let input = ""; process.stdin.on("data", d => input += d); process.stdin.on("end
   return { command, runs: async () => (await readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean).map(l => JSON.parse(l)) };
 }
 
-async function agentHost(t: test.TestContext, o: { on?: string[]; mcpproxy?: boolean; codexOnly?: boolean } = {}) {
+async function agentHost(t: test.TestContext, o: { on?: string[]; mcpproxy?: boolean; codexOnly?: boolean; wanted?: () => Promise<ReadonlySet<string>> } = {}) {
   const dir = await tempDir(t, "source-hosts-");
   const fake = await fakeClaude(dir);
   const enoent = () => Object.assign(new Error("spawn ENOENT"), { code: "ENOENT" });
@@ -170,7 +172,7 @@ async function agentHost(t: test.TestContext, o: { on?: string[]; mcpproxy?: boo
   const on = new Set(o.on ?? []);
   const store = testStore(SourceToolsStore, dir);
   const reader = new AgentReader({ jobs: new AiJobs(), store, run, claude: fake.command, claudeConfigDir: join(dir, "claude-config"), claudeJson: join(dir, "none.json"),
-    role: async () => ({ provider: "codex", model: "gpt-x" }), wanted: async () => on });
+    role: async () => ({ provider: "codex", model: "gpt-x" }), wanted: o.wanted ?? (async () => on) });
   const tools = new SourceDirectory(run);
   tools.useAgent(reader);
   return { dir, fake, reader, tools, on, cli, store };
@@ -251,6 +253,40 @@ test("the Sources card on the agent reader: recipes start off, health in its hos
   const turnedOn = briefSources({ upstreams: ups, matched: d.matched, on: { [sourceId(ISSUES)]: true }, reads: {}, github: { accounts: 1 }, defaultsOff: true });
   assert.equal(turnedOn.find(r => r.server === ISSUES)!.health, "ok");
   assert.doesNotMatch(JSON.stringify(rows), /mcpproxy/i);
+});
+
+test("viewing never spends: opening Sources settings lists servers with their CLI health and runs no model turn", async t => {
+  let brief: MorningBriefStore | null = null;
+  const h = await agentHost(t, { wanted: async () => new Set(Object.entries((await brief!.read()).sources.on).filter(([id, v]) => v && id.startsWith("mcp:")).map(([id]) => id.slice(4))) });
+  brief = testStore(MorningBriefStore, h.dir);
+  const sources = new BriefSources({ store: brief, tools: h.tools, deviceZone: () => "UTC", ranker: async () => ({ lastRunAt: null, health: {}, errors: {} }), sweep: async () => null, githubAccounts: async () => ["alice"], probe: async () => {} });
+
+  // The briefSourcesRpc as Settings -> Compass opens it, twice: the servers come from `claude mcp list`, no turn runs.
+  await sources.view({ check: true }); await sources.settled();
+  const v = await sources.view({ check: true }); await sources.settled();
+  assert.equal(h.reader.turns, 0, "opening the settings made a model call");
+  assert.deepEqual(await h.fake.runs(), []);
+  assert.ok(h.cli.some(c => c[0] === h.fake.command && c[1] === "mcp"), "the servers come from the CLI's list");
+  const by = Object.fromEntries(v.sources.map(r => [r.server ?? r.id, r]));
+  assert.equal(by[ISSUES].kind, "skipped");
+  assert.equal(by[ISSUES].canToggle, true, "a found server can be turned on before it's listed");
+  assert.match(by[ISSUES].adds, /^Found/);
+  assert.equal(by["claude.ai Ovenbird Mail"].health, "sign-in", "health is the CLI's");
+  assert.equal(by["acme-cal"].health, "failed");
+
+  // Turning one on lists only that one.
+  await sources.set({ on: { [sourceId(ISSUES)]: true } }); await sources.settled();
+  assert.equal(h.reader.turns, 1);
+  assert.deepEqual(Object.keys((await h.store.read()).servers), [ISSUES]);
+  const on = (await sources.view()).sources.find(r => r.server === ISSUES)!;
+  assert.deepEqual([on.kind, on.on], ["recipe", true]);
+
+  // Check sources again lists the rest; viewing afterwards still spends nothing.
+  await sources.set({ check: true }); await sources.settled();
+  assert.equal(h.reader.turns, 2);
+  await h.store.mutate(f => { delete f.servers[CHAT]; });
+  await sources.view({ check: true }); await sources.settled();
+  assert.equal(h.reader.turns, 2);
 });
 
 test("no UI string says mcpproxy except a row it serves (\"via mcpproxy\") or while it is the host", async () => {

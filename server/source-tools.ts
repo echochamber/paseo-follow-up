@@ -4,7 +4,7 @@ import { fitArgs, matchServers, parseReadTools, parseUpstreams, recipe, selfIdFr
 import { cacheAge } from "../shared/cache-age";
 import { isWriteShaped } from "../shared/source-hosts";
 import type { UsageTrigger } from "../shared/usage-record";
-import type { AgentReader } from "./source-hosts";
+import type { AgentReader, ListScope } from "./source-hosts";
 
 /**
  * Which server holds which source, found by the tools it exposes (shared/brief-sources.ts's recipes), never by its
@@ -54,12 +54,16 @@ export type Discovery = { at: number; tools: ReadTool[]; matched: Matched[]; hos
 
 /** A recipe no server has: discovery older than this is asked again before the reader gets NoSourceError. */
 export const MISS_REDISCOVER_MS = 10 * 60_000;
+/** How wide a discovery's listing is: a wider ask never takes a narrower one's answer. */
+export const LIST_RANK: Record<ListScope, number> = { none: 0, wanted: 1, all: 2 };
+
 /** A discovery that failed (mcpproxy down): its error is the answer for this long. */
 export const FAILED_DISCOVERY_MS = 60_000;
 
 export class SourceDirectory {
   private found: Discovery | null = null;
   private pending: Promise<Discovery> | null = null;
+  private pendingList: ListScope = "wanted";
   private failed: { at: number; error: unknown } | null = null;
   /** Discovery calls made, for tests and the scale check. */
   discoveries = 0;
@@ -75,14 +79,19 @@ export class SourceDirectory {
    * The read tools and their recipes: cached; `fresh` asks mcpproxy again (`always`: even inside a failure's
    * `FAILED_DISCOVERY_MS`, for a developer's Check sources again). A failed discovery keeps the last good one for
    * readers that have it; without one, its error answers every read for `FAILED_DISCOVERY_MS`. On the agent reader,
-   * `list` says which servers not listed yet get a listing turn: "all" when the developer asked (Settings opening,
-   * Check sources again), "wanted" (only servers turned on) for everything else (nothing-runs-unset).
+   * `list` says which servers not listed yet get a listing turn: "all" on Check sources again, "none" when only
+   * viewing (Settings opening: viewing never spends), "wanted" (only servers turned on) for everything else
+   * (nothing-runs-unset).
    */
-  discover(fresh: boolean | "always" = false, opts: { list?: "all" | "wanted" } = {}): Promise<Discovery> {
+  discover(fresh: boolean | "always" = false, opts: { list?: ListScope } = {}): Promise<Discovery> {
     if (this.found && !fresh) return Promise.resolve(this.found);
     if (fresh !== "always" && this.failed && cacheAge(this.now(), this.failed.at) < FAILED_DISCOVERY_MS) {
       return this.found ? Promise.resolve(this.found) : Promise.reject(this.failed.error);
     }
+    // A discovery running for a narrower list (a view's "none") doesn't answer a wider one: wait, then run it.
+    const list = opts.list ?? "wanted";
+    if (this.pending && LIST_RANK[this.pendingList] < LIST_RANK[list]) return this.pending.catch(() => undefined).then(() => this.discover(fresh, opts));
+    if (!this.pending) this.pendingList = list;
     return this.pending ??= (async () => {
       this.discoveries++;
       try {
@@ -91,7 +100,7 @@ export class SourceDirectory {
         catch (e) {
           if (!this.agent || !missingCommand(e)) throw e;
           host = "agent";
-          tools = await this.agent.tools({ fresh: !!fresh, list: opts.list ?? "wanted" });
+          tools = await this.agent.tools({ fresh: !!fresh, list });
         }
         this.found = { at: this.now(), tools, matched: matchServers(tools), host };
         this.failed = null;

@@ -32,6 +32,10 @@ export type CliRun = (command: string, args: string[], timeoutMs: number) => Pro
 
 /** A background read of the same call within this reuses its result (the ranker's hourly run reads the morning's). */
 export const READ_REUSE_MS = 3 * 60 * 60_000;
+/** Which servers not listed yet get a listing turn: none (viewing), the ones turned on, or all (Check sources again). */
+export type ListScope = "none" | "wanted" | "all";
+/** A server the CLI lists whose tools no turn has looked at yet: its health is the CLI's, and turning it on lists it. */
+export const FOUND_NOT_LISTED = "Found, not looked at yet. Turn it on, or Check sources again, to see what Follow-up can read from it.";
 /** The CLI server list is asked again after this (each ask health-checks every server, ~8 s for 23). */
 export const SERVERS_TTL_MS = 60_000;
 /** A server's tool list is asked again on Check sources again after this. */
@@ -115,22 +119,23 @@ export class AgentReader {
     const [servers, file] = await Promise.all([this.servers(fresh), this.d.store.read()]);
     return servers.map(s => {
       const listed = file.servers[s.name];
-      const note = s.host === "codex" ? CODEX_ONLY : this.listErrors.get(s.name) ?? (listed ? (listed.tools.length ? null : "Only has tools that change things, so the brief stays away.") : "Not checked yet: Check sources again to see what Follow-up can read from it.");
+      const note = s.host === "codex" ? CODEX_ONLY : this.listErrors.get(s.name) ?? (listed ? (listed.tools.length ? null : "Only has tools that change things, so the brief stays away.") : FOUND_NOT_LISTED);
       return { name: s.name, host: s.host, connector: s.connector, enabled: true, connected: s.state === "connected", authenticated: s.state !== "sign-in", oauth: s.state === "sign-in", quarantined: false,
-        action: s.state === "sign-in" ? "login" : s.state === "pending" ? "pending" : null, summary: note, tools: listed?.tools.length ?? 0 };
+        action: s.state === "sign-in" ? "login" : s.state === "pending" ? "pending" : null, summary: note, tools: listed?.tools.length ?? 0, listed: s.host === "codex" || !!listed };
     });
   }
 
   /**
    * The read tools of every connected Claude Code server. A server not listed yet is listed (one turn per
-   * LIST_BATCH servers) when `list` is "all" (the developer asked), or when it's one they turned on ("wanted").
+   * LIST_BATCH servers) when `list` is "all" (Check sources again), or when it's one they turned on ("wanted").
+   * "none" (viewing: Settings opening) lists nothing, so viewing never spends.
    */
-  async tools(opts: { fresh?: boolean; list: "all" | "wanted"; trigger?: UsageTrigger }): Promise<ReadTool[]> {
+  async tools(opts: { fresh?: boolean; list: ListScope; trigger?: UsageTrigger }): Promise<ReadTool[]> {
     const servers = (await this.servers(opts.fresh)).filter(s => s.host === "claude" && s.state === "connected");
     const file = await this.d.store.read();
     const wanted = opts.list === "wanted" ? await this.d.wanted() : null;
     const stale = (name: string) => { const l = file.servers[name]; return !l || (opts.list === "all" && opts.fresh && cacheAge(this.now(), Date.parse(l.at)) > LIST_MAX_AGE_MS); };
-    const due = servers.filter(s => stale(s.name) && (!wanted || wanted.has(s.name)));
+    const due = opts.list === "none" ? [] : servers.filter(s => stale(s.name) && (!wanted || wanted.has(s.name)));
     if (due.length) await (this.listing ??= this.list(due.map(s => s.name), opts.trigger ?? (opts.list === "all" ? "developer" : "background")).finally(() => { this.listing = null; }));
     const now = await this.d.store.read();
     return servers.flatMap(s => now.servers[s.name]?.tools ?? []);

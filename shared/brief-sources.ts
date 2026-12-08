@@ -18,7 +18,8 @@ import { isWriteShaped, SOURCE_HOSTS, type SourceHost } from "./source-hosts";
  * One server, from `mcpproxy upstream list -o json` or the agent CLI's list (only the fields the brief reads). `host`:
  * where it was found (absent: mcpproxy); `connector`: a claude.ai connector.
  */
-export type Upstream = { host?: SourceHost; connector?: boolean; name: string; enabled: boolean; connected: boolean; authenticated: boolean; oauth: boolean; quarantined: boolean; action: string | null; summary: string | null; tools: number };
+/** `listed` (the agent reader): false while no turn has looked at the server's tools yet; turning it on lists it. */
+export type Upstream = { host?: SourceHost; connector?: boolean; listed?: boolean; name: string; enabled: boolean; connected: boolean; authenticated: boolean; oauth: boolean; quarantined: boolean; action: string | null; summary: string | null; tools: number };
 /** A read-only tool, from `mcpproxy tools list --risk read -o json` or the agent reader's listing: its inputs, and (for Ask's planner and its argument check) each input's type and description. */
 export type ReadTool = { server: string; name: string; description: string; props: string[]; required: string[]; params?: Record<string, { type: string | null; description: string }> };
 
@@ -349,7 +350,8 @@ export function briefSources(input: {
     } else if (m?.readTools) {
       // Ask: off until the developer previews it and turns it on (ask-is-validated).
       const asked = input.asked?.[id] ?? null;
-      const on = input.on[id] ?? false;
+      // A server turned on before it was listed lands here with no preview: off until previewed (ask-is-validated).
+      const on = (input.on[id] ?? false) && (!input.defaultsOff || !!asked);
       const health = !on ? "off" : up.health !== "ok" ? up.health : asked?.error && !asked.preview ? "failed" : "ok";
       const detail = !on ? null : up.health !== "ok" ? up.detail : asked?.error && !asked.preview ? asked.error : null;
       rows.push({
@@ -359,11 +361,14 @@ export function briefSources(input: {
         asked: asked ? { at: asked.at, preview: asked.preview, items: asked.items, tools: [...new Set(asked.calls.map(c => c.tool))], error: asked.error, canTurnOn: !asked.error && (input.now ?? Date.now()) - Date.parse(asked.at) <= ASK.previewMs } : null,
       });
     } else {
-      // On the agent reader a server with no match may not be listed yet: its host's note says which.
+      // On the agent reader a server with no match may not be listed yet: its host's note says which. A found server
+      // that isn't listed can be turned on (that lists it); its health is the CLI's own.
       const agent = u?.host === "claude" || u?.host === "codex";
+      const found = u?.host === "claude" && u.listed === false;
+      const on = found && (input.on[id] ?? false);
       rows.push({
         id, kind: "skipped", recipe: null, label: server, server, via, adds: agent && u?.summary ? u.summary : "Only has tools that change things, so the brief stays away.",
-        cost: null, on: false, canToggle: false, health: up.health === "ok" ? "off" : up.health, detail: up.health === "ok" || (agent && up.detail === u?.summary) ? null : up.detail, command: null, readAt: null, readTools: 0,
+        cost: null, on, canToggle: found, health: up.health === "ok" ? (on ? "ok" : "off") : up.health, detail: up.health === "ok" || (agent && up.detail === u?.summary) ? null : up.detail, command: on && up.health === "sign-in" ? up.command ?? null : null, readAt: null, readTools: 0,
       });
     }
   }

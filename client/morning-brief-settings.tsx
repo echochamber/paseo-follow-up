@@ -141,12 +141,14 @@ function ConnectionsSection({ sources, theme, compact }: { sources: SourcesState
     {notRead.length > 0 && <View style={{ gap: 6 }}>
       <Pressable accessibilityRole="button" aria-expanded={showNotRead} accessibilityState={{ expanded: showNotRead }} onPress={() => setShowNotRead(v => !v)}
         style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", minHeight: compact ? 44 : 24 }}>
-        <Text style={t.meta}>{`${notRead.length} more Follow-up can't read`}</Text>
+        <Text style={t.meta}>{notRead.some(r => r.canToggle) ? `${notRead.length} more not read` : `${notRead.length} more Follow-up can't read`}</Text>
         <Icon name={showNotRead ? "ChevronUp" : "ChevronDown"} size={13} color={c.foregroundMuted} />
       </Pressable>
       {showNotRead && <PagedRows items={notRead} theme={theme} compact={compact} noun="servers" row={row => <View key={row.id} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 }}>
         <Text style={[t.meta, MONO, { color: c.foreground }]}>{row.label}</Text>
-        <Text style={t.meta}>{row.detail ?? row.adds}</Text>
+        <Text style={[t.meta, { flexShrink: 1 }]}>{row.detail ?? row.adds}</Text>
+        {/* Found, not listed yet: turning it on looks at its tools (one fast-model turn); viewing never does. */}
+        {row.canToggle && <Switch theme={theme} compact={compact} label={compact ? "" : row.on ? "On" : "Off"} accessibilityLabel={`Read ${row.label}`} value={row.on} disabled={change.isPending} onChange={on => change.mutate({ on: { [row.id]: on } })} />}
       </View>} />}
     </View>}
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>

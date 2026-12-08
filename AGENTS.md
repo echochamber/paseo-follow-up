@@ -3824,8 +3824,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 315. **Nothing runs unset** (`nothing-runs-unset`). On the agent reader no read and no model call happens for a source
    the developer hasn't turned on: a recipe starts off there (`briefSources` `defaultsOff`, `BriefSources.gate`), every
    recipe read is limited to servers turned on (`SourceDirectory.tool` asks the reader's `wantedNow`), and the morning's
-   background check lists only servers that are on; Settings → Compass opening and Check sources again (the developer
-   looking) list the rest. mcpproxy hosts keep their defaults, as before. Guarded by `tests/source-hosts.test.ts`.
+   background check lists only servers that are on. Viewing never spends: Settings → Compass opening (`briefSourcesRpc`)
+   asks only the CLIs' lists (`ListScope` "none") and shows a server no turn has looked at as found, with the CLI's
+   health; a listing turn runs only on an explicit action (Check sources again lists all, turning a found server on
+   lists it) and on the morning check. mcpproxy hosts keep their defaults, as before. Guarded by
+   `tests/source-hosts.test.ts`.
 
 ## Bugs
 
