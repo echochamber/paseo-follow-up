@@ -36,14 +36,16 @@ for (const [what, refresh] of odd) test(`the Chat section draws when refresh() a
   host.rpc.reply = name => name === "follow.agent-turn" ? { turn: null, at: null } : null;
   const printed: string[] = [];
   const orig = console.error; console.error = (...a: unknown[]) => { printed.push(a.map(String).join(" ")); };
-  let r!: Rendered;
+  let r: Rendered | undefined;
   try {
     await act(() => { r = create(ce(RecentSteps as never, { agentId: "a-odd", name: "Helper", theme: { colors }, compact: false, steps: 6, place: "home" } as never)); });
-    await act(() => until(() => textOf(r.root).includes(NO_SAVED_TURN), "the saved read to land", 5_000));
-  } finally { console.error = orig; }
-  assert.deepEqual(printed.filter(l => /is not a function|couldn't be drawn/.test(l)), [], "nothing printed about the card");
-  assert.ok(textOf(r.root).includes(NO_SAVED_TURN));
-  r.unmount();
+    await act(() => until(() => textOf(r!.root).includes(NO_SAVED_TURN), "the saved read to land", 5_000));
+    assert.deepEqual(printed.filter(l => /is not a function|couldn't be drawn/.test(l)), [], "nothing printed about the card");
+    assert.ok(textOf(r!.root).includes(NO_SAVED_TURN));
+  } finally {
+    console.error = orig;
+    r?.unmount();
+  }
 });
 
 test("refreshQuietly: always a real promise that resolves, whatever refresh() does", async () => {
