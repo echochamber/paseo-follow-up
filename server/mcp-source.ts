@@ -1437,7 +1437,7 @@ export const mcpSource: string = [
   "  if (workflows !== \"github\" && workflows !== \"gitlab\" && workflows !== \"mixed\") return description;",
   "  const how = workflows === \"github\"",
   "    ? { merge: \"through GitHub (gh pr merge, with the repository's merge method)\", on: \"Turn on GitHub auto-merge\", off: \"Turn off GitHub auto-merge\" }",
-  "    : workflows === \"gitlab\" ? { merge: \"through GitLab (glab mr merge, pinned to the head)\", on: \"Turn on GitLab auto-merge\", off: \"Turn off GitLab auto-merge\" }",
+  "    : workflows === \"gitlab\" ? { merge: \"through GitLab (glab api, pinned to the head)\", on: \"Turn on GitLab auto-merge\", off: \"Turn off GitLab auto-merge\" }",
   "    : { merge: \"the way its repository ships (Graphite, or GitHub's gh pr merge; list_prs shows prWorkflow)\", on: \"Turn on merge-when-ready (Graphite) or auto-merge (GitHub)\", off: \"Turn off merge-when-ready (Graphite) or auto-merge (GitHub)\" };",
   "  if (name === \"merge\") return description.replace(\"through Graphite\", how.merge);",
   "  if (name === \"enable_merge_when_ready\") return description.replace(\"Turn on Graphite merge-when-ready\", how.on);",

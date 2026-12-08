@@ -37,8 +37,9 @@ import { httpStatusOf } from "./http-status";
  * Retry-After), so the pause is GitLab.com's one-minute window, doubling while 429s repeat, up to 15 minutes; a
  * successful read ends the doubling.
  * Writes (the developer's Merge, When ready, a stacked MR's retarget, Add reviewers; never on its own, invariant 6) run
- * `glab mr merge` / `glab mr update` with `--repo <project URL>` (`glabRun`), and `glab api` for what glab has no flag
- * for (turning auto-merge off). Merge is pinned to the reviewed head (`--sha`).
+ * `glab mr update` with `--repo <project URL>` (`glabRun`), and `glab api` for merging and turning auto-merge off. Merge
+ * and When ready are one `PUT …/merge` pinned to the reviewed head (`sha`): glab 1.132.0's `mr merge --auto-merge` asks for
+ * auto-merge only while the MR's deprecated `pipeline` field runs, which gitlab.com leaves null, so it merged at once.
  */
 export type GlabApi = (host: string, path: string) => Promise<unknown>;
 type Node = Record<string, any>;
@@ -86,7 +87,7 @@ export function glabApi(env: NodeJS.ProcessEnv = process.env): GlabApi {
 }
 
 /**
- * Any other glab command (`mr merge`, `mr update`, a POST through `glab api`) against `host`, its stdout: the same
+ * Any other glab command (`mr update`, a PUT or POST through `glab api`) against `host`, its stdout: the same
  * environment as glabArgs (no update check, `GITLAB_HOST` for a host with a port, run outside any git checkout). An
  * argument array, never a shell.
  */
@@ -102,11 +103,16 @@ export function glabRun(env: NodeJS.ProcessEnv = process.env): GlabRun {
   });
 }
 type Method = "squash" | "merge" | "rebase";
-/** The merge strategy flag: none for "merge" or no saved method, so the project's own squash setting applies. */
-const strategy = (method: Method | null | undefined) => method === "squash" ? ["--squash"] : method === "rebase" ? ["--rebase"] : [];
-/** `glab mr merge` for one MR, pinned to the reviewed head: at once (`--auto-merge=false`) or when its pipeline succeeds. */
+/**
+ * Merge or When ready as one `glab api --method PUT …/merge` (never `glab mr merge`, see above), pinned to the reviewed
+ * head. When ready sends `auto_merge` and its pre-17 name `merge_when_pipeline_succeeds` (self-managed GitLab before
+ * `auto_merge` ignores the new key and would merge at once). `squash` only when chosen: otherwise, and for "rebase", the
+ * project's own merge method and squash setting apply. Fields go with -f (string) and -F (typed booleans), the path last.
+ */
 export function glabMergeArgs(repo: string, iid: number, o: { method?: Method | null; head: string; auto: boolean }): string[] {
-  return ["mr", "merge", String(iid), "--repo", repoUrl(repo), "--yes", o.auto ? "--auto-merge" : "--auto-merge=false", ...strategy(o.method), "--sha", o.head];
+  const call = glabArgs(gitlabParts(repo).host, gitlabMrApi(repo, iid, "/merge"), {});
+  const fields = ["-f", `sha=${o.head}`, ...(o.auto ? ["-F", "auto_merge=true", "-F", "merge_when_pipeline_succeeds=true"] : []), ...(o.method === "squash" ? ["-F", "squash=true"] : [])];
+  return ["api", "--method", "PUT", ...fields, ...call.args.slice(1)];
 }
 /** `glab mr update` to point a stacked MR at a new target branch. */
 export const glabRetargetArgs = (repo: string, iid: number, base: string) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", "--target-branch", base];
@@ -262,30 +268,35 @@ export class Gitlab {
   /** `budgets`: the read budgets keyed per forge host, shared with Github's (one governor); each host's pace is `paceKey(host)`. */
   constructor(private api: GlabApi = glabApi(), private now = Date.now, private budgets = new Map<string, Budget>(), private run: GlabRun = glabRun()) {}
 
-  private async write(repo: string, args: string[], uncertain: string): Promise<void> {
-    try { await this.run(args, gitlabParts(repo).host); } catch (error) { throw writeError(error, uncertain); }
+  private async write(repo: string, args: string[], uncertain: string): Promise<string> {
+    try { return await this.run(args, gitlabParts(repo).host); } catch (error) { throw writeError(error, uncertain); }
   }
   /** Merge one MR now, at the head the developer saw. */
-  merge(pr: Pick<Pr, "repo" | "number">, o: { method?: Method | null; head: string }): Promise<void> {
-    return this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { ...o, auto: false }), "GitLab did not confirm the merge. Check state before trying again.");
+  async merge(pr: Pick<Pr, "repo" | "number">, o: { method?: Method | null; head: string }): Promise<void> {
+    await this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { ...o, auto: false }), "GitLab did not confirm the merge. Check state before trying again.");
   }
   /** When ready: GitLab's auto-merge (merge when the pipeline succeeds) on, pinned to the head, or off. */
   async autoMerge(pr: Pick<Pr, "repo" | "number">, o: { enable: true; method?: Method | null; head: string } | { enable: false }): Promise<void> {
     const fallback = "GitLab did not confirm the auto-merge change. Check state before trying again.";
     if (o.enable) {
-      // glab 1.132.0 asks for auto-merge only while the MR's pipeline runs; otherwise it merges at once. Read it fresh first.
+      // GitLab merges at once when nothing is left to wait for, so When ready needs a running pipeline: read it fresh first.
       const mr = await this.call(pr.repo, gitlabMrApi(pr.repo, pr.number)).catch(() => null) as Node | null;
       if (!mr) throw new GithubWriteError("Couldn't read the merge request from GitLab, so When ready wasn't turned on. Try again.", false);
       if (!pipelineRunning(mr)) throw new GithubWriteError(GITLAB_NO_PIPELINE, false);
     }
-    if (o.enable) return this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { method: o.method, head: o.head, auto: true }), fallback);
+    if (o.enable) {
+      const out = await this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { method: o.method, head: o.head, auto: true }), fallback);
+      let state: unknown; try { state = (JSON.parse(out) as Node)?.state; } catch { /* not JSON: nothing to tell */ }
+      if (state === "merged") throw new GithubWriteError("GitLab merged it at once instead of waiting for the pipeline.", false);
+      return;
+    }
     // glab has no flag to cancel it: the REST call GitLab's own button makes.
     const call = glabArgs(gitlabParts(pr.repo).host, gitlabMrApi(pr.repo, pr.number, "/cancel_merge_when_pipeline_succeeds"), {});
-    return this.write(pr.repo, ["api", "--method", "POST", ...call.args.slice(1)], fallback);
+    await this.write(pr.repo, ["api", "--method", "POST", ...call.args.slice(1)], fallback);
   }
   /** Point a stacked MR at a new target branch after its parent merged, when GitLab didn't already. */
-  retarget(pr: Pick<Pr, "repo" | "number">, base: string): Promise<void> {
-    return this.write(pr.repo, glabRetargetArgs(pr.repo, pr.number, base), "GitLab did not confirm the new target branch. Check state before trying again.");
+  async retarget(pr: Pick<Pr, "repo" | "number">, base: string): Promise<void> {
+    await this.write(pr.repo, glabRetargetArgs(pr.repo, pr.number, base), "GitLab did not confirm the new target branch. Check state before trying again.");
   }
   /** Add reviewers by GitLab username. */
   async requestReviewers(pr: Pick<Pr, "repo" | "number">, logins: string[]): Promise<void> {

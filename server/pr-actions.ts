@@ -253,7 +253,7 @@ export class PrActions {
     return { state, result, ...(state === "submitted" && merge ? { merge } : {}) };
   }
   /**
-   * Plain GitHub, and GitLab (the same steps through `glab mr merge --sha` / `glab mr update --target-branch`, routed by
+   * Plain GitHub, and GitLab (the same steps through `glab api PUT …/merge` with `sha` / `glab mr update --target-branch`, routed by
    * Github's write funnel). Merge goes bottom to top with `gh pr merge` pinned to each reviewed head; after a parent
    * merges, its child is retargeted to trunk with `gh pr edit --base` when GitHub hasn't already, and gets a few seconds
    * for GitHub to recompute mergeability. When ready is the forge's auto-merge. Partial progress is reported as it happened.

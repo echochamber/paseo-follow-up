@@ -32,11 +32,13 @@ const env = (log: string) => ({ ...process.env, FOLLOW_UP_GLAB_BIN: FAKE, FAKE_G
 const labSnapshot = (patch: Partial<Snapshot> = {}) => snapshot({ prWorkflow: "gitlab", mergeStateStatus: "CLEAN", reviewDecision: "APPROVED", url: `${URL}/-/merge_requests/18`, ...patch });
 const mr = (number: number, patch: Partial<Pr> = {}) => pr({ key: `${REPO}#${number}`, repo: REPO, number, snapshot: labSnapshot(), ...patch });
 
-test("glab write commands: argument arrays with the project URL, pinned to the head, strategy only when named", () => {
-  assert.deepEqual(glabMergeArgs(REPO, 18, { head: "abc", auto: false }), ["mr", "merge", "18", "--repo", URL, "--yes", "--auto-merge=false", "--sha", "abc"]);
-  assert.deepEqual(glabMergeArgs(REPO, 18, { method: "squash", head: "abc", auto: true }), ["mr", "merge", "18", "--repo", URL, "--yes", "--auto-merge", "--squash", "--sha", "abc"]);
-  assert.deepEqual(glabMergeArgs(REPO, 18, { method: "rebase", head: "abc", auto: false }).slice(-3), ["--rebase", "--sha", "abc"]);
-  assert.ok(!glabMergeArgs(REPO, 18, { method: "merge", head: "abc", auto: false }).some(a => a === "--squash" || a === "--rebase"), "merge: the project's own setting");
+test("glab write commands: argument arrays, merge through the API pinned to the head, squash only when chosen", () => {
+  const merge = "--hostname gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/18/merge".split(" ");
+  assert.deepEqual(glabMergeArgs(REPO, 18, { head: "abc", auto: false }), ["api", "--method", "PUT", "-f", "sha=abc", ...merge]);
+  assert.deepEqual(glabMergeArgs(REPO, 18, { method: "squash", head: "abc", auto: true }), ["api", "--method", "PUT", "-f", "sha=abc", "-F", "auto_merge=true", "-F", "merge_when_pipeline_succeeds=true", "-F", "squash=true", ...merge]);
+  for (const method of ["merge", "rebase"] as const) assert.ok(!glabMergeArgs(REPO, 18, { method, head: "abc", auto: false }).some(a => a.startsWith("squash")), `${method}: the project's own setting`);
+  const ported = glabMergeArgs("gitlab.acme.dev:8443/platform/app", 4, { head: "abc", auto: false });
+  assert.ok(!ported.includes("--hostname") && ported.at(-1) === "projects/platform%2Fapp/merge_requests/4/merge", "a host with a port goes in GITLAB_HOST");
   assert.deepEqual(glabRetargetArgs(REPO, 19, "main"), ["mr", "update", "19", "--repo", URL, "--yes", "--target-branch", "main"]);
   assert.deepEqual(glabReviewerArgs(REPO, 18, ["jane.doe", "dev_ops"]), ["mr", "update", "18", "--repo", URL, "--yes", "--reviewer", "+jane.doe", "--reviewer", "+dev_ops"]);
 });
@@ -46,7 +48,7 @@ test("Gitlab writes run the fake glab; a refusal is certain and says GitLab's wo
   const log = join(dir, "calls.log");
   const lab = new Gitlab(glabApi(env(join(dir, "reads.log"))), Date.now, undefined, glabRun(env(log)));
   await lab.merge(mr(18), { method: "squash", head: "sha-18" });
-  // glab's --auto-merge merges at once when no pipeline runs, so When ready reads the MR fresh and refuses (!18's failed).
+  // GitLab merges at once when no pipeline runs, so When ready reads the MR fresh and refuses (!18's failed).
   await assert.rejects(lab.autoMerge(mr(18), { enable: true, method: null, head: "sha-18" }), (e: unknown) => e instanceof GithubWriteError && !e.uncertain && e.message === GITLAB_NO_PIPELINE);
   await lab.autoMerge(mr(20), { enable: true, method: null, head: "sha-20" });
   await lab.autoMerge(mr(18), { enable: false });
@@ -54,14 +56,19 @@ test("Gitlab writes run the fake glab; a refusal is certain and says GitLab's wo
   await lab.requestReviewers(mr(18), ["jane.doe"]);
   const lines = (await readFile(log, "utf8")).trim().split("\n");
   assert.deepEqual(lines, [
-    `mr merge 18 --repo ${URL} --yes --auto-merge=false --squash --sha sha-18`,
-    `mr merge 20 --repo ${URL} --yes --auto-merge --sha sha-20`,
+    "api --method PUT -f sha=sha-18 -F squash=true --hostname gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/18/merge",
+    // !20 is the gitlab.com shape: `pipeline` null, only head_pipeline running. glab 1.132.0's mr merge --auto-merge read
+    // the null and merged at once; the API call asks for auto-merge outright.
+    "api --method PUT -f sha=sha-20 -F auto_merge=true -F merge_when_pipeline_succeeds=true --hostname gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/20/merge",
     "api --method POST --hostname gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/18/cancel_merge_when_pipeline_succeeds",
     `mr update 18 --repo ${URL} --yes --target-branch main`,
     `mr update 18 --repo ${URL} --yes --reviewer +jane.doe`,
   ]);
   await assert.rejects(lab.merge(mr(19), { head: "sha-19" }), (e: unknown) => e instanceof GithubWriteError && !e.uncertain && /^GitLab refused it: 405 Method Not Allowed: merge request is not mergeable/.test(e.message));
   await assert.rejects(lab.requestReviewers(mr(18), ["example/backend"]), (e: unknown) => e instanceof ReviewRequestError && !e.uncertain && /no team reviewers/.test(e.message));
+  // Should GitLab merge anyway, When ready says so instead of reporting auto-merge on.
+  const eager = new Gitlab(glabApi(env(join(dir, "reads.log"))), Date.now, undefined, async () => JSON.stringify({ state: "merged" }));
+  await assert.rejects(eager.autoMerge(mr(20), { enable: true, head: "sha-20" }), (e: unknown) => e instanceof GithubWriteError && !e.uncertain && /merged it at once/.test(e.message));
   const missing = new Gitlab(glabApi(env(log)), Date.now, undefined, glabRun({ ...env(log), FOLLOW_UP_GLAB_BIN: join(dir, "no-glab") }));
   await assert.rejects(missing.merge(mr(18), { head: "x" }), /glab isn't installed/);
 });

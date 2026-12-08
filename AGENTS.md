@@ -3906,9 +3906,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Guarded by `tests/gitlab.test.ts` (a fake glab, `FOLLOW_UP_GLAB_BIN`, over `tests/fixtures/glab/`).
 
 336. **GitLab writes go through glab** (`gitlab-writes-go-through-glab`). The developer's Merge, When ready, a stacked
-   merge request's retarget and Add reviewers act on a GitLab MR through `glab mr merge` / `glab mr update` (and `glab
-   api` to turn auto-merge off), argument arrays with `--repo <project URL>`, merge pinned to the reviewed head
-   (`--sha`), in the reader's environment (no update check, `GITLAB_HOST` for a host with a port). They run only on a
+   merge request's retarget and Add reviewers act on a GitLab MR through `glab api --method PUT …/merge` (Merge and When
+   ready, pinned to the reviewed head with `sha`; never `glab mr merge`, whose `--auto-merge` merged at once on
+   gitlab.com) and `glab mr update` with `--repo <project URL>` (and `glab api` to turn auto-merge off), argument arrays, in the reader's environment (no update check, `GITLAB_HOST` for a host with a port). They run only on a
    click or an agent's confirmed tool, like GitHub's (invariant 6). Every write goes through `Github`'s write funnel,
    which loads the GitLab module on demand (`gitlabWriter`), so nothing else imports it and GitHub's off state never
    gates a GitLab action. A GitLab MR ships the way GitHub mode does (`forgeMerges`): GitLab's own merge status decides

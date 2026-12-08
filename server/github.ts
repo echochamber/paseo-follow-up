@@ -242,7 +242,7 @@ export class Github {
     try { await this.run(args, repo); } catch (error) { throw writeError(error, uncertain); }
   }
   /**
-   * The GitLab module for a write on a GitLab merge request (`glab mr merge`/`update`), loaded on demand like its reader
+   * The GitLab module for a write on a GitLab merge request (`glab api …/merge`, `glab mr update`), loaded on demand like its reader
    * (invariant 335): every write funnels through here, so pr-actions never imports GitLab code. Tests replace it.
    */
   gitlabWriter: () => Promise<Pick<Gitlab, "merge" | "autoMerge" | "retarget" | "requestReviewers">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));

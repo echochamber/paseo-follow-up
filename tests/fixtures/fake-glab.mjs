@@ -7,7 +7,8 @@
 // <status>)` on stderr, and exits 1. A list page past the first that the fixture doesn't name is empty. Each call is
 // appended to FAKE_GLAB_LOG, one line each. While the file FAKE_GLAB_RATE_LIMIT names exists, every api call is refused
 // the way glab 1.132.0 shows GitLab.com's rate limit: `glab: HTTP 429` on stderr (no message, no Retry-After), exit 1.
-// A `glab api --method …` write the fixture doesn't name succeeds with `{}`.
+// A `glab api --method …` write the fixture doesn't name succeeds with `{}`, except `PUT …/merge`, which answers the way
+// GitLab does: the MR waiting with auto-merge on when the call asked for it (`-F auto_merge=true`), else merged.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
@@ -36,6 +37,11 @@ const bare = path.replace(/[?&](?:per_page|page)=\d+/g, "").replace(/^([^?]*)&/,
 const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
 const hit = fixture[`${host} ${path}`] ?? (page === 1 ? fixture[`${host} ${bare}`] : undefined) ?? (page > 1 ? [] : undefined);
 const fail = (status, message) => { process.stdout.write(JSON.stringify({ message })); process.stderr.write(`glab: ${message} (HTTP ${status})\n`); process.exit(1); };
+if (hit === undefined && args.includes("--method") && args[args.indexOf("--method") + 1] === "PUT" && /\/merge$/.test(path)) {
+  const auto = args.includes("auto_merge=true");
+  process.stdout.write(JSON.stringify({ state: auto ? "opened" : "merged", merge_when_pipeline_succeeds: auto, auto_merge_enabled: auto }));
+  process.exit(0);
+}
 if (hit === undefined && args.includes("--method")) { process.stdout.write("{}"); process.exit(0); }
 if (hit === undefined) fail(404, "404 Not Found");
 if (hit && typeof hit === "object" && "$status" in hit) fail(hit.$status, hit.message ?? `${hit.$status} Error`);
