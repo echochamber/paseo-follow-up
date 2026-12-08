@@ -117,6 +117,8 @@ export class MessageQueue {
   private sentAt = new Map<string, number>();
   /** When Follow-up's last send to this agent started, or null (since this worker started). */
   lastSendTo(agentId: string): number | null { return this.sentAt.get(agentId) ?? null; }
+  /** Called once a send's items settle as sent, with who got them (the worker marks the main agent's own use). */
+  onSent?: (items: readonly QueueItem[], to: string | null) => void;
   private images: QueueImages | null;
   constructor(readonly directory: string, private courier: Courier, o: { health?: WriteHealth; writeMs?: number; images?: QueueImages } = {}) {
     this.scale = queueTimeScale(directory);
@@ -357,6 +359,7 @@ export class MessageQueue {
       const { to, receipt: real } = typeof sent === "string" ? { to: sent, receipt: null } : sent;
       const receipt = real ?? harnessReceipt(this.directory);
       for (const item of items) { if (item.envelope) item.envelope.to = to; item.receipt = receipt; await this.settle(item, "sent", null, to); }
+      try { this.onSent?.(items, to); } catch { /* a listener never fails a send */ }
     } catch (error) {
       if (this.stopped) return;
       for (const item of items) {

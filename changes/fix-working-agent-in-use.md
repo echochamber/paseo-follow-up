@@ -1,0 +1,1 @@
+- Fixed: a main agent busy with its own work (its cards, tasks, checks it waits on, messages from other agents) now counts as in use, so its repairs go out on their own instead of waiting for your Send.
