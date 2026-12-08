@@ -587,6 +587,9 @@ card beside a question list.
   `briefAsks` (`shared/brief.ts`): a flagged row and a stated ask, never kind `done` ("Nothing needed"). A done brief
   on a row flagged for something else (a merged PR) leaves the block to that reason, and the flag's headline
   (`flagHeadline`: pill, sidebar row, Home row) reads it too (`doneBriefViolations` in `shared/status-invariants.ts`).
+- **A word's age is its event's time** (invariant 337, `a-word-s-age-is-its-event-s`). The pill's age and an update
+  row's time are the time of the reason the word names (`flagAt`), so "Finished 5m" never sits under a card that says
+  "Finished · now". Needs you's waiting order still reads `needs.since`.
 - **A brief without an ask never sits beside Needs you** (`a-brief-without-an-ask-never-sits-beside-needs-you`).
   "No ask stated" or "Nothing needed" is drawn only while nothing in Needs you speaks for the row (`briefCardShown`,
   `shared/brief.ts`); beside a question or an answer waiting to be sent it would say there's nothing to do.

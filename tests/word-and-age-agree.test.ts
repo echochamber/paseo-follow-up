@@ -4,7 +4,7 @@ import { flagHeadline, flagAt } from "../shared/headline";
 import { age, newEntry, reduce, type InboxRow } from "../shared/inbox";
 
 /**
- * A word's age is its event's. The chat's card under a finished turn read "Finished · now" while the status pill below
+ * A word's age is its event's (invariant 337, `a-word-s-age-is-its-event-s`). The chat's card under a finished turn read "Finished · now" while the status pill below
  * it read "Finished 5m": the pill took its age from when the row was first flagged (`needs.since`, kept across
  * re-flags), its word from the newest finish, and the card from that finish's brief. One time, the reason the word
  * names (`flagAt`), now dates the pill, so the card and the pill can't disagree. Invented data only.
