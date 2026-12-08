@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFile, writeFile, mkdir, rename, stat, appendFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 // One place for Follow-up's words and the one turn-end decision (shared/agent-text.mjs, shared/turn-checks.mjs).
@@ -226,9 +226,15 @@ export async function runAsks(file, workspaceId, agentId, main) {
   const run = reduceProgressRun(log.view(workspaceId));
   return run && !run.finished ? run.asks.filter(a => (a.askedBy ?? (main ? agentId : null)) === agentId).map(a => a.id) : [];
 }
+/** Whether the agent was launched by this data dir's worker (`FOLLOW_UP_DATA_DIR`); unstamped counts as ours. Pure. */
+export function ownAgent(stamp, own) { return !stamp || resolve(stamp) === resolve(own); }
 async function main() {
   const agentId = process.env.PASEO_AGENT_ID;
   if (!agentId || !/^[\w-]+$/.test(agentId) || env("RECOVERY") === "1") return;
+  // a-user-level-file-is-shared-by-every-daemon: every daemon of this OS user installs its own hook in the same settings
+  // file, so this runs for other daemons' agents too. The worker that launched the agent stamped its data dir; an agent
+  // of another daemon gets nothing from this one. An unstamped agent (opened before the update) is served as before.
+  if (!ownAgent(env("DATA_DIR"), directory)) return;
   let input = "";
   for await (const chunk of process.stdin) { input += chunk; if (input.length > 2_000_000) return; }
   const event = JSON.parse(input);

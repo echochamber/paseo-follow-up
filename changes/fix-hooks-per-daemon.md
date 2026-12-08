@@ -1,0 +1,1 @@
+- Running two Paseo daemons under one user account no longer breaks Follow-up's agent hooks: each daemon keeps its own, and stopping one leaves the other's in place.
