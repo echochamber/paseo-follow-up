@@ -1419,7 +1419,7 @@ function Board(p: BoardProps) {
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap }}>
           {col0.filter(k => !big.includes(k)).map(k => <View key={k} style={{ flexGrow: 1, flexBasis: `${PAIR_MIN / 2 - gap}px` as never, minWidth: 0 }}>{draw(k)}</View>)}
         </View>
-      </> : <View style={{ gap, maxWidth: compact || beside ? undefined : 1000 }}>{col0.map(draw)}</View>}
+      </> : <View style={{ gap, maxWidth: compact || beside ? undefined : 1200 }}>{col0.map(draw)}</View>}
   </View>;
 }
 
@@ -1455,7 +1455,8 @@ function BoardBand(p: BoardProps & { asks: number }) {
   const milestone = w.milestones?.[w.mainAgentId]?.now?.trim() || null;
   // The spec first, then what was pinned, open ones only; the rest behind "N more" (the section's list) and "N found".
   const items = [...res.pinned.filter(i => !finishedLink(i))].sort((a, b) => Number(!!b.spec) - Number(!!a.spec));
-  const CHIPS = compact ? 4 : 6;
+  // One line of chips: the spec and a few pinned ones; the phone's dock already has Resources.
+  const CHIPS = compact ? 1 : 4;
   const chip = (key: string, label: string, glyph: string, onPress: () => void, o: { spec?: boolean; a11y?: string; muted?: boolean } = {}) => <Pressable key={key} accessibilityRole={o.a11y ? "button" : "link"} accessibilityLabel={o.a11y ?? `${o.spec ? "Spec: " : ""}${label}, opens it`} onPress={onPress}
     style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: "center", gap: 6, maxWidth: compact ? "100%" : 300, minHeight: compact ? 36 : 28, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1,
       borderColor: o.spec ? c.foregroundMuted : c.border, backgroundColor: s.pressed ? c.surface2 : (s as { hovered?: boolean }).hovered ? c.surface2 : o.muted ? "transparent" : c.surface1 })}>
@@ -1520,13 +1521,15 @@ function NeedsCard({ asks, p }: { asks: readonly Row[]; p: BoardProps }) {
         <IconButton icon="ChevronRight" label="Next ask" tooltip disabled={at === asks.length - 1} onPress={() => go(at + 1)} theme={theme} compact={compact} />
       </View>}
     </TileHead>
-    {asks.length > 1 && <View accessibilityRole="list" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-      {asks.map((r, j) => <Pressable key={r.key} accessibilityRole="button" accessibilityState={{ selected: j === at }} aria-selected={j === at} accessibilityLabel={`${r.number ? questionSpoken({ id: r.number, title: r.title }) : r.title}${r.meta ? `, ${r.meta}` : ""}`} onPress={() => go(j)}
-        style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: "center", gap: 6, maxWidth: compact ? "100%" : 320, minHeight: compact ? 36 : 28, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1,
-          borderColor: j === at ? c.foregroundMuted : c.border, backgroundColor: j === at ? c.surface2 : (s as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
-        <RowGlyph icon={r.icon} color={r.color} size={12} theme={theme} />
-        <RichText plain numberOfLines={1} style={[t.small, { flexShrink: 1, color: j === at ? c.foreground : c.foregroundMuted, fontWeight: j === at ? "600" : "400" }]}>{r.title}</RichText>
-        {!!r.number && <Text style={[t.small, { color: c.foregroundMuted }]}>{r.number}</Text>}
+    {/* One quiet step per ask (its title is the page below and the index's row): no pills to read through. */}
+    {asks.length > 1 && <View accessibilityRole="list" style={{ flexDirection: "row", flexWrap: "wrap", gap: compact ? 8 : 4, marginBottom: 12 }}>
+      {asks.map((r, j) => <Pressable key={r.key} accessibilityRole="button" accessibilityState={{ selected: j === at }} aria-selected={j === at} accessibilityLabel={`Ask ${j + 1} of ${asks.length}: ${r.number ? questionSpoken({ id: r.number, title: r.title }) : r.title}`} onPress={() => go(j)}
+        style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), alignItems: "center", justifyContent: "center", minWidth: compact ? 44 : 26, height: compact ? 36 : 24, paddingHorizontal: 6, borderRadius: 6,
+          backgroundColor: j === at ? c.surface2 : (s as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <RowGlyph icon={r.icon} color={j === at ? r.color ?? c.foreground : c.foregroundMuted} size={12} theme={theme} />
+          <Text style={[t.small, { color: j === at ? c.foreground : c.foregroundMuted, fontWeight: j === at ? "600" : "400", fontVariant: ["tabular-nums"] }]}>{r.number ?? j + 1}</Text>
+        </View>
       </Pressable>)}
     </View>}
     <View style={{ borderTopWidth: asks.length > 1 ? 1 : 0, borderTopColor: c.border, paddingTop: asks.length > 1 ? 14 : 2 }}>

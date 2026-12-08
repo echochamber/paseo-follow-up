@@ -183,7 +183,7 @@ test("320: the Overview's Needs-you card browses its asks in place; the index's 
     assert.match(v.words(), /"2"," of ","3"/, "Next ask: the second, in the card");
     assert.equal(v.backs(), 0, "browsing the card is no step of the history");
     assert.match(v.words(), /"Overview","ACME-412 Retry declined card payments"/, "the index's first row: Overview, the goal's first line under it");
-    await v.press(/^Alert threshold for retry spikes.*Q3/);
+    await v.press(/^Ask 3 of 3: /);
     assert.match(v.words(), /"3"," of ","3"/, "a title in the card opens that ask in the card");
     assert.equal(v.backs(), 0);
   } finally { await v.done(); }
@@ -341,7 +341,7 @@ test("273: a found link reads as the Linked sheet names it, never its raw key; a
 for (const [place, width] of [["tab", 1440], ["panel", 420]] as const) test(`59: the reader's open question shows its Remove x without hover (${place}, desktop)`, { timeout: 240_000 }, async () => {
   const v = await renderView(width, place, `view-r-dismiss-${place}`);
   try {
-    if (place === "panel") await v.press(/^Where should retry state live.*, Q1,/);
+    // The panel lands on the Overview, whose Needs-you card shows the first ask in place (invariant 320).
     assert.match(v.words(), /Where should retry state live/, "a question is open in the reader");
     const xs = v.probe.presses.filter(p => /^Remove Q\d+: it no longer needs you/.test(p.label ?? ""));
     assert.ok(xs.length > 0, "the open question has its x");

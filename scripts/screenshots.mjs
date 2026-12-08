@@ -15885,7 +15885,7 @@ async function overviewV4Shots({ shoot: shootAny, call, seeded }) {
   for (const [id, title, hours, blocks] of [...R_CARDS()].sort((a, b) => b[2] - a[2])) { await setDaemonClock(nowFake - Math.round(hours * 3600_000)); await call("follow.show", { agentId: packed.agentId, id, title, blocks }); }
   await setDaemonClock(nowFake);
   for (const [key, [url, title]] of Object.entries(V4_SPECS)) { const ws = seeded.workspaces.find(w => w.key === key); if (ws) await call("follow.workspace-spec", { workspaceId: ws.workspaceId, action: "set", url, title }); }
-  const states = [...V4_STATES, R_STATES[0]].filter(s => !process.env.V4_KEYS || process.env.V4_KEYS.split(",").includes(s.key.replace(/^v4-/, "")) || process.env.V4_KEYS.split(",").includes(s.key));
+  const states = [...V4_STATES, R_STATES[0]].filter(s => !process.env.V4_KEYS || process.env.V4_KEYS.split(",").includes(s.key.replace(/^v4-/, "").replace(/^r-packed$/, "packed")) || process.env.V4_KEYS.split(",").includes(s.key));
   const setView = on => actPlanned(call, packed.agentId, "set_display", { values: { enable_workspace_view_beta: on } });
   const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
   const sideways = async (page, name) => { if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`); };
