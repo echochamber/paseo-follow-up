@@ -1,1 +1,1 @@
-- The workspace you're in is easy to find in the sidebar and on Home: its row has a bar on its left edge, stays visible inside folded groups and filters, and when it's scrolled away a small marker with its name points to it. Click the marker to jump back.
+- The workspace you're in is easy to find in the sidebar and on Home: its row has a bar on its left edge, stays shown in folded groups and filters, and when scrolled away a marker with its name jumps back to it.
