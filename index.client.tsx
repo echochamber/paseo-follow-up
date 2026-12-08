@@ -178,7 +178,7 @@ export default function contribute(host: PluginClientContext) {
   const PrsScreen = (props: PluginScreenProps) => {
     const params = (props.params ?? {}) as Record<string, string | undefined>;
     const compact = props.layout.compact;
-    const stats = params.view === "stats" ? <StatsPage key={params.n ?? "stats"} theme={props.theme} compact={compact} params={{ repo: params.repo, period: params.period, person: params.person, sort: params.sort }}
+    const stats = params.view === "stats" ? <StatsPage key={params.n ?? "stats"} embedded theme={props.theme} compact={compact} params={{ repo: params.repo, period: params.period, person: params.person, sort: params.sort }}
       deps={{ onHome: () => openPrs(), openSettings: () => openSettings("following"), openStats }} /> : undefined;
     return <PrsPage theme={props.theme} compact={compact} params={{ item: params.item, view: params.view, repo: params.repo }} stats={stats}
       deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettings("following"), onView: v => v === "stats" ? openStats() : openPrs(), openWorkspace: openPanel }} />;

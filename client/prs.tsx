@@ -593,13 +593,18 @@ function BatchBar({ ctx, onClear }: { ctx: RowCtx; onClear: () => void }) {
   const merge = actions.find(a => a.action === "merge");
   const first = merge?.first.length ? `Merges ${merge.first.map(k => `#${numberOfKey(k) ?? k}`).join(", ")} first` : null;
   return <View accessibilityLabel="Selection" style={{ gap: 6, ...(compact ? {} : { borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: withAlpha(c.accent, isLight(c) ? 0.05 : 0.09) }) }}>
-    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-      <Text style={{ color: c.foreground, fontSize: compact ? 14 : 13, fontWeight: "600", fontVariant: ["tabular-nums"], marginRight: 4 }}>{`${selected.length} selected`}</Text>
-      {actions.map((a, i) => <SmallButton key={a.action} theme={theme} compact={compact} title={a.label} kind={i === 0 ? "primary" : "secondary"} icon={a.action === "merge" ? "GitMerge" : a.action === "approve" ? "Check" : "Clock"}
-        disabled={!a.keys.length} onPress={() => { ctx.act(a.action, a.keys); onClear(); }} />)}
-      <View style={{ flex: 1 }} />
-      <Button theme={theme} compact={compact} kind="ghost" title="Clear" onPress={onClear} />
-    </View>
+    {/* A phone keeps the count and Clear on one line and the actions on the next, so Clear never wraps alone. */}
+    {(() => {
+      const count = <Text style={{ color: c.foreground, fontSize: compact ? 14 : 13, fontWeight: "600", fontVariant: ["tabular-nums"], marginRight: 4 }}>{`${selected.length} selected`}</Text>;
+      const buttons = actions.map((a, i) => <SmallButton key={a.action} theme={theme} compact={compact} title={a.label} kind={i === 0 ? "primary" : "secondary"} icon={a.action === "merge" ? "GitMerge" : a.action === "approve" ? "Check" : "Clock"}
+        disabled={!a.keys.length} onPress={() => { ctx.act(a.action, a.keys); onClear(); }} />);
+      const clear = <Button theme={theme} compact={compact} kind="ghost" title="Clear" onPress={onClear} />;
+      if (compact) return <>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{count}<View style={{ flex: 1 }} />{clear}</View>
+        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>{buttons}</View>
+      </>;
+      return <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>{count}{buttons}<View style={{ flex: 1 }} />{clear}</View>;
+    })()}
     {(first || notes.length > 0) && <Text numberOfLines={compact ? 2 : 3} style={{ color: c.foregroundMuted, fontSize: compact ? 12 : 11, lineHeight: 16 }}>{[first, ...notes].filter(Boolean).join(" · ")}</Text>}
   </View>;
 }

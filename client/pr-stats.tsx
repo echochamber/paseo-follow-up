@@ -38,7 +38,11 @@ const useFeed: typeof PluginClient.useSubscription = typeof (PluginClient as { u
   ? PluginClient.useSubscription : (() => ({ status: "closed" as const })) as never;
 export const prStatsKey = (repo: string | null, period: string, person: string | null) => ["follow-up", "pr-stats", repo, period, person];
 
-export function StatsPage({ theme, compact, params, deps }: { theme: Theme; compact: boolean; params: StatsParams; deps: StatsDeps }) {
+/**
+ * `embedded`: drawn under the Pull requests page's header (its Stats switch), which already names the page and holds
+ * Settings, so the page's own Home link, title and gear are left out; Read GitHub now and a person's name stay.
+ */
+export function StatsPage({ theme, compact, params, deps, embedded = false }: { theme: Theme; compact: boolean; params: StatsParams; deps: StatsDeps; embedded?: boolean }) {
   const c = theme.colors; const t = text(c, compact); const sp = space(compact);
   const read = useRpc(prStatsRpc); const cache = useQueryClient();
   const [repo, setRepo] = useState<string | null>(params.repo ?? null);
@@ -67,15 +71,16 @@ export function StatsPage({ theme, compact, params, deps }: { theme: Theme; comp
   };
   const openPerson = (login: string) => compact ? deps.openStats({ repo: shown ?? undefined, period, person: login, sort }) : setSheet(login);
 
+  const titled = !embedded || !!person;
   const header = <View style={{ gap: 6 }}>
-    {!compact && <Button theme={theme} kind="ghost" icon="House" title="Home" onPress={deps.onHome} />}
+    {!compact && !embedded && <Button theme={theme} kind="ghost" icon="House" title="Home" onPress={deps.onHome} />}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text accessibilityRole="header" numberOfLines={1} style={t.headline}>{person ? person : "PR stats"}</Text>
+        {titled && <Text accessibilityRole="header" numberOfLines={1} style={t.headline}>{person ? person : "PR stats"}</Text>}
         {person && out?.repo && <Text style={t.meta}>{`${out.repo} · ${PERIOD_LABELS[period]}`}</Text>}
       </View>
       {out?.model && <IconButton theme={theme} compact={compact} icon="RefreshCw" label="Read GitHub now" tooltip spinning={refreshing} disabled={refreshing} onPress={() => void refresh()} />}
-      <IconButton theme={theme} compact={compact} icon="Settings" label="PR statistics settings" tooltip onPress={deps.openSettings} />
+      {!embedded && <IconButton theme={theme} compact={compact} icon="Settings" label="PR statistics settings" tooltip onPress={deps.openSettings} />}
     </View>
   </View>;
 
@@ -93,7 +98,7 @@ export function StatsPage({ theme, compact, params, deps }: { theme: Theme; comp
   })();
 
   return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? sp.gutter : 28, paddingBottom: 48, gap: 14, maxWidth: 1120, width: "100%", alignSelf: "center" }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? sp.gutter : 28, ...(embedded ? { paddingTop: compact ? 0 : 4 } : {}), paddingBottom: 48, gap: 14, maxWidth: 1120, width: "100%", alignSelf: "center" }}>
       {header}
       {body}
     </ScrollView>
