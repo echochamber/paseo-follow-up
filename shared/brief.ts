@@ -211,6 +211,8 @@ const move = (kind: BriefMove["kind"], label: string, extra: Partial<BriefMove> 
 export const FALLBACK_ASK = "It didn't say what it needs from you. Its last message is right above.";
 /** The same turn's one-line reason where its own last line isn't known (an update row, the inbox's reason line). */
 export const NO_ASK_LINE = "See its last message";
+/** The finish detail Follow-up writes for a turn that ended while it was offline: its own note, never the agent's words. */
+export const OFFLINE_FINISH = "Finished while Follow-up was offline";
 
 function fromAgent(call: NeedsYouCall): Pick<BriefContent, "kind" | "ask" | "decisions" | "context" | "links"> {
   return {

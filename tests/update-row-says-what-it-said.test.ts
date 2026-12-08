@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { briefLine, FALLBACK_ASK, NO_ASK_LINE } from "../shared/brief";
+import { briefLine, FALLBACK_ASK, NO_ASK_LINE, OFFLINE_FINISH } from "../shared/brief";
 import { flagHeadline } from "../shared/headline";
 import type { InboxRow } from "../shared/inbox";
 
@@ -29,6 +29,13 @@ test("with no last line, it points at the last message in plain words", () => {
   const h = flagHeadline(finished(""), NOW, [])!;
   assert.equal(h.line, NO_ASK_LINE);
   assert.equal(briefLine(none as never), NO_ASK_LINE, "the inbox's reason line says the same");
+});
+
+test("a turn that finished while Follow-up was offline never reads Follow-up's note as the agent's words", () => {
+  const h = flagHeadline(finished(OFFLINE_FINISH), NOW, [])!;
+  assert.equal(h.line, NO_ASK_LINE, "Follow-up's own note is not the agent's last line");
+  assert.equal(h.agentWords, undefined);
+  assert.match(readFileSync(join("server", "inbox.ts"), "utf8"), /\bOFFLINE_FINISH\b/, "the server writes the same shared text");
 });
 
 test("no surface's wording uses Follow-up's own term for a turn that stated nothing", () => {
