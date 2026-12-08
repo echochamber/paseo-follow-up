@@ -408,7 +408,7 @@ function chipsOf(key: HeadlineKey, agentId: string | null, w: Workspace | undefi
   return rowChips({ key, agentId, workspaceId: w?.id ?? null, brief: brief ?? null, questions: questions as never, liveItems: items, pr: pr ? { label: pr.label, url: chipPrUrl(w, pr) } : null });
 }
 /** The quiet mark an Important workspace's row and the view's head wear before the title (invariant 315); labels say "Important". */
-export const IMPORTANT_STAR = "★ ";
+export const IMPORTANT_STAR = " ★";
 const make = (s: Omit<Workstream, "sig">): Workstream => ({ ...s, sig: sigOf(s) });
 const stripSig = ({ sig: _sig, ...s }: Workstream): Omit<Workstream, "sig"> => s;
 const lowerFirst = lowerLead;

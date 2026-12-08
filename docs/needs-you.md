@@ -373,8 +373,8 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
     of Important workspaces, then the ranker's score, then urgency; Recent, Oldest waiting and Name put Important rows
     first and keep their own order for the rest; outside Needs you the mark changes nothing. One comparator decides
     it (`compareFor`, `shared/sort.ts`: `byPriority`, `importantFirst`), so Home, the sidebar
-    view's own sort and Catch up's deck (dealt in Home's order) agree. The row wears a quiet star before its title
-    (`IMPORTANT_STAR`, muted, in every layout) and its label says "Important"; the workspace view's head wears the same
+    view's own sort and Catch up's deck (dealt in Home's order) agree. The row wears a quiet star after its title
+    (`IMPORTANT_STAR`, muted, at the meta size, in every layout: Home, the sidebar view, Catch up's card meta) and its label says "Important"; the workspace view's head wears the same
     star. Marking moves no activity (`updatedAt`), so Recent doesn't reorder on it. A Transfer move carries the mark; a
     copy doesn't. It is Follow-up's own mark, apart from Paseo's pin (Pinned).
   - `shared/home-arrange.ts`: the Display field `home_view` and `arrangeHome`, which lays Home's model out for Home

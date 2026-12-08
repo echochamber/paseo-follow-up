@@ -536,8 +536,9 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
   // Important (invariant 315): a quiet star before the title, so a row that leads Needs you says why. Part of the title's
   // text, so every layout (phone, dense, wide) draws it and the title's width math counts it.
   const star = s.important ? IMPORTANT_STAR : "";
-  const titleText = star + s.title + (s.agent ? ` › ${s.agent}` : "");
-  const title = <>{star ? <Text testID="follow-up-important" style={{ color: c.foregroundMuted, fontWeight: "400" }}>{star}</Text> : null}{marks(s.title, hit?.titleRanges, c)}{s.agent ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{" › "}{marks(s.agent, hit?.agentRanges, c)}</Text> : null}</>;
+  const titleText = s.title + star + (s.agent ? ` › ${s.agent}` : "");
+  // After the title, muted at the meta size, so every row's title starts in the same column (invariant 315).
+  const title = <>{marks(s.title, hit?.titleRanges, c)}{star ? <Text testID="follow-up-important" style={{ color: c.foregroundMuted, fontWeight: "400", fontSize: 11 }}>{star}</Text> : null}{s.agent ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{" › "}{marks(s.agent, hit?.agentRanges, c)}</Text> : null}</>;
   // Phones: "Working" under every row of a "Working 9" group says nothing the header didn't; one line per row instead.
   const generic = touch && !s.word && !s.lead && s.line === "Working";
   // The reason line: AI priority's, else the workspace's first live Compass note (a live note is a reason).

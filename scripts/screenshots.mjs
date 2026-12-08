@@ -3848,6 +3848,34 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     });
     await call("follow.control", { workspaceId: (await call("follow.list", {})).workspaces.find(w => w.title === target)?.id ?? fail(`no workspace titled ${target}`), important: true });
     for (const theme of ["dark", "light"]) for (const d of shots) await frame("after")(theme, d);
+    const esc = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // The sidebar view is Home's list (Paseo 0.16+, HARNESS_PASEO=0.16): its row wears the same star after the title.
+    if (paseoAtLeast(paseoVersion, 0, 16)) for (const theme of ["dark", "light"]) await shoot(`important-sidebar-${theme}`, SIDEBAR, theme, async page => {
+      await page.goto(`${ORIGIN}/settings/sidebar`);
+      await page.getByText("Default view", { exact: true }).first().click();
+      await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+      await openHome(page);
+      await page.setViewportSize(SIDEBAR);
+      const row = page.getByTestId("plugin-sidebar-view").getByRole("button", { name: new RegExp(`^${esc}`) }).first();
+      await row.waitFor({ timeout: 60000 });
+      if (!await row.getByTestId("follow-up-important").count()) throw new Error(`the sidebar view's ${target} row has no star`);
+      await page.waitForTimeout(600);
+    });
+    else log("important: the sidebar view needs Paseo 0.16+ (HARNESS_PASEO=0.16); its shots are skipped");
+    // Catch up deals the marked workspace's card in Home's order; its meta line says Important.
+    for (const [device, viewport, theme] of [["desktop", DESKTOP, "light"], ["phone", PHONE, "dark"]]) await shoot(`important-catch-up-${device}-${theme}`, viewport, theme, async page => {
+      await openHome(page); if (device === "phone") await page.setViewportSize(PHONE);
+      await openCatchUp(page);
+      const card = page.locator("[data-catch-up-card]");
+      const shown = async () => (await card.filter({ visible: true }).first().innerText().catch(() => "")).includes(target);
+      for (let i = 0; !(await shown()); i++) {
+        if (i > 30) throw new Error(`important: no Catch up card for ${target}`);
+        await page.getByRole("button", { name: /^Skip this (?!workspace)/ }).filter({ visible: true }).first().click();
+        await page.waitForTimeout(250);
+      }
+      await card.getByText(/Important/).filter({ visible: true }).first().waitFor({ timeout: 10000 });
+      await page.waitForTimeout(400);
+    });
   }
   // The sidebar view's status badges (--only badges, Paseo 0.17+ for pins: HARNESS_PASEO=0.16 runs the ~/.local CLI):
   // the row under the filter bar, above Pinned, at Paseo's narrowest and widest sidebar (its resize handle dragged to
