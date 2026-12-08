@@ -111,7 +111,7 @@ repository):
 | Action | glab (an argument array, `--repo <project URL> --yes`) |
 | --- | --- |
 | Merge | `glab mr merge <iid> --auto-merge=false --sha <head>`, bottom to top like GitHub mode |
-| When ready on | `glab mr merge <iid> --auto-merge --sha <head>` (merge when the pipeline succeeds) |
+| When ready on | `glab mr merge <iid> --auto-merge --sha <head>` (merge when the pipeline succeeds). glab sets auto-merge only while the MR's pipeline runs and otherwise merges at once, so When ready is refused up front without a running pipeline (`GITLAB_NO_PIPELINE`; readiness reads `checksPending`, and `Gitlab.autoMerge` reads the MR fresh before the call) |
 | When ready off | `glab api --method POST projects/<id>/merge_requests/<iid>/cancel_merge_when_pipeline_succeeds` |
 | Retarget a stacked MR | `glab mr update <iid> --target-branch <trunk>` after its parent merges, when GitLab didn't |
 | Add reviewers | `glab mr update <iid> --reviewer +<username>` (usernames only; GitLab has no team reviewers) |

@@ -1,7 +1,7 @@
 import { STOP_WAIT_MS, settleWithin, type Deadline } from "./teardown";
 import { GithubOffError } from "../shared/github-setup";
 import { randomUUID } from "node:crypto";
-import { autoMergeAllowed, downstack, forgeMerges, forgeName, prRefs, mergeBlockers, prActionBlocks, type ActionPlan, type BrowserPr, type MergeStage, type PrActionKind } from "../shared/pr-actions";
+import { autoMergeAllowed, GITLAB_NO_PIPELINE, downstack, forgeMerges, forgeName, prRefs, mergeBlockers, prActionBlocks, type ActionPlan, type BrowserPr, type MergeStage, type PrActionKind } from "../shared/pr-actions";
 import type { MergeMethod } from "../shared/pr-workflow";
 import { maintainersLine, whoMerges } from "../shared/pr-workflow";
 import type { Workspace, Pr } from "../shared/model";
@@ -105,6 +105,7 @@ export class PrActions {
       }
     } else if (forgeMerges(prs.at(-1)!.snapshot)) {
       for (const [i, p] of prs.entries()) if (!autoMergeAllowed(p.snapshot) && !rows[i].blockers.length) rows[i].blockers.push(AUTO_MERGE_OFF);
+      if (kind === "enable_mwr") for (const [i, p] of prs.entries()) if (onGitlab(p.repo) && !p.snapshot?.checksPending && !rows[i].blockers.length) rows[i].blockers.push(GITLAB_NO_PIPELINE);
       if (kind === "enable_mwr" && prs.at(-1)!.snapshot?.inMergeQueue) rows.at(-1)!.blockers.push("Merge already in progress");
     } else if (!rows.at(-1)!.blockers.length) {
       const remote = await this.read(prs.slice(-1));
@@ -197,6 +198,7 @@ export class PrActions {
       if (prs.some(p => p.error || !p.snapshot?.complete || p.snapshot.state !== "OPEN" || plan.kind === "enable_mwr" && p.snapshot.draft)) throw new Error("A selected PR is no longer eligible.");
       if (forgeMerges(prs[0].snapshot)) {
         if (prs.some(p => !autoMergeAllowed(p.snapshot))) throw new Error(AUTO_MERGE_OFF);
+        if (plan.kind === "enable_mwr" && prs.some(p => onGitlab(p.repo) && !p.snapshot!.checksPending)) throw new Error(GITLAB_NO_PIPELINE);
         if (plan.kind === "enable_mwr" && prs.some(p => p.snapshot!.inMergeQueue)) throw new Error("A selected PR is already merging.");
       } else {
         const remote = await this.read(prs);

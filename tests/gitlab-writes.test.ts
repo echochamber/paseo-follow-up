@@ -9,7 +9,7 @@ import { BrowserBridge } from "../server/browser-bridge";
 import { Store } from "../server/store";
 import { submittedPrs } from "../server/submissions";
 import { tasksFor } from "../server/tasks";
-import { autoMergeAllowed, forgeMerges, forgeName, mergeBlockers } from "../shared/pr-actions";
+import { autoMergeAllowed, GITLAB_NO_PIPELINE, forgeMerges, forgeName, mergeBlockers } from "../shared/pr-actions";
 import { mergeReady, needsYou } from "../shared/attention";
 import { batchInstructions, batchParagraph, checksLineFor, checksLine, checksLineGitlab } from "../shared/agent-text.mjs";
 import { registerPrRpc } from "../shared/contracts";
@@ -43,16 +43,18 @@ test("glab write commands: argument arrays with the project URL, pinned to the h
 test("Gitlab writes run the fake glab; a refusal is certain and says GitLab's words", async t => {
   const dir = await tempDir(t, "follow-glab-writes-");
   const log = join(dir, "calls.log");
-  const lab = new Gitlab(glabApi(env(log)), Date.now, undefined, glabRun(env(log)));
+  const lab = new Gitlab(glabApi(env(join(dir, "reads.log"))), Date.now, undefined, glabRun(env(log)));
   await lab.merge(mr(18), { method: "squash", head: "sha-18" });
-  await lab.autoMerge(mr(18), { enable: true, method: null, head: "sha-18" });
+  // glab's --auto-merge merges at once when no pipeline runs, so When ready reads the MR fresh and refuses (!18's failed).
+  await assert.rejects(lab.autoMerge(mr(18), { enable: true, method: null, head: "sha-18" }), (e: unknown) => e instanceof GithubWriteError && !e.uncertain && e.message === GITLAB_NO_PIPELINE);
+  await lab.autoMerge(mr(20), { enable: true, method: null, head: "sha-20" });
   await lab.autoMerge(mr(18), { enable: false });
   await lab.retarget(mr(18), "main");
   await lab.requestReviewers(mr(18), ["jane.doe"]);
   const lines = (await readFile(log, "utf8")).trim().split("\n");
   assert.deepEqual(lines, [
     `mr merge 18 --repo ${URL} --yes --auto-merge=false --squash --sha sha-18`,
-    `mr merge 18 --repo ${URL} --yes --auto-merge --sha sha-18`,
+    `mr merge 20 --repo ${URL} --yes --auto-merge --sha sha-20`,
     "api --method POST --hostname gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/18/cancel_merge_when_pipeline_succeeds",
     `mr update 18 --repo ${URL} --yes --target-branch main`,
     `mr update 18 --repo ${URL} --yes --reviewer +jane.doe`,
@@ -143,6 +145,15 @@ test("When ready on a GitLab MR is GitLab's auto-merge, with no repository switc
     assert.equal(reply.state, "submitted", reply.result);
     assert.deepEqual(f.calls, ["auto on !18"]);
     assert.match(reply.result, /Auto-merge on for #18/);
+  } finally { await f.close(); }
+});
+
+test("When ready on a GitLab MR with no running pipeline says why up front: glab would merge it at once", async () => {
+  const f = await gitlabActions(); try {
+    await f.store.mutate(s => { s.workspaces[0].prs = [mr(18, { snapshot: labSnapshot({ head: "a1", checksPending: false, mergeStateStatus: "CLEAN", mergeWhenReady: "off" }) })]; });
+    const plan = await f.actions.prepare("workspace", `${REPO}#18`, "enable_mwr");
+    assert.deepEqual(plan.prs[0].blockers, [GITLAB_NO_PIPELINE]);
+    assert.deepEqual(f.calls, []);
   } finally { await f.close(); }
 });
 

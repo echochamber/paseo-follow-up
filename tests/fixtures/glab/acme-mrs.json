@@ -1,5 +1,6 @@
 {
  "gitlab.acme.dev mr merge 19": { "$status": 405, "message": "405 Method Not Allowed: merge request is not mergeable" },
+ "gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/20": { "iid": 20, "title": "Trim the export log", "web_url": "https://gitlab.acme.dev/platform/web/app/-/merge_requests/20", "state": "opened", "sha": "sha-20", "source_branch": "chore/trim-log", "target_branch": "main", "draft": false, "has_conflicts": false, "detailed_merge_status": "ci_still_running", "merge_when_pipeline_succeeds": false, "head_pipeline": { "id": 702, "sha": "sha-20", "status": "running" } },
  "gitlab.acme.dev projects/platform%2Fweb%2Fapp": {
   "id": 4242,
   "default_branch": "main",

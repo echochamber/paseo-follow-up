@@ -112,6 +112,8 @@ export function graphiteBlocker(status: string | null | undefined): string {
  * merge readiness from the forge's own verdict (`mergeStateStatus`), and When ready is the forge's auto-merge.
  * Snapshots from before workflows existed were Graphite's.
  */
+/** glab's --auto-merge sets it only while a pipeline runs; without one GitLab merges at once, so When ready waits for one. */
+export const GITLAB_NO_PIPELINE = "No pipeline is running for it, so GitLab would merge it at once. Use Merge, or wait for its pipeline.";
 export const forgeMerges = (s: Pick<Snapshot, "prWorkflow"> | null | undefined) => s?.prWorkflow === "github" || s?.prWorkflow === "gitlab";
 /** The forge a direct-flow PR ships on, for sentences ("Waiting for GitLab to confirm."). */
 export const forgeName = (s: Pick<Snapshot, "prWorkflow"> | null | undefined) => s?.prWorkflow === "gitlab" ? "GitLab" : "GitHub";

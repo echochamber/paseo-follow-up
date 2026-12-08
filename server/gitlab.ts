@@ -5,6 +5,7 @@ import { cadence, dueForRead, paceKey, paceLimited, paceNow, PACE_PAUSE_MAX_MS, 
 import { cacheAge } from "../shared/cache-age";
 import { gitlabMrApi, gitlabParts, gitlabProjectApi, repoUrl } from "../shared/forge";
 import { GITLAB_USER } from "../shared/reviewers";
+import { GITLAB_NO_PIPELINE } from "../shared/pr-actions";
 import { GithubWriteError, ReviewRequestError, type Observation } from "./github";
 import { httpStatusOf } from "./http-status";
 
@@ -270,6 +271,12 @@ export class Gitlab {
   /** When ready: GitLab's auto-merge (merge when the pipeline succeeds) on, pinned to the head, or off. */
   async autoMerge(pr: Pick<Pr, "repo" | "number">, o: { enable: true; method?: Method | null; head: string } | { enable: false }): Promise<void> {
     const fallback = "GitLab did not confirm the auto-merge change. Check state before trying again.";
+    if (o.enable) {
+      // glab 1.132.0 asks for auto-merge only while the MR's pipeline runs; otherwise it merges at once. Read it fresh first.
+      const mr = await this.call(pr.repo, gitlabMrApi(pr.repo, pr.number)).catch(() => null) as Node | null;
+      if (!mr) throw new GithubWriteError("Couldn't read the merge request from GitLab, so When ready wasn't turned on. Try again.", false);
+      if (!pipelineRunning(mr)) throw new GithubWriteError(GITLAB_NO_PIPELINE, false);
+    }
     if (o.enable) return this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { method: o.method, head: o.head, auto: true }), fallback);
     // glab has no flag to cancel it: the REST call GitLab's own button makes.
     const call = glabArgs(gitlabParts(pr.repo).host, gitlabMrApi(pr.repo, pr.number, "/cancel_merge_when_pipeline_succeeds"), {});
