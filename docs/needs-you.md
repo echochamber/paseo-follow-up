@@ -328,8 +328,11 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   or queued to go out on its own (clock glyph), never Running's spinner. `sendingOf` gives each row its line (count,
   then when and why, never the workspace's or agent's title), and Send now only where the server would take the
   developer's Send and the send doesn't wait on them; a send that waits on the developer is a Needs-you item only
-  (invariant `sending-never-waits-on-you`), said once: "Send · You haven't messaged this agent lately, so it waits for you", or with
-  Auto off "Send · 2 tasks ready · auto-send is off here", never the row's title. Send now is outlined: filled is only for what waits on the developer.
+  (invariant `sending-never-waits-on-you`), said once: "Send · This agent hasn't been in use lately, so it waits for you" (in use: the developer's message or the agent's own work, invariant 1), or with
+  Auto off "Send · 2 tasks ready · auto-send is off here", never the row's title. Wherever that item shows, so does
+  its Send (invariant 317, `a-send-that-waits-on-you-has-its-send`): `sendAsk` picks it, a row offers it as a Send
+  chip (Home, the sidebar view, phones, the new view's index) and a card or page as `SendButton`
+  (`client/send-control.tsx`: NeedsYouList, the new view's page), both through `useSendBatch`. Send now is outlined: filled is only for what waits on the developer.
   A queued message after a send the agent never acknowledged says "no reply to the last message, so they go again";
   a refused send says it tries again shortly. `autoSendHold` is the one machine-wide hold line (the resource
   governor), shown once at the top of Sending and only while it has rows (`HomeModel.hold`), the same words on every
@@ -340,7 +343,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   `needs-you-chips-read-before-you-pick`): one line under a Needs-you row answers its headline ask. A question's
   lettered options (the recommended one with a stronger disc and border and the card's thumb glyph, never coloured), then **Read**,
   which always ends the line; an action card's Done; Sign off on a finished, merged or closed row; Open #N on a review
-  row. Read opens the question card itself (`QuestionBody`: the whole text, context, links, task line, every option with
+  row; Send on a send that waits on you (invariant 317), held 6 s with Undo like a pick. Read opens the question card itself (`QuestionBody`: the whole text, context, links, task line, every option with
   its consequence, Something else, Add note, Send), never a copy: on desktop Home in the row's peek (`PeekHost`, the same
   one an agent row's turn uses; a question row peeks its question after a 350 ms rest or on focus, and Read pins it), on
   a phone and in the sidebar view as a sheet. One peek at a time, Esc closes it and focus goes back to the row. The card
@@ -525,7 +528,7 @@ about a card (`cardKey`), a free question has `cardKey: null`. Design: `DESIGN.m
   or answered and not opened, waits; opened (`seen`) or Done or withdrawn is settled. The chat card shows the answer's
   first line (`answerLine`) and opens the whole answer in place, which reads it. The new workspace view has no Your
   questions card: each unread answer is a Needs-you row there (`needsEntries` `answers`, last, Home's look, counted in
-  every Needs-you number), the question with the answer's first line; it opens in the reader with Done · Reply · Make a
+  every Needs-you number), the question with the answer's first line; it opens in the reader with Read · Reply · Make a
   task · Open chat (`AnswerItem`) and is read on open. Everything else folds behind one "Your questions" row (not
   counted) that opens the whole card (ask field, asking, history) in the reader.
 - **Needs you** (Q172 C=a): an unread answer (`unreadAnswer`: answered, from its chat, or failed, not yet read) puts
@@ -545,7 +548,7 @@ about a card (`cardKey`), a free question has `cardKey: null`. Design: `DESIGN.m
   or "sent Nm ago" (`deliveredAt`), plus "· the agent is mid-turn" while Paseo's directory has the workspace running
   (`useWorkspaceRunning` over the store Home and the panel already keep; no read of its own). Where the pane docks a
   reply field (Home on a phone), the ask field is one "Ask the main agent…" row until tapped (`foldAsk`), so the pane
-  shows one text field. Done · Reply · Make a task · ⋯ stay on one row: "Task" on a narrow row, and Reply and Task
+  shows one text field. Read · Reply · Make a task · ⋯ stay on one row: "Task" on a narrow row, and Reply and Task
   (and Done) drop their icons below ~340 pt (a phone's panel). Catch up's `answer` card draws
   `AnswerView` and `AnswerActions` (D Done, W Reply, T Make a task, O Open chat, J Skip: `CATCH_UP_KEYS` `when:
   "answer"`); on a phone they are the thumb bar. `/ask` is an agent slash command (`index.client.tsx`).
@@ -810,3 +813,11 @@ leading with where the code comes from, then who asked ("send-to-paseo from npm 
 of a Remove. Approve runs the action once, as the asking agent; Decline drops it; a failed Approve says why on the row.
 Requests live in the worker's memory for a day and a reload drops them. The full list and the gate:
 [rpcs-and-tools.md](rpcs-and-tools.md#actions-that-install-or-start-outside-code).
+
+## Read
+
+Anything that only needs acknowledging (an answer to your question, an agent's update, a notice) has one dismiss,
+Read, on every surface (invariant 318, `a-read-only-item-has-one-read`, `shared/read.ts`). It leaves every list on
+the click: an answer reads as read in the client's store before the request (`withPendingReads`), an update is the
+inbox store's own patch, and a row's Read is never held for an Undo window. If the worker refuses, the item comes
+back with a toast. A task card's Done is not this: it tells the agent.

@@ -44,7 +44,7 @@ export interface Runtime {
   guarded?: boolean; guardedInterruptionId?: string;
   /** The main agent's runtime is loaded (see isLoaded). Undefined means unknown. Never gates a send (Q177): a send resumes it. */
   mainLoaded?: boolean;
-  /** The main agent had a user message within the active window. Undefined means unknown. */
+  /** The main agent was in use (a user message or its own work) within the active window. Undefined means unknown. */
   mainRecent?: boolean;
   /** The main agent's title in Paseo. Undefined means unknown. */
   mainTitle?: string | null;
