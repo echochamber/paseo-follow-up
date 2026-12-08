@@ -179,3 +179,10 @@ export const githubRepoQuery = (q: string): { repo: string; rest: string | null 
 export const SUBMITTED_PR_URL = /https:\/\/(?:github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)|app\.graphite\.(?:com|dev)\/github\/pr\/([\w.-]+)\/([\w.-]+)\/(\d+))(?=[/?#\s]|$)/;
 /** Every GitHub or Graphite PR link in a chat's text, `(1 owner)(2 name)(3 number)`: discovery's PR candidates (server/discovery.ts). */
 export const PR_URLS_IN_TEXT = /https:\/\/(?:github\.com|app\.graphite\.(?:com|dev)\/github\/pr)\/([\w.-]+)\/([\w.-]+)\/(?:pull\/)?(\d+)(?=[/?#\s)\]"'.,;:<>}]|$)/g;
+
+/** What a change is called, in each form a sentence needs. */
+export type ChangeNoun = { one: string; many: string; One: string; Many: string };
+const GITHUB_NOUN: ChangeNoun = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests" };
+const GITLAB_NOUN: ChangeNoun = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests" };
+/** "merge request" only when there are repositories and every one is on GitLab; "pull request" otherwise (none or mixed). */
+export const changeNoun = (repos: readonly string[]): ChangeNoun => repos.length && repos.every(r => forgeOf(r) === "gitlab") ? GITLAB_NOUN : GITHUB_NOUN;

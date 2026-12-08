@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import {
-  forgeOf, githubRepoOf, gitlabProjectId, isGithubRepo, isRepo, numberOfKey, parsePrKey, parsePrRef, prKeyOf, prKeyUrl, prOfUrl, prRef, prUrl, repoOfKey, repoOfRemote, repoSchema, repoUrl, shortenKeys,
+  changeNoun, forgeOf, githubRepoOf, gitlabProjectId, isGithubRepo, isRepo, numberOfKey, parsePrKey, parsePrRef, prKeyOf, prKeyUrl, prOfUrl, prRef, prUrl, repoOfKey, repoOfRemote, repoSchema, repoUrl, shortenKeys,
 } from "../shared/forge";
 import { GitlabHosts, NO_RECHECK_MS } from "../server/gitlab-hosts";
 
@@ -87,6 +87,15 @@ test("gitlab-host-check-is-lazy: nothing asked before start-up, never for github
   const fake = new GitlabHosts({ env: { FOLLOW_UP_GLAB_BIN: "/opt/fake-glab" }, run: async (bin: string, args: string[]) => { asked.push([bin, ...args]); return false; } });
   fake.start(); fake.is("gitlab.acme.dev"); await fake.settled();
   assert.equal(asked.at(-1)![0], "/opt/fake-glab");
+});
+
+test("changeNoun: merge request only when every repository is on GitLab", () => {
+  const pr = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests" };
+  const mr = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests" };
+  assert.deepEqual(changeNoun(["example/app", "example/web"]), pr, "all GitHub");
+  assert.deepEqual(changeNoun([GL, "gitlab.com/acme/site"]), mr, "all GitLab");
+  assert.deepEqual(changeNoun([GL, "example/app"]), pr, "mixed");
+  assert.deepEqual(changeNoun([]), pr, "none");
 });
 
 // one-forge-module (invariant 314): repositories and PR keys are parsed and PR URLs built only in shared/forge.ts.
