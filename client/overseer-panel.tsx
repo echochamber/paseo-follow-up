@@ -140,10 +140,9 @@ export function OverseerPanel(props: OverseerPanelProps) {
     {b && agentId && (b.kind === "decision" && b.decisions.some(d => d.options.length) || b.kind === "action") ? <BriefCard {...({ embedded: true, item: { data: b }, theme, layout: { compact }, agentId, deps: deps.briefDeps } as unknown as Parameters<typeof BriefCard>[0])} /> : null}
   </View>;
   const convoTitle = !o ? null : <Text accessibilityRole="header" style={sectionHead(c)}>Conversation</Text>;
-  const dock = () => started && agentId ? <View style={[{ borderTopWidth: 1, borderTopColor: c.border }, bottomInset(compact)]}>
-    <ReplyBox theme={theme} compact={compact} agentName="the Overseer" placeholder="Ask, or give a task" hint={null} focus={focus} target={{ kind: "overseer" }}
-      onSend={async (words, images) => { await agent.handle!.send(words, images?.length ? { images } : undefined); inbox.refresh(); }} />
-  </View> : null;
+  // The reply box, drawn as DockedPane's dock (a-focused-field-and-its-send-stay-in-view).
+  const reply = started && agentId ? <ReplyBox theme={theme} compact={compact} agentName="the Overseer" placeholder="Ask, or give a task" hint={null} focus={focus} target={{ kind: "overseer" }}
+    onSend={async (words, images) => { await agent.handle!.send(words, images?.length ? { images } : undefined); inbox.refresh(); }} /> : null;
   const pad = compact ? 16 : 20;
 
   if (side) return <View onLayout={onLayout} style={{ flex: 1, backgroundColor: c.surface0 }}>
@@ -152,7 +151,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: pad, gap: 24, maxWidth: 760, paddingBottom: 32 }}>{message}{moving}</ScrollView>
       {o && <View style={{ width: Math.min(560, Math.round(width * 0.42)), borderLeftWidth: 1, borderLeftColor: c.border }}>
         <DockedPane compact={false} style={{ backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 12, paddingBottom: 24 }}
-          dock={({ typingInContent }) => typingInContent ? null : dock()}>
+          dock={({ typingInContent }) => reply && !typingInContent && <View style={[{ borderTopWidth: 1, borderTopColor: c.border }, bottomInset(compact)]}>{reply}</View>}>
           {convoTitle}{conversation}
         </DockedPane>
       </View>}
@@ -160,7 +159,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
   </View>;
   return <View onLayout={onLayout} style={{ flex: 1, backgroundColor: c.surface0 }}>
     <DockedPane compact={compact} header={header} style={{ backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 24, paddingBottom: 32 }}
-      dock={({ typingInContent }) => typingInContent ? null : dock()}>
+      dock={({ typingInContent }) => reply && !typingInContent && <View style={[{ borderTopWidth: 1, borderTopColor: c.border }, bottomInset(compact)]}>{reply}</View>}>
       {message}
       {moving}
       {o && <View style={{ gap: 12, borderTopWidth: message ? 1 : 0, borderTopColor: c.border, paddingTop: message ? 16 : 0 }}>{convoTitle}{conversation}</View>}
