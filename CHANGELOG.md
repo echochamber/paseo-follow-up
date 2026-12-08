@@ -46,8 +46,6 @@ Answer from Needs you, a quicker Dispatch, and Settings search.
 
 Tip: Follow-up can be your sidebar. In Paseo's Settings → Sidebar, set View to Follow-up: Needs you.
 
-More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.7.0).
-
 <details><summary>Full changelog since 2.6.1</summary>
 
 ### The new workspace view (beta)
@@ -193,7 +191,7 @@ A new workspace view, a redesigned sidebar, agents that show you their work, and
 - **Ask an agent something** from the panel or Home, or with /ask in its chat; the answer stays in Your questions. Rest the pointer on an agent's line for its latest steps.
 - **Works with any agent Paseo runs**, and repairs reach agents Paseo put to sleep.
 
-Agent cards, questions you ask in chat and Follow-up beside the chat can each be turned off in Settings. More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.6.0).
+Agent cards, questions you ask in chat and Follow-up beside the chat can each be turned off in Settings.
 
 <details><summary>Full changelog since 2.5.1</summary>
 

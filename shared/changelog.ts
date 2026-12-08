@@ -27,9 +27,11 @@ export const isRc = (version: string): boolean => notesVersion(version) !== vers
 /**
  * A note's content in order. `items` keeps the bullets alone (what betas and older notes are); `blocks` adds a curated
  * section's `###` headings, paragraphs, images and rules, so an announcement (2.0.0) reads as written. Inline markdown
- * is reduced to its text (links to their label, no backticks or italics). Bold stays bold: a paragraph or bullet with
- * `**bold**` in it carries `runs` beside its plain `text`, so What's new shows the bold leads the curated notes are
- * written with (2026-11-26: 2.4.0's bullets showed as plain text, and a bullets-only note showed the asterisks).
+ * is reduced to its text (no backticks or italics). Bold stays bold and a link stays a link: a paragraph or bullet with
+ * `**bold**` or an http(s) `[label](url)` in it carries `runs` beside its plain `text`, so What's new shows the bold
+ * leads the curated notes are written with (2026-11-26: 2.4.0's bullets showed as plain text, and a bullets-only note
+ * showed the asterisks) and opens the links they carry (2026-12-08: 2.7.0's "More in the full changelog" reached the
+ * screen as dead text, its link stripped to the label).
  *
  * An image's `text` is its alt text and `url` where it loads from: the app may run on a phone away from the daemon's
  * host, so images load by URL, pinned to a commit (tests/changelog.test.ts). A `#<width>x<height>` fragment on the URL
@@ -54,23 +56,41 @@ export type ReleaseNote = { version: string; date: string | null; items: string[
 const stripInline = (s: string): string =>
   s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`([^`]*)`/g, "$1").replace(/(^|\W)_([^_]+)_(?=\W|$)/g, "$1$2");
 const BOLD = /\*\*([^*]+)\*\*/g;
+/** A markdown link or inline image: `[label](url)`, `![alt](url)`. */
+const LINK = /(!?)\[([^\]]*)\]\(\s*([^)\s]*)\s*\)/g;
+/** Only http(s) addresses open; anything else (relative, javascript:, mailto:) reads as its label. */
+const linkUrl = (url: string): string | null => { try { return ["http:", "https:"].includes(new URL(url).protocol) ? url : null; } catch { return null; } };
 /** Inline markdown to plain text: `[label](url)` to label, no backticks, bold or italics markers. */
 export const plainInline = (s: string): string => stripInline(s).replace(BOLD, "$1").trim();
-/** A stretch of a line's text, bold or not. */
-export type InlineRun = { text: string; bold?: true };
-/** Inline markdown to runs: `**bold**` keeps its weight, everything else reads as plainInline has it. */
+/** A stretch of a line's text: bold or not, and a link (`url`, http(s) only) or not. */
+export type InlineRun = { text: string; bold?: true; url?: string };
+/** Inline markdown to runs: `**bold**` keeps its weight and an http(s) `[label](url)` its address; the rest reads as plainInline has it. */
 export function inlineRuns(s: string): InlineRun[] {
-  const runs: InlineRun[] = []; const src = s.trim(); let last = 0;
-  const push = (text: string, bold: boolean) => { if (text) runs.push(bold ? { text, bold: true } : { text }); };
-  for (const m of src.matchAll(BOLD)) { push(stripInline(src.slice(last, m.index)), false); push(stripInline(m[1]!), true); last = m.index! + m[0].length; }
-  push(stripInline(src.slice(last)), false);
-  return runs;
+  const runs: InlineRun[] = []; const src = s.trim();
+  const push = (text: string, bold: boolean, url?: string | null) => { if (text) runs.push({ text, ...(bold ? { bold: true as const } : {}), ...(url ? { url } : {}) }); };
+  /** One stretch of the same weight, split at its links. */
+  const stretch = (md: string, bold: boolean) => {
+    let last = 0;
+    for (const m of md.matchAll(LINK)) {
+      push(stripInline(md.slice(last, m.index)), bold);
+      push(stripInline(m[2]!), bold, m[1] ? null : linkUrl(m[3]!));
+      last = m.index! + m[0].length;
+    }
+    push(stripInline(md.slice(last)), bold);
+  };
+  let last = 0;
+  for (const m of src.matchAll(BOLD)) { stretch(src.slice(last, m.index), false); stretch(m[1]!, true); last = m.index! + m[0].length; }
+  stretch(src.slice(last), false);
+  // Neighbours of the same look join, so "a `b` c" stays one run.
+  return runs.reduce<InlineRun[]>((out, r) => { const p = out[out.length - 1]; if (p && !p.url && !r.url && !!p.bold === !!r.bold) p.text += r.text; else out.push({ ...r }); return out; }, []);
 }
-/** Sets a paragraph's or bullet's text from its markdown: plain `text`, and `runs` only when something in it is bold. */
+/** Whether a line's runs say more than its plain text: something bold, or a link. */
+export const richRuns = (runs: readonly InlineRun[]): boolean => runs.some(r => r.bold || r.url);
+/** Sets a paragraph's or bullet's text from its markdown: plain `text`, and `runs` only when something in it is bold or a link. */
 function setInline(block: Exclude<NoteBlock, { kind: "image" }>, md: string): NoteBlock {
   block.text = plainInline(md);
   const runs = inlineRuns(md);
-  if (runs.some(r => r.bold)) block.runs = runs; else delete block.runs;
+  if (richRuns(runs)) block.runs = runs; else delete block.runs;
   return block;
 }
 const HEADING = /^##\s+v?(\S+)(?:\s+\((\d{4}-\d{2}-\d{2})\))?\s*$/;
@@ -214,7 +234,7 @@ export type InstallKind = typeof INSTALL_KINDS[number];
 export const releaseNoteSchema = z.object({ version: z.string(), date: z.string().nullable(), items: z.array(z.string()),
   blocks: z.array(z.union([
     z.object({ kind: z.enum(["heading", "text", "bullet", "rule"]), text: z.string(),
-      runs: z.array(z.object({ text: z.string(), bold: z.literal(true).optional() })).optional() }),
+      runs: z.array(z.object({ text: z.string(), bold: z.literal(true).optional(), url: z.string().optional() })).optional() }),
     z.object({ kind: z.literal("image"), text: z.string(), url: z.string(), aspect: z.number().nullable(), width: z.number().nullable() }),
   ])).optional() });
 /** `follow.release-notes`: this host's version record and every shipped note. Read once per app session; never polled. */
@@ -255,23 +275,37 @@ export function recentNotes(view: Pick<ReleaseNotesView, "version" | "previous" 
   return since.length ? since : view.notes.filter(n => n.version === notesVersion(view.version));
 }
 
-/** A version in the notes feed: its curated notes, and whether it is the one this host runs. */
-export type FeedNote = ReleaseNote & { installed: boolean };
+/**
+ * A version in the notes feed: its curated notes, whether it is the one this host runs, and `tag`, the version whose
+ * GitHub release page holds its full changelog (an rc's own tag while the rc is what runs or is on offer: X.Y.Z's page
+ * doesn't exist yet then).
+ */
+export type FeedNote = ReleaseNote & { installed: boolean; tag: string };
 /**
  * What's new and the release notes are one scroll, like Paseo's own (invariant 120, `notes-read-like-one-feed`): every
  * stable version's curated notes, newest first, each with its number and date, the running version marked Installed.
  * `notes` are the installed package's (none newer than it is shown from there); `pending` are an update's notes, from
- * the updater, for versions out but not installed, shown above it. Betas never appear: they ship no curated notes, and
- * what they carried reaches people in the next stable's section. An rc counts as its version (`notesVersion`).
+ * the updater, for versions out but not installed, shown above it, and `offered` the version on offer. Betas never
+ * appear: they ship no curated notes, and what they carried reaches people in the next stable's section. An rc counts
+ * as its version (`notesVersion`).
  */
-export function notesFeed(notes: readonly ReleaseNote[], installed: string, pending: readonly ReleaseNote[] = []): FeedNote[] {
+export function notesFeed(notes: readonly ReleaseNote[], installed: string, pending: readonly ReleaseNote[] = [], offered: string | null = null): FeedNote[] {
   const running = notesVersion(installed);
   const stable = (n: ReleaseNote) => parseVersion(n.version)?.pre.length === 0 && hasContent(n);
   const byVersion = new Map<string, ReleaseNote>();
   for (const n of notes) if (stable(n) && compareVersions(n.version, running) <= 0) byVersion.set(n.version, n);
   for (const n of pending) if (stable(n) && compareVersions(n.version, running) > 0 && !byVersion.has(n.version)) byVersion.set(n.version, n);
-  return [...byVersion.values()].sort((a, b) => compareVersions(b.version, a.version)).map(n => ({ ...n, installed: n.version === running }));
+  const tagOf = (v: string) => v === running ? installed : offered && v === notesVersion(offered) ? offered : v;
+  return [...byVersion.values()].sort((a, b) => compareVersions(b.version, a.version)).map(n => ({ ...n, installed: n.version === running, tag: tagOf(n.version) }));
 }
+
+/**
+ * One version's GitHub release page, where its full changelog lives: `<releases>/tag/v<version>` (the publish
+ * workflow tags every release `v<version>`). Every version in the feed links its own, added here, never written by
+ * hand in CHANGELOG.md (invariant 313, `every-version-links-its-full-changelog`). null when the release pages aren't known.
+ */
+export const versionReleaseUrl = (releases: string | null, version: string): string | null =>
+  releases && parseVersion(version) ? `${releases}/tag/v${version}` : null;
 
 /**
  * The GitHub release pages for a package.json `repository` (an object with `url`, or a string: a URL, `git@`, or the
