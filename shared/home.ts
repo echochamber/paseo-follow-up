@@ -6,7 +6,7 @@ import { sendingOf, type Sending } from "./sending";
 import { activeNeeds, liveLine, workspaceNeeds, needsYou, prTone, sendAsk, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
 import { activity, type Activity } from "./activity";
 import { followUpObligations, recoveryBatch } from "./follow-up";
-import { rowLine, rowWord, flagHeadline, FYI_KEYS, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
+import { rowLine, rowWord, flagAt, flagHeadline, FYI_KEYS, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
 import { agentRunning, flagFate, quietFinish, rowTitle, sectionOf, type InboxRow } from "./inbox";
 import { settled, summary } from "./model";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
@@ -680,7 +680,7 @@ function updateRow(base: Pick<Workstream, "key" | "agentId" | "workspaceId" | "t
   const done = h.key === "finished" && row.brief?.state === "open" && row.brief.kind === "done" && row.brief.source === "agent";
   const words = done ? row.brief!.ask.replace(DONE_PREFIX, "") : line === rowWord(h) ? "" : line;
   return make({ ...base, group: "updates", tier: tierOf(h.key), icon: done ? "CircleCheck" : HEADLINE_ICON[h.key], tone: "muted", word: done ? "Done" : rowWord(h),
-    line: words, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: row.needs!.since,
+    line: words, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: flagAt(row) ?? row.needs!.since,
     chips: row.agentId ? { target: { kind: "agent", agentId: row.agentId }, chips: [{ kind: "signoff" }] } : null });
 }
 
