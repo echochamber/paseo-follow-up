@@ -8,6 +8,7 @@ import { FEATURE_INFO, PERIOD_LABEL, PERIODS, SMALL_SHARE, costWords, headline, 
 import { resetLabel } from "../shared/usage";
 import { Button, Switch, errorText, IconButton, space, text, useNow, type Theme } from "./kit";
 import { Hover, Segmented } from "./pr-stats";
+import { PagedRows } from "./paged-list";
 import { Pressable, Text } from "./text";
 import { withAlpha } from "./theme";
 
@@ -296,9 +297,9 @@ function AutoSendWorkspaces({ theme, compact, f, period }: { theme: Theme; compa
   const follow = useRpc(setFollowSettingsRpc); const cache = useQueryClient(); const toast = useToast();
   const [local, setLocal] = useState<Record<string, boolean>>({});
   const [all, setAll] = useState(false);
-  const shown = all ? f.workspaces : f.workspaces.slice(0, 4);
+  // Every list pages (invariant 63): four first, then Show all N, a page at a time.
   return <View>
-    {shown.map((w, i) => {
+    <PagedRows items={f.workspaces} open={all} onToggle={() => setAll(v => !v)} preview={4} theme={theme} compact={compact} icon="Folder" noun="workspaces" row={(w, i) => {
       const on = local[w.id] ?? w.enable_auto_sends;
       const used = `${w.calls} ${w.calls === 1 ? "repair" : "repairs"} · ${w.unknown === w.calls ? "not reported" : `${tokenWords(w.tokens)} tokens`}`;
       return <View key={w.id || i} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: compact ? 48 : 36, borderTopWidth: i ? 1 : 0, borderTopColor: withAlpha(c.foreground, 0.06) }}>
@@ -311,7 +312,6 @@ function AutoSendWorkspaces({ theme, compact, f, period }: { theme: Theme; compa
           onChange={v => { setLocal(m => ({ ...m, [w.id]: v })); void follow({ workspace: { workspaceId: w.id, enable_auto_sends: v } }).then(() => cache.invalidateQueries({ queryKey: keyOf(period) }), e => { setLocal(m => { const n = { ...m }; delete n[w.id]; return n; }); toast.error(errorText(e)); }); }} />
           : <Text style={[t.meta, { width: 90, textAlign: "right" }]}>not tracked</Text>}
       </View>;
-    })}
-    {f.workspaces.length > 4 && <View style={{ alignSelf: "flex-start", marginLeft: -12 }}><Button theme={theme} compact={compact} kind="ghost" title={all ? "Show fewer" : `Show all ${f.workspaces.length}`} onPress={() => setAll(v => !v)} /></View>}
+    }} />
   </View>;
 }
