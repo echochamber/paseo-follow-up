@@ -175,17 +175,15 @@ export default function contribute(host: PluginClientContext) {
   const openItem = (key: string, extra: { question?: string } = {}) => client.openScreen({ screenId: OVERVIEW, params: { item: key, ...(extra.question ? { question: extra.question } : {}) } });
   const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openQueue, openCatchUp, openStats, openPrs, openHome: openOverview, openGroup, openItem, briefDeps, searchKey, newKey };
   // The Pull requests page (client/prs.tsx): its list, or Stats under its header switch.
-  const Prs = (props: PluginScreenProps) => {
+  const PrsScreen = (props: PluginScreenProps) => {
     const params = (props.params ?? {}) as Record<string, string | undefined>;
     const compact = props.layout.compact;
     const stats = params.view === "stats" ? <StatsPage key={params.n ?? "stats"} theme={props.theme} compact={compact} params={{ repo: params.repo, period: params.period, person: params.person, sort: params.sort }}
       deps={{ onHome: () => openPrs(), openSettings: () => openSettings("following"), openStats }} /> : undefined;
-    return <KeyboardRoom compact={compact}>
-      <PrsPage theme={props.theme} compact={compact} params={{ item: params.item, view: params.view, repo: params.repo }} stats={stats}
-        deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettings("following"), onView: v => v === "stats" ? openStats() : openPrs(), openWorkspace: openPanel }} />
-      {reportHost(props)}
-    </KeyboardRoom>;
+    return <PrsPage theme={props.theme} compact={compact} params={{ item: params.item, view: params.view, repo: params.repo }} stats={stats}
+      deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettings("following"), onView: v => v === "stats" ? openStats() : openPrs(), openWorkspace: openPanel }} />;
   };
+  const Prs = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact}><PrsScreen {...props} />{reportHost(props)}</KeyboardRoom>;
   const Overview = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact}><FollowHome {...props} deps={homeDeps} />{reportHost(props)}</KeyboardRoom>;
   const Panel = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact}><FollowPanel {...props} place="panel" openSettings={openSettings} openOverview={openOverview} openView={openPanel} dockSide={dockSide} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
   const ViewTab = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact}><FollowPanel {...props} place="tab" openSettings={openSettings} openOverview={openOverview} dockSide={dockSide} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
