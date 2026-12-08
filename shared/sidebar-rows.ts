@@ -24,3 +24,12 @@ export function catchUpRowOn(values: { enable_catch_up_sidebar_row?: boolean } |
 export function countRow(on: { home: boolean; catchUp: boolean }): "catchUp" | "home" | null {
   return on.catchUp ? "catchUp" : on.home ? "home" : null;
 }
+
+/**
+ * One row lit at a time: Catch up is Home's screen with `view: "catchup"`, so while the Catch up row is on, that view
+ * lights Catch up's row and not Follow-up's. With the Catch up row off, Follow-up's row stays lit for it.
+ */
+export function followUpRowActive(current: { screenId?: string; params?: unknown } | null | undefined, screenId: string, catchUpRow: boolean) {
+  if (current?.screenId !== screenId) return false;
+  return !(catchUpRow && (current.params as Record<string, unknown> | undefined)?.view === "catchup");
+}

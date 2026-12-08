@@ -1018,3 +1018,5 @@ Follow-up adds up to three rows at the top of Paseo's sidebar (invariants 332 an
 - **The count shows once** (`countRow`): on Catch up while its row is on, else on Follow-up's. Both read the same Home
   counts (`useHomeCounts`, invariant 249), and so does the card's picture. With nothing to catch up on the Catch up row
   stays, without a count, and opens Catch up's "Nothing needs you" end.
+- **One row is lit at a time** (`followUpRowActive`): Catch up is Home's screen with `view: "catchup"`, so while the
+  Catch up row is on that view lights Catch up's row only; with it off, Follow-up's row stays lit for Catch up.

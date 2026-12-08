@@ -6,7 +6,7 @@ import { bundleStores, fakeHost, settle } from "./client-stores";
 import { displayPreferences } from "../shared/display";
 import { MODE } from "../shared/catch-up";
 import { NEW_NAME } from "../shared/new-name";
-import { ROW_ICONS, catchUpRowOn, countRow, ownedTitle } from "../shared/sidebar-rows";
+import { ROW_ICONS, catchUpRowOn, countRow, followUpRowActive, ownedTitle } from "../shared/sidebar-rows";
 
 /**
  * Invariant 332 (`sidebar-rows-live-in-one-card`) and 333 (`the-sidebar-count-shows-once`). The real client modules
@@ -105,4 +105,13 @@ test("333: the count shows once, on Catch up while its row is on, else on Follow
   assert.match(card, /function FollowCatchUpRow[\s\S]*?useHomeCounts\(sources\)\.needs/, "Catch up counts what Follow-up's row counted");
   assert.match(card, /function CountedPreview[\s\S]*?useHomeCounts\(sources\)\.needs/, "Settings' picture shows the sidebar's own count");
   assert.ok(!/share\.data\?\.rows/.test(await read("client/display.tsx")), "never the inbox's row count, which counts what the sidebar doesn't");
+});
+
+test("332: one row lit at a time: Catch up's view lights Catch up's row, not Follow-up's, while that row is on", async () => {
+  const catchUp = { screenId: "overview", params: { view: "catchup" } };
+  assert.equal(followUpRowActive(catchUp, "overview", true), false, "Catch up open: only its own row is lit");
+  assert.equal(followUpRowActive(catchUp, "overview", false), true, "no Catch up row: Follow-up's row stands for it");
+  assert.equal(followUpRowActive({ screenId: "overview", params: { section: "needs" } }, "overview", true), true, "Home lights Follow-up's row");
+  assert.equal(followUpRowActive({ screenId: "settings" }, "overview", true), false);
+  assert.match(await read("client/live.tsx"), /active=\{followUpRowActive\(currentScreen, screenId, catchUpRowOn\(display\)\)\}/);
 });
