@@ -87,7 +87,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `shared/spin.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
-| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `client/send-control.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit) | [needs-you](docs/needs-you.md) |
+| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `client/send-control.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit), `shared/read.ts` | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
@@ -1838,7 +1838,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/your-questions.test.ts`, `tests/context-requests.test.ts`, `tests/context-recipient.test.ts` and
    `tests/chat-questions.test.ts`.
 125. **An unread answer is Needs you's lowest tier** (`an-unread-answer-is-needs-you-s-lowest-tier`). An answer to the
-   developer's question that they haven't read (Done, Reply or Make a task by the developer) puts its workspace's row
+   developer's question that they haven't read (Read, Reply or Make a task by the developer) puts its workspace's row
    in Needs you at `ANSWER_TIER`, below finished turns, and is one Catch up card, last in its workstream; a question
    still asking is only the row's line ("Asking · …"), never Needs you. Only the developer's act reads it: an agent's
    `question_action` (recorded `agent:<id>`) never takes it out of Needs you, and the agent it was asked of can't act on
@@ -3467,7 +3467,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    or closed, and an unread answer to the developer's own question are **Updates**: a status group under Needs you
    (its strip chip and badge show a muted number that never counts toward a badge), 3 shown then "N more", one Read
    per row and Read all on its header. Read is the inbox's sign-off (agent tool `read`, `sign_off` its alias for one
-   release) or an answer's Done; Sign off is gone from every surface, and a question's chip that opens the card reads
+   release) or an answer's Read (invariant 318); Sign off is gone from every surface, and a question's chip that opens the card reads
    Open. A failed turn stays an error in Needs you; an agent's own follow-up turns never raise an update. News is an
    update only while its workspace holds no live Needs-you item (`isNewsOnly`, `shared/headline.ts`): another plugin's
    row about the workspace (invariant 262) keeps it in Needs you on Home, the sidebar, Catch up and the view alike.
@@ -3854,6 +3854,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Needs you, and the new view drew only the strip. Guarded by `tests/send-waits-on-you.test.ts` (each surface: Home's
    and the sidebar's rows on every sort, the index's chip, the page rendered and pressed, a scan of every client file
    that draws a send item).
+318. **A read-only item has one Read** (`a-read-only-item-has-one-read`). Anything that only needs acknowledging (an
+   answer to the developer's own question, an agent's update: a finished turn, a merged or closed PR; a notice that
+   only informs) has one dismiss, and its word is Read (`READ_WORD`, `shared/read.ts`; `moves.signOff` says the same)
+   on every surface: Home's and the sidebar's row chip, the new view's index and reader, the Your questions card,
+   Catch up (D), the pill, phones, and the agent tools (`read`, and `question_action` `read`, with `done` its old
+   name). Never Done (that word tells an agent something: a task card's Done), Got it or OK. A click takes it off every
+   list at once: an answer reads as read in the client's store before the request (`withPendingReads`,
+   `client/home-view.ts`), an update is the inbox store's own patch, and a row's Read is never held for an Undo window;
+   a refusal brings it back with a toast (`READ_FAILED`). 2026-12-08, the developer, on an answered question card that
+   offered Done · Reply · Make a task: "also here it should show read and not done, and instantly disappear when
+   clicked on". Guarded by `tests/read-acknowledges.test.ts`, `tests/native-render.test.ts` and
+   `tests/needs-you-chips.test.ts`.
 
 ## Bugs
 

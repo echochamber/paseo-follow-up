@@ -1612,7 +1612,7 @@ export default function contribute(server: PluginServerContext) {
       if (actor.kind === "agent") throw new Error("Only the developer's screen reads an answer as seen.");
       return { request: await contextRequests.seen(id) };
     }
-    if (action === "done") return { request: await contextRequests.done(id, by) };
+    if (action === "read" || action === "done") return { request: await contextRequests.done(id, by) };
     if (action === "withdraw") {
       const request = await contextRequests.withdraw(id, by);
       // A message still queued is dropped; one already out stays (its answer, if any, is in the chat).
