@@ -84,7 +84,7 @@ const HEAD_MAX = MEASURE_PX + 28 + WIDE_FORM_MAX;
  *   remembered per device (`useFold`).
  * - Resources (invariant 273): what was pinned, a row each with its kind's icon; what was only found behind one
  *   "N more found" row. A resource's page in the reader opens it and has Pin or Unpin.
- * - Agents are a tree: an agent with subagents (Paseo's parentAgentId, the inbox row's `subagents`) has a folded
+ * - Agents are a tree: an agent with subagents (Paseo's parentAgentId, the list's `subagents`, invariant 314) has a folded
  *   "N subagents" row; opening it reads follow.agent-tree (the worker's directory snapshot, never a wake) and shows
  *   them nested, each with its state; any opens in the reader. That row only folds: the reader keeps what it shows.
  * - Pull requests: one row per stack ("Checkout retries · 4 PRs · 1 to fix") and one per PR outside a stack. A stack
