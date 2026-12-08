@@ -1271,7 +1271,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    reader, the ranker's chat, calendar and mail, the Summary's issue and thread, Linked's teams, Compass, Ask) goes
    through `SourceDirectory` (server/source-tools.ts), the one place that runs `mcpproxy call` (only `tool-read`, with
    a tool from `mcpproxy tools list --risk read`; a tool whose annotations say it writes is dropped even if the list
-   has it) or hands a read to the agent reader (invariant 314). A tool name with a write shape (`WRITE_SHAPE`,
+   has it) or hands a read to the agent reader (invariant 321). A tool name with a write shape (`WRITE_SHAPE`,
    shared/source-hosts.ts: create, update, send, post…) is never matched, listed, granted or called on either host,
    even when a recipe's pattern would take it. Each call carries only the inputs that tool's schema takes. Two reads don't go through
    mcpproxy and are reads too: a local file a Compass source names (decision R2: Markdown or text, at most 64 KB, opened
@@ -3835,7 +3835,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    "19 subagents" while it ran; once it went idle the row vanished, not even Show all, though its subagents still ran,
    and it came back on the main agent's next turn. Guarded by `tests/subagents-idle-parent.test.ts` and `INVARIANTS`.
 
-314. **Sources need no proxy** (`sources-need-no-proxy`). Every outside read works without mcpproxy: `SourceDirectory`
+321. **Sources need no proxy** (`sources-need-no-proxy`). Every outside read works without mcpproxy: `SourceDirectory`
    (server/source-tools.ts) has two hosts behind its one seam. mcpproxy, when it is on PATH, wins and works as before;
    installed but down is still its error, so nothing is read twice. Without it (ENOENT) the **agent reader**
    (server/source-hosts.ts) serves the same discovery, health and reads from the developer's own agent CLI: the servers
@@ -3856,7 +3856,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2026-12-08, the developer: a teammate never set up the brief, and when he looked "it said he needs mcpproxy. Why
    does he need the MCP proxy? I want the morning brief to work for everyone." Guarded by `tests/source-hosts.test.ts`
    (a fake `claude` writing Claude Code's stream) and `tests/brief-sources.test.ts`.
-315. **Nothing runs unset** (`nothing-runs-unset`). On the agent reader no read and no model call happens for a source
+322. **Nothing runs unset** (`nothing-runs-unset`). On the agent reader no read and no model call happens for a source
    the developer hasn't turned on: a recipe starts off there (`briefSources` `defaultsOff`, `BriefSources.gate`), every
    recipe read is limited to servers turned on (`SourceDirectory.tool` asks the reader's `wantedNow`), and the morning's
    background check lists only servers that are on. Viewing never spends: Settings → Compass opening (`briefSourcesRpc`)

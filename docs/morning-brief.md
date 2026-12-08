@@ -237,7 +237,7 @@ the time zone (blank: automatic) and the workdays (the zone's usual week until c
 
 Every source the brief reads is found by the tools its server offers, never by a server's name
 (`nothing-built-in-about-a-workplace`; `shared/brief-sources.ts`, `server/source-tools.ts`, `server/brief-sources.ts`).
-The servers come from one of two hosts behind `SourceDirectory` (`sources-need-no-proxy`, invariant 314):
+The servers come from one of two hosts behind `SourceDirectory` (`sources-need-no-proxy`, invariant 321):
 
 | Host | When | Servers and health | Tools | Reads |
 | --- | --- | --- | --- | --- |
@@ -248,7 +248,7 @@ Both agent-reader turns run on the AI-jobs runner (`outside`, the hourly ceiling
 the Summaries role's model when it is Claude and Haiku otherwise, with `--setting-sources ""` (no hooks, settings,
 skills or CLAUDE.md; the claude.ai connectors still load), user-scoped servers passed with `--mcp-config` from Claude
 Code's own file, and the job guard granting exactly ToolSearch and the planned tool. Nothing runs unset
-(`nothing-runs-unset`, invariant 315): on the agent reader a recipe starts off, a read uses only servers the developer
+(`nothing-runs-unset`, invariant 322): on the agent reader a recipe starts off, a read uses only servers the developer
 turned on, and the morning's background check lists only those. Viewing never spends: Settings opening asks only the
 CLIs' lists, so a server no turn has looked at shows as found, with the CLI's health and a switch; turning it on lists
 it, and Check sources again lists the rest. Measured 2026-12-08 (Claude Code 2.1, Haiku): a listing turn of two servers (39 tools) ~40 s and ~2 cents; `claude
