@@ -156,13 +156,13 @@ Overseer row's line and dot, its chat card, the message on Home's Overseer pane 
 `daily_message`.
 
 The order is what to do first, then what happened: Catch up, Action items, Your main tasks, Since yesterday, The day,
-on every surface. Section headers are Paseo's own (Settings' section headers): muted, sentence case, the same on
-desktop and phones.
+on every surface. Section headers are Home's small caps (the kit's desktop `section`, Follow-up's one group-head
+style), the same on desktop and phones; Home's own headers keep theirs.
 
 | Part | What | Built by |
 | --- | --- | --- |
 | Title | The date and what's in it, in code: "Tue, Mar 3 · 2 asks from Slack, ACME-311 raised to Urgent"; nothing: "Nothing new since yesterday". Never a concept name | `messageHeadline` |
-| Catch up | "Catch up on N that need you" (Catch up's own button) when Needs you lists anything: the workspaces there are Catch up's, not the message's | Home's deck |
+| Catch up | "Catch up on 2 that need you" ("1 that needs you"; Catch up's own button, `MODE.buttonNeeds`): it counts Needs-you rows, never asks, and shows when Needs you lists anything: the workspaces there are Catch up's, not the message's | Home's deck |
 | Action items | At most 5: asks to the developer from the round's chat read (one fast-model pick, each quote checked verbatim against what was read, the link the message's own: `validAsks`), then issues nobody's on. Each has Open a workspace (Dispatch's first action, the same toast and Undo; a chat ask's workspace is named by its short title, `dispatchFor`) and ⋯ (the Dispatch dialog); an item with a workspace shows it instead | `askPrompt`, `validAsks`, `issueActions` |
 | Your main tasks | What Needs you doesn't list: issues nobody's on that aren't action items, reviews asked of the developer, then running or waiting workspaces in Home's order (AI priority when it's on); never a workspace with a Needs-you row, never one twice; at most 3, and no section when none is left | `mainTasks` |
 | Since yesterday | The Since block's lines (the queue's changes, what Compass heard), PRs merged since the last workday ended, rows cleared | the worker's models, no read of its own |

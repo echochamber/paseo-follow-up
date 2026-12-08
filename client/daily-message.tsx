@@ -59,10 +59,10 @@ export function useDailyMessage(revision: string): { view: DayView | null; error
 const clockOf = (iso: string, timeZone?: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(timeZone ? { timeZone } : {}) });
 
 /**
- * A section header as Paseo's own screens draw one (Settings' `sectionHeaderTitle`, the agent list's date sections):
- * muted, sentence case, the same on desktop and phones. Never small caps here (the kit's desktop `section` is).
+ * A section header in Home's small caps (the kit's desktop `section`, Follow-up's one group-head style), on desktop and
+ * phones alike: the message is Follow-up's, so it reads like Home rather than like Paseo's sentence-case settings.
  */
-export const sectionHead = (c: Theme["colors"]) => ({ color: c.foregroundMuted, fontSize: 13, lineHeight: 18, fontWeight: "500" as const });
+export const sectionHead = (c: Theme["colors"]) => text(c, false).section;
 
 function Section({ theme, compact, title, count, open: initial = true, children }: { theme: Theme; compact: boolean; title: string; count?: number; open?: boolean; children: ReactNode }) {
   const c = theme.colors;
@@ -170,7 +170,7 @@ export function DailyMessageView({ theme, compact, view, regenerate, navigation,
       <Text style={t.meta}>{`${m.date} · ${zero ? "from GitHub and your workspaces" : readWords(m, view.timeZone).replace(/^Updated/, "updated")}`}</Text>
       <Text accessibilityRole="header" style={t.headline}>{m.headline}</Text>
     </View>
-    {catchUp && catchUp.count > 0 && <CatchUpButton theme={theme} compact={compact} count={catchUp.count} onPress={catchUp.onPress} />}
+    {catchUp && catchUp.count > 0 && <CatchUpButton theme={theme} compact={compact} count={catchUp.count} onPress={catchUp.onPress} rows />}
     {!!m.actions?.length && <Section theme={theme} compact={compact} title="Action items" count={m.actions.length}>
       <View>{m.actions.map((a, i) => <ActionRow key={a.id} theme={theme} compact={compact} a={a} first={i === 0} navigation={navigation} onRow={onRow} />)}</View>
     </Section>}

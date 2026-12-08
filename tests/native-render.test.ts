@@ -405,9 +405,23 @@ test("today's message reads what to do first: Action items, Your main tasks, Sin
     assert.equal(out.error, null);
     const heads = out.r!.root.findAll(n => typeof n.type === "string" && n.props.accessibilityRole === "header" && typeof n.props.children === "string").map(n => n.props.children as string);
     assert.deepEqual(heads.filter(h => ["Action items", "Your main tasks", "Since yesterday", "The day"].includes(h)), ["Action items", "Your main tasks", "Since yesterday", "The day"], `order on ${compact ? "phones" : "desktop"}`);
-    // One header style on desktop and phones, Paseo's: sentence case, never small caps.
+    // One header style on desktop and phones, Home's: small caps (the kit's desktop section), never sentence case.
     const styles = out.r!.root.findAll(n => typeof n.type === "string" && n.props.accessibilityRole === "header" && n.props.children === "Action items").map(n => Object.assign({}, ...([n.props.style].flat(9) as object[])) as { textTransform?: string; fontSize?: number });
-    assert.ok(styles.length && styles.every(s => !s.textTransform && s.fontSize === 13), `header style on ${compact ? "phones" : "desktop"}: ${JSON.stringify(styles)}`);
+    assert.ok(styles.length && styles.every(s => s.textTransform === "uppercase" && s.fontSize === 11), `header style on ${compact ? "phones" : "desktop"}: ${JSON.stringify(styles)}`);
+  }
+});
+
+test("today's Catch up names the Needs-you rows it covers, never asks", async () => {
+  const { DailyMessageView } = await import("../client/daily-message");
+  const { buildDailyMessage } = await import("../shared/daily-message");
+  const m = buildDailyMessage({ now: Date.parse("2026-03-03T09:02:00Z"), timeZone: "UTC", trigger: "morning", linear: [], reviews: [], needs: [], others: [],
+    merged: [], cleared: { line: null, titles: [] }, nobody: [], meetings: [], chatLabel: "Slack", sources: ["Slack"], readAt: "2026-03-03T09:00:00Z", asks: [] });
+  for (const [count, words] of [[1, "Catch up on 1 that needs you"], [2, "Catch up on 2 that need you"]] as const) for (const compact of [true, false]) {
+    const out = await render(createElement(DailyMessageView, { theme, compact, view: { message: m, running: false, timeZone: "UTC", lastRegenAt: null }, regenerate: () => {}, navigation: null, onRow: () => {}, catchUp: { count, onPress: () => {} } }));
+    assert.equal(out.error, null);
+    const texts = out.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.children === "string").map(n => n.props.children as string);
+    assert.ok(texts.includes(words), `${count} on ${compact ? "phones" : "desktop"}: ${JSON.stringify(texts.filter(t => /Catch up/.test(t)))}`);
+    assert.ok(!texts.some(t => /Catch up.*asks?\b/.test(t)), "the message's Catch up counts rows, not asks");
   }
 });
 
