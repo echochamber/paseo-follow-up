@@ -573,7 +573,7 @@ export function UsageMeters({ theme, sources, dense, hold = false, onUsage }: { 
 function OwnUsage({ theme, words, onUsage }: { theme: Theme; words: { text: string; warning: boolean }; onUsage: () => void }) {
   const c = theme.colors;
   const tone = words.warning ? c.statusWarning : c.foregroundMuted;
-  return <Pressable accessibilityRole="link" accessibilityLabel={`${words.text}. Open Follow-up's usage`} onPress={onUsage}
+  return <Pressable accessibilityRole="link" accessibilityLabel={`${words.text}. Open Follow-up's usage`} onPress={() => onUsage()}
     style={(st: { pressed: boolean; hovered?: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 5, minHeight: 22, opacity: st.hovered ? 0.8 : 1 })}>
     <Icon name="Gauge" size={12} color={tone} />
     <Text numberOfLines={1} style={{ color: tone, fontSize: 11, fontVariant: ["tabular-nums"], textDecorationLine: "underline", textDecorationColor: withAlpha(c.foreground, 0.25) } as never}>{words.text}</Text>

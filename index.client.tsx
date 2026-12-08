@@ -110,7 +110,7 @@ export default function contribute(host: PluginClientContext) {
   const openStats = (params: StatsParams = {}) => client.openScreen({ screenId: OVERVIEW, params: { view: "stats", ...Object.fromEntries(Object.entries(params).filter(([, v]) => !!v)) as Record<string, string>, n: String(Date.now()) } });
   setOpenStats(() => openStats());
   // Follow-up's usage page (docs/usage.md), Home's view `usage`; Settings → Agents links to it.
-  const openUsage = (period?: string) => client.openScreen({ screenId: OVERVIEW, params: { view: "usage", ...(period ? { period } : {}), n: String(Date.now()) } });
+  const openUsage = (period?: string) => client.openScreen({ screenId: OVERVIEW, params: { view: "usage", ...(typeof period === "string" && period ? { period } : {}), n: String(Date.now()) } });
   setOpenUsage(() => openUsage());
   // "Set up Follow-up again" (Settings and ⌘K): restart the flow on the server, then open Home, which shows it.
   // `resume`: setup is already in progress, so open it where it was left instead of from the top.

@@ -5450,7 +5450,7 @@ async function usageStatsShots({ shoot: shootAny, home, call, seeded }) {
     const body = await page.evaluate(() => document.body.innerText);
     const bad = body.match(/Something went wrong|Invalid input|Couldn't read Follow-up's usage|expected|undefined|NaN/);
     if (bad) throw new Error(`usage-stats: the page shows "${bad[0]}"`);
-    if (await page.evaluate(() => document.documentElement.scrollWidth) > vp.width) throw new Error("usage-stats: the page scrolls sideways");
+    if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) throw new Error("usage-stats: the page scrolls sideways");
     return body;
   };
   const open = async (page, vp, period, wait, check, via = "home") => {
