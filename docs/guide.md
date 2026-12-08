@@ -152,7 +152,7 @@ show only in Settings → General.
 
 After an update that brings new release notes, Follow-up shows **What's new** once: every version's changes in one
 scroll, newest first, each with its date and an **Installed** tag on the one you run. Scroll down for older versions;
-the open-in-browser icon shows each version's full changelog on GitHub. Betas install quietly and don't appear there.
+each version ends with a **Full changelog** link to its GitHub release, and the open-in-browser icon opens every release. Betas install quietly and don't appear there.
 To stop it, turn off **Show What's new after updates** in Settings → General. Release notes are there too, and in
 [CHANGELOG.md](../CHANGELOG.md).
 

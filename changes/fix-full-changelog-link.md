@@ -1,0 +1,1 @@
+- What's new ends every version with a link to its full changelog on GitHub, and links written in the notes now open instead of showing as plain text.
