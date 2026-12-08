@@ -9,6 +9,8 @@
 import { appendFileSync, readFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
+// glab 1.132.0 warns on stderr, ahead of anything else, when the deprecated NO_PROMPT is set.
+if (process.env.NO_PROMPT) process.stderr.write("DEPRECATION WARNING: The environment variable NO_PROMPT has been deprecated and will be removed in future releases. Use GLAB_NO_PROMPT instead.\n");
 const fixture = JSON.parse(readFileSync(process.env.FAKE_GLAB_FIXTURE ?? "", "utf8"));
 if (process.env.FAKE_GLAB_LOG) appendFileSync(process.env.FAKE_GLAB_LOG, `${args.join(" ")}${process.env.GITLAB_HOST ? ` [GITLAB_HOST=${process.env.GITLAB_HOST}]` : ""}\n`);
 const at = args.indexOf("--hostname");

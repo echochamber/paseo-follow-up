@@ -90,6 +90,8 @@ test("glab's own shapes (1.132.0): a host with a port goes in GITLAB_HOST, the u
   assert.equal(ported.env.GITLAB_HOST, "gitlab.acme.dev:8443");
   assert.equal(glabArgs("gitlab.acme.dev", "p", {}).env.GLAB_CHECK_UPDATE, "false", "glab never asks gitlab.com for updates");
   assert.equal(glabArgs("gitlab.acme.dev:8443", "p", {}).env.GLAB_SEND_TELEMETRY, "false", "glab sends no usage event per call");
+  const prompt = glabArgs("gitlab.acme.dev", "p", {}).env;
+  assert.equal(prompt.GLAB_NO_PROMPT, "1"); assert.equal(prompt.NO_PROMPT, undefined, "the deprecated name puts a warning ahead of every error");
   assert.equal(glabStatus("glab: 404 Project Not Found (HTTP 404)\n"), 404);
   assert.equal(glabStatus("glab: Retry later (HTTP 429)\nglab: rate limited, retry after 30s\n"), 429);
   assert.equal(glabStatus("error parsing --hostname: invalid hostname."), null);
