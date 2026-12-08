@@ -74,7 +74,8 @@ export const RECENT_MS = 24 * 3600_000;
 export const CUSTOM_MAX = 6;
 
 export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready";
-export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers"] as const;
+/** pr_batch's actions; `draft` and `auto_merge_off` are the Undo of Ready for review and Auto-merge. */
+export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off"] as const;
 export type BatchKind = typeof BATCH_ACTIONS[number];
 export type Tone = "danger" | "warning" | "approved" | "merged" | "muted";
 export const SORT_KEYS = ["updated", "waiting", "title", "changes"] as const;
@@ -88,6 +89,20 @@ export const prSectionsSchema = z.object({ custom: z.array(customSectionSchema).
 export type PrSections = z.infer<typeof prSectionsSchema>;
 export type CustomSection = z.infer<typeof customSectionSchema>;
 export const EMPTY_SECTIONS: PrSections = { custom: [], prefs: {} };
+
+/** What the page reads (`follow.pr-inbox`): every account's PRs, the developer's logins, read marks, sections and outcomes. */
+export const prInboxViewSchema = z.object({
+  prs: z.array(inboxPrSchema), logins: z.array(z.string()), seen: z.record(z.string(), z.number()),
+  sections: prSectionsSchema, customKeys: z.record(z.string(), z.array(z.string())),
+  at: z.number().nullable(), error: z.string().nullable(),
+  /** GitHub's limit is low: the page updates again at this time (ms). */
+  waitUntil: z.number().nullable(),
+  /** Outcomes of actions run from the page in the last 10 minutes, by PR key. */
+  outcomes: z.record(z.string(), z.object({ action: z.string(), state: z.enum(["running", "submitted", "failed", "uncertain"]), result: z.string(), at: z.number() })),
+});
+export type PrInboxView = z.infer<typeof prInboxViewSchema>;
+export const prDetailSchema = z.object({ key: z.string(), body: z.string(), images: z.record(z.string(), z.string()) });
+export type PrDetail = z.infer<typeof prDetailSchema>;
 
 /** What an action on a row is doing or did (drawn on the row; rows keep their place: keepInPlace). */
 export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string };
@@ -380,7 +395,7 @@ export type Refusal = { key: string; why: string };
 /** What one action does with some PRs: the runs in order (merges base first, each pinned to the head shown), and what it refuses and why. */
 export type BatchPlan = { action: BatchKind; runs: { key: string; head: string }[]; refused: Refusal[]; first: string[] };
 
-function refuseWhy(action: BatchKind, r: Row): string | null {
+export function refuseWhy(action: BatchKind, r: Row): string | null {
   const p = r.pr;
   if (p.state !== "OPEN") return "already merged";
   if (forgeOf(p.repo) !== "github") return "not on GitHub";
@@ -401,6 +416,12 @@ function refuseWhy(action: BatchKind, r: Row): string | null {
     case "add_reviewers":
       if (!r.mine) return "someone else's PR";
       return p.draft ? "draft" : p.reviewers.length ? "has reviewers" : null;
+    case "draft":
+      if (!r.mine) return "someone else's PR";
+      return p.draft ? "already a draft" : null;
+    case "auto_merge_off":
+      if (!r.mine) return "someone else's PR";
+      return p.autoMerge ? null : "auto-merge is off";
   }
 }
 
@@ -487,4 +508,30 @@ export function railPill(p: InboxPr, parent: InboxPr | null): { text: string; to
 export function reviewCount(inbox: Pick<Inbox, "sections">, now: number): { count: number; overDay: boolean } {
   const rows = inbox.sections.find(s => s.id === "review")?.rows ?? [];
   return { count: rows.length, overDay: rows.some(r => now - r.pr.pushedAt > RECENT_MS) };
+}
+
+// ---------- pr_inbox: what an agent reads ----------
+
+/** Rows per section in pr_inbox's answer; the rest is a count (every-tool-reply-is-bounded). */
+export const AGENT_ROWS = 25;
+/** pr_inbox's answer: each section with each PR's key, url, word, status words and the pr_batch actions it takes. */
+export function inboxForAgent(v: PrInboxView, now: number) {
+  const inbox = buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys });
+  return {
+    noun: inbox.noun.long, logins: v.logins, readAt: v.at ? new Date(v.at).toISOString() : null, error: v.error,
+    ...(v.waitUntil ? { githubWait: `GitHub limit low · updates again at ${new Date(v.waitUntil).toISOString()}` } : {}),
+    sections: inbox.sections.filter(s => s.count && s.id !== "all").map(s => ({
+      id: s.id, name: s.name, count: s.count,
+      prs: s.rows.slice(0, AGENT_ROWS).map(r => ({
+        key: r.key, url: r.pr.url, title: r.pr.title, author: r.pr.author.login, state: r.pr.state,
+        word: r.word.text || null, status: statusGlyphs(r.pr).map(g => g.words),
+        ...(r.stack ? { stack: `${r.stack.at} of ${r.stack.of}` } : {}),
+        ...(r.pr.threads.total ? { threads: threadsWords(r.pr) } : {}),
+        ...(r.pr.workspace ? { workspace: r.pr.workspace } : {}),
+        actions: BATCH_ACTIONS.filter(a => !refuseWhy(a, r)),
+        ...(v.outcomes[r.key] ? { outcome: v.outcomes[r.key]!.result || v.outcomes[r.key]!.state } : {}),
+      })),
+      ...(s.count > AGENT_ROWS ? { more: s.count - AGENT_ROWS } : {}),
+    })),
+  };
 }

@@ -237,6 +237,9 @@ export class PrActions {
           if (whoMerges(target) === "maintainers") throw new Error(maintainersLine(target.repo));
           if (!isGithubFlow(s)) throw new Error("Turn on merge when ready in this repository's workspace, through Graphite.");
           return this.githubExecute("enable_mwr", [target]);
+        case "auto_merge_off":
+          if (!isGithubFlow(s)) throw new Error("Turn off merge when ready in this repository's workspace, through Graphite.");
+          return this.githubExecute("disable_mwr", [target]);
         case "merge": {
           const blockers = prs.flatMap(p => [...mergeBlockers(p), ...(whoMerges(p) === "maintainers" ? [maintainersLine(p.repo)] : [])].map(b => `#${p.number}: ${b}`));
           for (let i = 1; i < prs.length; i++) if (prs[i].snapshot!.base !== prs[i - 1].snapshot!.headBranch) blockers.push(`#${prs[i].number}: Refresh the stack's parent relationships`);
@@ -425,8 +428,8 @@ export class PrActions {
 }
 
 /** What the Pull requests page can do to a PR in no workspace (`inboxAct`). */
-export type InboxAction = "merge" | "approve" | "auto_merge" | "ready" | "draft" | "add_reviewers";
-const INBOX_WORDS: Record<InboxAction, string> = { merge: "Merging", approve: "Approving", auto_merge: "Auto-merge", ready: "Marking ready", draft: "Marking as draft", add_reviewers: "Adding reviewers" };
+export type InboxAction = "merge" | "approve" | "auto_merge" | "auto_merge_off" | "ready" | "draft" | "add_reviewers";
+const INBOX_WORDS: Record<InboxAction, string> = { merge: "Merging", approve: "Approving", auto_merge: "Auto-merge", auto_merge_off: "Turning auto-merge off", ready: "Marking ready", draft: "Marking as draft", add_reviewers: "Adding reviewers" };
 /**
  * Where an action's PRs come from (invariant 327): a tracked workspace (today's path, keyed by its id) or the Pull
  * requests page's search (PRs in no workspace).

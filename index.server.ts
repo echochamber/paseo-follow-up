@@ -637,7 +637,7 @@ export default function contribute(server: PluginServerContext) {
     const values = await inboxSettings();
     const path = join(directory, "brief.json");
     const temporary = `${path}.${randomUUID()}`;
-    await writeFile(temporary, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, enable_cards: values.enable_cards, enable_chat_questions: values.enable_chat_questions, enable_summaries: values.enable_summaries, enable_dispatch: values.enable_dispatch, enable_compass: values.enable_compass, pending: inbox.pendingPermissions(), at: Date.now() }), { mode: 0o600 });
+    await writeFile(temporary, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, enable_cards: values.enable_cards, enable_chat_questions: values.enable_chat_questions, enable_prs: values.enable_prs, enable_summaries: values.enable_summaries, enable_dispatch: values.enable_dispatch, enable_compass: values.enable_compass, pending: inbox.pendingPermissions(), at: Date.now() }), { mode: 0o600 });
     await rename(temporary, path);
   };
   let inboxError: string | null = null;
@@ -1506,6 +1506,35 @@ export default function contribute(server: PluginServerContext) {
     }
     return prStats.view(await statsRepos());
   });
+  // The Pull requests page (docs/prs.md#the-pull-requests-page). Loaded on its first ask, never at start-up, and it
+  // reads nothing until the page or its badge asks (invariant 328); its switch is asked before every read.
+  let prInboxMade: Promise<import("./server/pr-inbox").PrInbox> | null = null;
+  const prInbox = () => prInboxMade ??= import("./server/pr-inbox").then(({ PrInbox }) => new PrInbox({
+    dir: directory, api: githubApi(), repoApi: githubApi(), on: () => gate("prs:read"),
+    workspaceOf: async key => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.prs.some(p => p.key === key))?.id ?? null,
+    // Invariant 327: a tracked PR's merge, auto-merge and reviewers go through its workspace, so its panel, Home and
+    // Needs you move with it; anything else goes through the page's own inventory, read fresh first.
+    act: async (action, chain, heads, workspace) => {
+      const target = chain.at(-1)!;
+      if (workspace && (action === "merge" || action === "auto_merge" || action === "auto_merge_off")) {
+        const plan = await actions.prepare(workspace, target.key, action === "merge" ? "merge" : action === "auto_merge" ? "enable_mwr" : "disable_mwr");
+        const blocked = [...plan.blockers, ...plan.prs.flatMap(p => p.blockers.map(b => `#${p.number}: ${b}`))];
+        if (blocked.length) return { state: "failed" as const, result: blocked[0]! };
+        return actions.confirm(plan.id, action === "merge" && plan.prs.length > 1 ? "downstack" : "target");
+      }
+      if (workspace && action === "add_reviewers") return actions.requestReviewers(workspace, target.key);
+      return actions.inboxAct(action, chain, heads);
+    },
+  }));
+  handle(rpc.prInboxRpc, async ({ fresh }) => { await requireReady(); return (await prInbox()).read({ fresh }); });
+  handle(rpc.prInboxBadgeRpc, async () => { await requireReady(); return (await prInbox()).badge(); });
+  handle(rpc.prDetailRpc, async ({ key }) => { await requireReady(); return (await prInbox()).detail(key); });
+  handle(rpc.prImageRpc, async ({ url }) => (await prInbox()).image(url));
+  handle(rpc.prSeenRpc, async ({ key, updatedAt }) => (await prInbox()).markSeen(key, updatedAt));
+  handle(rpc.prSectionsRpc, async () => (await prInbox()).sections());
+  handle(rpc.setPrSectionsRpc, async input => (await prInbox()).setSections(input));
+  handle(rpc.prBatchPlanRpc, async ({ action, keys }) => { await requireReady(); return (await prInbox()).plan(action, keys); });
+  handle(rpc.prBatchRpc, async ({ action, keys }) => { await requireReady(); return (await prInbox()).batch(action, keys); });
   handle(rpc.reviewerSettingsRpc, async () => { await requireReady(); return reviewerSettings(); });
   handle(rpc.saveReviewersRpc, async ({ repo, reviewers }) => { await requireReady(); await reviewerStore.save(repo, reviewers); return reviewerSettings(); });
   handle(rpc.reviewerSuggestionsRpc, async ({ repo }) => { const off = githubOffNow(); if (off) return { suggestions: [], error: `${githubOffText(off, "Suggesting reviewers")} Until then, type a login or org/team.` }; await requireReady(); return reviewerSuggestions.suggest(repo); });
@@ -2958,7 +2987,7 @@ export default function contribute(server: PluginServerContext) {
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.
-    await stopWorker({ files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock });
+    await stopWorker({ files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, { flush: async () => { await (await prInboxMade)?.flush(); } }], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock });
   })();
   return stop;
 }

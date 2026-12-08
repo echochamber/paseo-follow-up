@@ -7,8 +7,8 @@ import { sniffImageType, MAX_IMAGE_BYTES } from "../shared/images";
 import { isGithubRepo, parsePrKey, prKeyOf } from "../shared/forge";
 import type { Pr } from "../shared/model";
 import {
-  BATCH_ACTIONS, EMPTY_SECTIONS, batchPlan, buildInbox, inboxPrSchema, prSectionsSchema,
-  type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer,
+  BATCH_ACTIONS, EMPTY_SECTIONS, batchPlan, buildInbox, prSectionsSchema,
+  type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail,
 } from "../shared/pr-inbox";
 import { WriteBehind } from "./write-behind";
 import type { InboxAction } from "./pr-actions";
@@ -35,16 +35,7 @@ const RESERVE = 0.2;
 /** Signed image hosts the pane may fetch a description's image from; any other host stays a chip. */
 export const SIGNED_HOSTS = ["private-user-images.githubusercontent.com", "user-images.githubusercontent.com"];
 
-export const prInboxViewSchema = z.object({
-  prs: z.array(inboxPrSchema), logins: z.array(z.string()), seen: z.record(z.string(), z.number()),
-  sections: prSectionsSchema, customKeys: z.record(z.string(), z.array(z.string())),
-  at: z.number().nullable(), error: z.string().nullable(),
-  /** GitHub's limit is low: the page updates again at this time (ms). */
-  waitUntil: z.number().nullable(),
-  /** Outcomes of actions run from the page in the last 10 minutes, by PR key. */
-  outcomes: z.record(z.string(), z.object({ action: z.string(), state: z.enum(["running", "submitted", "failed", "uncertain"]), result: z.string(), at: z.number() })),
-});
-export type PrInboxView = z.infer<typeof prInboxViewSchema>;
+
 
 const PR_FIELDS = `
   number title url state isDraft updatedAt mergedAt additions deletions changedFiles baseRefName headRefName headRefOid
@@ -156,7 +147,7 @@ export type PrInboxDeps = {
   /** The tracked workspace that owns a PR key, if any: its actions go through that workspace (invariant 327). */
   workspaceOf: (key: string) => Promise<string | null>;
   /** The feature's switch: off reads nothing (invariant 242, 328). */
-  on: () => boolean;
+  on: () => boolean | Promise<boolean>;
   /** Runs one action on a chain (base first): the workspace's own path for a tracked PR, else PrActions.inboxAct. */
   act: (action: InboxAction, chain: Pr[], heads: Record<string, string>, workspace: string | null) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
   fetchImage?: typeof fetch;
@@ -193,7 +184,7 @@ export class PrInbox {
 
   /** The page's read: a cached search under OPEN_MS old, else a fresh one (joined when one is in flight). */
   async read(o: { fresh?: boolean } = {}): Promise<PrInboxView> {
-    if (!this.d.on()) return this.view(null);
+    if (!await this.d.on()) return this.view(null);
     this.opened = true;
     const c = this.cache;
     const due = !c || o.fresh || cacheAge(this.now(), c.at) >= OPEN_MS;
@@ -201,7 +192,7 @@ export class PrInbox {
   }
   /** The badge's read: the cache only, refreshed every BADGE_MS once the page was opened since start-up. */
   async badge(): Promise<PrInboxView> {
-    if (!this.d.on()) return this.view(null);
+    if (!await this.d.on()) return this.view(null);
     const c = this.cache;
     if (this.opened && (!c || cacheAge(this.now(), c.at) >= BADGE_MS)) return this.view(await this.search());
     return this.view(c);
@@ -340,11 +331,10 @@ export class PrInbox {
     if (!type) throw new Error("That link isn't an image.");
     return { dataUrl: `data:${type};base64,${Buffer.from(bytes).toString("base64")}` };
   }
-  async close() { await Promise.allSettled([this.seenStore?.flush(), this.sectionsStore?.flush()]); }
+  async flush() { await Promise.all([this.seenStore?.flush(), this.sectionsStore?.flush()]); }
+  async close() { await this.flush().catch(() => undefined); }
 }
 
-export type PrDetail = { key: string; body: string; images: Record<string, string> };
-export const prDetailSchema = z.object({ key: z.string(), body: z.string(), images: z.record(z.string(), z.string()) });
 
 /** A page PR as the Pr record PrActions reads fresh (observe fills its snapshot). */
 export function asPr(key: string, parent: string | null): Pr {
