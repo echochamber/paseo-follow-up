@@ -44,7 +44,7 @@ const WONT_RUN: Record<AgentRole, string> = {
 export function recLabel(rec: Recommendation, catalog: Catalog | null | undefined): string | null {
   if (rec.same) return SAME_LABEL[rec.role] ?? "Same as main agent";
   if (!rec.provider) return null;
-  const config: RoleConfig = { role: rec.role, provider: rec.provider, model: rec.model, thinking: rec.thinking, mode: null, same: false, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, isDefault: false };
+  const config: RoleConfig = { role: rec.role, provider: rec.provider, model: rec.model, thinking: rec.thinking, mode: null, same: false, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null, isDefault: false };
   const label = roleSummary(config, labelsFor(config, catalog));
   // A fallback pick is the provider's own default model: say which, when the catalog knows.
   if (!rec.model && !((rec.role === "overseer" || rec.role === "dispatch") && rec.provider === "claude")) {
@@ -94,6 +94,7 @@ export function recommendedEntry(r: RoleView, rec: Recommendation): SavedRole {
   const keep: SavedRole = {
     ...(r.dailyCap !== null ? { dailyCap: r.dailyCap } : {}), ...(r.maxPromptChars !== null ? { maxPromptChars: r.maxPromptChars } : {}),
     ...(r.cadenceMinutes !== null ? { cadenceMinutes: r.cadenceMinutes } : {}),
+    ...(r.renameWords !== null ? { renameWords: r.renameWords } : {}), ...(r.renameChars !== null ? { renameChars: r.renameChars } : {}),
   };
   if (rec.same) return { ...keep, provider: r.provider, model: r.model, thinking: r.thinking, ...(r.mode ? { mode: r.mode } : {}), same: true };
   const provider = rec.provider ?? r.provider;
@@ -111,7 +112,7 @@ export function resetEntry(role: AgentRole, catalog: Catalog | null | undefined)
   const row = jobRow({ ...d, summary: roleSummary(d) }, catalog);
   if (!(row.notice?.tone === "warning" && row.rec)) return { entry: null, label: null };
   // Only the pick is saved; limits and schedule stay unsaved, which is their default.
-  const { dailyCap: _c, maxPromptChars: _m, cadenceMinutes: _k, ...pick } = recommendedEntry({ ...d, summary: row.pick }, row.rec);
+  const { dailyCap: _c, maxPromptChars: _m, cadenceMinutes: _k, renameWords: _w, renameChars: _n, ...pick } = recommendedEntry({ ...d, summary: row.pick }, row.rec);
   return { entry: pick, label: row.recPick };
 }
 
@@ -120,7 +121,8 @@ export function isReset(r: RoleView, catalog: Catalog | null | undefined): boole
   const { entry } = resetEntry(r.role, catalog);
   if (!entry) return r.isDefault;
   const d = resolveRole(EMPTY_AGENT_SETTINGS, r.role);
-  return jobRow(r, catalog).recommended && r.dailyCap === d.dailyCap && r.maxPromptChars === d.maxPromptChars && r.cadenceMinutes === d.cadenceMinutes;
+  return jobRow(r, catalog).recommended && r.dailyCap === d.dailyCap && r.maxPromptChars === d.maxPromptChars && r.cadenceMinutes === d.cadenceMinutes
+    && r.renameWords === d.renameWords && r.renameChars === d.renameChars;
 }
 
 const stillLoading = (catalog: Catalog | null | undefined) => !!catalog?.providers.some(providerSettling);

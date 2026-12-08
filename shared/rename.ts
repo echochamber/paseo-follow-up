@@ -5,8 +5,14 @@ import { z } from "zod";
  * Pure: the name rules, the prompt and the ledger's Undo rules, shared by the worker, the dialog and the tests.
  */
 
-export const NAME_MAX_CHARS = 60;
-export const NAME_MAX_WORDS = 8;
+/** How long a name may be: the developer picks both in Settings → Agents → Summaries (agents.json `renameWords`, `renameChars`). */
+export const NAME_WORDS = { min: 4, max: 10, default: 8 } as const;
+export const NAME_CHARS = { min: 20, max: 120, default: 60 } as const;
+export type NameLimits = { words: number; chars: number };
+export const DEFAULT_NAME_LIMITS: NameLimits = { words: NAME_WORDS.default, chars: NAME_CHARS.default };
+const clamp = (n: number | null | undefined, b: { min: number; max: number; default: number }) => typeof n === "number" && Number.isInteger(n) ? Math.min(b.max, Math.max(b.min, n)) : b.default;
+/** The limits as used: a missing or out-of-range value falls back to (or is held inside) its bounds. */
+export const nameLimits = (saved?: { words?: number | null; chars?: number | null } | null): NameLimits => ({ words: clamp(saved?.words, NAME_WORDS), chars: clamp(saved?.chars, NAME_CHARS) });
 /** Suggestions a day (each model run counts, a retry too). Separate from Summaries' cap. */
 export const RENAME_DAILY_CAP = 30;
 /** How long a rename stays undoable after the toast is gone: the tool's `undo` and the dialog's link. */
@@ -16,7 +22,7 @@ export const UNDO_WINDOW_MS = 24 * 60 * 60_000;
  * The rule the dialog states under the field and the prompt gives the model, word for word. checkName enforces it:
  * one rule, stated once.
  */
-export const NAME_RULE = `Start with a verb. Up to ${NAME_MAX_WORDS} words.`;
+export const nameRule = (limits: NameLimits = DEFAULT_NAME_LIMITS) => `Start with a verb. Up to ${limits.words} words.`;
 
 const ISSUE_KEY = /^([A-Z][A-Z0-9]{1,9}-\d{1,7})$/;
 /** A token that is an issue key, with any punctuation after it ("ABC-12:", "ABC-12,"). */
@@ -34,15 +40,16 @@ export function normalizeName(raw: string): string {
 }
 
 /**
- * The one rule for a workspace name (NAME_RULE), for the model's reply and for the developer's edit alike: it starts
+ * The one rule for a workspace name (nameRule), for the model's reply and for the developer's edit alike: it starts
  * with a verb, so never with an issue key. `keys`: Linear keys linked to the workspace; only those may appear, inline
  * after the verb ("Verify ABC-123 vendor mismatch"), and a key isn't counted as a word. `current`: the name it has
  * now; the same name is no rename.
  */
-export function checkName(raw: string, opts: { keys?: readonly string[]; current?: string | null } = {}): NameCheck {
+export function checkName(raw: string, opts: { keys?: readonly string[]; current?: string | null; limits?: NameLimits } = {}): NameCheck {
   const name = normalizeName(raw);
+  const { words: maxWords, chars: maxChars } = opts.limits ?? DEFAULT_NAME_LIMITS;
   if (!name) return { ok: false, rule: "empty", reason: "Give it a name." };
-  if (name.length > NAME_MAX_CHARS) return { ok: false, rule: "characters", reason: `Keep it to ${NAME_MAX_CHARS} characters (now ${name.length}).` };
+  if (name.length > maxChars) return { ok: false, rule: "characters", reason: `Keep it to ${maxChars} characters (now ${name.length}).` };
   if (QUOTES.test(name)) return { ok: false, rule: "quotes", reason: "Leave out quotes and backticks." };
   if (/[\n\r\t<>{}[\]|\\]/.test(name)) return { ok: false, rule: "plain-words", reason: "Use plain words." };
   const tokens = name.split(" ");
@@ -55,7 +62,7 @@ export function checkName(raw: string, opts: { keys?: readonly string[]; current
   if (BRANCH_PREFIX.test(name) || /\//.test(name) || /^[\w.-]+$/.test(name) && /[-_]/.test(name)) return { ok: false, rule: "branch-like", reason: "Use words, not a branch name." };
   if (!/^\p{L}/u.test(name)) return { ok: false, rule: "verb", reason: "Start with a verb." };
   const words = tokens.filter(t => t && !keyOf(t));
-  if (words.length > NAME_MAX_WORDS) return { ok: false, rule: "words", reason: `Keep it to ${NAME_MAX_WORDS} words (now ${words.length}).` };
+  if (words.length > maxWords) return { ok: false, rule: "words", reason: `Keep it to ${maxWords} words (now ${words.length}).` };
   if (opts.current && opts.current.trim().toLowerCase() === name.toLowerCase()) return { ok: false, rule: "unchanged", reason: "That's the name it has now." };
   return { ok: true, name };
 }
@@ -76,7 +83,7 @@ export type RenameInputs = {
 export const renameIssueKeys = (links: readonly { key: string }[]) => [...new Set(links.map(l => l.key).filter(key => ISSUE_KEY.test(key)))];
 
 /** Repair mechanical model mistakes without spending a second job. Human edits still use checkName unchanged. */
-export function normalizeSuggestion(raw: string, keys: readonly string[] = []): string {
+export function normalizeSuggestion(raw: string, keys: readonly string[] = [], limits: NameLimits = DEFAULT_NAME_LIMITS): string {
   let name = raw.replace(/["`“”„«»]/g, "").replace(/[‘’]/g, "'").replace(/[<>{}\[\]|\\]/g, " ").replace(/\s+/g, " ").trim().replace(/^'+|'+$/g, "");
   name = name.replace(/[.,;:!?…'*)\]}]+$/u, "").trim();
   const allowed = new Set(keys);
@@ -90,8 +97,8 @@ export function normalizeSuggestion(raw: string, keys: readonly string[] = []): 
   if (tokens.length) tokens[0] = tokens[0].replace(/^[^\p{L}]+/u, "");
   const kept: string[] = []; let words = 0;
   for (const token of tokens.filter(Boolean)) {
-    if (!keyOf(token) && ++words > NAME_MAX_WORDS) break;
-    if ([...kept, token].join(" ").length > NAME_MAX_CHARS) break;
+    if (!keyOf(token) && ++words > limits.words) break;
+    if ([...kept, token].join(" ").length > limits.chars) break;
     kept.push(token);
   }
   return kept.join(" ").replace(/[.,;:!?…'*)\]}]+$/u, "").trim();
@@ -108,11 +115,11 @@ export const NAME_EXAMPLES = [
 const clip = (s: string, n: number) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
 /** The prompt, bounded (~3 k chars at most). `rejected`: the last reply and why, for the one retry. */
-export function renamePrompt(i: RenameInputs, rejected?: { name: string; reason: string } | null): string {
+export function renamePrompt(i: RenameInputs, rejected?: { name: string; reason: string } | null, limits: NameLimits = DEFAULT_NAME_LIMITS): string {
   const keys = renameIssueKeys(i.linked);
   const lines = [
     "Write a short name for this workspace: what the work does, so the developer can tell it apart in a list.",
-    `Rule: ${NAME_RULE} At most ${NAME_MAX_CHARS} characters. Sentence case. No quotes, backticks, branch names or trailing punctuation. Return a different name from the current name.`,
+    `Rule: ${nameRule(limits)} At most ${limits.chars} characters. Sentence case. No quotes, backticks, branch names or trailing punctuation. Return a different name from the current name.`,
     keys.length ? `A linked issue key (${keys.slice(0, 3).join(", ")}) may go inline after the verb when it helps tell the work apart; never first.` : "Don't add an issue key.",
     `Examples of good names:\n${NAME_EXAMPLES.map(e => `- ${e}`).join("\n")}`,
     "",
@@ -169,6 +176,8 @@ export const renameStatusSchema = z.object({
   keys: z.array(z.string().max(40)).max(20),
   /** A non-error limit or empty-reply hint; the field remains editable. */
   notice: z.string().max(300).optional(),
+  /** The name limits the developer set (Settings → Agents → Summaries); optional so an older worker's reply still parses. */
+  limits: z.object({ words: z.number().int(), chars: z.number().int() }).optional(),
   /** The newest undoable rename: the dialog's "Undo last rename" link. */
   last: z.object({ from: z.string().max(300), to: z.string().max(300), at: z.string() }).nullable(),
 });

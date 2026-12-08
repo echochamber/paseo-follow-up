@@ -127,14 +127,19 @@ thinking with job-only environment settings; it does not change Summaries or sav
   `fetch_agent` (invariant `rename-never-wakes-an-agent`).
 - **Workspace lookup.** `findWorkspace(id)` on newer clients, otherwise 200-row cursor pages. Include background workspaces only when the client reports
   `supportsBackgroundWorkspaces() === true`; omit that option on older clients or unsupported hosts. Never use `idPrefix`: the server accepts but ignores it. No agent or timeline reads.
-- **The name.** One rule, `NAME_RULE` ("Start with a verb. Up to 8 words."), stated word for word under the
-  dialog's field and in the prompt, and enforced by `checkName`: sentence case, at most 60 characters, no quotes or
+- **The name.** One rule, `nameRule(limits)` ("Start with a verb. Up to 8 words."), stated word for word under the
+  dialog's field and in the prompt, and enforced by `checkName`: sentence case, at most 60 characters by default, no quotes or
   branch shapes. A linked Linear key may go inline after the verb (`Verify ABC-123 vendor mismatch`, not counted as a
   word), never first and never alone; an unlinked key is refused. The prompt carries two short examples. Before `checkName`, `normalizeSuggestion` removes quotes and trailing punctuation,
-  drops unlinked keys, moves a leading linked key after the verb, and cuts to eight words or 60 characters on a word
+  drops unlinked keys, moves a leading linked key after the verb, and cuts to the word and character limits on a word
   boundary. Only empty, unchanged or branch-like content needs one retry. If it is still unusable, the best candidate
   stays in the editable field with the rule hint. The developer's edits still pass the strict `checkName`; no invalid
   name is applied. `checkName` returns privacy-safe rule IDs for the job log, never the rejected name text.
+- **Name length.** The developer sets both limits in Settings → Agents → Summaries' More: words from 4 to 10
+  (`NAME_WORDS`, default 8) and characters from 20 to 120 (`NAME_CHARS`, default 60), saved on the `about` role as
+  `renameWords` and `renameChars` in `agents.json` (agents: `set_agent_setting` role `about`). `nameLimits` turns
+  them into the limits used; the prompt, `normalizeSuggestion`, both `checkName` calls (the suggestion and the
+  rename) and the dialog's counter and rule line all read them, and `follow.rename-status` returns them (`limits`).
 - **Limits.** 30 suggestions a day (each model run counts), separate from Summaries' cap. A developer's rename
   click may wait 250 ms for room but is never refused as busy.
   The daily cap leaves an editable field with a limit notice, rather than a suggestion-failure error.

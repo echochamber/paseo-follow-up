@@ -233,7 +233,8 @@ export function RolePickers({ r, catalog, busy, save }: { r: RoleView; catalog: 
   const usable = catalog.filter(p => p.available);
   const current = catalog.find(p => p.id === r.provider);
   const base: SavedRole = { provider: r.provider, model: r.model, thinking: r.thinking, ...(jobs ? {} : { mode: r.mode }), ...(hasSame(role) ? { same: r.same } : {}),
-    ...(jobs ? { dailyCap: r.dailyCap ?? undefined, maxPromptChars: r.maxPromptChars ?? undefined } : {}), ...(role === "ranker" ? { cadenceMinutes: r.cadenceMinutes ?? undefined } : {}) };
+    ...(jobs ? { dailyCap: r.dailyCap ?? undefined, maxPromptChars: r.maxPromptChars ?? undefined } : {}), ...(role === "ranker" ? { cadenceMinutes: r.cadenceMinutes ?? undefined } : {}),
+    ...(role === "about" ? { renameWords: r.renameWords ?? undefined, renameChars: r.renameChars ?? undefined } : {}) };
   const set = (patch: SavedRole) => save({ ...base, ...patch });
   const providerLabel = providerName(r.provider, current?.label);
   const providerOptions = [
