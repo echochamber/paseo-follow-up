@@ -1677,6 +1677,13 @@ export default function contribute(server: PluginServerContext) {
     const [file, clock] = await Promise.all([dailyMessageStore.read(), briefClock()]);
     return { message: file.message, signal: daySignal(file.message, file.seenAt, Date.now(), clock.timeZone), seenAt: file.seenAt, timeZone: clock.timeZone, running: !!dailyMessages?.isRunning(), lastRegenAt: file.lastRegenAt };
   });
+  // The row's signal on the home feed: today's title, the dot, and whether a build runs (its key moves with each).
+  const daySignalNow = async () => {
+    const [file, clock] = await Promise.all([dailyMessageStore.read(), briefClock()]);
+    const s = daySignal(file.message, file.seenAt, Date.now(), clock.timeZone);
+    const running = !!dailyMessages?.isRunning();
+    return s ? { ...s, running, key: `${file.message!.createdAt}|${file.seenAt ?? ""}|${running}` } : running ? { line: "", dot: false, running, key: "running" } : null;
+  };
   handle(rpc.dailyMessageSeenRpc, async () => { await requireReady(); return dailyMessages!.seen(); });
   handle(rpc.regenerateDayRpc, async (_input, context) => { await requireReady(); return dailyMessages!.regenerate(actorOf(context).kind === "agent" ? "agent" : "developer"); });
   handle(rpc.contextListRpc, async ({ workspaceId, state, query }) => {
@@ -2583,11 +2590,11 @@ export default function contribute(server: PluginServerContext) {
       const [items, rank, overseerView] = await Promise.all([shownPriorities(), ranker!.status(), overseerStatus()]);
       // The worker's live resources change every tick: the client reads those once when Home opens (follow.usage).
       const meters = governor.allowsExtras() ? await usage.read() : NO_USAGE;
-      return { priorities: items, rank, overseer: overseerView, usage: { available: meters.available, source: meters.source, accounts: meters.accounts }, usageLive: !!usageWatch, context: await contextRequests.list(), prStats: await prStats.anyOn(), dispatches: await homeDispatches(), queue: await nobodyOnIt(), alerts: await homeAlerts(), compass: await compassLines(),
+      return { priorities: items, rank, overseer: overseerView, usage: { available: meters.available, source: meters.source, accounts: meters.accounts }, usageLive: !!usageWatch, context: await contextRequests.list(), prStats: await prStats.anyOn(), dispatches: await homeDispatches(), queue: await nobodyOnIt(), alerts: await homeAlerts(), compass: await compassLines(), day: await daySignalNow(),
         // The installed version: a reconnected or reloaded app learns of an update from the first value (invariant 198).
         version: await selfInstall().then(s => s.version, () => undefined) };
     },
-    key: v => JSON.stringify([v.priorities, v.rank, v.overseer, usageKey(v.usage), v.usageLive, v.context, v.prStats, v.dispatches, v.queue, v.alerts, v.compass, v.version]),
+    key: v => JSON.stringify([v.priorities, v.rank, v.overseer, usageKey(v.usage), v.usageLive, v.context, v.prStats, v.dispatches, v.queue, v.alerts, v.compass, v.day, v.version]),
     // Smart Session's files are watched only while someone looks at Home (server/usage.ts watch()).
     onFirst: () => { usageWatch = usage.watch(() => void homeFeed.changed()); },
     onLast: () => { usageWatch?.close(); usageWatch = null; },

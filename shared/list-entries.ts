@@ -14,7 +14,6 @@ export const UPDATES_MORE = "__updates__";
 export const BRIEF_KEY = "brief";
 export const OVERSEER_KEY = "overseer";
 export type Entry =
-  | { type: "brief"; key: string }
   | { type: "overseer"; key: string; pinned?: boolean }
   /** `rows`: the Updates header's rows, for its Read all (each row's own Read). */
   | { type: "header"; key: string; group: HomeGroupId; title: string; count: number; open: boolean; rows?: readonly Workstream[] }
@@ -50,7 +49,7 @@ export function archivedRow(hit: SearchHit): Workstream {
 }
 
 export type ListEntriesInput = {
-  model: HomeModel; closed: Set<string>; openProjects: Set<string>; pages: Record<string, number>; briefLine: string | null | undefined;
+  model: HomeModel; closed: Set<string>; openProjects: Set<string>; pages: Record<string, number>;
   results: OmniboxItem[] | null | undefined; hits: Map<string, SearchHit> | null; filter: HomeGroupId | null; overseer: boolean; touch: boolean; afterNeeds: boolean;
   /**
    * The Display arrangement (shared/home-arrange.ts): Pinned, then status groups, projects or one flat list. Ignored
@@ -63,7 +62,7 @@ export type ListEntriesInput = {
    */
   overseerInResults?: boolean;
 };
-export function listEntries({ model, closed, openProjects, pages, briefLine, results, hits, filter, overseer, touch, afterNeeds, arranged = null, overseerInResults = false }: ListEntriesInput): Entry[] {
+export function listEntries({ model, closed, openProjects, pages, results, hits, filter, overseer, touch, afterNeeds, arranged = null, overseerInResults = false }: ListEntriesInput): Entry[] {
   const out: Entry[] = [];
   if (results) {
     // Search ignores the sort and the groups: ranked by match, archived ones last under their own label.
@@ -84,7 +83,6 @@ export function listEntries({ model, closed, openProjects, pages, briefLine, res
     if (!results.length && !out.length) out.push({ type: "label", key: "l:none", text: "No workspace, branch or PR matches." });
     return out;
   }
-  if (briefLine !== undefined && !filter) out.push({ type: "brief", key: BRIEF_KEY });
   const arrange = filter ? null : arranged;
   const hitOf = (s: Workstream) => { const h = hits?.get(s.key); return h ? rowHit(h, s) : null; };
   // Pinned: the Overseer first, then pinned workspaces' rows. With nothing pinned (or a host without pins), the

@@ -529,6 +529,8 @@ export const linearQueueInputSchema = z.strictObject({
 });
 export const linearQueueRpc = defineRpc({ name: "follow.linear-queue", input: linearQueueInputSchema, output: z.unknown() });
 // `wait: false` (the queue screen's Sweep now): reply at once with `{ running: true }` and poll the view; agents wait.
+/** The Overseer row's day signal: today's message title, its dot until opened, its build state; `key` moves when it changes. */
+export const daySignalSchema = z.object({ line: z.string(), dot: z.boolean(), running: z.boolean(), key: z.string() });
 // The daily message (shared/daily-message.ts, server/daily-message.ts): today's message and the row's signal, opened
 // (host-scoped), Regenerate (answers at once: started, running or recent).
 export const dailyMessageRpc = defineRpc({ name: "follow.daily-message", input: z.strictObject({}), output: z.object({
@@ -617,6 +619,8 @@ export const homeFeed = subscription("follow.home-feed", z.object({}), z.object(
   alerts: z.array(alertSchema).optional(),
   /** Each workspace's first live Compass note as one line (Home rows, Catch up); absent from an older worker. */
   compass: compassLinesSchema.optional(),
+  /** Today's message on the Overseer row (invariant 316): its title, the unread dot (host-scoped) and whether a build runs. */
+  day: daySignalSchema.nullable().optional(),
   /** The installed version, so a reconnected or reloaded app refetches what it read for the old one (invariant 198). */
   version: z.string().max(64).optional(),
 }));

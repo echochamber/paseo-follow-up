@@ -463,14 +463,20 @@ export function approvesNewWorkspace(message: string | null | undefined, proposa
  */
 export const OVERSEER_INVITE = "Ask about any workspace or agent";
 /** The pinned row's state and line, from the Overseer's status and its own inbox row. Null: the Overseer is off. */
-export function overseerRowState(status: { enabled: boolean; agentId: string | null; error: string | null } | null, row: Pick<InboxRow, "status" | "needs" | "snooze" | "brief"> | null):
-  { state: "start" | "idle" | "running" | "asks" | "error"; line: string } | null {
+/**
+ * The pinned Overseer row: its state, its line and the day's dot (invariant 316). While it's idle or not started yet
+ * the line is today's message title (`daySignal`, shared/daily-message.ts); running, an ask and an error keep their own
+ * lines. The dot (the host accent) shows until the developer opens today's message on any device.
+ */
+export function overseerRowState(status: { enabled: boolean; agentId: string | null; error: string | null } | null, row: Pick<InboxRow, "status" | "needs" | "snooze" | "brief"> | null, day: { line: string; dot: boolean } | null = null):
+  { state: "start" | "idle" | "running" | "asks" | "error"; line: string; dot: boolean } | null {
   if (!status?.enabled) return null;
-  if (!status.agentId) return { state: "start", line: OVERSEER_INVITE };
-  if (status.error) return { state: "error", line: `Couldn't bring it back: ${status.error}` };
-  if (row && ["running", "initializing"].includes(row.status)) return { state: "running", line: "Working on your ask…" };
-  if (row?.brief?.state === "open" && row.brief.kind === "decision" && row.needs && !row.snooze) return { state: "asks", line: `Asks you · ${row.brief.ask}` };
-  return { state: "idle", line: OVERSEER_INVITE };
+  const dot = !!day?.dot;
+  if (!status.agentId) return { state: "start", line: day?.line ?? OVERSEER_INVITE, dot };
+  if (status.error) return { state: "error", line: `Couldn't bring it back: ${status.error}`, dot };
+  if (row && ["running", "initializing"].includes(row.status)) return { state: "running", line: "Working on your ask…", dot };
+  if (row?.brief?.state === "open" && row.brief.kind === "decision" && row.needs && !row.snooze) return { state: "asks", line: `Asks you · ${row.brief.ask}`, dot };
+  return { state: "idle", line: day?.line ?? OVERSEER_INVITE, dot };
 }
 
 /**
@@ -479,8 +485,8 @@ export function overseerRowState(status: { enabled: boolean; agentId: string | n
  * query is about it ("over", "asks", words of its line), the way Home's search keeps the Overseer reachable through
  * its Ask row; anything else hides it, so a filtered list shows only what matches.
  */
-export function listOverseerRow(status: Parameters<typeof overseerRowState>[0], row: Parameters<typeof overseerRowState>[1], query: string): (NonNullable<ReturnType<typeof overseerRowState>> & { ranges?: [number, number][] }) | null {
-  const o = overseerRowState(status, row);
+export function listOverseerRow(status: Parameters<typeof overseerRowState>[0], row: Parameters<typeof overseerRowState>[1], query: string, day: Parameters<typeof overseerRowState>[2] = null): (NonNullable<ReturnType<typeof overseerRowState>> & { ranges?: [number, number][] }) | null {
+  const o = overseerRowState(status, row, day);
   if (!o || !overseerMatches(o, query)) return null;
   const ranges = overseerLineRanges(o.line, query);
   return ranges.length ? { ...o, ranges } : o;

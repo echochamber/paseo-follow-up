@@ -132,7 +132,7 @@ test("3: a fresh install's backlog is one Needs-you line that counts once and op
   const model = buildHome({ rows: [], tracked: ws, paseo: ws.map(w => ({ id: w.id, name: w.title, project: "acme", activityAt: null }) as never), now: clock });
   assert.equal(homeCounts(model).needs, 2, "the question and one backlog line");
   assert.equal(model.needs, 2);
-  const entries = (open: boolean) => listEntries({ model, closed: new Set(), openProjects: new Set(open ? ["backlog"] : []), pages: {}, briefLine: undefined, results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false });
+  const entries = (open: boolean) => listEntries({ model, closed: new Set(), openProjects: new Set(open ? ["backlog"] : []), pages: {}, results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false });
   const shut = entries(false);
   const line = shut.filter(e => e.type === "backlog");
   assert.equal(line.length, 1, "one line, not one row per workspace");

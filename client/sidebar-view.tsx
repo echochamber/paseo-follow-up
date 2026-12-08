@@ -80,9 +80,12 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
     // Home's pinned Overseer row, the same state (one-row-everywhere); a filter keeps it only when it's about it.
     const overseerStatus = useSyncExternalStore(sources.extras.subscribe, sources.extras.overseer, sources.extras.overseer);
     const overseerInbox = useInbox(sources.inbox, () => sources.inbox.overseer());
+    // Today's message on the row (invariant 316): its title while idle, the accent dot until it's opened anywhere.
+    const daySig = useSyncExternalStore(sources.extras.subscribe, sources.extras.day, sources.extras.day);
+    const day = daySig?.line ? daySig : null;
     // "Filter workspaces": while it holds a query, Home's search results for it (sidebar-filter-uses-home-search). The
     // Overseer row, when the query is about it, is drawn first and is the first stop of the arrows and Enter.
-    const filter = useListFilter(full, sources, q => !!listOverseerRow(overseerStatus, overseerInbox, q));
+    const filter = useListFilter(full, sources, q => !!listOverseerRow(overseerStatus, overseerInbox, q, day));
     const model = full;
     const [filterFocused, setFilterFocused] = useState(false);
     // Display's Pinned (Paseo's own pins), grouping and filters, the same arrangement as Home (shared/home-arrange.ts).
@@ -96,7 +99,7 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
     const workspaces = refs.useWorkspaces({});
     const agentRef = useMemo(() => new Map(agents.map(r => [r.id, r])), [agents]);
     const workspaceRef = useMemo(() => new Map(workspaces.map(r => [r.id, r])), [workspaces]);
-    const overseer: OverseerRowState | null = listOverseerRow(overseerStatus, overseerInbox, filter.query);
+    const overseer: OverseerRowState | null = listOverseerRow(overseerStatus, overseerInbox, filter.query, day);
     const overseerAgent = overseerStatus?.agentId ?? null;
     const touch = view.layout.compact;
     const c = view.theme.colors;
@@ -109,9 +112,10 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
     }, [full, activeAgent, activeWorkspace, overseer, overseerAgent]);
     const onSelect = useCallback((key: string) => {
       if (key === OVERSEER_KEY) {
-        // A live Overseer opens its chat like any row; Start and a failed restart need Home's Overseer pane.
+        // A live Overseer opens its chat like any row; Start, a failed restart and today's unread message need Home's
+        // Overseer pane (it hosts the message until the Overseer panel lands).
         const ref = overseerAgent ? agentRef.get(overseerAgent) : undefined;
-        if (overseer && overseerRowTarget(overseer.state) === "chat" && ref) view.navigation.openAgent(ref); else openOverseerHome();
+        if (overseer && !overseer.dot && overseerRowTarget(overseer.state) === "chat" && ref) view.navigation.openAgent(ref); else openOverseerHome();
         return;
       }
       const s = full.byKey.get(key);
