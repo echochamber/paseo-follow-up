@@ -29,6 +29,7 @@ import { errorText, focusRing, type Theme } from "./kit";
 import { withAlpha } from "./theme";
 import { useLineHover } from "./line-hover";
 import type { InboxStore } from "./inbox-store";
+import { useSendBatch } from "./send-control";
 
 /** A row whose pick is waiting out its Undo window (or the moment after it went). */
 export type HeldChip = { what: string; state: "holding" | "sent" | "failed"; undo: () => void; retry?: () => void;
@@ -70,6 +71,7 @@ export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) =
   const toast = useToast();
   const answer = useRpc(answerQuestionRpc);
   const readAnswer = useReadAnswer();
+  const sendBatch = useSendBatch();
   const self = useRef<(s: ChipRow, chip: RowChip) => void>(() => undefined);
   const act = useCallback((s: ChipRow, chip: RowChip) => {
     const r = s.chips; if (!r) return;
@@ -90,6 +92,20 @@ export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) =
     }
     // Every other chip that changes something is held: the row says what goes and offers Undo where the chips were,
     // and nothing leaves until the toast's window ends.
+    if (chip.kind === "send" && r.target.kind === "send") {
+      // A send that waits on you (invariant 317): SendButton's path, held like a pick so a stray click can be taken back.
+      const { workspaceId, batchId, what } = r.target;
+      id = runUndoable(`Sending ${what} to the main agent`, {
+        label: "Send", toast,
+        run: async () => { const o = await sendBatch(workspaceId, batchId); if (o.tone === "error") throw new Error(o.text); return o; },
+        success: o => o.tone === "success" ? null : { message: o.text, tone: o.tone === "warning" ? "warning" : "info" },
+        failure: `${what} not sent`, open: () => open(s), inPlace: true,
+        onSuccess: () => sent(what),
+        onError: e => setHeld(k, { what, state: "failed", reason: errorText(e), undo: undone, retry: () => { undone(); self.current(s, chip); } }),
+      }, undone, `chip:${s.key}`);
+      setHeld(k, { what, state: "holding", undo: () => { if (id !== null) dismissToast(id); undone(); } });
+      return;
+    }
     if (r.target.kind !== "question") { open(s); return; }
     const t = r.target;
     const choice = chip.kind === "pick" ? chip.letter : TASK_DONE.letter;
@@ -106,7 +122,7 @@ export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) =
       reconcile: () => { setHeld(k, null); toast.show(`${t.questionId} was already answered elsewhere. Nothing was sent.`, { variant: "info" }); },
     }, undone, `chip:${s.key}`);
     setHeld(k, { what, state: "holding", undo: () => { if (id !== null) dismissToast(id); undone(); } });
-  }, [inbox, open, toast, answer, readAnswer]);
+  }, [inbox, open, toast, answer, readAnswer, sendBatch]);
   self.current = act;
   return act;
 }
@@ -224,7 +240,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
       if (brk) secondLine = true;
       const chipSlop = !wraps ? slop : secondLine ? { ...slop, top: rowGap / 2 } : { ...slop, bottom: rowGap / 2 };
       const spoken = chipSpoken(chip, r.target);
-      const action = chip.kind === "done" || chip.kind === "signoff";
+      const action = chip.kind === "done" || chip.kind === "signoff" || chip.kind === "send";
       const link = chip.kind === "openpr";
       // Read is never a choice: no pill, muted words like a link, and a little room before it, so "A", "B" and Read
       // can't read as three options. Its target keeps the line's height (32 px plus slop on a phone: 44 pt).
@@ -257,7 +273,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
             <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: size, textDecorationLine: "underline", textDecorationColor: withAlpha(c.foregroundMuted, 0.5) } as never}>{chip.hidden ? `Open all ${chip.hidden + r.chips.filter(x => x.kind === "pick").length - chip.hidden}` : "Open"}</Text>
           </>
           : <>
-            <Icon name={chip.kind === "done" ? "Check" : chip.kind === "signoff" ? "CheckCheck" : "ExternalLink"} size={size} color={action ? c.foreground : c.foregroundMuted} />
+            <Icon name={chip.kind === "done" ? "Check" : chip.kind === "signoff" ? "CheckCheck" : chip.kind === "send" ? "Send" : "ExternalLink"} size={size} color={action ? c.foreground : c.foregroundMuted} />
             <Text numberOfLines={1} style={{ color: link ? c.foregroundMuted : c.foreground, fontSize: size, fontWeight: action ? "500" : "400" }}>{chip.kind === "done" ? "Done" : chip.kind === "signoff" ? READ_WORD : chip.label}</Text>
           </>}
       </Pressable>;

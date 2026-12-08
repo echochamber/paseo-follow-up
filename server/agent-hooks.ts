@@ -1,4 +1,4 @@
-import { HOOK_MARKER, HOOK_MARKERS, withRuntimePrelude } from "../shared/legacy";
+import { HOOK_MARKER, LEGACY_HOOK_MARKER, withRuntimePrelude } from "../shared/legacy";
 import { mkdir, readFile, writeFile, rename, rm, realpath } from "node:fs/promises";
 import { join, dirname, relative, isAbsolute } from "node:path";
 import { homedir, tmpdir } from "node:os";
@@ -25,11 +25,20 @@ export function shellPath(script: string, home: string = homedir()): string {
   if (!inside(home, script)) return quote(script);
   return '"$HOME"/' + quote(relative(home, script));
 }
-export function reconcileHooks(settings: Settings, script: string | null, home: string = homedir()): Settings {
+/**
+ * a-user-level-file-is-shared-by-every-daemon (AGENTS.md invariant 315). The settings file belongs to the OS user, and
+ * every Paseo daemon of that user (two PASEO_HOMEs) runs its own worker, each with its own hook script in its own data
+ * dir. A worker adds and removes only the entry that runs its own script (`own`, spelled either way: from $HOME or
+ * absolute) and 1.x's entries; another daemon's entry stays. `script` null removes this worker's entry (stop).
+ */
+export function reconcileHooks(settings: Settings, script: string | null, home: string = homedir(), own: string | null = script): Settings {
   const next = structuredClone(settings);
   next.hooks ??= {};
+  const spellings = own ? [shellPath(own, home), quote(own)] : [];
+  const mine = (command: string | undefined) => !!command && (command.endsWith(LEGACY_HOOK_MARKER)
+    || (command.endsWith(HOOK_MARKER) && spellings.some(path => command.includes(`[ -f ${path} ]`))));
   for (const [event, groups] of Object.entries(next.hooks)) {
-    next.hooks[event] = groups.map(group => ({ ...group, hooks: group.hooks?.filter(hook => !HOOK_MARKERS.some(marker => hook.command?.endsWith(marker))) })).filter(group => !group.hooks || group.hooks.length > 0);
+    next.hooks[event] = groups.map(group => ({ ...group, hooks: group.hooks?.filter(hook => !mine(hook.command)) })).filter(group => !group.hooks || group.hooks.length > 0);
     if (!next.hooks[event].length) delete next.hooks[event];
   }
   if (script) {
@@ -52,7 +61,7 @@ const inside = (parent: string, child: string) => { const r = relative(parent, c
  * Defense in depth: a Follow-up whose data dir is under the OS temp dir is a harness or test run, and it never
  * writes a settings file outside the temp dir, whatever CLAUDE_CONFIG_DIR/CODEX_HOME it inherited.
  */
-async function install(path: string, script: string | null, directory: string): Promise<void> {
+async function install(path: string, script: string | null, directory: string, own: string = join(directory, "agent-hook.mjs")): Promise<void> {
   const target = await writeTarget(path);
   const temp = await realpath(tmpdir()).catch(() => tmpdir());
   if (inside(temp, await realpath(directory).catch(() => directory)) && !inside(temp, target)) {
@@ -63,7 +72,7 @@ async function install(path: string, script: string | null, directory: string): 
     const original = await readFile(target, "utf8").catch(error => { if (error.code === "ENOENT") return null; throw error; });
     if (!original && !script) return;
     const settings = original ? JSON.parse(original) : {};
-    const next = reconcileHooks(settings, script);
+    const next = reconcileHooks(settings, script, homedir(), own);
     if (JSON.stringify(settings) === JSON.stringify(next)) return;
     if (original !== null) await backupOnce(target, ".follow-up.bak");
     if (await readFile(target, "utf8").catch(() => null) !== original) continue;
