@@ -328,7 +328,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   or queued to go out on its own (clock glyph), never Running's spinner. `sendingOf` gives each row its line (count,
   then when and why, never the workspace's or agent's title), and Send now only where the server would take the
   developer's Send and the send doesn't wait on them; a send that waits on the developer is a Needs-you item only
-  (invariant `sending-never-waits-on-you`), said once: "Send · You haven't messaged this agent lately, so it waits for you", or with
+  (invariant `sending-never-waits-on-you`), said once: "Send · This agent hasn't been in use lately, so it waits for you" (in use: the developer's message or the agent's own work, invariant 1), or with
   Auto off "Send · 2 tasks ready · auto-send is off here", never the row's title. Wherever that item shows, so does
   its Send (invariant 317, `a-send-that-waits-on-you-has-its-send`): `sendAsk` picks it, a row offers it as a Send
   chip (Home, the sidebar view, phones, the new view's index) and a card or page as `SendButton`

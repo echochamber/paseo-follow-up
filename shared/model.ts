@@ -232,6 +232,8 @@ export const workspaceSchema = z.object({
   mainHistory: z.array(z.object({ from: idSchema, to: idSchema, by: z.string(), reason: z.string().nullable(), at: z.string() })).optional(),
   /** When the main agent last made a main-agent call (sync, tasks, questions, needs_you, Done), hourly at most. */
   mainWorkAt: z.string().optional(),
+  /** The main agent's own use other than the developer's message (server/agent-load.ts markInUse), hourly at most. */
+  mainUseAt: z.string().optional(),
   enable_tracking: z.boolean().default(false), enable_auto_sends: z.boolean().default(false), hold: z.string().nullable(), archived: z.boolean(),
   /**
    * Later on a workspace-only Needs-you row (no inbox flag to snooze): `until` an ISO time or "next-event", over the
