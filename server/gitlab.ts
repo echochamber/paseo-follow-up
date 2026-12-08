@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import type { Pr, Snapshot } from "../shared/model";
 import { cadence, dueForRead, SAFETY_READ_MS } from "../shared/poll";
+import { cacheAge } from "../shared/cache-age";
 import { gitlabMrApi, gitlabParts, gitlabProjectApi } from "../shared/forge";
 import type { Observation } from "./github";
 
@@ -219,7 +220,7 @@ export class Gitlab {
       const print = mrPrint(mr);
       const before = this.full.get(p.key);
       const last = this.last.get(p.key);
-      const settled = !fresh && !!before && before.print === print && this.now() - before.at < SAFETY_READ_MS && !!last?.snapshot && !last.error;
+      const settled = !fresh && !!before && before.print === print && cacheAge(this.now(), before.at) < SAFETY_READ_MS && !!last?.snapshot && !last.error;
       if (settled && !pipelineRunning(mr)) { this.stats.reused++; return { snapshot: { ...last!.snapshot!, observedAt: askedAt }, error: null }; }
       const pipelineId = mr.head_pipeline?.sha === mr.sha ? mr.head_pipeline?.id : null;
       const jobsRead = pipelineId ? this.pages(p.repo, gitlabProjectApi(p.repo, `/pipelines/${pipelineId}/jobs`)) : Promise.resolve({ items: [], whole: true });
