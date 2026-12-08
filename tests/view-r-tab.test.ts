@@ -135,13 +135,18 @@ async function renderView(width: number, place: "tab" | "panel", tag: string, pa
   return { press, key, backs, words, done, probe, gesture, lift, pointer };
 }
 
+/** The Overview's board on screen: its Needs-you card's head ("Needs you 3", "1 of 3"). */
+const BOARD = /"Needs you"," 3","\d"," of ","3"/;
 test("270: the tab has one plain Back that follows history; Esc follows it; stepping adds nothing", { timeout: 240_000 }, async () => {
   const v = await renderView(1440, "tab", "view-r-tab-back-wide");
   try {
-    // The first ask opens on its own: one Back, to the overview.
+    // The view opens on the Overview (invariant 320): its Needs-you card holds the first ask; nothing to go back to.
+    assert.match(v.words(), BOARD, "the Overview's Needs-you card");
     assert.match(v.words(), /Where should retry state live/);
+    assert.equal(v.backs(), 0, "at the start there is nothing to go back to");
+    await v.press(/^Where should retry state live.*Q1/);
+    assert.equal(v.backs(), 1, "the ask's page: one Back");
     // Pull requests is machinery: it starts folded (invariant 272), so open it first.
-    assert.doesNotMatch(v.words(), /Checkout retries/, "Pull requests starts folded");
     await v.press(/^Pull requests, /);
     await v.press(/^Stack Checkout retries/);
     assert.equal(v.backs(), 1, "one Back on screen");
@@ -151,9 +156,9 @@ test("270: the tab has one plain Back that follows history; Esc follows it; step
     await v.press("Back");
     assert.match(v.words(), /PRs, in merge order/, "Back: the stack that opened the PR");
     await v.key("Escape");
-    assert.match(v.words(), /Where should retry state live/, "Esc: the question before it");
+    assert.doesNotMatch(v.words(), BOARD, "Esc: the question before it, on its own page");
     await v.key("Escape");
-    assert.match(v.words(), /things need you/, "then the overview");
+    assert.match(v.words(), BOARD, "then the Overview");
     assert.equal(v.backs(), 0, "at the start there is nothing to go back to");
     assert.doesNotMatch(v.words(), /Back to /, "no Back names where it goes");
   } finally { await v.done(); }
@@ -162,10 +167,25 @@ test("270: the tab has one plain Back that follows history; Esc follows it; step
 test("270: stepping between asks adds no history step", { timeout: 240_000 }, async () => {
   const v = await renderView(1440, "tab", "view-r-tab-back-step");
   try {
+    await v.press(/^Where should retry state live.*Q1/);
     await v.press("Next");
     assert.match(v.words(), /retry banner to guest shoppers/, "Next walks to Q2");
     await v.press("Back");
-    assert.match(v.words(), /things need you/, "Back skips the walk: straight to the start");
+    assert.match(v.words(), BOARD, "Back skips the walk: straight to the Overview");
+  } finally { await v.done(); }
+});
+
+test("320: the Overview's Needs-you card browses its asks in place; the index's first row is the Overview", { timeout: 240_000 }, async () => {
+  const v = await renderView(1440, "tab", "view-r-tab-board");
+  try {
+    assert.match(v.words(), /"1"," of ","3"/, "the card counts its asks");
+    await v.press("Next ask");
+    assert.match(v.words(), /"2"," of ","3"/, "Next ask: the second, in the card");
+    assert.equal(v.backs(), 0, "browsing the card is no step of the history");
+    assert.match(v.words(), /"Overview","ACME-412 Retry declined card payments"/, "the index's first row: Overview, the goal's first line under it");
+    await v.press(/^Alert threshold for retry spikes.*Q3/);
+    assert.match(v.words(), /"3"," of ","3"/, "a title in the card opens that ask in the card");
+    assert.equal(v.backs(), 0);
   } finally { await v.done(); }
 });
 

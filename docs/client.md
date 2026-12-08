@@ -389,6 +389,13 @@ read, so an update starts with it off whatever it stored. On, `WorkspaceViewBody
 ⌂ Home, the title, the status, the stack bar, Checked and ↻, Auto-send, ⋯ with Settings and the version), and keeps the
 same sheets and actions.
 
+- **The Overview** (invariant 320, `Board` in `client/view-r.tsx`, the layout in `shared/overview-board.ts`): where
+  the view opens, and the index's first row. A band (the goal, Now, the spec and resources as chips, a held fix), then
+  tiles: Needs you as one card (a tab per ask's title, one ask open and answerable in place, Previous and Next), the
+  main agent's latest turn with its reply box, Pull requests (invariant 295's rows), Tasks, Agents and Cards, and from
+  four columns the newest card whole. `boardLayout` picks the columns from the reader's width (1 under 1000 px, 2
+  under 1560, 3 under 2200, then 4; always 1 on a phone and in the side panel) and puts each tile in the shortest
+  column. On a phone and in the side panel the same board sits under the dock.
 - **The index** (on the right of the reader, from 760; invariant 269): a divider the developer drags (← → on it, Enter
   or a double-click resets), its share kept per device (default the old column, 272-320 px by the view's width; never under 240 px). One line
   per thing in the workspace, in one fixed order on every surface (`indexSections`, `shared/view-r.ts`, invariant 272):
