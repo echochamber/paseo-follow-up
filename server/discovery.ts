@@ -6,6 +6,7 @@ import { autoSendsByDefault, followsByDefault, turnAutoSendOn } from "../shared/
 import { developerWords, messageSender } from "../shared/message-sender";
 import { interruptionHold } from "../shared/status";
 import { backgroundCount, isLive } from "../shared/agent-load";
+import { PR_URLS_IN_TEXT, prKeyOf } from "../shared/forge";
 
 export type History = { candidates: string[]; goal: string | null; complete: boolean; error: string | null };
 export type DiscoveredWorkspace = { id: string; title: string; mainAgentId: string; /** Set when mainAgentId is a live successor to this closed or gone main agent. */ replacesMainAgentId?: string; /** The replacement is the original main agent taking the workspace back (Workspace.handover). */ handBack?: boolean; /** The recorded main agent reads "closed" right now. */ mainClosed?: boolean; messageAt: string | null; repo?: string | null; projectId?: string | null; enable_default_tracking?: boolean; history?: History; contributorAgentIds?: string[]; submissions?: Submission[]; artifacts?: Artifact[]; /** In the active scope (see workspaceActive). Undefined means unknown, treated as active. */ active?: boolean };
@@ -107,8 +108,8 @@ export function extractHistory(items: readonly unknown[], complete = true, error
     if (messageSender(text).kind === "follow-up") continue;
     const words: string | null = !goal && value.type === "user_message" && value.text ? developerWords(value.text) : null;
     if (words) goal = words.replace(/\s+/g, " ").slice(0, 350) || null;
-    for (const match of text.matchAll(/https:\/\/(?:github\.com|app\.graphite\.(?:com|dev)\/github\/pr)\/([\w.-]+)\/([\w.-]+)\/(?:pull\/)?(\d+)(?=[/?#\s)\]"'.,;:<>}]|$)/g))
-      candidates.add(`${match[1]}/${match[2]}#${Number(match[3])}`);
+    for (const match of text.matchAll(PR_URLS_IN_TEXT))
+      candidates.add(prKeyOf(`${match[1]}/${match[2]}`, Number(match[3])));
   }
   return { candidates: [...candidates].sort(), goal, complete, error };
 }

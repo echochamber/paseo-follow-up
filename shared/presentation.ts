@@ -13,7 +13,7 @@ export type PrLink = { key: string; number: number; url: string; label: string }
 export function prLink(pr: Pick<Pr, "key" | "repo" | "number" | "snapshot">): PrLink {
   const s = pr.snapshot;
   // The PR sheet's rule: a read PR not in GitHub mode ships through Graphite (isGithubFlow); unread, GitHub.
-  const url = s && s.prWorkflow !== "github" ? graphitePrUrl(pr) : s?.url || `https://github.com/${pr.repo}/pull/${pr.number}`;
+  const url = s && s.prWorkflow !== "github" && forgeOf(pr.repo) === "github" ? graphitePrUrl(pr) : s?.url || prUrl(pr.repo, pr.number);
   return { key: pr.key, number: pr.number, url, label: `Open pull request #${pr.number}` };
 }
 /**
@@ -29,6 +29,7 @@ export function prLinksByNumber(prs: readonly Pick<Pr, "key" | "repo" | "number"
 
 export { prPresentation, compactPrStatus } from "./pr-status";
 import { prPresentation } from "./pr-status";
+import { forgeOf, prUrl } from "./forge";
 export function settledForDisplay(pr: Pr): boolean {
   // A closed PR never deploys, so only a merged one waits for its deploy check.
   return statusKnown(pr) && settled(pr) && (pr.snapshot.state === "CLOSED" || !pr.snapshot.deployment?.environment || deployed(pr));

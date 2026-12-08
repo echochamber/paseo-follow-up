@@ -37,6 +37,7 @@ import { reviewerClick, useHeldNeeds, useReviewerButtons } from "./reviewers-but
 import { mergeScope } from "../shared/merge-click";
 import { prLinksByNumber } from "../shared/presentation";
 import { deliveryStatus } from "../shared/queue";
+import { repoOfKey } from "../shared/forge";
 export { overviewKey, workspaceKey };
 
 function glyph(item: NeedItem, colors: Colors): { name: string; color: string } {
@@ -212,7 +213,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
             {scopeLine && <RichText style={t.meta}>{scopeLine}</RichText>}
             {item.kind === "alert" && item.failed && <Text style={[t.small, { color: c.statusDanger }]}>{item.failed}</Text>}
             {item.kind === "question" && <QuestionState workspace={w} questionId={item.questionId} theme={theme} />}
-            {(item.kind === "reviewers" || item.kind === "merge") && <NoReviewLink repo={item.prKey.split("#")[0]} theme={theme} compact={compact} />}
+            {(item.kind === "reviewers" || item.kind === "merge") && <NoReviewLink repo={repoOfKey(item.prKey)} theme={theme} compact={compact} />}
             {(button || ((item.kind === "send" || item.kind === "finish") && item.blocker)) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 5 }}>
               {button}
               {(item.kind === "send" || item.kind === "finish") && item.blocker && <Text style={[t.small, { flexShrink: 1 }]}>{item.blocker}</Text>}

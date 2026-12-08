@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { noReviewers, REPO, repoKey } from "./reviewers";
+import { noReviewers, repoKey } from "./reviewers";
 import type { Pr } from "./model";
+import { parsePrKey, repoOfKey } from "./forge";
 
 /**
  * How a repository ships PRs. "auto" picks Graphite only where Graphite is actually set up (the CLI on PATH, its
@@ -204,8 +205,7 @@ export function setHandedBackPrs(keys: Iterable<string>): void {
  * tick withdraws it, and comes back on Undo.
  */
 export function agentMergesKey(prKey: string): boolean {
-  const hash = prKey.lastIndexOf("#");
-  return hash > 0 && !handedBack.has(prKey) && isNoReview(prKey.slice(0, hash));
+  return !!parsePrKey(prKey) && !handedBack.has(prKey) && isNoReview(repoOfKey(prKey));
 }
 
 /**

@@ -70,6 +70,7 @@ import { answerLine, askingNow, questionLine, unreadAnswer } from "../shared/you
 import { HEADLINE_ICON, HEADLINE_WORD } from "../shared/headline";
 import { CardBoundary, orLogged } from "./card-boundary";
 import { CONTEXT_MAX, CONTEXT_MIN, MEASURE_PX, QUESTION_ROW_MAX, READER_CARD_MAX, READER_TEXT_MAX, WIDE_FORM_MAX } from "../shared/question-layout";
+import { prRef } from "../shared/forge";
 /** A reader page's title line: a question's title spans its text and answers columns, never the context column. */
 const HEAD_MAX = MEASURE_PX + 28 + WIDE_FORM_MAX;
 
@@ -525,7 +526,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   orLogged("the task rows", undefined, () => {
     for (const o of tasks) {
       const done = finishedTask(o);
-      const after = o.afterPrs.map(k => `#${k.split("#").pop()}`).join(", ");
+      const after = o.afterPrs.map(k => prRef(k)).join(", ");
       // Warning and "waiting on you" only while Needs you lists its ask (one-needs-you-count, taskWaitsOnYou).
       const waiting = !done && taskWaitsOnYou(o, entries, w.questions);
       out.push({ key: `task:${o.id}`, section: "tasks", icon: done ? "CircleCheck" : waiting ? "CircleAlert" : "Circle", color: done ? readable(c.statusSuccess, c) : waiting ? c.statusWarning : c.foregroundMuted, title: o.title,
@@ -851,7 +852,7 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       const entries = open.kind === "task" ? needsEntries(needsYou(w, now), needsExtra(w, parts)) : [];
       body = <>{open.kind === "tasks-done" && head("CircleCheck", readable(c.statusSuccess, c), "Done tasks")}
         {tasks.map(o => <View key={o.id} style={{ marginBottom: 16 }}>
-          {open.kind === "task" ? head(taskWaitsOnYou(o, entries, w.questions) ? "CircleAlert" : "Circle", c.foregroundMuted, o.title, [taskWordFor(o, w, entries), o.afterPrs.length ? `after ${o.afterPrs.map(k => `#${k.split("#").pop()}`).join(", ")} merges` : null].filter(Boolean).join(" · "))
+          {open.kind === "task" ? head(taskWaitsOnYou(o, entries, w.questions) ? "CircleAlert" : "Circle", c.foregroundMuted, o.title, [taskWordFor(o, w, entries), o.afterPrs.length ? `after ${o.afterPrs.map(k => prRef(k)).join(", ")} merges` : null].filter(Boolean).join(" · "))
             : <RichText plain style={t.label}>{o.title}</RichText>}
           {!!o.evidence && <RichText selectable style={[t.body, { color: c.foregroundMuted, paddingLeft: open.kind === "task" ? 26 : 0 }]}>{o.evidence}</RichText>}
         </View>)}</>;

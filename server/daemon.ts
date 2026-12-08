@@ -8,7 +8,8 @@ import { isRecovery, RECOVERY_LABEL, RECOVERY_BATCH_LABEL, RECOVERY_TITLE, MCP_S
 import { isOverseerAgent } from "../shared/overseer";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
-import { githubRepoOf } from "../shared/dispatch";
+import { repoOfRemote } from "../shared/forge";
+import { gitlabHosts } from "./gitlab-hosts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readSharedJson } from "./shared-file";
@@ -354,24 +355,27 @@ async function readSince(client: Daemon, agentId: string, since: Cursor): Promis
   return null;
 }
 
-/** A Paseo project's GitHub repository (owner/name), from its remote key; null for local or non-GitHub projects. Read it through `gitProjectRepo`. */
-const projectRepo = (key: string) => /^remote:github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(key)?.[1] ?? null;
+/** The repository a git remote (or Paseo's `remote:host/path` project key) names, GitHub's or a known GitLab's (shared/forge.ts). */
+const remoteRepo = (remote: string) => repoOfRemote(remote, host => gitlabHosts.is(host));
+/** A Paseo project's repository, from its remote key; null for local projects and unknown hosts. Read it through `gitProjectRepo`. */
+const projectRepo = (key: string) => key.startsWith("remote:") ? remoteRepo(key) : null;
 const originCache = new Map<string, { at: number; value: Promise<string | null> }>();
 /**
- * A checkout's GitHub repository (lower-case owner/name) from its `origin` remote, read once an hour per path. Paseo
+ * A checkout's repository (lower-case; GitHub's owner/name or a GitLab's host/path) from its `origin` remote, the
+ * remote read once an hour per path (the host's forge is decided on each call, so a GitLab learned later counts). Paseo
  * derives a project's key from the remote only when the project is added and keeps it, so a project added before its
  * checkout had an origin keeps a path key; the checkout itself still says which repository it is.
  */
 export function checkoutRepo(path: string | null | undefined, ttlMs = 3_600_000): Promise<string | null> {
   if (!path) return Promise.resolve(null);
   const hit = originCache.get(path);
-  if (hit && cacheAge(Date.now(), hit.at) < ttlMs) return hit.value;
-  const value = new Promise<string | null>(resolve => execFile("git", ["-C", path, "remote", "get-url", "origin"], { timeout: 5_000 }, (error, stdout) => resolve(error ? null : githubRepoOf(String(stdout)))));
+  if (hit && cacheAge(Date.now(), hit.at) < ttlMs) return hit.value.then(origin => origin && remoteRepo(origin));
+  const value = new Promise<string | null>(resolve => execFile("git", ["-C", path, "remote", "get-url", "origin"], { timeout: 5_000 }, (error, stdout) => resolve(error ? null : String(stdout).trim())));
   originCache.set(path, { at: Date.now(), value });
-  return value;
+  return value.then(origin => origin && remoteRepo(origin));
 }
 /**
- * A git project's GitHub repository: its remote key, else its checkout's origin (`checkoutRepo`); null otherwise. `kind`
+ * A git project's repository (GitHub's, or a GitLab's once `gitlabHosts` knows its host): its remote key, else its checkout's origin (`checkoutRepo`); null otherwise. `kind`
  * is Paseo's `projectKind` and is required: only a "git" project is read, so a directory project never spawns `git`.
  * 2026-11-28 (#386) the PR workflow's callers passed Settings' project rows, which carry no kind, and the worker
  * spawned one `git` per project on every cold start (140 on test:scale's seed, +15 MB of peak RSS on CI).

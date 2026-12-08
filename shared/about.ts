@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { modelName } from "./agent-settings";
+import { numberOfKey, prKeyOf, prOfUrl, prUrl } from "./forge";
 
 /**
  * Summary: one short sentence under the workspace's title saying what the workspace is for, a reminder for a developer
@@ -93,9 +94,8 @@ export function classifyUrl(raw: string): AboutLink | null {
   const base = { url, title: null, state: null, priority: null, due: null, who: null, excerpt: null };
   const linear = host === "linear.app" ? /^\/[^/]+\/issue\/([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/.exec(u.pathname) : null;
   if (linear) return { ...base, kind: "linear", key: linear[1] };
-  const pr = host === "github.com" ? /^\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/.exec(u.pathname)
-    : /^app\.graphite\.(com|dev)$/.test(host) ? /^\/github\/pr\/([\w.-]+)\/([\w.-]+)\/(\d+)/.exec(u.pathname) : null;
-  if (pr) return { ...base, kind: "pr", key: `${pr[1]}/${pr[2]}#${Number(pr[3])}`, url: `https://github.com/${pr[1]}/${pr[2]}/pull/${Number(pr[3])}` };
+  const pr = prOfUrl(url);
+  if (pr) return { ...base, kind: "pr", key: prKeyOf(pr.repo, pr.number), url: prUrl(pr.repo, pr.number) };
   if (/(^|\.)slack\.com$/.test(host)) {
     const m = /^\/archives\/([A-Z0-9]+)\/p(\d{10})(\d{6})/.exec(u.pathname);
     if (!m) return null;
@@ -106,7 +106,7 @@ export function classifyUrl(raw: string): AboutLink | null {
   }
   if (host === "claude.ai" && /^\/(code\/)?(artifact|public\/artifacts)\//.test(u.pathname)) return { ...base, kind: "artifact", key: url.split(/[?#]/)[0] };
   if (host === "claude.ai" && /^\/(?:docs?|public\/docs?)\//.test(u.pathname)) return { ...base, kind: "doc", key: url.split(/[?#]/)[0] };
-  if (/^(docs|drive)\.google\.com$/.test(host) || /(^|\.)notion\.(so|site)$/.test(host) || host === "www.notion.so") return { ...base, kind: "doc", key: url.split("#")[0] };
+  if (/^(docs|drive)\.google\.com$/.test(host) || /(^|\.)notion\.(so|site)$/.test(host) || host === "www.notion.so") return { ...base, kind: "doc", key: url.replace(/#[\s\S]*$/, "") };
   return null;
 }
 
@@ -232,7 +232,7 @@ export function summaryLine(d: Pick<ReturnType<typeof summaryDisplay>, "sentence
 
 /** One row's text: "ACME-1312 · Vendor service accounts… · In Progress · High · due Nov 12". */
 export function linkLine(l: AboutLink): { lead: string; title: string | null; meta: string[] } {
-  const lead = l.kind === "linear" ? l.key : l.kind === "pr" ? `#${l.key.split("#")[1]}` : l.kind === "slack" ? (l.title ?? "Slack thread") : l.title ?? hostOf(l.url);
+  const lead = l.kind === "linear" ? l.key : l.kind === "pr" ? `#${numberOfKey(l.key)}` : l.kind === "slack" ? (l.title ?? "Slack thread") : l.title ?? hostOf(l.url);
   const title = l.kind === "slack" ? l.excerpt : l.kind === "linear" || l.kind === "pr" ? l.title : null;
   const meta = [l.state, l.priority, l.due ? `due ${l.due}` : null, l.kind === "slack" ? l.who : null].filter((x): x is string => !!x);
   return { lead, title, meta };

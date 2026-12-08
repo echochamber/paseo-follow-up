@@ -17,6 +17,7 @@ import type { AiJobs } from "./ai-jobs";
 import { githubApi, type GithubApi } from "./github-api";
 import { isLoaded, type LoadSignals } from "../shared/agent-load";
 import { cacheAge } from "../shared/cache-age";
+import { parsePrKey, prKeyUrl } from "../shared/forge";
 
 
 /** Bounds on what goes into one overview prompt. */
@@ -179,8 +180,7 @@ export function workspaceLinks(inputs: AboutInputs): AboutLink[] {
   // Extracted links to the workspace's own PRs take its snapshot's title and state.
   for (const l of found) { const p = inputs.prs.find(p => p.key === l.key); if (p) { l.title ??= p.title || null; l.state ??= cased(p.state); } }
   for (const p of inputs.prs) if (!found.some(l => l.key === p.key)) {
-    const [repo, n] = p.key.split("#");
-    found.push({ kind: "pr", key: p.key, url: `https://github.com/${repo}/pull/${n}`, title: p.title || null, state: p.state ? p.state.charAt(0) + p.state.slice(1).toLowerCase() : null, priority: null, due: null, who: null, excerpt: null });
+    found.push({ kind: "pr", key: p.key, url: prKeyUrl(p.key) ?? "", title: p.title || null, state: p.state ? p.state.charAt(0) + p.state.slice(1).toLowerCase() : null, priority: null, due: null, who: null, excerpt: null });
   }
   return found.slice(0, 40);
 }
@@ -205,8 +205,8 @@ export async function enrichLinks(links: AboutLink[], sources: AboutSources): Pr
         return thread ? { ...l, title: thread.channel ? `#${thread.channel.replace(/^#/, "")}` : null, who: thread.who, excerpt: thread.excerpt } : l;
       }
       if (l.kind === "pr" && prs++ < LIMITS.prBodies) {
-        const [repo, n] = l.key.split("#");
-        const pr = await sources.pr(repo, Number(n));
+        const k = parsePrKey(l.key);
+        const pr = k ? await sources.pr(k.repo, k.number) : null;
         if (!pr) return l;
         prBodies.push({ key: l.key, title: pr.title, body: pr.body });
         return { ...l, title: pr.title.slice(0, 300), state: pr.state ? pr.state.charAt(0) + pr.state.slice(1).toLowerCase() : l.state };

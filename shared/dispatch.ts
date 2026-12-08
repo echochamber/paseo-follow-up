@@ -2,6 +2,7 @@ import { z } from "zod";
 import { imageRefSchema, imageUploadsSchema, MAX_IMAGES } from "./images";
 import { classifyLink, linearKey, teamOf } from "./linked";
 import type { LinearIssue, LinearList } from "./linear-issues";
+import { githubRepoOf, parsePrKey } from "./forge";
 
 /**
  * New (internally "dispatch"): start a workspace from a Linear issue, a link or a sentence (docs/dispatch.md).
@@ -292,25 +293,14 @@ export function parseSource(raw: string): DispatchSource {
     return { ...base, kind: "linear", key, title: key, url: c.url, team: teamOf(key) };
   }
   if (c?.kind === "pr" || c?.kind === "issue") {
-    const m = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(c.key);
-    return { ...base, kind: c.kind, key: c.key, title: c.key, url: c.url, repo: m?.[1].toLowerCase() ?? null, number: m ? Number(m[2]) : null };
+    const m = parsePrKey(c.key);
+    return { ...base, kind: c.kind, key: c.key, title: c.key, url: c.url, repo: m?.repo.toLowerCase() ?? null, number: m?.number ?? null };
   }
   // Any other link keeps the key `follow_link_item` gives it (so `existing` finds a workspace that linked it), and a
   // github.com link names its repository like an issue does.
   const link = c ?? (/^https?:\/\/\S+$/i.test(text) ? classifyLink(text, true) ?? { kind: "link" as const, key: text, url: text } : null);
   if (link) return { ...base, kind: "link", key: link.key, title: link.url ?? link.key, url: link.url, repo: githubRepoOf(link.url ?? "") };
   return { ...base, kind: "text", key: null, title: firstSentence(text) || "New work", body: text, read: true };
-}
-/** GitHub paths under github.com that aren't a repository. */
-const NOT_A_REPO = new Set(["orgs", "settings", "notifications", "pulls", "issues", "marketplace", "explore", "topics", "search", "sponsors", "login", "new", "users", "apps", "features", "enterprise"]);
-/**
- * The GitHub repository (lower-case owner/name) a URL or a git remote names: `https://github.com/acme/web/…`,
- * `git@github.com:acme/web.git`, `ssh://git@github.com/acme/web.git`. Null for anything else.
- */
-export function githubRepoOf(url: string): string | null {
-  const m = /^(?:(?:https?|ssh|git):\/\/(?:[^@/]+@)?(?:www\.)?github\.com(?::\d+)?\/|[^@/\s]+@github\.com:)([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:[/?#].*)?$/i.exec(url.trim());
-  if (!m || NOT_A_REPO.has(m[1].toLowerCase())) return null;
-  return `${m[1]}/${m[2]}`.toLowerCase();
 }
 /** A Linear issue read as a source. */
 export function linearSource(issue: LinearIssue): DispatchSource {

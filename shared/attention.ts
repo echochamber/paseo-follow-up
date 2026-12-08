@@ -23,6 +23,7 @@ import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
 import { flagFate, sectionOf, type InboxRow } from "./inbox";
 import { alertLive, alertNeedKey, alertOrder, type Alert } from "./alerts";
 import { fixHandled, shownTone } from "./overview-waits";
+import { numberOfKey } from "./forge";
 
 /** One colour language for the stack bar, rail nodes and overview bars. */
 export type PrTone = "merged" | "approved" | "danger" | "warning" | "pending" | "draft" | "closed" | "unknown";
@@ -235,7 +236,7 @@ export function partTitle(t: Pick<Task, "kind" | "title">, number?: number): str
 }
 /** A capped task's Needs-you title: what is still wrong, in plain words. */
 export function cappedTitle(t: Pick<Task, "kind" | "target" | "title">): string {
-  const pr = `#${t.target.split("#")[1] ?? t.target}`;
+  const pr = `#${numberOfKey(t.target) ?? t.target}`;
   const still = `still there after ${NO_PROGRESS_CAP} messages`;
   switch (t.kind) {
     case "conflict": return `Conflicts on ${pr} are ${still}`;
@@ -447,7 +448,7 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
     items.push({ kind: "person", key: `person:${t.key}`, taskKey: t.key, prKey: pr?.key ?? null, review: t.kind === "review", part: true, title: partTitle(t, pr?.number), ...linkFor(t.target), detail: part.text });
   }
   for (const a of w.prActions.filter(a => a.state === "uncertain")) {
-    const numbers = a.prs.map(key => `#${key.split("#")[1]}`).join(", ");
+    const numbers = a.prs.map(key => `#${numberOfKey(key)}`).join(", ");
     items.push({ kind: "check", key: `check:${a.id}`, actionId: a.id, ...(a.prs.length === 1 ? linkFor(a.prs[0]) : {}), title: `Check the ${a.kind === "merge" ? "merge" : a.kind === "request_reviewers" ? "reviewer request" : "merge-when-ready change"} on ${numbers}`, detail: a.result });
   }
   // The queue's rare loud case (a-message-is-saved-before-sent-and-arrives-once): the agent's conversation is gone, so

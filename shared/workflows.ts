@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { REPO, repoKey } from "./reviewers";
+import { repoKey } from "./reviewers";
+import { repoSchema } from "./forge";
 import {
   BUILTIN_REVIEW_FIX, commandName, deployConfigSchema, isOwnRepo, MERGE_METHOD_SHORT, mergeMethodSchema, PR_WORKFLOW_LABELS, prWorkflowSchema,
   prWorkflowSettingSchema, REVIEW_COMMENTS_LABELS, REVIEW_MODE_LABELS, reviewCommentsSchema, reviewFixSchema, reviewModeSchema, reviewRules, workflowName,
@@ -309,7 +310,7 @@ const patchFields = {
 };
 export const setPrWorkflowInputSchema = z.strictObject({
   /** A repository to change: with `workflow` its pick (null: back to the rule); with a field, a move to a workflow with that change. */
-  repo: z.string().regex(REPO).optional(),
+  repo: repoSchema.optional(),
   /** With repo: the workflow (id or name) it uses; null puts it back on the rule. */
   workflow: workflowRef.nullable().optional(),
   /** A new workflow: a copy of `from` (default: the rule's for other repositories) with these settings. */

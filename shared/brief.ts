@@ -5,6 +5,7 @@ import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { agentMergesKey } from "./pr-workflow";
 import { reviewersAsk } from "./reviewers";
 import { ANSWER_PREFIX, OTHER_LABEL, answerLabel, answerTitle, isOther, type Question } from "./questions";
+import { numberOfKey } from "./forge";
 
 /**
  * The brief: "what you need to do", appended as one card at the end of an agent's timeline when it needs
@@ -795,7 +796,7 @@ export function repairBriefPrs(b: { kind?: string; source?: string; factsPr?: st
   if (b.kind !== "review" || b.source !== "followup") return null;
   const keys = [b.factsPr, ...(b.moves ?? []).map(m => m.prKey)].filter((k): k is string => !!k);
   const numbers = keys.length ? [] : [...(b.ask ?? "").matchAll(/#(\d+)\b/g)].map(m => m[1]!);
-  return key => keys.includes(key) || numbers.includes(key.split("#").pop()!);
+  return key => keys.includes(key) || numbers.includes(numberOfKey(key) ?? key);
 }
 export function reviewersBriefPr(b: { kind: string; moves?: readonly { kind: string; prKey?: string | null }[]; prKey?: string }): string | null {
   if (b.kind !== "reviewers") return null;

@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
   BODY_MAX_BYTES, BUILTIN_ACTIONS, LEARN_MIN, actionsFor, branchFor, builtinAction, clipBytes, effectiveActions, firstSentence, freeBranch,
-  githubRepoOf, learnedTeams, parseSource, renderAction, resolveWhere, titleFor, unknownPlaceholders, utf8Length, validateAction, type WhereInput, type WhereProject,
+  learnedTeams, parseSource, renderAction, resolveWhere, titleFor, unknownPlaceholders, utf8Length, validateAction, type WhereInput, type WhereProject,
 } from "../shared/dispatch";
+import { githubRepoOf } from "../shared/forge";
 import { parseIssue, parseIssuePage, salvageArray, toLinearIssue } from "../shared/linear-issues";
 
 // New's pure core (shared/dispatch.ts): an-action-is-data and new-never-switches-the-project-silently. Fixtures are
