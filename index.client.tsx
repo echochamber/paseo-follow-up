@@ -3,6 +3,7 @@ import { LEGACY_SETTINGS_SCREEN } from "./shared/legacy";
 import { announceWorkspaceState } from "./client/workspace-state";
 import { openLinkQuietly, LinkBrowser } from "./client/open-link";
 import { contributeDisplay, displayValues } from "./client/display";
+import { newViewOn } from "./shared/display";
 import { createNewKey, createSearchKey, installSearchShortcut } from "./client/search-key";
 import { requestSearch } from "./client/search-focus";
 import { contributeNewRow } from "./client/new-entry";
@@ -32,7 +33,7 @@ import { LargeRedirect, LARGE_SCREEN } from "./client/large";
 import { bindDismissInbox } from "./client/dismiss";
 import { createInboxStore } from "./client/inbox-store";
 import { keepLastKnown, noteLastKnownHost, startLastKnownClient } from "./client/last-known";
-import { contributeInboxCommands } from "./client/inbox";
+import { contributeInboxCommands, markSidebarViewOffered } from "./client/inbox";
 import { setAppLocaleSource } from "./client/i18n";
 import type { BriefDeps } from "./client/brief";
 import { inboxSidebarView, sidebarViewHost } from "./client/sidebar-view";
@@ -155,7 +156,10 @@ export default function contribute(host: PluginClientContext) {
   const openNext = (from: string | null) => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), ...(from ? { from } : {}) } });
 
   // Follow-up's language (invariant 199): the host's for Same as Paseo, read where no hook can (⌘K, the row menu).
-  setAppLocaleSource(() => (client as { i18n?: { locale?: string } }).i18n?.locale);
+  // `client.i18n` is the plugin's translation runtime (the one useTranslation reads); its `subscribe` is how a running
+  // app's language change reaches Same as Paseo (invariant 303: no host hook).
+  const i18n = (client as { i18n?: { locale?: string; subscribe?: (listener: () => void) => () => void } }).i18n;
+  setAppLocaleSource(() => i18n?.locale, typeof i18n?.subscribe === "function" ? listener => i18n.subscribe!.call(i18n, listener) : undefined);
   const removeDisplay = contributeDisplay(client, { id: "follow-up-overview", title: "Follow-up", Component: sidebarItem(sources, OVERVIEW, { openSettings: category => openSettings(category as SettingsCategory) }) });
   const briefDeps: BriefDeps = {
     signOff: agentId => void inbox.signOff([agentId]), openNext,
@@ -180,7 +184,7 @@ export default function contribute(host: PluginClientContext) {
     () => bindOpenLarge(null),
     ...LEGACY_SETTINGS_SCREENS.map(id => client.addScreen({ id, title: "Follow-up settings", Component: Settings })),
     settings.remove,
-    client.addWorkspacePanel({ id: PANEL, title: "Follow-up", icon: FOLLOW_UP_ICON, locations: ["explorer", "workspace"], Component: Panel }),
+    client.addWorkspacePanel({ id: PANEL, title: "Follow-up side panel", icon: FOLLOW_UP_ICON, locations: ["explorer", "workspace"], Component: Panel }),
     client.addWorkspacePanel({ id: VIEW, title: "Follow-up", icon: FOLLOW_UP_ICON, locations: ["workspace"], Component: ViewTab }),
     client.addCommandCenterItem({ id: "open-follow-up", title: "Follow-up: open for this workspace", icon: FOLLOW_UP_ICON, keywords: ["PR", "stack", "repairs", "done", "archive", "expand", "full screen", "larger view"], context: "workspace", onSelect({ openPanel }) { openPanel(VIEW, { location: "workspace" }); } }),
     client.addCommandCenterItem({ id: "open-follow-up-side", title: "Follow-up: open in the side panel", icon: "PanelRight", keywords: ["sidebar", "explorer", "dock", "PR", "stack"], context: "workspace", onSelect({ openPanel }) { openPanel(PANEL, { location: "explorer" }); } }),
@@ -217,10 +221,10 @@ export default function contribute(host: PluginClientContext) {
     contributeCreated(client, { watchAgent: hasFeeds(client) ? extras.watchAgent : null, openAgent: briefDeps.openAgent, openWorkspace: workspaceId => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), openWorkspace: workspaceId } }) }),
     // A card shown, a question asked, a question asked in chat: a card that opens it (client/moments.tsx). The view
     // opens docked beside the chat unless Display enable_dock_beside_chat is off or it's a phone (no side panel), else
-    // the tab. Display enable_new_workspace_view on: the reader at the question's or card's row (client/view-at.ts).
+    // the tab. The new workspace view (Display enable_workspace_view_beta on): the reader at the question's or card's row (client/view-at.ts).
     // Off: a card scrolls into view where it shows, else opens large; a question scrolls into Needs you.
     contributeMoments(client, { store, open: (workspaceId, target, compact) => {
-      const newView = displayValues()?.enable_new_workspace_view === true;
+      const newView = newViewOn(displayValues());
       if (target.kind === "card" && !newView) { goToCard(workspaceId, target.id, compact); return; }
       if (newView && target.kind !== "questions") openViewAt(workspaceId, target);
       if (!compact && dockBesideChat() !== false) dockSide(workspaceId); else openPanel(workspaceId);
@@ -268,7 +272,8 @@ export default function contribute(host: PluginClientContext) {
   removers.push(searchKey.subscribe(syncSearch), () => removeSearch?.(), installSearchShortcut(client, searchKey, { screenId: OVERVIEW, focus: extras.searchFocus, filter: extras.filterStep }, { key: newKey, open: openNewAnywhere }));
   // Phase 2: only on hosts with the sidebar-view API (Paseo main after 2026-11-07).
   const views = sidebarViewHost(host);
-  if (views) removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: inboxSidebarView(sources, () => client.openScreen({ screenId: OVERVIEW, params: { item: OVERSEER_KEY, at: String(Date.now()) } }), openPanel, dockSide, searchKey) }));
+  // Setup offers "Use Follow-up as your sidebar" only once the view is registered (invariant 289).
+  if (views) { markSidebarViewOffered(); removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: inboxSidebarView(sources, () => client.openScreen({ screenId: OVERVIEW, params: { item: OVERSEER_KEY, at: String(Date.now()) } }), openPanel, dockSide, searchKey) })); }
 
   const offPageHide = onPageHide(() => keepLastKnown());
 

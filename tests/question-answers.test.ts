@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { answerLine, questionSettled } from "../shared/your-questions";
 import { momentView, type MomentCard } from "../shared/moments";
-import { needLook, needsCount, needsEntries, sectionSummary } from "../shared/view-r";
+import { needLook, needsCount, needsEntries, updateEntry, sectionSummary } from "../shared/view-r";
 import type { ContextRequest } from "../shared/catch-up";
 
 /**
@@ -47,22 +47,21 @@ test("the chat card: the answer's first line under the question, a tap opens it 
   assert.match(none.meta, /answered below in this chat/);
 });
 
-test("the workspace view: an unread answer is a Needs-you row, last, newest first; read and asking ones aren't", () => {
+test("the workspace view: an unread answer is its update (invariants 281, 282), never a Needs-you row or count; the newest, and none beside an ask", () => {
   const answers = [
     ask({ id: "ctx-old00001", ask: "Older question?", readAt: null }),
     ask({ id: "ctx-read0001", ask: "Read question?", readAt: "2026-12-05T09:03:00Z" }),
     ask({ id: "ctx-asking01", ask: "Still asking?", state: "asking", answer: null, settledAt: null }),
-    ask({ id: "ctx-new00001", ask: "Newer question?" }),
+    ask({ id: "ctx-new00001", ask: "Newer question?", settledAt: "2026-12-05T09:30:00Z" }),
     ask({ id: "ctx-other001", workspaceId: "wks_other", ask: "Other workspace?" }),
   ].filter(r => r.workspaceId === "wks_acme");
   const entries = needsEntries([], { permissions: 1, brief: null, answers });
-  assert.deepEqual(entries.map(e => e.kind === "answer" ? e.id : e.kind), ["permissions", "ctx-new00001", "ctx-old00001"]);
-  assert.equal(needsCount([], { permissions: 1, brief: null, answers }), 3, "one count: the header, the section and the overview count the rows");
-  const look = needLook(entries[1]!);
-  assert.deepEqual([look.icon, look.word, look.tone], ["MessageSquareReply", "Answer", "warning"], "Home's answer row look");
-  const sum = sectionSummary("needs", { prs: [], mainAgentId: "agt_main" }, 0, { rows: [], needs: [], cards: [], permissions: 0, brief: null, answers });
-  assert.deepEqual([sum.count, sum.state], [2, "an answer to read"]);
-  assert.equal(needsCount([], { permissions: 0, brief: null, answers: answers.map(r => ({ ...r, readAt: "2026-12-05T10:00:00Z" })) }), 0, "opened: settled, no row");
+  assert.deepEqual(entries.map(e => e.kind), ["permissions"], "answers are updates, not asks");
+  assert.equal(needsCount([], { permissions: 1, brief: null, answers }), 1, "one count: the asks");
+  assert.equal(updateEntry([], answers, 0, ["an ask"]), null, "while something needs the developer, no update");
+  const u = updateEntry([], answers, 0, []);
+  assert.deepEqual(u && u.kind === "answer" && [u.id, u.ask], ["ctx-new00001", "Newer question?"], "the newest unread answer");
+  assert.equal(updateEntry([], answers.map(r => ({ ...r, readAt: "2026-12-05T10:00:00Z" })), 0, []), null, "opened: settled, no update");
 });
 
 test("the client: the card toggles the answer and reads it; the reader reads it on open; links stay outside the tap target", async () => {

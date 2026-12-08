@@ -5,7 +5,7 @@ import { groupLines, type HomeGroup, type HomeModel, type Workstream } from "./h
  * `home_view.projects` and `home_view.labels` (host-scoped, so a focus set at the desk also focuses the phone), and
  * `set_display` sets, changes and ends it. There is no other focus setting and no other test: `focusKeeps` is the one
  * rule, read by Home's arrangement, the agent tools and any path that sends the developer a notification
- * (focus-is-one-test, invariant 285).
+ * (focus-is-one-test, invariant 314).
  */
 export type FocusView = { projects: readonly string[]; labels: readonly string[] };
 /** What the test reads about a workspace: its project's display name and Paseo's labels. */
@@ -42,11 +42,12 @@ export const elsewhereText = (n: number): string => `${n} need${n === 1 ? "s" : 
 
 /**
  * The words on the one line above Home's and the sidebar view's lists while the list is narrowed. Each narrowing
- * names itself as one part ("Focus: app"); a later filter (the activity window) adds its own part to this same line,
- * which keeps one count (`elsewhereText`, Needs you the narrowing hid) and one End.
+ * names itself as one part: the focus first ("Focus: app"), then this surface's Active window (`activeLine`, "Active in
+ * the last week · 19 hidden"). One line keeps one count (`elsewhereText`, Needs you the focus hid; Active never hides
+ * Needs you) and one action.
  */
-export function narrowParts(v: FocusView): string[] {
-  return focusOn(v) ? [`Focus: ${focusName(v)}`] : [];
+export function narrowParts(v: FocusView, active: string | null = null): string[] {
+  return [focusOn(v) ? `Focus: ${focusName(v)}` : null, active].filter((p): p is string => !!p);
 }
 
 /** Catch up's last screen under a focus: what it dealt and how many still wait outside it. */

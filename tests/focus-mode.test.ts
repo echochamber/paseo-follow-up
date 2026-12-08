@@ -1,14 +1,14 @@
 // Focus mode (docs/needs-you.md#focus). Focus is Display's Project and Labels filter, named and carried to every count:
 // Home's list, the sidebar view, the badge, Catch up's count and deck, "Sign off & next", the brief pane and Done while
 // you were away. Two invariants:
-// - focus-hides-nothing-silently (284): every Needs-you row is either kept by the focus or counted in "N need you
+// - focus-hides-nothing-silently (313): every Needs-you row is either kept by the focus or counted in "N need you
 //   elsewhere", and every focused count (strip, badge, Catch up, the brief headline) reads only the kept rows.
-// - focus-is-one-test (285): `focusKeeps` is the one rule; arrangeHome, the agent tools and any notification path
+// - focus-is-one-test (314): `focusKeeps` is the one rule; arrangeHome, the agent tools and any notification path
 //   call it, so what pings is what the list keeps.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { arrangeHome, arrangedCounts, DEFAULT_HOME_VIEW, type HomeView } from "../shared/home-arrange";
+import { activeLine, arrangeHome, arrangedCounts, DEFAULT_HOME_VIEW, type HomeView } from "../shared/home-arrange";
 import { catchUpFocusLine, elsewhereText, focusedModel, focusKeeps, focusName, focusOf, focusWorkspaces, narrowParts, unfocused } from "../shared/focus";
 import { briefPane, GROUP_TITLE, HOME_GROUPS, homeCounts, nextNeeds, type HomeModel, type PaseoWorkspaceLite, type Workstream } from "../shared/home";
 import { deckCards } from "../shared/catch-up";
@@ -105,6 +105,20 @@ test("the focus line and Catch up's end say it plainly; End changes only the foc
   assert.deepEqual(unfocused(v), { ...v, projects: [], labels: [] });
   assert.equal(focusOf(view()), null);
   assert.deepEqual(focusOf(view({ projects: ["app"] })), { projects: ["app"], labels: [], name: "app" });
+});
+
+test("Focus and the Active filter share one line: Focus first, Active's own hidden count, one Needs-you count", () => {
+  // Display → Active (invariant 294) joins the focus line as a part; it never hides Needs you, so "elsewhere" stays the focus's.
+  assert.equal(activeLine("any", 4), null);
+  assert.equal(activeLine("7", 0), "Active in the last week");
+  assert.deepEqual(narrowParts(view(), activeLine("7", 3)), ["Active in the last week · 3 hidden"]);
+  assert.deepEqual(narrowParts(view({ projects: ["app"] }), activeLine("1", 2)), ["Focus: app", "Active in the last day · 2 hidden"]);
+  const old = (id: string, group: Workstream["group"], project: string) => row(id, group, project, { activeAt: "2026-10-01T00:00:00Z" } as Partial<Workstream>);
+  const m = model([old("q1", "quiet", "app"), old("q2", "quiet", "web"), old("n1", "needs", "web"), row("n2", "needs", "app", { activeAt: "2026-11-30T00:00:00Z" } as Partial<Workstream>)]);
+  const a = arrangeHome(m, view({ projects: ["app"] }), facts, { within: "7", now: Date.parse("2026-12-01T00:00:00Z") });
+  assert.equal(a.outsideFocus, 1, "the old Needs-you row in web counts as elsewhere, never as Active-hidden");
+  assert.equal(a.inactive, 1, "only app's old quiet row is Active's to count; web's is outside the focus");
+  assert.deepEqual(a.byGroup.flatMap(g => g.items.map(s => s.workspaceId)), ["n2"]);
 });
 
 test("Done while you were away lists only the focus's workspaces", () => {

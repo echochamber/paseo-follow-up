@@ -29,7 +29,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = await freePort(); const url = `ws://127.0.0.1:${port}/ws`;
 await mkdir(join(root, "bin"), { recursive: true }); await writeFile(join(root, "bin/gh"), scaleGh()); await chmod(join(root, "bin/gh"), 0o700);
 const github = await fakeGithub({ dir: root, gh: join(root, "bin/gh"), owners: ["example"] });
-const env = harnessEnv(root, { home, strip: github.strip ?? [], set: { ...LIVE_MALLOC_ENV, ...github.env } });
+// PERF_DAEMON_ENV: JSON of extra daemon env (harnessEnv strips FOLLOW_UP_* from the base env), e.g. FOLLOW_UP_HOOKED_PROVIDERS.
+const env = harnessEnv(root, { home, strip: github.strip ?? [], set: { ...LIVE_MALLOC_ENV, ...github.env, ...JSON.parse(process.env.PERF_DAEMON_ENV ?? "{}") } });
 const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: 120_000, maxBuffer: 8 << 20 })).stdout);
 let daemon = null; let client = null;
 const start = async () => {

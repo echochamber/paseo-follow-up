@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fitArgs, matchServers, parseReadTools, parseUpstreams, recipe, selfIdFrom, toolFor, type Matched, type ReadTool, type RecipeId, type Upstream } from "../shared/brief-sources";
+import { cacheAge } from "../shared/cache-age";
 
 /**
  * Which mcpproxy server holds which source, found by the tools it exposes (shared/brief-sources.ts's recipes), never
@@ -58,7 +59,7 @@ export class SourceDirectory {
    */
   discover(fresh: boolean | "always" = false): Promise<Discovery> {
     if (this.found && !fresh) return Promise.resolve(this.found);
-    if (fresh !== "always" && this.failed && this.now() - this.failed.at < FAILED_DISCOVERY_MS) {
+    if (fresh !== "always" && this.failed && cacheAge(this.now(), this.failed.at) < FAILED_DISCOVERY_MS) {
       return this.found ? Promise.resolve(this.found) : Promise.reject(this.failed.error);
     }
     return this.pending ??= (async () => {
@@ -85,7 +86,7 @@ export class SourceDirectory {
     let d = await this.discover();
     // No server has it at all (not merely switched off): the first discovery may have run while its upstream was
     // down, so ask again, at most once per MISS_REDISCOVER_MS.
-    if (!toolFor(d.matched, id, role) && this.now() - d.at >= MISS_REDISCOVER_MS) d = await this.discover(true).catch(() => d);
+    if (!toolFor(d.matched, id, role) && cacheAge(this.now(), d.at) >= MISS_REDISCOVER_MS) d = await this.discover(true).catch(() => d);
     return toolFor(d.matched, id, role, allowed);
   }
   /** The tool's inputs, so a call carries only what it takes. */

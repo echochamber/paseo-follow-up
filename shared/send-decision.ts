@@ -115,6 +115,12 @@ export const MAIN_WAIT = {
   compacting: "sends when Smart Session finishes compacting the main agent",
 } as const;
 export type MainWait = keyof typeof MAIN_WAIT;
+/**
+ * The main agent is closed (Workspace.mainClosedSince) while something waits on the developer's Send (invariant 291):
+ * nothing goes out on its own, and the developer's Send opens the agent again (a send to a closed agent resumes it).
+ */
+export const MAIN_CLOSED_SEND = "The main agent is closed. Send opens it again and hands it the message.";
+export const MAIN_CLOSED_FINISH = "The main agent is closed. Ask to finish opens it again to check the work and declare Done.";
 /** Auto-send is off for the workspace: the repair waits for the developer's Send. */
 export const AUTO_OFF_REASON = "Auto-send is off here, so it waits for your Send";
 /**
@@ -281,8 +287,23 @@ function conditionKnown(w: Pick<Workspace, "prs">, t: Pick<Task, "kind" | "targe
 
 /** A PR Follow-up repairs: GitHub answered in full and it is open and not a draft (server/tasks.ts tasksFor). */
 export const repairable = (pr: Pick<ListPr, "snapshot" | "error">) => !!pr.snapshot?.complete && !pr.error && pr.snapshot.state === "OPEN" && !pr.snapshot.draft;
-/** The review asks for something: open threads, or changes requested. */
-export const reviewAsks = (s: Pick<NonNullable<ListPr["snapshot"]>, "threads" | "reviewDecision">) => !!s.threads?.length || s.reviewDecision === "CHANGES_REQUESTED";
+/**
+ * The review asks for something: open threads, or a change request the PR hasn't answered yet. A change request with
+ * no open thread is answered once the head moved past the commit its review was on (invariant 305,
+ * an-answered-change-request-is-handled): GitHub keeps CHANGES_REQUESTED until the reviewer reviews again, which a bot
+ * may never do. Unknown is not off: a snapshot without the review's commit still asks.
+ */
+export const reviewAsks = (s: Pick<NonNullable<ListPr["snapshot"]>, "threads" | "reviewDecision"> & Partial<Pick<NonNullable<ListPr["snapshot"]>, "head" | "changesRequested">>) =>
+  !!s.threads?.length || s.reviewDecision === "CHANGES_REQUESTED" && !pushedSinceReview(s);
+/** The head is a commit after the one the newest change request reviewed (invariant 305). */
+export const pushedSinceReview = (s: Partial<Pick<NonNullable<ListPr["snapshot"]>, "head" | "changesRequested">>) =>
+  !!s.changesRequested?.commit && !!s.head && s.head !== s.changesRequested.commit;
+/**
+ * A change request with no open thread (the review task carries no `parts`): the agent's acknowledged answer to it
+ * settles it for good, since GitHub shows nothing an agent could move until a newer review, which is a new fingerprint
+ * (invariant 305). Threads keep the read-after-acknowledgment rule: a thread left open is still the agent's.
+ */
+export const changeRequestOnly = (t: Pick<Task, "kind" | "parts">) => t.kind === "review" && !t.parts;
 /** Failing optional checks the developer added to repairs (Add to repairs, invariant 222). */
 export const addedChecks = (pr: Pick<ListPr, "snapshot" | "repairChecks">) => (pr.snapshot?.otherFailedChecks ?? []).filter(c => pr.repairChecks?.includes(c));
 /** The PR's stack parent once it merged (the restack task), else undefined. */

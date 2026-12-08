@@ -82,7 +82,37 @@ test("whatever groups a workspace's agents fall into, it is one row, unless two 
     const arranged = arrangeHome(model, DEFAULT_HOME_VIEW, id => paseo.find(p => p.id === id) as never);
     assert.equal(arranged.pinned!.length, rows.length, `${label}: Pinned shows what the groups list`);
     const counts = arrangedCounts(model, arranged);
-    for (const g of ["sending", "running", "waiting", "later", "quiet"] as const)
+    for (const g of ["sending", "waiting", "later", "quiet"] as const)
       assert.equal(counts[g], rows.filter(s => s.group === g).length, `${label}: ${g} counts only the rows it lists`);
+    // Working counts every row with a running agent, whichever group it's in (working-lists-every-running-workspace).
+    assert.equal(counts.running, rows.filter(s => s.group === "running" || !!s.running).length, `${label}: Working counts the running workspace once`);
   }
+});
+
+// Invariants 279 + 282: an update speaks for its workspace right after an ask (SPEAKS: needs, updates, sending, …), so
+// the news stays visible while another of its agents runs; the running agent folds into it (a Finished row whose own
+// agent is idle carries no running mark, invariant 240: "Finished · 1 running" read as the finished agent running). An ask
+// in the same workspace still drops the update (282) before the fold.
+test("an update and a running agent in one workspace: one row, the update (279 + 282)", () => {
+  const ws = tracked({ batches: [], runtimeBusy: false, backgroundBusy: false });
+  const update = (patch: Partial<InboxRow> = {}) => flagged("kite-main", "finished", { title: "kite-main", multiRoot: true, ...patch });
+  const helperRuns = row("kite-helper", { status: "running", multiRoot: true, title: "kite-helper", turnStartedAt: at(2) } as never);
+  for (const [order, rows] of [["update first", [update(), helperRuns]], ["running first", [helperRuns, update()]]] as const) {
+    const model = buildHome({ now: NOW, rows: [...rows], tracked: [ws], paseo: paseo as never });
+    const mine = ofKite(model);
+    const label = `${order}: ${mine.map(s => `${s.key}:${s.group}`).join(", ")}`;
+    assert.equal(mine.length, 1, label);
+    assert.equal(mine[0]!.group, "updates", `${label}: the news speaks for the workspace`);
+    assert.equal(mine[0]!.agentId, "kite-main", label);
+    assert.ok(!mine[0]!.running, `${label}: the finished agent's row doesn't claim it runs`);
+    const counts = homeCounts(model);
+    assert.equal(counts.running, 0, `${label}: no Working row it doesn't list`);
+    assert.equal(counts.updates, 1); assert.equal(counts.needs, 0, `${label}: an update never counts as Needs you`);
+    const arranged = arrangeHome(model, DEFAULT_HOME_VIEW, id => paseo.find(p => p.id === id) as never);
+    assert.deepEqual(arranged.pinned!.map(s => s.key), [mine[0]!.key], `${label}: Pinned lifts the one row`);
+  }
+  // 282 first: the helper asks, so the workspace shows the ask, never the update, and the running agent stays folded.
+  const asks = flagged("kite-helper", "permission", { multiRoot: true, title: "kite-helper" });
+  const withAsk = ofKite(buildHome({ now: NOW, rows: [update(), asks, row("kite-third", { status: "running", multiRoot: true, title: "kite-third" })], tracked: [tracked({ batches: [], runtimeBusy: false, backgroundBusy: false, contributorAgentIds: ["kite-helper", "kite-third"] })], paseo: paseo as never }));
+  assert.deepEqual(withAsk.map(s => `${s.agentId}:${s.group}`), ["kite-helper:needs"], "an ask in the workspace drops its update");
 });

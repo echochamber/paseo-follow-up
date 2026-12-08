@@ -22,7 +22,8 @@ import { useQuery } from "@tanstack/react-query";
 import { browserStatusRpc, controlRpc, inboxBriefRpc, sendRpc } from "../shared/contracts";
 import { needsYou, workspaceSnoozed } from "../shared/attention";
 import { briefAsks, briefCardShown, liveBrief } from "../shared/brief";
-import { HOME_GROUPS, briefPane, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, type HomeGroupId, type HomeModel, type LogLine, type Workstream } from "../shared/home";
+import { flagHeadline, FYI_KEYS } from "../shared/headline";
+import { HOME_GROUPS, briefPane, raisedLeads, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, type HomeGroupId, type HomeModel, type LogLine, type Workstream } from "../shared/home";
 import { age, backLabel, snoozeUntil, type InboxRow } from "../shared/inbox";
 import { errorText } from "../shared/errors";
 import { prLinksByNumber } from "../shared/presentation";
@@ -31,6 +32,7 @@ import { SummaryLine } from "./about";
 import { ReferencesLine } from "./linked";
 import { WhyItMatters } from "./why-it-matters";
 import { bottomGap, bottomInset, Button, focusSoon, IconButton, space, SubmitScope, text, type Theme } from "./kit";
+import { CardBoundary } from "./card-boundary";
 import { DispatchRows, NewHost, openNew, useNewOpen } from "./new";
 import { DayLineView, TodayList, useDailyMeetings } from "./daily-brief";
 import { dailyBrief, type DailyBrief } from "../shared/daily-brief";
@@ -53,7 +55,7 @@ import { overseerRowState } from "../shared/overseer";
 import { echoed, NO_SAVED_TURN, turnPhase, turnSource } from "../shared/turn";
 import type { OmniboxItem } from "../shared/search";
 import { DisplayMenu, FilterLine, LayoutNotice, ListTop, SearchField, StatusStrip, UsageMeters, useOmnibox, useSlashToFocus } from "./home-chrome";
-import { homeViewFiltered } from "../shared/home-arrange";
+import { homeViewFiltered, type ActiveWindow } from "../shared/home-arrange";
 import { focusedModel, focusKeeps, focusName, focusWorkspaces, unfocused } from "../shared/focus";
 import { useArranged, useHomeCounts, useHomeModel, useTick, type HomeSources } from "./home-data";
 import { laterLabel, useInbox, UndoBar, useNextRelay, useSidebarViewActive } from "./inbox";
@@ -71,7 +73,7 @@ import { ViewSync, useViewVersion } from "./view-store";
 import { CatchUp, CatchUpButton, KeysSheet } from "./catch-up";
 import { searchEnter } from "../shared/list-keys";
 import { HOME_KEYS } from "../shared/home-keys";
-import { deckCards } from "../shared/catch-up";
+import { deckCards, needsSource } from "../shared/catch-up";
 import { questionsByWorkspace } from "../shared/your-questions";
 import { ResizableSplit } from "./split";
 import { PeekHost, TurnView, useTurn } from "./turn-view";
@@ -167,15 +169,16 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // A peek at everything while Focus stays on (the focus line's "N need you elsewhere"): Home's own, until Back to focus.
   const [peek, setPeek] = useState(false);
   // Display's Pinned, grouping and filters: the same arrangement the sidebar view draws (shared/home-arrange.ts).
-  const { arranged, view, facts } = useArranged(deps.sources, model, peek);
+  const { arranged, view, facts, within } = useArranged(deps.sources, model, "home", peek);
+  const setActive = useCallback((w: ActiveWindow) => deps.sources.extras.setActive("home", w), [deps.sources.extras]);
   // The strip counts what its tap lists: Display's filters applied, pinned rows in their group (arrangedCounts).
-  const stripCounts = useHomeCounts(deps.sources, model, peek);
+  const stripCounts = useHomeCounts(deps.sources, model, "home", peek);
   // A changed or ended focus ends a peek.
   const focusKey = focusName(view);
   useEffect(() => { setPeek(false); }, [focusKey]);
   // What this screen shows: the focus, or everything while peeking (shared/focus.ts).
   const shownView = useMemo(() => peek ? unfocused(view) : view, [peek, view]);
-  // Home's model as the focus sees it (focus-hides-nothing-silently, invariant 284): the brief pane's headline, Catch up's
+  // Home's model as the focus sees it (focus-hides-nothing-silently, invariant 313): the brief pane's headline, Catch up's
   // count and Sign off & next read only what the list keeps.
   const focused = useMemo(() => focusedModel(model, arranged.byGroup, shownView), [model, arranged, shownView]);
   // Focus keeps a workspace by its Paseo facts; Done while you were away and "& next" ask the same test.
@@ -223,13 +226,16 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // Catch up's count is its cards, one per Needs-you row the strip counts (arranged, invariant 249), the deck it opens on.
   // Your questions: each unread answer is a card too (shared deckCards), so the button counts what Catch up deals.
   const questions = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.context, deps.sources.extras.context);
-  const deckSize = useMemo(() => { const unread = questionsByWorkspace(questions); return deckCards({ model: { groups: arranged.byGroup }, rows, items: id => { const w = deps.sources.live.get(id); return w ? needsYou(w as never) : []; }, answers: id => unread.get(id)?.unread ?? [] }).length; }, [arranged, rows, tracked, deps.sources.live, questions]);
-  const pane = useMemo(() => briefPane({ model: focused, rows, tracked: focusWorkspaces(deps.sources.live.all(), shownView, facts), now: Date.now(), counts: stripCounts }), [focused, rows, tracked, deps.sources.live, stripCounts, shownView, facts]);
+  const deckSize = useMemo(() => { const unread = questionsByWorkspace(questions); return deckCards({ model: { groups: arranged.byGroup }, ...needsSource(rows, id => deps.sources.live.get(id) as never, Date.now(), id => unread.get(id)?.unread ?? []) }).length; }, [arranged, rows, tracked, deps.sources.live, questions]);
+  // Invariant 311: the headline starts where Needs you starts, Home-level rows (other plugins' asks, Nobody's on it) first.
+  const raisedRows = useMemo(() => raisedLeads(alerts, queue.needs), [alerts, queue.needs]);
+  const pane = useMemo(() => briefPane({ model: focused, rows, tracked: focusWorkspaces(deps.sources.live.all(), shownView, facts), now: Date.now(), counts: stripCounts, raised: raisedRows }), [focused, rows, tracked, deps.sources.live, stripCounts, raisedRows, shownView, facts]);
   const rank = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.rank, deps.sources.extras.rank);
   // The daily brief (invariant 197): Home's live model plus the morning read's meetings, re-read when a ranking or the queue moves.
   const day = useDailyMeetings(`${queue.revision ?? ""}|${rank?.lastRunAt ?? ""}`);
-  const brief = useMemo(() => dailyBrief({ model: focused, pane, nobody: queue.needs, meetings: day.meetings, now: Date.now(),
-    timeZone: day.timeZone ?? queue.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone }), [focused, pane, queue, day]);
+  // Invariant 311: its list is what Needs you lists, Home-level rows (other plugins' asks, approval requests) included.
+  const brief = useMemo(() => dailyBrief({ model: focused, pane, alerts, nobody: queue.needs, meetings: day.meetings, now: Date.now(),
+    timeZone: day.timeZone ?? queue.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone }), [focused, pane, alerts, queue, day]);
   const overseerStatus = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.overseer, deps.sources.extras.overseer);
   const prStatsOn = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.prStatsOn, deps.sources.extras.prStatsOn);
   const openStats = prStatsOn && deps.openStats ? () => deps.openStats!() : undefined;
@@ -331,7 +337,11 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // Before the views' early returns (hooks-run-before-any-return): switching Home to a view must call the same hooks.
   const [keysOpen, setKeysOpen] = useState(false);
   if (params.view === "catchup") return <View style={{ flex: 1 }}>
-    <CatchUp theme={theme} compact={compact} deps={{ sources: deps.sources, briefDeps: deps.briefDeps, openHome: deps.openHome, openPanel: deps.openPanel }} navigation={navigation as never} onExit={deps.openHome} />
+    {/* The screen itself (its deck, the progress line) inside one boundary too: a throw outside a card is one line with Back to Home, never Paseo's "Plugin failed" (invariant 189). */}
+    <CardBoundary theme={theme} compact={compact} name="catch-up" resetKey={params.n ?? null} report={{ part: "section", section: "catch-up" }}
+      after={<View style={{ flexDirection: "row", marginHorizontal: compact ? 16 : 12, marginTop: 10 }}><Button theme={theme} compact={compact} kind="primary" icon="House" title="Back to Home" onPress={deps.openHome} /></View>}>
+      <CatchUp theme={theme} compact={compact} deps={{ sources: deps.sources, briefDeps: deps.briefDeps, openHome: deps.openHome, openPanel: deps.openPanel }} navigation={navigation as never} onExit={deps.openHome} />
+    </CardBoundary>
     {updateSheets}
   </View>;
   if (params.view === "stats") return <View style={{ flex: 1 }}>
@@ -351,7 +361,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     : current
     ? <DetailPane key={current.key} s={current} model={model} theme={theme} compact={compact} deps={deps} openFull={openFull} signOffNext={signOffNext} ask={ask?.key === current.key ? ask : null} onBack={compact && !route ? () => setSelected(null) : undefined} openAgent={navigation ? agentId => navigation.openAgent({ agentId }) : undefined} navigation={navigation} />
     : <BriefPane theme={theme} compact={compact} pane={pane} brief={brief} catchUp={deps.openCatchUp} deckSize={deckSize} onSelect={key => route ? route(key) : setSelected(key)}
-      onWaiting={() => compact && deps.openGroup ? deps.openGroup("waiting") : setFilter("waiting")} openLog={deps.openLog} sources={deps.sources}
+      onWaiting={() => compact && deps.openGroup ? deps.openGroup("waiting") : setFilter("waiting")} onNeeds={() => compact && deps.openGroup ? deps.openGroup("needs") : setFilter("needs")} openLog={deps.openLog} sources={deps.sources}
       queue={deps.openQueue && compassOn ? <SinceBlock theme={theme} compact={compact} openQueue={deps.openQueue} onStarted={() => deps.sources.extras.refreshDispatches()} navigation={navigation} raised={raisedKeys} revision={queue.revision} /> : null} />;
   // Nothing followed at all: no sort, no meters, just the empty state and its action.
   const nothing = model.groups.every(g => !g.items.length);
@@ -384,11 +394,11 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
       <View style={{ zIndex: 2, flexDirection: "row", alignItems: "center", gap: compact ? 2 : 6, paddingLeft: compact ? 16 : 16, paddingRight: compact ? 6 : 16 }}>
         <SearchField theme={theme} omnibox={omnibox} dense={compact} onEnter={item => void pick(item)} anywhereKey={anywhereKey} sidebarView={sidebarView} />
         {compact && dispatchOn && <IconButton theme={theme} compact icon="Plus" label={NEW_NAME} onPress={() => openNew()} />}
-        {!(compact && nothing) && <DisplayMenu theme={theme} mode={model.sort} onSort={deps.sources.extras.setSort} view={view} onView={deps.sources.extras.setView} projects={arranged.projects} labels={arranged.labels} rankedAt={model.rankedAt} touch={compact} rank={rank} onRerank={deps.sources.extras.rankNow} />}
+        {!(compact && nothing) && <DisplayMenu theme={theme} mode={model.sort} onSort={deps.sources.extras.setSort} view={view} onView={deps.sources.extras.setView} projects={arranged.projects} labels={arranged.labels} rankedAt={model.rankedAt} touch={compact} rank={rank} onRerank={deps.sources.extras.rankNow} active={within} onActive={setActive} />}
         {compact && openStats && <IconButton theme={theme} compact icon="ChartNoAxesColumn" label="PR stats" onPress={openStats} />}
         {compact && <IconButton theme={theme} compact icon="Settings" label="Follow-up settings" onPress={deps.openSettings} />}
       </View>
-      {homeViewFiltered(view) && !omnibox.results && <View style={{ paddingHorizontal: 16 }}><FilterLine theme={theme} view={view} onView={deps.sources.extras.setView} touch={compact} outside={arranged.outsideFocus} peek={peek} onPeek={setPeek} /></View>}
+      {(homeViewFiltered(view) || within !== "any") && !omnibox.results && <View style={{ paddingHorizontal: 16 }}><FilterLine theme={theme} view={view} onView={deps.sources.extras.setView} touch={compact} active={within} inactive={arranged.inactive} onActive={setActive} outside={arranged.outsideFocus} peek={peek} onPeek={setPeek} /></View>}
       {/* Images pasted on the search ride the Overseer ask; their own line, so the search row stays one line. */}
       {(!!omnibox.images.images.length || !!omnibox.images.refusal) && <View style={{ paddingHorizontal: 16, gap: 4 }}>
         <ImageAttachmentsRow model={omnibox.images} theme={theme} compact={compact} />
@@ -590,7 +600,9 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   // A bare Action brief (no task card) has the card's own Done now too (invariant 249), so it counts.
   const actionOpen = !!w && asks.some(i => i.kind === "question" && allQuestions(w).some(q => q.id === i.questionId && isDoneOnly(q))) || (!!b && b.kind === "action" && briefAsks(b, row));
   const signOffIcon = actionOpen ? "X" : "Check";
-  const planned = paneButtons({ permissions: agent.permissions.length, decisions: !!b?.decisions.some(d => d.options.length), items, flagged, hasAgent: !!s.agentId });
+  // The flag only reports news (a finished turn, a merge): beside a live item its Read would leave the row in place.
+  const flagKey = row?.needs ? flagHeadline(row, Date.now())?.key : undefined;
+  const planned = paneButtons({ permissions: agent.permissions.length, decisions: !!b?.decisions.some(d => d.options.length), items, flagged, news: !!flagKey && FYI_KEYS.has(flagKey), liveItems: w && workspaceSnoozed(w as never, asks, Date.now()) ? 0 : asks.length, hasAgent: !!s.agentId });
   const plan = actionOpen && planned.primary === "sign_off" ? { ...planned, primary: "item" as const } : planned;
   const run = async (key: string, work: () => Promise<unknown>, done?: string) => {
     if (busy) return; setBusy(key);
@@ -649,12 +661,16 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   </View>;
 
   const canMove = plan.buttons.includes("sign_off") || plan.buttons.includes("later");
+  // Read and Read & next only where they clear something (paneButtons, isNewsOnly); Later takes the pane's focus then.
+  const canRead = plan.buttons.includes("sign_off");
   const actionBar = !compact && (plan.buttons.includes("sign_off") || plan.buttons.includes("later")) && <View style={{ gap: 8 }}>
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      {canRead && <>
       <Button nativeID={PANE_PRIMARY} theme={theme} compact={compact} kind={plan.primary === "sign_off" ? "primary" : "secondary"} icon={signOffIcon} testID={MOVE_TEST_IDS.signOff} title={tr("moves.signOff")} loading={busy === "sign_off"}
         onPress={() => void run("sign_off", () => inbox.signOff([s.agentId!]))} />
       <Button theme={theme} compact={compact} icon="ArrowRight" testID={MOVE_TEST_IDS.signOffNext} title={tr("moves.signOffNext")} onPress={() => signOffNext(s)} />
-      <Button theme={theme} compact={compact} icon="AlarmClock" testID={MOVE_TEST_IDS.later} title={tr("moves.laterOpen")} onPress={() => setLaterOpen(v => !v)} />
+      </>}
+      <Button nativeID={canRead ? undefined : PANE_PRIMARY} theme={theme} compact={compact} icon="AlarmClock" testID={MOVE_TEST_IDS.later} title={tr("moves.laterOpen")} onPress={() => setLaterOpen(v => !v)} />
     </View>
     {laterOpen && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
       {laterChoices(new Date(), tr).map(([k, label]) =>
@@ -685,10 +701,10 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const narrow = useWindowDimensions().width < 380;
   // The dock's extras step aside while a field in the pane has focus (DockedPane, a-focused-field-and-its-send-stay-in-view).
   const moves = compact && canMove && <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingTop: 10 }}>
-    <View style={{ flex: 1 }}><Button nativeID={PANE_PRIMARY} theme={theme} compact grow kind={plan.primary === "sign_off" && !itemFirst ? "primary" : "secondary"} icon={narrow ? undefined : signOffIcon} testID={MOVE_TEST_IDS.signOff} title={tr("moves.signOff")} loading={busy === "sign_off"}
-      onPress={() => void run("sign_off", () => inbox.signOff([s.agentId!]))} /></View>
-    <View style={{ flex: 1.3 }}><Button theme={theme} compact grow icon={narrow ? undefined : "ArrowRight"} testID={MOVE_TEST_IDS.signOffNext} title={tr("moves.signOffNext")} onPress={() => signOffNext(s)} /></View>
-    <Button theme={theme} compact icon={narrow ? undefined : "AlarmClock"} testID={MOVE_TEST_IDS.later} title={tr("moves.later")} accessibilityLabel={tr("moves.laterOpen")} onPress={() => setLaterSheet(true)} />
+    {canRead && <View style={{ flex: 1 }}><Button nativeID={PANE_PRIMARY} theme={theme} compact grow kind={plan.primary === "sign_off" && !itemFirst ? "primary" : "secondary"} icon={narrow ? undefined : signOffIcon} testID={MOVE_TEST_IDS.signOff} title={tr("moves.signOff")} loading={busy === "sign_off"}
+      onPress={() => void run("sign_off", () => inbox.signOff([s.agentId!]))} /></View>}
+    {canRead && <View style={{ flex: 1.3 }}><Button theme={theme} compact grow icon={narrow ? undefined : "ArrowRight"} testID={MOVE_TEST_IDS.signOffNext} title={tr("moves.signOffNext")} onPress={() => signOffNext(s)} /></View>}
+    <Button nativeID={canRead ? undefined : PANE_PRIMARY} theme={theme} compact icon={narrow ? undefined : "AlarmClock"} testID={MOVE_TEST_IDS.later} title={tr("moves.later")} accessibilityLabel={tr("moves.laterOpen")} onPress={() => setLaterSheet(true)} />
   </View>;
   const laterModal = compact && <Modal title={tr("moves.laterSheet")} open={laterSheet} onOpenChange={setLaterSheet}>
     <Modal.Content contentContainerStyle={{ paddingVertical: 8 }}>
@@ -736,11 +752,13 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
       moves={() => compact ? null : <View style={{ gap: 8, marginTop: 4 }}>
         {(!row?.needs && s.sendNow) ? <DetailSendNow s={s} theme={theme} compact={compact} deps={deps} /> : null}
         {canMove && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {canRead && <>
           <Button nativeID={PANE_PRIMARY} theme={theme} compact={compact} kind={plan.primary === "sign_off" && !asks.length && !agent.permissions.length ? "primary" : "secondary"} icon={signOffIcon} testID={MOVE_TEST_IDS.signOff} title={tr("moves.signOff")} loading={busy === "sign_off"}
             onPress={() => void run("sign_off", () => inbox.signOff([s.agentId!]))} />
           {/* P2-8: named at every width (the row wraps when the pane is narrow), never a bare → and alarm. */}
           <Button theme={theme} compact={compact} icon="ArrowRight" testID={MOVE_TEST_IDS.signOffNext} title={tr("moves.signOffNext")} onPress={() => signOffNext(s)} />
-          <Button theme={theme} compact={compact} icon="AlarmClock" testID={MOVE_TEST_IDS.later} title={tr("moves.laterOpen")} onPress={() => setLaterOpen(v => !v)} />
+          </>}
+          <Button nativeID={canRead ? undefined : PANE_PRIMARY} theme={theme} compact={compact} icon="AlarmClock" testID={MOVE_TEST_IDS.later} title={tr("moves.laterOpen")} onPress={() => setLaterOpen(v => !v)} />
         </View>}
         {laterOpen && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
           {laterChoices(new Date(), tr).map(([k, label]) =>
@@ -923,7 +941,7 @@ export function PermissionBlock({ p, theme, compact, busy, primary, onRespond, n
 }
 
 /** The reply box. Sending is the developer writing to the agent, which clears Needs you (binding rule). */
-const REPLY_HINT = "Sending clears Needs you. Sign off & next moves on without a reply.";
+const REPLY_HINT = "Sending clears Needs you. Read & next moves on without a reply.";
 export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Answer in your own words", hint = REPLY_HINT, focus = 0, onFocusChange, docked = true, target, draft }: { theme: Theme; compact: boolean; agentName: string;
   /** `images`: the pasted images (every-agent-field-takes-images), sent with the words through Paseo's own send. */
   onSend: (text: string, images?: { data: string; mimeType: string }[]) => Promise<void>; placeholder?: string; hint?: string | null; focus?: number; onFocusChange?: (focused: boolean) => void; docked?: boolean;
@@ -1003,7 +1021,7 @@ export const IMAGES_STAY_HERE = "Images stay in this box; the chat's box shows o
 
 // ---------- brief pane ----------
 
-function BriefPane({ theme, compact, pane, brief, onSelect, onWaiting, openLog, sources, catchUp, deckSize = 0, queue = null }: { theme: Theme; compact: boolean; pane: ReturnType<typeof briefPane>; brief: DailyBrief; onSelect: (key: string) => void; onWaiting: () => void; openLog: () => void; sources: HomeSources; catchUp?: () => void; deckSize?: number; queue?: ReactNode }) {
+function BriefPane({ theme, compact, pane, brief, onSelect, onWaiting, onNeeds, openLog, sources, catchUp, deckSize = 0, queue = null }: { theme: Theme; compact: boolean; pane: ReturnType<typeof briefPane>; brief: DailyBrief; onSelect: (key: string) => void; onWaiting: () => void; onNeeds: () => void; openLog: () => void; sources: HomeSources; catchUp?: () => void; deckSize?: number; queue?: ReactNode }) {
   const c = theme.colors; const t = text(c, compact);
   useTick(30_000);
   const now = Date.now();
@@ -1028,7 +1046,7 @@ function BriefPane({ theme, compact, pane, brief, onSelect, onWaiting, openLog, 
     {catchUp && deckSize > 0 ? <CatchUpButton theme={theme} compact={compact} count={deckSize} onPress={catchUp} plain /> : null}
     {/* Needs you today (phones, where the brief is its own screen): one list, each line opens its own thing (a row, Start…
         for an issue nobody's on). Desktop leaves it out: Home's Needs you is right beside the pane, in the same order. */}
-    {compact && <><View style={{ height: 8 }} /><TodayList brief={brief} theme={theme} onSelect={onSelect} /></>}
+    {compact && <><View style={{ height: 8 }} /><TodayList brief={brief} theme={theme} onSelect={onSelect} onMore={onNeeds} /></>}
     {/* The Morning brief's Linear queue: what moved since the developer last read it (client/brief-since.tsx). */}
     {queue}
     {/* Already sorted: what cleared, what Follow-up did on its own (Done while away, one line into the log) and what

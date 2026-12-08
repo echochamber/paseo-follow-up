@@ -138,7 +138,7 @@ for (const outcome of ["blocked"] as const) {
     assert.equal(f.queue.get(queueId)?.state, "cancelled");
     const queued = await f.queued();
     assert.ok(queued, "the developer's request still waits for Ask to finish");
-    assert.equal(needsYou(await f.get(), f.now()).find(i => i.kind === "send")?.batchId, queued.id);
+    assert.equal(needsYou(await f.get(), f.now()).find(i => i.kind === "finish")?.batchId, queued.id);
   });
 }
 

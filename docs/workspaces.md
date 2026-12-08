@@ -239,6 +239,12 @@ back (`heldTasks`), or a settled message (Done). The batch is the internal deliv
   `retryTask`, the `retry_batch` tool with `task`) records the sends so far in `taskRetries`, re-arming that one
   condition. 2.0 betas that blocked a batch for this are settled by `recover()`, and a message the retired "three
   batches" rule blocked before it went out is re-formed under the cap.
+- **An answered change request is handled** (invariant 305). GitHub keeps CHANGES_REQUESTED until the reviewer
+  reviews again, which a review bot may never do. A change request with no open thread stops being a repair once the
+  head moved past the commit its review was on (`reviewAsks`, `pushedSinceReview`, from `Snapshot.changesRequested`),
+  or once the agent acknowledged a message carrying it (`changeRequestOnly`: no wait for a newer GitHub read, so no
+  "nothing to fix" round trips). Its fingerprint is the review (its `submittedAt`), not the head, so the agent's own push
+  never makes it new work; a newer review, bot or person, is. Open threads keep the usual rule.
 - **Auto per task.** The task sheet's Auto-send switch (`follow.control` `taskAuto`, the `set_auto_send` tool with
   `task`) adds the task key to `manualTasks`; `reconcile` holds it as `manual` ("Auto off · stays with you").
 - **Done.** A task that went out and is gone from GitHub is Done: "Billing fix finished it" when acknowledged,
@@ -486,9 +492,9 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
 - `server/questions.ts` and `shared/questions.ts` (adapted from Progress): refs Q1, Q2…, lettered options, a
   recommendation, and what the agent does while it waits.
 - The question mode (Stop, Work around, Keep building) is a host setting, `questionPreferences`.
-- Answers from the UI go through `follow.answer-question`: Send, Copy, Put in chat (`chat`, Paseo 0.16) or Resend.
-  Copy and Put in chat record the answer as `copied` or `in-chat` and send nothing; it waits in Needs you until it is
-  delivered ([needs-you.md](needs-you.md#answers-waiting-to-be-sent)). Send and Resend go through the message queue
+- Answers from the UI go through `follow.answer-question`: Send or Resend. Copy and Put in chat are client-only
+  drafts that record nothing; a sent message carrying the pick settles the question
+  ([needs-you.md](needs-you.md#a-draft-is-not-an-answer)). Send and Resend go through the message queue
   (below): an answer the agent can't take yet waits there and goes out on its own.
 - Answers given in chat are recorded with `record_answer`.
 - **Something else on every question with options.** A built-in last choice, recorded as `choice: "other"` with

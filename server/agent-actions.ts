@@ -8,6 +8,7 @@ import { finishedPr } from "../shared/finished";
 import { searchRows } from "../shared/search";
 import { sendingOf } from "../shared/sending";
 import { agentActor, type Actor } from "../shared/actor";
+import { approvalReply, outsideCode } from "../shared/approvals";
 import { conditionId, noProgressSends, personPart } from "../shared/send-decision";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -37,7 +38,7 @@ import { isLanguageChoice, LOCALES, SAME_AS_PASEO } from "../shared/i18n";
 import { DISPLAY_KEYS, displayPreferences, HOME_DETAIL_DEFAULT, CATCH_UP_RAIL_DEFAULT, DEFAULT_OPEN_WORKSPACE_ON, OPEN_WORKSPACE_ON, rankerEnabled } from "../shared/display";
 import { DEFAULT_SEARCH_SHORTCUT, NEW_SHORTCUTS, SEARCH_SHORTCUTS } from "../shared/search-key";
 import { DEFAULT_SORT, MENU_SORTS } from "../shared/sort";
-import { DEFAULT_HOME_VIEW, GROUPINGS, parseHomeView, SHOW_ITEMS } from "../shared/home-arrange";
+import { ACTIVE_WINDOWS, DEFAULT_HOME_VIEW, GROUPINGS, parseHomeView, SHOW_ITEMS } from "../shared/home-arrange";
 import { rowFlagHeadline } from "../shared/home";
 import { SCALE } from "../shared/scale";
 import { boundDone, newestFirst, pageInput } from "../shared/paged";
@@ -69,14 +70,14 @@ export function rowPrs(state: State, r: InboxRow, now: number): PrLink[] {
   return [...out.values()];
 }
 
-export const AGENT_TOOLS = ["make_main_agent", "list_prs", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "send_repairs", "set_auto_send", "clear_hold", "retry_batch", "add_repair", "track", "inbox_list", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "workspace_about", "agent_settings", "brief_settings", "set_brief_settings", "brief_plan", "set_brief_plan", "brief_chat_search", "brief_sources", "set_brief_sources", "compass", "compass_find", "set_compass", "read_compass", "compass_note", "why_suggested", "follow_settings", "set_follow_settings", "project_settings", "set_project_tracking", "pr_workflow", "set_pr_workflow", "pr_stats", "pr_stats_settings", "set_pr_stats", "reviewer_settings", "reviewer_suggestions", "save_reviewers", "set_agent_setting", "set_wait_for_jobs", "set_outside_runs", "features", "set_feature", "onboarding_status", "onboarding_checks", "set_onboarding", "priorities", "rank_status", "rerank_priorities", "usage", "overseer_status", "overseer_start", "overseer_restart", "overseer_ask", "inbox_brief", "brief_action", "queue_list", "queue_action", "inbox_act", "answer_question", "dismiss_question", "dismiss_item", "run_recovery", "refresh", "set_workspace_spec", "set_task_trigger", "pr_controls", "browser_status", "send_to_paseo_status", "set_up_send_to_paseo", "alert_action", "trust_bypass_status", "release_notes", "link_items", "set_linked_items", "updates_status", "check_updates", "set_updates", "install_update", "display_settings", "set_display", "retry_move", "report_issue", "report_send", "ai_rename", "pin_workspace", "catch_up_deck", "daily_brief", "context_requests", "ask_context", "question_action", "dispatch", "linear_queue", "sweep_queue", "dispatch_sources", "dispatch_records", "dispatch_undo", "dispatch_actions", "set_dispatch_actions", "dispatch_settings", "set_dispatch_settings", "workspace_cards", "card_action"] as const;
+export const AGENT_TOOLS = ["make_main_agent", "list_prs", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "send_repairs", "set_auto_send", "clear_hold", "retry_batch", "add_repair", "track", "inbox_list", "read", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "workspace_about", "agent_settings", "brief_settings", "set_brief_settings", "brief_plan", "set_brief_plan", "brief_chat_search", "brief_sources", "set_brief_sources", "compass", "compass_find", "set_compass", "read_compass", "compass_note", "why_suggested", "follow_settings", "set_follow_settings", "project_settings", "set_project_tracking", "pr_workflow", "set_pr_workflow", "pr_stats", "pr_stats_settings", "set_pr_stats", "reviewer_settings", "reviewer_suggestions", "save_reviewers", "set_agent_setting", "set_wait_for_jobs", "set_outside_runs", "features", "set_feature", "onboarding_status", "onboarding_checks", "set_onboarding", "priorities", "rank_status", "rerank_priorities", "usage", "overseer_status", "overseer_start", "overseer_restart", "overseer_ask", "inbox_brief", "brief_action", "queue_list", "queue_action", "inbox_act", "answer_question", "dismiss_question", "dismiss_item", "run_recovery", "refresh", "set_workspace_spec", "set_task_trigger", "pr_controls", "browser_status", "send_to_paseo_status", "set_up_send_to_paseo", "alert_action", "trust_bypass_status", "release_notes", "link_items", "set_linked_items", "updates_status", "check_updates", "set_updates", "install_update", "display_settings", "set_display", "retry_move", "report_issue", "report_send", "ai_rename", "pin_workspace", "catch_up_deck", "daily_brief", "context_requests", "ask_context", "question_action", "dispatch", "linear_queue", "sweep_queue", "dispatch_sources", "dispatch_records", "dispatch_undo", "dispatch_actions", "set_dispatch_actions", "dispatch_settings", "set_dispatch_settings", "workspace_cards", "card_action"] as const;
 export type AgentTool = typeof AGENT_TOOLS[number];
 /** Tools that only read. */
 export const READ_ONLY_TOOLS: readonly AgentTool[] = ["list_prs", "inbox_list", "workspace_about", "agent_settings", "display_settings", ...RPC_TOOLS.filter(t => t.kind === "read").map(t => t.name as AgentTool)];
 /** Tools that can't be undone from Follow-up. */
 export const DESTRUCTIVE_TOOLS: readonly AgentTool[] = ["merge"];
 /** Tools that plan first and run only with `confirm: true` and the plan's id. */
-export const PLANNED_TOOLS: readonly AgentTool[] = ["make_main_agent", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "set_display", "ai_rename", "pin_workspace", "dispatch", ...RPC_TOOLS.filter(t => t.kind === "planned").map(t => t.name as AgentTool)];
+export const PLANNED_TOOLS: readonly AgentTool[] = ["make_main_agent", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "read", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "set_display", "ai_rename", "pin_workspace", "dispatch", ...RPC_TOOLS.filter(t => t.kind === "planned").map(t => t.name as AgentTool)];
 /** Tools with a dry run and confirm of their own (not AgentActions' plans): report_issue (server/report-issue/). */
 export const SELF_PLANNED_TOOLS: readonly AgentTool[] = ["report_issue"];
 const RPC_TOOL = new Map<string, RpcTool>(RPC_TOOLS.map(t => [t.name, t]));
@@ -218,6 +219,11 @@ export type AgentActionDeps = {
   prWorkflows?: () => Promise<{ default: string; repos: { repo: string; effective: string; setting: string; reason: string; reviewFix: unknown; reviewComments?: unknown }[]; reviewFix: unknown; reviewComments?: unknown }>;
   /** Runs a developer RPC's own handler (the button's path), and checks an input against its contract. */
   rpc?: { call(method: string, input: unknown, actor?: Actor): Promise<unknown>; validate(method: string, input: unknown): Promise<unknown> };
+  /**
+   * Requests for actions that install or start code from outside Follow-up (shared/approvals.ts, invariant 310): the
+   * confirm files one here and runs nothing. Without it those confirms are refused.
+   */
+  approvals?: { request(r: { tool: string; rpc: string; input: unknown; agentId: string; agentTitle: string | null; what: string; from: string }): { id: string; what: string; from: string } };
   /** The acting agent's title, for the "on the developer's behalf" record (shared/actor.ts). The caller is live, so reading it wakes nothing. */
   agentTitle?: (agentId: string) => Promise<string | null>;
   /**
@@ -261,6 +267,8 @@ export const TOOL_INPUT = {
   inbox_list: z.strictObject({ flagged_only: z.boolean().optional(), ...pageInput }),
   workspace_about: z.strictObject({ workspaceId: id, refresh: z.boolean().optional() }),
   agent_settings: z.strictObject({}),
+  read: z.strictObject({ agentIds: agentIds.optional(), ...confirm }),
+  /** Alias of read for one release (2.7): agents that still call it keep working. */
   sign_off: z.strictObject({ agentIds: agentIds.optional(), ...confirm }),
   snooze: z.strictObject({ agentIds: agentIds.optional(), until: z.string().trim().min(1).max(200).optional(), ...confirm }),
   dispatch: dispatchInputSchema.partial().extend({ images: imagePaths, dry_run: z.boolean().optional(), ...confirm }),
@@ -339,7 +347,7 @@ export class AgentActions {
       case "merge": return this.planPr(caller, tool, "merge", args);
       case "enable_merge_when_ready": return this.planPr(caller, tool, "enable_mwr", args);
       case "disable_merge_when_ready": return this.planPr(caller, tool, "disable_mwr", args);
-      case "sign_off": case "snooze": case "set_finish_flags": return this.planInbox(caller, tool, args);
+      case "read": case "sign_off": case "snooze": case "set_finish_flags": return this.planInbox(caller, tool, args);
       case "set_priorities": return this.planPriorities(caller, args as { priorities?: z.infer<typeof priorityInputSchema>[]; replace?: boolean });
       case "send_repairs": return this.sendRepairs(caller, args as { workspace: string; batchId?: string });
       case "set_auto_send": return this.control(caller, tool, args.task ? { workspaceId: args.workspace, taskAuto: { key: args.task, auto: args.value } } : { workspaceId: args.workspace, enable_auto_sends: args.value });
@@ -401,6 +409,20 @@ export class AgentActions {
     const reader = t.before ? RPC_TOOLS.find(r => r.kind === "read" && r.rpc === t.before!.rpc && r.view) : undefined;
     const readBefore = () => this.d.rpc!.call(t.before!.rpc, t.before!.input ? t.before!.input(given) : {});
     const before = t.before ? await readBefore().then(out => reader?.view ? reader.view(out, {}) : out).catch(() => null) : undefined;
+    // Invariant 310: code from outside Follow-up (an install, an update, a plugin started) runs only on the developer's
+    // Approve. The confirm files the request in Needs you and runs nothing; the dry run says so up front.
+    const outside = outsideCode(t.rpc, checked);
+    if (outside) {
+      const planId = this.plan(caller, t.name as AgentTool, async () => {
+        if (!this.d.approvals) throw new Error(`${t.name} installs or starts code, and this Follow-up can't ask the developer to approve it. Ask them to use the button.`);
+        const a = this.d.approvals.request({ tool: t.name, rpc: t.rpc, input: checked, agentId: caller, agentTitle: actor.kind === "agent" ? actor.title : null, what: outside.what, from: outside.from });
+        await this.note(caller, caller, t.name);
+        return approvalReply(a);
+      });
+      return { dryRun: true, planId, tool: t.name, change: checked, ...(before !== undefined ? { before: touchedBefore(before, given) } : {}),
+        needsApproval: `${outside.what}: installs or starts outside code (${outside.from}). Your confirm only asks: the developer approves or declines it in Needs you, and nothing runs until they approve.`,
+        next: `Only when the developer asked for this: call ${t.name} with confirm=true and planId=${planId} within 5 minutes to send them the request.` };
+    }
     // Invariant 264: the confirm answers with what changed against the read just before it ran, never the whole config.
     const planId = this.plan(caller, t.name as AgentTool, async () => {
       const was = t.before ? await readBefore().catch(() => null) : undefined;
@@ -448,7 +470,7 @@ export class AgentActions {
   private async displayTool(caller: string, tool: "display_settings" | "set_display", args: Record<string, any>) {
     if (!this.d.display) throw new Error(`${tool} isn't available in this Follow-up.`);
     const current = await this.d.display.read();
-    if (tool === "display_settings") return { values: { home_sort: DEFAULT_SORT, sidebar_sort: current.values.home_sort ?? DEFAULT_SORT, home_view: DEFAULT_HOME_VIEW, home_detail_fraction: HOME_DETAIL_DEFAULT, catch_up_rail_fraction: CATCH_UP_RAIL_DEFAULT, search_shortcut: DEFAULT_SEARCH_SHORTCUT, open_workspace_on: DEFAULT_OPEN_WORKSPACE_ON, language: SAME_AS_PASEO, ...current.values, enable_ranker: rankerEnabled(current.values as { enable_ranker?: boolean }, await this.d.installKind?.() ?? null) }, languages: [SAME_AS_PASEO, ...Object.keys(LOCALES)], sorts: MENU_SORTS, groupings: GROUPINGS, show_items: SHOW_ITEMS, open_workspace_on: OPEN_WORKSPACE_ON, search_shortcuts: SEARCH_SHORTCUTS, new_shortcuts: NEW_SHORTCUTS, change: "set_display changes these, only when the developer asked. home_sort orders Home and sidebar_sort the sidebar view (priority, recent, oldest, name); home_sort alone sets both, so give sidebar_sort too (or only it) to set them apart. home_view arranges both: grouping (status, project, none), title (title or branch), show (branch, project, pr, labels, time: true or false), projects and labels (Focus: only rows of these projects carrying one of these labels, and every count, the badge and Catch up follow; empty lists end it) and show_background. home_detail_fraction is the share of Home's width its right pane takes (0.2 to 0.8, default 0.42). catch_up_rail_fraction is the share of the Catch up screen its queue rail takes on a desktop (0.16 to 0.5, default 0.28). search_shortcut is the key that opens Home's search from anywhere: mod-shift-k (the default), mod-shift-h or none. new_shortcut is the key that opens New from anywhere: mod-shift-n, mod-shift-o or none; unset, it is ⌘⇧N in Paseo's desktop app and ⌘⇧O in a browser tab (Chrome keeps Ctrl/Cmd+Shift+N). open_workspace_on is what opening a workspace from Follow-up's sidebar list and Home's Open shows: view (its workspace view as a tab, the default) or chat (its main agent's chat). language is Follow-up's own UI language: app (Same as Paseo, the default) or one of languages; it changes only Follow-up's screens, never what agents read. notices_seen holds Home's one-time notices closed with Got it (notice key → when, e.g. { \"outside-runs:progress\": \"2026-11-28\" }); it merges." };
+    if (tool === "display_settings") return { values: { home_sort: DEFAULT_SORT, sidebar_sort: current.values.home_sort ?? DEFAULT_SORT, home_view: DEFAULT_HOME_VIEW, home_active: "any", sidebar_active: "any", home_detail_fraction: HOME_DETAIL_DEFAULT, catch_up_rail_fraction: CATCH_UP_RAIL_DEFAULT, search_shortcut: DEFAULT_SEARCH_SHORTCUT, open_workspace_on: DEFAULT_OPEN_WORKSPACE_ON, language: SAME_AS_PASEO, ...current.values, enable_ranker: rankerEnabled(current.values as { enable_ranker?: boolean }, await this.d.installKind?.() ?? null) }, languages: [SAME_AS_PASEO, ...Object.keys(LOCALES)], sorts: MENU_SORTS, active_windows: ACTIVE_WINDOWS, groupings: GROUPINGS, show_items: SHOW_ITEMS, open_workspace_on: OPEN_WORKSPACE_ON, search_shortcuts: SEARCH_SHORTCUTS, new_shortcuts: NEW_SHORTCUTS, change: "set_display changes these, only when the developer asked. home_sort orders Home and sidebar_sort the sidebar view (priority, recent, oldest, name); home_sort alone sets both, so give sidebar_sort too (or only it) to set them apart. home_active filters Home and sidebar_active the sidebar view to workspaces active within a window (any, 1, 7 or 30 days; rows that need the developer, run, send, are snoozed or pinned always show); each is its own, and neither sets the other. home_view arranges both: grouping (status, project, none), title (title or branch), show (branch, project, pr, labels, time: true or false), projects and labels (Focus: only rows of these projects carrying one of these labels, and every count, the badge and Catch up follow; empty lists end it) and show_background. home_detail_fraction is the share of Home's width its right pane takes (0.2 to 0.8, default 0.42). catch_up_rail_fraction is the share of the Catch up screen its queue rail takes on a desktop (0.16 to 0.5, default 0.28). search_shortcut is the key that opens Home's search from anywhere: mod-shift-k (the default), mod-shift-h or none. new_shortcut is the key that opens New from anywhere: mod-shift-n, mod-shift-o or none; unset, it is ⌘⇧N in Paseo's desktop app and ⌘⇧O in a browser tab (Chrome keeps Ctrl/Cmd+Shift+N). open_workspace_on is what opening a workspace from Follow-up's sidebar list and Home's Open shows: view (its workspace view as a tab, the default) or chat (its main agent's chat). language is Follow-up's own UI language: app (Same as Paseo, the default) or one of languages; it changes only Follow-up's screens, never what agents read. notices_seen holds Home's one-time notices closed with Got it (notice key → when, e.g. { \"outside-runs:progress\": \"2026-11-28\" }); it merges." };
     const values = args.values as Record<string, unknown> | undefined;
     if (!values || !Object.keys(values).length) throw new Error("set_display: give values, e.g. { enable_trust_bypass: false } or { home_sort: \"recent\" }. display_settings lists them.");
     // home_sort alone sets both surfaces' order (what it did before the sidebar had its own); sidebar_sort says otherwise.
@@ -462,7 +484,7 @@ export class AgentActions {
     if (unknown.length) throw new Error(`set_display: unknown setting ${unknown.join(", ")}. display_settings lists them.`);
     const parsed = displayPreferences.schema.safeParse({ ...current.values, ...values });
     if (!parsed.success) throw new Error(`set_display: ${parsed.error.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
-    const was = (k: string) => current.values[k] ?? (k === "home_sort" ? DEFAULT_SORT : k === "sidebar_sort" ? current.values.home_sort ?? DEFAULT_SORT : k === "home_view" ? DEFAULT_HOME_VIEW : k === "home_detail_fraction" ? HOME_DETAIL_DEFAULT : k === "catch_up_rail_fraction" ? CATCH_UP_RAIL_DEFAULT : k === "search_shortcut" ? DEFAULT_SEARCH_SHORTCUT : k === "open_workspace_on" ? DEFAULT_OPEN_WORKSPACE_ON : k === "language" ? SAME_AS_PASEO : undefined);
+    const was = (k: string) => current.values[k] ?? (k === "home_sort" ? DEFAULT_SORT : k === "sidebar_sort" ? current.values.home_sort ?? DEFAULT_SORT : k === "home_view" ? DEFAULT_HOME_VIEW : k === "home_active" || k === "sidebar_active" ? "any" : k === "home_detail_fraction" ? HOME_DETAIL_DEFAULT : k === "catch_up_rail_fraction" ? CATCH_UP_RAIL_DEFAULT : k === "search_shortcut" ? DEFAULT_SEARCH_SHORTCUT : k === "open_workspace_on" ? DEFAULT_OPEN_WORKSPACE_ON : k === "language" ? SAME_AS_PASEO : undefined);
     const changes = Object.entries(values).filter(([k, v]) => JSON.stringify(was(k)) !== JSON.stringify(v)).map(([key, to]) => ({ key, from: was(key), to }));
     const planId = changes.length ? this.plan(caller, "set_display", async () => {
       const now = await this.d.display!.read();
@@ -672,21 +694,25 @@ export class AgentActions {
     }) };
   }
 
-  /** Sign off, snooze and finish flags, for other agents only. Seqs pin the flag that was shown, like the UI. */
-  private async planInbox(caller: string, tool: "sign_off" | "snooze" | "set_finish_flags", args: { agentIds?: string[]; until?: string; value?: boolean }) {
-    if (!args.agentIds?.length) throw new Error(`${tool}: give agentIds (from inbox_list).`);
-    if (args.agentIds.includes(caller)) throw new Error(tool === "sign_off" ? "An agent can't sign itself off. Only the developer clears your flag." : `${tool} is for other agents' rows, not your own.`);
+  /**
+   * Read (sign_off, its alias for one release), snooze and finish flags, for other agents only. Seqs pin the flag that
+   * was shown, like the UI. Read is the inbox's sign-off, so its audit and undo are the same.
+   */
+  private async planInbox(caller: string, given: "read" | "sign_off" | "snooze" | "set_finish_flags", args: { agentIds?: string[]; until?: string; value?: boolean }) {
+    const tool = given === "read" ? "sign_off" : given;
+    if (!args.agentIds?.length) throw new Error(`${given}: give agentIds (from inbox_list).`);
+    if (args.agentIds.includes(caller)) throw new Error(tool === "sign_off" ? "An agent can't mark its own flag read. Only the developer clears your flag." : `${tool} is for other agents' rows, not your own.`);
     if (tool === "snooze" && !args.until) throw new Error("snooze: give until (\"next-event\", \"1h\", \"tomorrow\" or an ISO time).");
     const until = tool === "snooze" ? resolveUntil(args.until!, new Date(this.now()), this.d.timeZone?.()) : null;
     if (tool === "snooze" && !until) throw new Error(`snooze: until "${args.until}" isn't one of next-event, 1h, tonight, tomorrow, pr:<repo#n> or an ISO time.`);
     const { rows } = await this.d.inbox.list();
     const plan = args.agentIds.map(agentId => {
       const r = rows.find(r => r.agentId === agentId);
-      const blockers = !r ? ["Not in the inbox."] : tool === "sign_off" && !r.needs ? ["Nothing to sign off."] : tool === "snooze" && !r.needs ? ["Not flagged."] : [];
+      const blockers = !r ? ["Not in the inbox."] : tool === "sign_off" && !r.needs ? ["Nothing to mark read."] : tool === "snooze" && !r.needs ? ["Not flagged."] : [];
       return { agentId, title: r?.title ?? null, workspace: r?.workspaceTitle ?? null, headline: r ? flagHeadline(r, this.now())?.label ?? null : null, seq: (r as { seq?: number } | undefined)?.seq, blockers };
     });
     const ready = plan.filter(p => !p.blockers.length);
-    const planId = ready.length ? this.plan(caller, tool, async () => {
+    const planId = ready.length ? this.plan(caller, given, async () => {
       const ids = ready.map(p => p.agentId);
       const input: InboxAction = tool === "sign_off" ? { action: "sign_off", agentIds: ids, seqs: Object.fromEntries(ready.filter(p => p.seq !== undefined).map(p => [p.agentId, p.seq!])) }
         : tool === "snooze" ? { action: "snooze", agentIds: ids, until: until! } : { action: "set_finish_flags", agentIds: ids, value: args.value ?? true };
@@ -694,7 +720,7 @@ export class AgentActions {
       for (const r of results) if (r.ok) await this.note(caller, r.agentId, tool);
       return { results };
     }) : null;
-    return { dryRun: true, planId, rows: plan.map(({ seq: _seq, ...p }) => p), next: planId ? `Only on the developer's request: call ${tool} with confirm=true and planId=${planId}.` : "Nothing to do." };
+    return { dryRun: true, planId, rows: plan.map(({ seq: _seq, ...p }) => p), next: planId ? `Only on the developer's request: call ${given} with confirm=true and planId=${planId}.` : "Nothing to do." };
   }
 
   /**

@@ -47,6 +47,7 @@ import { PanelMore } from "./panel-menu";
 import { openRowChat, type StepOpeners } from "./open-steps";
 import type { HomeSources } from "./home-data";
 import { NeedsYouBlock, overviewKey, workspaceKey } from "./needs-you";
+import { useReviewerSettings } from "./reviewers";
 import { YourQuestionsCard, useWorkspaceQuestions, useWorkspaceRunning } from "./your-questions";
 import { browserKey } from "./keys";
 import { DetailPending, useDetailPending, useWorkspace } from "./workspace-data";
@@ -504,8 +505,11 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   onSent?: () => void;
 }) {
   const control = useRpc(controlRpc); const refresh = useRpc(refreshRpc); const browserRead = useRpc(browserStatusRpc);
-  // Display enable_new_workspace_view (invariant 220): off unless the document says on.
+  // The new workspace view (invariant 220): only while Display enable_workspace_view_beta is on.
   const newView = useNewView();
+  // Needs you reads the saved reviewer lists (an "ask reviewers" row, No review): loaded here for both views, since
+  // only the previous view's Needs-you block loaded them and the new view's index computed Needs you without them.
+  useReviewerSettings();
   // Your questions in the new view (invariant 259): unread answers are Needs-you rows, the rest fold behind one row.
   const asked = useWorkspaceQuestions(w.id).all;
   const [jump, setJump] = useState<{ to: "needs" | "fix"; at: number } | null>(null);
@@ -604,8 +608,8 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
     { key: "log", node: log }, { key: "extras", node: extras },
   ].filter(x => !!x.node);
   const one = <>{shipped}{needs}{pointedCards}{agentCard}{messages}{questions}{shownCards}{history}{stacks}{tasks}{log}{extras}</>;
-  // The new workspace view (Display enable_new_workspace_view, beta; invariant 220): an index and a reader. Off draws
-  // exactly what is below; on, the same sheets and actions, laid out by client/view-r.tsx.
+  // The new workspace view (invariant 220, an opt-in beta): an index and a reader. Display enable_workspace_view_beta
+  // off draws exactly what is below; on, the same sheets and actions, laid out by client/view-r.tsx.
   if (newView) {
     const wideR = width >= 760 && !compact;
     // one-needs-you-count (invariant 224): the header's "N need you" is the index's Needs-you count.
@@ -619,7 +623,7 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
     const mainBrief = rows.find(r => r.agentId === w.mainAgentId)?.brief;
     return <View testID={`follow-up-view-${place}`} onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
       <PeekHost where={place === "panel" ? "panel" : "main"} theme={theme} compact={compact} openAgent={openAgent} names={agentName} enabled={place === "panel"}>
-        {guard("view", <ViewR workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wideR} width={width} column={column} header={guard("header", rHead)} top={place === "home" ? top : undefined} jump={jump} rows={rows} openAgent={openAgent}
+        {guard("view", <ViewR inbox={inbox} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wideR} width={width} column={column} header={guard("header", rHead)} top={place === "home" ? top : undefined} jump={jump} rows={rows} openAgent={openAgent}
           browserReady={browser.data?.ready ?? false}
           parts={{ messages: guard("messages", <MessagesCard workspace={w} theme={theme} compact={compact} openAgent={openAgent} now={now} />), permissions: permissions?.node ?? null, permissionCount: permissions?.count ?? 0,
             brief: ask?.card ? { title: mainBrief?.ask || "The main agent asks", card: guard("brief", ask.card), ask: ask.brief } : null, editLinks: linkSheets.open, asked }} />)}

@@ -170,7 +170,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/image-viewer.tsx` | The image viewer a notes screenshot or an attached image opens in (Paseo's SDK has none for plugins), in a `FullWindow`: dimmed, fitted to the window, never past the image's CSS width; closes on a click, Esc or the X. Its sizing is `fitImage` in `shared/image-fit.ts`. |
 | `client/full-window.tsx` | `FullWindow`: every layer meant to cover the whole window (the image viewers, New's desktop dialog) opens in a Modal at the top of the page, never `position: fixed` inside its opener (`a-full-window-layer-covers-the-window`, AGENTS.md invariant 145). |
 | `shared/notes-scrollbar.ts` | The notes' scrollbar style: always visible while they overflow (macOS hides overlay scrollbars otherwise), scoped to the notes' scroll container. |
-| `client/docked-pane.tsx`, `client/dock.ts` | `DockedPane`: a scrolling pane with a bar docked under it (Home's detail pane, the Overseer's pane, setup, Catch up's card). On a phone, while a field in the pane has focus or the keyboard is up, the dock drops its extras (`dockYields`), the pane stops above a keyboard that overlays the page (`keyboardOverlap`), and the focused field's primary form, the field with its Send marked `PRIMARY_FORM`, scrolls into view (`revealFocused`), again when the keyboard or the dock changes size. Native scrolls the focused input clear of the keyboard with room for its Send. Invariant `a-focused-field-and-its-send-stay-in-view`, `tests/dock-in-view.test.ts`. |
+| `client/docked-pane.tsx`, `client/dock.ts` | `DockedPane`: a scrolling pane with a bar docked under it (Home's detail pane, the Overseer's pane, setup, Catch up's card). On a phone, while a field in the pane has focus or the keyboard is up, the dock drops its extras (`dockYields`), the pane stops above a keyboard that overlays the page (`keyboardOverlap`), and the focused field's primary form, the field with its Send marked `PRIMARY_FORM`, scrolls into view (`revealFocused`), again when the keyboard or the dock changes size. Native scrolls the focused input clear of the keyboard with room for its Send. Invariant `a-focused-field-and-its-send-stay-in-view`, `tests/dock-in-view.test.ts`. The dock is at most a share of the pane (`dockMaxHeight`: 60 %, 85 % while its own field has focus) and scrolls on its own when taller, so a question docked under its card (`CardScreen`, a card opened from a question on a phone) reaches its last option and Send; no dock caps its own height (invariant `a-docked-half-scrolls-on-its-own`, `tests/dock-scrolls.test.ts`, `--only split-scroll`). |
 | `client/field.tsx`, `client/keyboard.tsx` | The phone keyboard never covers the field you type in (invariant `the-keyboard-never-covers-a-field`). Paseo moves its own composer and positions fields in its sheets, but its app draws edge to edge, so a plugin's screens and panels get no room from the keyboard on iOS or Android. `Field` is the one text field (the SDK's `TextInput`, so sheets still position it) and reports focus to the nearest `KeyboardRoom`. Every surface (Home and the Overseer, the workspace view in the panel and its tab, every settings screen) and `DockedPane` is a `KeyboardRoom`: it reads the keyboard once for the whole client (`useKeyboard`: native `endCoordinates.screenY`, web the visual viewport), pads its bottom by what the keyboard covers of it (`roomOverlap`, so a host that already moved it leaves nothing), then brings the focused field into view: on the web `revealFocused`, on native `revealPlan` (`client/dock.ts`) scrolls the field's `ScrollView` (this file's, which knows its offset; a docked pane keeps room for Send) and lifts the room by what scrolling can't cover. Guarded by `tests/keyboard-field.test.ts`. |
 | `client/field.tsx`, `shared/placeholder-fit.ts` | A placeholder never wraps (invariant 153, `a-placeholder-never-wraps`). Android draws a one-line field's hint as wrapping text, and the web clips it mid-word, so `Field` measures its text room on layout and shows the longest of its wordings that fits the drawn font (`fitPlaceholder`: a conservative Roboto estimate times the system font scale on a phone, canvas `measureText` on the web), else the shortest cut after a whole word with "…" (never inside a word), else none. `placeholder` takes one string or wordings longest first (`QueryField` passes them through; Home's are `searchPlaceholder`). The field is named by its full wording whatever the width shows; on a phone it shows its shortest wording until its width is known. Multi-line fields are left alone. Guarded by `tests/placeholder-fit.test.ts`. |
 | `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts` | `ResizableSplit`: a pane beside a flexible side with a draggable divider (11 px hit area, col-resize cursor, hover and drag highlight, a grip), keyboard moves (arrows 2 %, Shift 10 %, Home and End to the ends, Enter or double-click resets) and a separator role; the width updates locally per frame and commits once on release. `shared/split.ts` holds its clamping. Home's list and right pane use it, saving `home_detail_fraction`. Phones keep their stacked layout. Layouts allowed to stay fixed are in `client/pane-allowlist.ts` with a reason (invariant `side-panes-are-resizable`, `tests/side-panes.test.ts`). |
@@ -308,6 +308,19 @@ detail pane (`place` "home"), the right side panel (`follow-up`, "panel") and a 
 | 760 to 1399 | two columns, the left at 55%: Needs you's while it has items, else the agent's | 8 |
 | 1400 and up | three columns, the left one Needs you's or the agent's as in two | 10 |
 
+### On a wide screen
+
+The new view's reader (`client/view-r.tsx`) uses a large monitor's width in columns, never in longer lines (invariant
+301, `wide-screens-use-their-width`; the numbers live in `shared/question-layout.ts`):
+
+| Reader content width | A question | A card | Other pages |
+| --- | --- | --- | --- |
+| under 1100 (a 1440 window) | stacked, or the newspaper (a lead, then the rest beside the answers) | full width | up to 760 |
+| 1100 to 1299 (a 2000 window) | its text at 680, the answers at 440-480 beside it, the note unfolded | up to 1100, the reply box beside it | up to 760 |
+| 1300 and up (2560 and wider) | as above, plus its context in a third column (note, links, PR, More context's ask open) | as above | up to 760 |
+
+The index beside the reader is 380 px from a 1600 px view (`indexDefaultFraction`).
+
 ### A card that can't be drawn
 
 Each card and sheet in the view draws inside `CardBoundary` (`client/card-boundary.tsx`). When one throws while it
@@ -320,6 +333,10 @@ line with Back. Every part a boundary leaves out is also reported to the daemon,
 (`client/drop-report.ts`, `follow.client-drop`, at most 20 a run), since a phone's console never reaches the host:
 `client-drops.jsonl` keeps the part, its section, the error, its first stack lines, the version and the platform.
 Briefs are read through `wholeBrief` (`shared/brief.ts`), so a brief missing a list draws it as empty.
+
+In the index, Needs-you rows that would read the same say which is which (invariant 293, `alike-rows-say-which`):
+another plugin's row always carries its detail as its second line, and so does any row whose title another row shares
+(`needSubs`, `shared/view-r.ts`).
 
 ### Opening it: drawn at once, detail fills in place
 
@@ -365,9 +382,10 @@ the next, so the decision reads first as it does in one column. Activity and Spe
 
 ## The new workspace view (beta)
 
-Settings → Inbox & display → **New workspace view (beta)** (Display `enable_new_workspace_view`, default off;
+Settings → Chats & display → **New workspace view (beta)** (Display `enable_workspace_view_beta`, default off;
 invariant 220) draws the workspace view as an index and a reader (`client/view-r.tsx`). Off, `WorkspaceView` draws as
-above, unchanged. On, `WorkspaceViewBody` returns `ViewR` with its own one-row header (`client/view-r-header.tsx`:
+above, unchanged. Neither key the 2.7 betas stored (`enable_new_workspace_view`, `use_previous_workspace_view`) is
+read, so an update starts with it off whatever it stored. On, `WorkspaceViewBody` returns `ViewR` with its own one-row header (`client/view-r-header.tsx`:
 ⌂ Home, the title, the status, the stack bar, Checked and ↻, Auto-send, ⋯ with Settings and the version), and keeps the
 same sheets and actions.
 
@@ -385,16 +403,20 @@ same sheets and actions.
   are, each with its kind's icon: a spec an agent or the developer set (first), then what an agent pinned with
   `link_item` or the developer pinned or added, in the order they came. What Follow-up only found (links seen in the
   work, artifacts published, a detected spec) sits behind one "N more found" row (`foundWords`), outside the cap and
-  the count; a detected spec is a row only while nothing is pinned. A row has its own Pin or Unpin: on hover on a desktop, in a long-press sheet (with Open) on a phone. A row
-  opens its page in the reader: who pinned it
+  the count; a detected spec is a row only while nothing is pinned. A row's press opens the resource itself (its link;
+  one without a link opens its page). One … at the row's end holds the rest, Details, Copy link and Pin or Unpin
+  (`resourceMenu`, the row menu's popover or sheet, `ROW_ACTIONS` `resource_*`): on a desktop it shows on the row's
+  hover or focus (invariant 287), on a phone always; right-click and long-press open the same menu. Details is the
+  resource's page in the reader: who pinned it
   and why, Open, and Pin or Unpin (`usePinResource`, `client/linked.tsx`: Pin is the Linked sheet's Add, the same
   `LinkedItems.link` an agent's `link_item` runs; Unpin is Remove, or removing the spec link for a set spec). The found
   page lists each found link with Pin. Edit resources opens the Linked sheet.
 - **One Back** (invariant 270): plain "Back", one step of the view's history (a card, the question that opened it,
   the overview); Esc and ← do the same, walking rows adds no step, and only one Back is ever drawn.
 - **The side panel and a phone** (invariant 225): Needs you and a dock. The header is two short lines (the status keeps
-  every number, what waits first). Under it the dock (`Dock`, `dockTiles`, `dockRows`): five one-line tiles in two
-  rows, in the index's order, Resources · Cards and Agents · PRs · Tasks, that never move with a count; Resources counts
+  every number, what waits first). Under it the dock (`Dock`, `dockTiles`, `dockRows`): five tiles in two
+  rows, in the index's order, Resources · Cards and Agents · PRs · Tasks, that never move with a count (a tile never
+  cuts its words: a row whose one-line words don't fit puts each status under its name and count, `dockOneLine`); Resources counts
   the pinned ones, reads "Resources · 2 found" (muted) with none pinned, and is left out with nothing pinned or found. A tile opens its list in Needs you's place under the one plain Back,
   unsettled rows first and "Show all N" in place. Then the goal on one line and
   Needs you filling the rest (`NeedsFill`, `fitCount`): every entry that fits, then "N more". A stack row opens its PRs
@@ -421,7 +443,12 @@ same sheets and actions.
   grouped list with hairline dividers, a boxed letter only with a fine pointer, 44 px rows on a phone. Cards open at full width with a reply box to
   their agent; a question's card link opens it in the reader with "Back to Q1" (`CardOpenContext`). The goal row opens
   the overview (the goal, what the work waits on, the main agent's last messages) at any time; it is also what the
-  reader shows when nothing waits.
+  reader shows when nothing waits. Its "Waiting on" rows come from `overviewWaits` (`shared/overview-waits.ts`,
+  invariant 295): each PR says what it waits on and who moves it, alike rows grouped with a count, red only when
+  nobody handles it; the goal folds to two lines with Read all, with the main agent's milestone under it. A queued fix
+  says why it waits on the head, the Overview and the PR rows, in Home's Sending words (`queuedFix`): while the resource
+  governor holds auto-sends, Home's hold line shows once on the Overview with Send now. `useAutoSendHold`
+  (`client/send-hold.ts`) reads the hold through Home's shared `follow.usage` read, only while a fix is queued.
 - **Keys** (invariant 223, `keyIntent`): j/k and ↑/↓ walk the index, Enter or → move into the reader, a-e pick an
   option, ⌘↵ sends, Esc or ← go back. The header's "5 need you" and "1 to fix" select the first ask and the first PR to
   fix.
@@ -455,6 +482,16 @@ The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-
 - **Not beside its own chat.** In the side panel next to Paseo's view of the same agent, the card leaves Chat out and
   keeps its agent rows (`useChatBeside`, `client/composers.ts`: Paseo's focused composer is that agent's; the panel
   draws no reply box anyway). Another agent's Chat still shows.
+- **Not Paseo's `<AgentChat>`.** Paseo 0.20 lets a plugin embed an agent's conversation as its tab shows it. Measured
+  against this body on 2026-12-07 (`scripts/perf-chat-embed.mjs`, invented chats, 5 runs, Paseo 0.20.0), it lost on
+  both counts that matter. Opening it streams the agent's whole stored history (it asks for a 40-item page; the daemon
+  sends every item: about 1 MB for 2,000 items, 5.2 MB for 10,000, against this body's 43 KB). The newest message
+  shows in 1.4 s at 2,000 items and 14 s at 10,000 on desktop, against 0.15 s here; on a phone at 4x CPU, 4 s, and at
+  10,000 items not within 45 s, against 0.5 to 0.6 s here. It also can't hide Follow-up's hook bookkeeping. Its
+  composer lists the agent's slash commands at mount, a request that loads an unloaded agent (invariant 1), and edits a
+  draft of its own instead of the agent composer's. Where it wins: scrolling back is instant once loaded (about 60 ms
+  to three turns back, against 0.5 s of Show earlier messages here). Measure again when Paseo pages the embed's
+  first read.
 - **Every message in full.** The Chat section folds with `full` (`shared/turn.ts`): every row, and each message's whole
   text up to `FULL_MESSAGE_CHARS` / `FULL_REPLY_CHARS`. A long message shows its first lines (`CLAMP`,
   `shared/turn-clamp.ts`) with Show more, which opens it in place. The peek stays bounded and clamped.
@@ -465,11 +502,13 @@ The reply box under the Chat section keeps a draft per agent (invariant 173 `a-r
 pasted survives a fold, leaving, a remount and a reload, and Send clears it.
 
 - **Words** are the agent's own composer draft wherever Paseo lets a plugin reach it: `useComposers({ agentId })`
-  (Paseo 0.16+, `client/draft-text.ts`), its `prompt` read and `setPrompt` written, so the box and the chat's composer
+  (Paseo 0.16+, `client/draft-text.ts`), its `prompt` read (always through `composerText`, `shared/composer-text.ts`)
+  and `setPrompt` written, so the box and the chat's composer
   show one text and an edit on either side shows on the other. Typing writes through at once; `DraftSync`
   (`shared/reply-draft.ts`) ignores the composer's echoes of the box's own recent writes, so a fast typist or an IME
-  never loses a keystroke to a late echo. Without it (Paseo 0.15, an agent Paseo's composers don't cover, a surface
-  without the provider) the words are kept here: memory, then this device's localStorage
+  never loses a keystroke to a late echo. Without it (Paseo 0.15, an agent Paseo's composers don't cover, a composer
+  whose `prompt` isn't a string, as the Android app handed one over on 2026-12-07)
+  the words are kept here: memory, then this device's localStorage
   (`follow-up.reply-draft.<agentId>`).
 - **Images** are always kept here (`client/reply-draft.ts`): a plugin can't read or add the composer's images. Memory,
   then IndexedDB on the web (`follow-up-reply-drafts`); a phone keeps them for the app session. With a shared draft and
@@ -617,6 +656,16 @@ activity (`noteActivity`), so a permission request on an agent outside the first
 pills. Paseo's own workspace listing (`client/home-data.ts`) still pages through every workspace: each one is a Home
 row (Quiet), so there is nothing to leave out. Guarded by `tests/feed-bandwidth.test.ts`.
 
+
+**A delta feed heals itself** (invariant 290, `a-delta-feed-heals-itself`, `tests/feed-heals.test.ts`). Every diff the
+workspaces feed or `follow.list` sends names the revision it starts from (`since`). The live store applies a diff only
+on that copy: one that starts past the revision it holds (an event it never got), or arrives while it holds none, reads
+the list whole once (`resync`); one older than what it holds is skipped. On the worker, a push that didn't go out makes
+that subscriber's next push whole, and a feed's first value goes out through the same pass as every change, so it never
+lands after a newer one. `follow.get` names the list revision it was read at: the live store's `accept` ignores a read
+older than its list copy, and `useWorkspace` reads again when the list copy changed at a later revision (`revisionOf`,
+`detailBehind`), never by `updatedAt`. A press on a row that is already gone reads every list whole (`resyncLists` in
+`client/live-copies.ts`) and says so in a toast.
 ## A client restart
 
 Paseo stops and starts a plugin's client on a plugin reload and, on Paseo 0.19's web app, on every popstate
@@ -690,7 +739,7 @@ both), parsed by `followChatItem` (`shared/moments.ts`) and drawn by `client/mom
 
 - **One target:** every tap goes through `open(workspaceId, target, compact)` (`client/moments.tsx`, wired in
   `index.client.tsx`), the target a card, a question or Your questions.
-- **The new workspace view** (Display `enable_new_workspace_view` on): the tap opens the view as above and sets the
+- **The new workspace view** (Display `enable_workspace_view_beta` on): the tap opens the view as above and sets the
   target in `client/view-at.ts` (`openViewAt`); the reader (`client/view-r.tsx`) picks the question's Needs-you row
   (its ask, else its answer still to send) or the card's row (`viewAtRow`, `shared/view-r.ts`), and an Earlier card
   opens alone in the reader. A view that opens late still takes the target for 10 s. That view has no Your questions,
@@ -848,6 +897,18 @@ and the drafts in the question card, Your questions (ask and reply), Catch up's 
 Dispatch's field, the spec sheet's fields, and Home's search and the sidebar filter. `tests/kept-state.test.ts` fails a
 `useState` named like a sheet or a draft (`KEPT_NAMES`) unless it is listed in `EXEMPT` with why (Settings screens, the
 phone-only peek sheet, Dispatch's highlighted row). The reply box's draft has its own store (invariant 173).
+
+## Controls shown on hover
+
+Invariant 287 (`a-hover-control-stays-under-the-pointer`). A control drawn only while the pointer or focus is on its row
+(a resource row's …, a toast's hold on its timer, the agent peek staying open) reveals through `useHoverWithin` or
+`hoverWithinProps` (`client/hover-within.ts`, its handlers pure in `shared/hover-within.ts`) on a View that holds the row
+and the control, never through a Pressable's own `onHoverIn`/`onHoverOut`. React Native Web's Pressable hover is
+contained: the pointer entering a Pressable inside or over the hovered one runs the outer one's `onHoverOut`, so the
+control vanished as the pointer reached it, and with it gone nothing brought the hover back (2026-12-06, a resource
+row's Unpin). DOM `mouseenter`/`mouseleave` never fire between an element's descendants, and focus counts until it
+leaves the View. `tests/hover-reveal.test.ts` lists every Pressable `onHoverOut` left in the client with why nothing it
+takes away can be under the pointer.
 
 ## Cut lines on hover
 

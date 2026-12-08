@@ -1,6 +1,7 @@
 import { appendFile, rename, stat } from "node:fs/promises";
 import type { Workspace } from "../shared/model";
 import { violations } from "../shared/status-invariants";
+import { cacheAge } from "../shared/cache-age";
 
 const MAX_BYTES = 256 * 1024;
 /** The longest an unchanged workspace goes unchecked (invariants that depend on the clock run then). */
@@ -23,7 +24,7 @@ export function statusCheck(file: string, check: typeof violations = violations)
    */
   return async (w: Workspace, now: number, inputs = ""): Promise<void> => {
     const seen = checked.get(w.id);
-    if (seen && seen.w === w && seen.inputs === inputs && now - seen.at < STATUS_SWEEP_MS) return;
+    if (seen && seen.w === w && seen.inputs === inputs && cacheAge(now, seen.at) < STATUS_SWEEP_MS) return;
     checked.set(w.id, { w, inputs, at: now });
     const found = check(w, now);
     const signature = found.map(v => v.id).join(",");

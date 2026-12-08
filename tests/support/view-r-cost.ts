@@ -1,5 +1,5 @@
 // The workspace view's cost on the packed example (invariant 220: the new view never costs more than today's): texts,
-// views and reads on opening the view and on a new question arriving, with Display enable_new_workspace_view off and
+// views and reads on opening the view and on a new question arriving, with the new view off (the default; Display enable_workspace_view_beta) and
 // on, on one workspace with everything at once: three open questions
 // (Q1 long, five options), six PRs in two stacks (merged, approved, failing, draft; in review, conflict), four tasks,
 // the spec and five linked items, two helper agents, a milestone and eight cards of mixed kinds and ages.
@@ -77,7 +77,7 @@ export async function measure(root: string, tag: string, width: number, place: s
   (globalThis as { __viewProbe?: ViewProbe }).__viewProbe = probe;
   (globalThis as { __viewProbeRpc?: unknown }).__viewProbeRpc = { "follow.cards": () => ({ cards: viewCards(), removed: [] }), "follow.linked-items": () => linked(), "follow.updates": () => ({ version: "2.6.0", phase: { kind: "current" } }) };
   const { WorkspaceView, display } = await bundleView(root, tag);
-  display?.publishDisplay?.({ enable_new_workspace_view: newView, enable_cards: true });
+  display?.publishDisplay?.({ enable_workspace_view_beta: newView, enable_cards: true });
   const theme = { colors: new Proxy({}, { get: () => "#000" }) };
   const open = new Set<string>(["needs", "prs", "tasks", "activity", "messages", "questions"]);
   const props = (w: unknown) => ({ theme, layout: { compact }, workspace: w, folds: { isOpen: (k: string) => open.has(k), toggle: () => undefined, version: [...open].join("|") }, openSettings: () => undefined, openOverview: () => undefined, resize: null, place });

@@ -1,7 +1,7 @@
 import { defineSettings, settingsRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { DEFAULT_SORT, isSortMode, SORT_MODES, type SortMode } from "./sort";
-import { homeViewSchema, parseHomeView, type HomeView } from "./home-arrange";
+import { ACTIVE_WINDOWS, activeWindows, homeViewSchema, parseHomeView, type ActiveWindow, type HomeView, type Surface } from "./home-arrange";
 import { DEFAULT_SEARCH_SHORTCUT, NEW_SHORTCUTS, SEARCH_SHORTCUTS } from "./search-key";
 
 /** Home's right pane as a share of Home's width: the default and the range set_display and the divider accept. */
@@ -91,6 +91,10 @@ export const displayPreferences = defineSettings({
     // first client reads it: that read copies home_sort into it once (`homeSortSync`), so nothing changes until the
     // developer changes one. Each surface's sort control writes only its own key.
     sidebar_sort: z.enum(SORT_MODES).optional(),
+    // 2.7 (invariant 294): Display's Active filter, per surface like the sort: Home's (`home_active`) and the sidebar
+    // view's (`sidebar_active`), each written only by its own surface's menu. Absent reads Any time on both.
+    home_active: z.enum(ACTIVE_WINDOWS).optional(),
+    sidebar_active: z.enum(ACTIVE_WINDOWS).optional(),
     // 2.6: one-time notices closed with Got it, once per host (Home's notice slot, shared/outside-run.ts runNotice):
     // notice key → when. set_display merges it, so an agent's Got it keeps the others.
     notices_seen: z.record(z.string().min(1).max(60), z.string().max(40)).optional(),
@@ -136,14 +140,24 @@ export const displayPreferences = defineSettings({
     // needs, and the cards for repairs, answers, Done, created agents and Follow-up's tool rows. Off: the worker appends
     // no card to any chat and the client draws Paseo's own rows; Needs you, Home and the pill still show everything.
     enable_chat_cards: z.boolean().default(true),
-    // 2.7 beta (invariant 220, new-view-is-opt-in): the workspace view as an index and a reader (client/view-r.tsx).
-    // Off, the default: the view users have today, unchanged. Unset or unreadable reads as off (the default).
-    enable_new_workspace_view: z.boolean().default(false),
+    // 2.7.0 (invariant 220, new-view-is-an-opt-in-beta): the new workspace view, the index and reader
+    // (client/view-r.tsx), as a beta. Off, the default: the previous view. A key of its own on purpose: the 2.7 betas
+    // stored `enable_new_workspace_view` (false when never touched) and then `use_previous_workspace_view` (false when
+    // never touched, meaning the new view), so neither stored value tells a choice apart. zod drops both on read.
+    enable_workspace_view_beta: z.boolean().default(false),
     // Follow-up's own language (invariant 199, shared/i18n.ts): "app" (Same as Paseo, also what unset means) or a
     // language Follow-up ships. Any string parses, so a language a later version stops shipping never invalidates the
     // document; it reads as English key by key. set_display accepts only shipped ones (isLanguageChoice).
     language: z.string().min(1).max(35).optional() }),
 });
+
+/**
+ * Whether the workspace view draws as the index and reader (invariant 220): only while Display
+ * `enable_workspace_view_beta` is on. Unknown (not read yet, unreadable) is the default, the previous view
+ * (invariant 7). The 2.7 betas' `enable_new_workspace_view` and `use_previous_workspace_view` are never read.
+ */
+export const newViewOn = (values: { enable_workspace_view_beta?: unknown } | null | undefined): boolean =>
+  values?.enable_workspace_view_beta === true;
 
 /** Every Display key, set or not: what set_display accepts. */
 export const DISPLAY_KEYS = Object.keys(displayPreferences.schema.shape);
@@ -204,7 +218,7 @@ type SortSlot = { current: () => SortMode; adopt: (sort: SortMode) => void };
  * (2.6: nothing changes until the developer changes one). `write` saves Home's order, `writeSidebar` the sidebar's,
  * each re-reading once when another write got there first.
  */
-export function homeSortSync(client: DisplayClient, current: () => SortMode, adopt: (sort: SortMode) => void, view?: { current: () => HomeView; adopt: (v: HomeView) => void }, sidebar?: SortSlot) {
+export function homeSortSync(client: DisplayClient, current: () => SortMode, adopt: (sort: SortMode) => void, view?: { current: () => HomeView; adopt: (v: HomeView) => void }, sidebar?: SortSlot, active?: { current: () => Record<Surface, ActiveWindow>; adopt: (w: Record<Surface, ActiveWindow>) => void }) {
   const call = (contract: unknown, input: unknown) => client.rpc(contract as never, input as never);
   const shown = () => ({ home: current(), sidebar: sidebar?.current() ?? current() });
   const write = async (next: SortMode) => { await writeDisplay(client, sortPatch("home", next, shown())); };
@@ -219,6 +233,8 @@ export function homeSortSync(client: DisplayClient, current: () => SortMode, ado
     const legacy = legacyProjectSort(values);
     if (legacy) { stored = legacy.home_sort; storedSidebar = legacy.sidebar_sort ?? storedSidebar; storedView = legacy.home_view; await writeDisplay(client, legacy); }
     let changed = false;
+    // Each surface's Active filter (invariant 294): adopted as stored; neither is seeded from the other.
+    if (active) { const stored = activeWindows(values as Record<string, unknown>), was = active.current(); if (stored.home !== was.home || stored.sidebar !== was.sidebar) { active.adopt(stored); changed = true; } }
     if (view && storedView && JSON.stringify(storedView) !== JSON.stringify(view.current())) { view.adopt(storedView); changed = true; }
     if (!isSortMode(stored)) {
       if (current() !== DEFAULT_SORT) await writeDisplay(client, { home_sort: current(), sidebar_sort: current() });

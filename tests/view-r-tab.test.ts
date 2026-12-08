@@ -35,7 +35,7 @@ test("269: the tab's index is the right side of a ResizableSplit, the reader the
 
 test("269: sensible bounds: the default is the old fixed column (300 px in a 1120 px view), never under 240 px, the reader keeps 420 px", () => {
   // The view's own width: Paseo's sidebar open leaves the tab about 1120 px; the old column was 272/300/320 px by it.
-  for (const [w, px] of [[1120, 300], [1440, 320], [1000, 272]] as const) assert.equal(Math.round(indexDefaultFraction(w) * w), px, `${w} px view`);
+  for (const [w, px] of [[1120, 300], [1440, 320], [1000, 272], [1680, 380]] as const) assert.equal(Math.round(indexDefaultFraction(w) * w), px, `${w} px view`);
   assert.deepEqual(paneBounds(1440, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain), [240, 1020]);
   assert.equal(sideWidth(INDEX_SPLIT.range[1], 1440, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain), 720, "at most half the tab");
   // The tab with Paseo's explorer open is about 900 px: the old 272 px column, and the reader keeps its 420 px.
@@ -68,7 +68,7 @@ test("270: history order is card -> the question that opened it -> overview; ste
   assert.deepEqual(h, []);
 });
 
-type Probe = { texts: number; views: number; rpcs: Record<string, number>; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; inputs: unknown[]; presses: { label?: string; onPress?: () => void; onLongPress?: () => void; onHoverIn?: () => void }[]; icons: string[]; spinners: number };
+type Probe = { texts: number; views: number; rpcs: Record<string, number>; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; inputs: unknown[]; presses: { label?: string; onPress?: () => void; onLongPress?: () => void; onHoverIn?: () => void; style?: { opacity?: number } }[]; icons: string[]; spinners: number; hovers: { testID?: string; onMouseEnter: () => void; onMouseLeave?: () => void }[] };
 type Listener = (e: unknown) => void;
 
 async function renderView(width: number, place: "tab" | "panel", tag: string, patch: (w: ReturnType<typeof import("./support/view-r-cost").packed>) => unknown = w => w, compact = false, linkedPatch: (l: ReturnType<typeof import("./support/view-r-cost").linked>) => unknown = l => l) {
@@ -76,7 +76,7 @@ async function renderView(width: number, place: "tab" | "panel", tag: string, pa
   const { viewCards, linked, packed } = await import("./support/view-r-cost");
   const { testQueryClient } = await import("./support/query-client");
   const { create } = await import("react-test-renderer" as string) as { create: (el: unknown) => { toJSON(): unknown; unmount(): void } };
-  const probe = { ...newProbe(), presses: [], icons: [], spinners: 0 } as Probe;
+  const probe = { ...newProbe(), presses: [], icons: [], spinners: 0, hovers: [] } as Probe;
   (globalThis as { __viewProbe?: unknown }).__viewProbe = probe;
   (globalThis as { __viewProbeRpc?: unknown }).__viewProbeRpc = { "follow.cards": () => ({ cards: viewCards(), removed: [] }), "follow.linked-items": () => linkedPatch(linked()), "follow.updates": () => ({ version: "2.6.0", phase: { kind: "current" } }),
     "follow.reviewer-settings": () => ({ config: { defaults: [], repos: {} }, noReviewRepos: [] }) };
@@ -84,7 +84,7 @@ async function renderView(width: number, place: "tab" | "panel", tag: string, pa
   const listeners = new Map<string, Listener>();
   (globalThis as { document?: unknown }).document = { addEventListener: (t: string, f: Listener, cap?: boolean) => listeners.set(`${t}:${!!cap}`, f), removeEventListener: (t: string, f: Listener, cap?: boolean) => { if (listeners.get(`${t}:${!!cap}`) === f) listeners.delete(`${t}:${!!cap}`); }, querySelector: () => null, body: { style: {} } };
   const { WorkspaceView, display } = await bundleView(root, tag);
-  display?.publishDisplay?.({ enable_new_workspace_view: true, enable_cards: true });
+  display?.publishDisplay?.({ enable_workspace_view_beta: true, enable_cards: true });
   const theme = { colors: new Proxy({}, { get: () => "#000" }) };
   const props = { theme, layout: { compact }, workspace: patch(packed()), folds: { isOpen: () => true, toggle: () => undefined, version: "" }, openSettings: () => undefined, openOverview: () => undefined, resize: null, place };
   const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -126,8 +126,14 @@ async function renderView(width: number, place: "tab" | "panel", tag: string, pa
   };
   /** The finger that opened a sheet lifts, past the sheet's tail (sheetArmed), so its items take a press. */
   const lift = () => { listeners.get("pointerup:true")?.({}); const real = Date.now; Date.now = () => real() + 1000; return () => { Date.now = real; }; };
+  /** The pointer enters or leaves the latest View whose testID matches (a DOM hover: client/hover-within.ts). */
+  const pointer = async (testID: RegExp, inside: boolean) => {
+    const hit = [...probe.hovers].reverse().find(h => testID.test(h.testID ?? ""));
+    assert.ok(hit, `no DOM hover on ${testID}`);
+    probe.presses = []; probe.hovers = []; (inside ? hit.onMouseEnter : hit.onMouseLeave!)(); await settle(`the view after the pointer ${inside ? "enters" : "leaves"} ${testID}`);
+  };
   const done = async () => { r.unmount(); client.clear(); delete (globalThis as { document?: unknown }).document; };
-  return { press, key, backs, words, done, probe, gesture, lift };
+  return { press, key, backs, words, done, probe, gesture, lift, pointer };
 }
 
 test("270: the tab has one plain Back that follows history; Esc follows it; stepping adds nothing", { timeout: 240_000 }, async () => {
@@ -257,24 +263,34 @@ test("207: under reduced motion the Spinner holds still: the same LoaderCircle m
   assert.doesNotMatch(view, /"LoaderCircle"/, "the view draws working agents through Spinner only");
 });
 
-test("273: a resource row's own Unpin, on hover in the tab and in the long-press sheet on a phone, takes the same path as the page's", async () => {
-  const v = await renderView(1440, "tab", "view-r-tab-row-pin");
+test("287: a resource row opens the resource; one … on the row's DOM hover holds Details and Unpin, and a phone's long-press opens the same menu", async () => {
+  const v = await renderView(1440, "tab", "view-r-tab-row-menu");
   try {
-    assert.equal(v.probe.presses.filter(p => /^Unpin /.test(p.label ?? "")).length, 0, "at rest no row draws a pin");
-    await v.gesture("onHoverIn", /Payments data model/);
+    const dots = () => v.probe.presses.filter(p => p.label === "Actions for Payments data model");
+    assert.equal(dots().length, 0, "at rest no row draws its …");
+    assert.ok(!v.probe.presses.some(p => p.onHoverIn && /Payments data model/.test(p.label ?? "")), "the row's Pressable never reveals by its own hover");
+    await v.pointer(/^follow-up-resource-link:https:\/\/docs\.acme\.dev\/payments\/data-model$/, true);
+    assert.equal(dots().length, 1, "the row's DOM hover draws the …");
+    // The pointer moving onto the … is still inside the row's View: no mouseleave, so the … stays (react-native-web's
+    // Pressable hover would have ended here). Only leaving the row takes it away.
+    await v.press("Actions for Payments data model");
+    assert.ok(v.probe.presses.some(p => p.label === "Details: Who pinned it and why"), "the menu: Details");
+    assert.ok(v.probe.presses.some(p => p.label === "Unpin"), "the menu: Unpin");
     const before = v.probe.rpcs["follow.set-linked-items"] ?? 0;
-    await v.press(/^Unpin Payments data model$/);
-    assert.equal((v.probe.rpcs["follow.set-linked-items"] ?? 0) - before, 1, "hover Unpin: the one set-linked-items remove, unlink_item's path");
+    // The renderer has no DOM box to anchor a popover at, so the menu draws as the sheet: lift the pointer past its guard.
+    const restore = v.lift();
+    try { await v.press("Unpin"); } finally { restore(); }
+    assert.equal((v.probe.rpcs["follow.set-linked-items"] ?? 0) - before, 1, "Unpin: the one set-linked-items remove, unlink_item's path");
   } finally { await v.done(); }
-  const p = await renderView(390, "panel", "view-r-tab-row-pin-phone", w => w, true);
+  const p = await renderView(390, "panel", "view-r-tab-row-menu-phone", w => w, true);
   try {
     await p.press(/^Resources /);
+    assert.ok(p.probe.presses.some(x => x.label === "Actions for Payments data model"), "touch: the … always shows");
     await p.gesture("onLongPress", /Payments data model/);
-    assert.ok(p.probe.presses.some(x => x.label === "Open Payments data model"), "the sheet also opens the resource");
     const restore = p.lift();
     try {
       const before = p.probe.rpcs["follow.set-linked-items"] ?? 0;
-      await p.press(/^Unpin Payments data model$/);
+      await p.press("Unpin");
       assert.equal((p.probe.rpcs["follow.set-linked-items"] ?? 0) - before, 1, "sheet Unpin: the same remove");
     } finally { restore(); }
   } finally { await p.done(); }
@@ -296,4 +312,20 @@ test("273: a found link reads as the Linked sheet names it, never its raw key; a
     await p.press(/more found/);
     assert.doesNotMatch(p.words(), /Resources · \d+ of \d+/, "the found row is no resource in the step-through");
   } finally { await p.done(); }
+});
+
+// ─── 59 (the new view) ──────────────────────────────────────────────────────────────────────────────────────────────
+
+// dismissing-anything-in-needs-you-sends-the-agent-nothing, where it shows: the item open in the reader is the selected
+// one, so its x shows without hover, as Home's detail pane and Catch up's card do. 2026-12-06, the developer on
+// 2.7.0-beta.23 with a question open in the new view: "where's the dismiss option?" (the x sat at opacity 0).
+for (const [place, width] of [["tab", 1440], ["panel", 420]] as const) test(`59: the reader's open question shows its Remove x without hover (${place}, desktop)`, { timeout: 240_000 }, async () => {
+  const v = await renderView(width, place, `view-r-dismiss-${place}`);
+  try {
+    if (place === "panel") await v.press(/^Where should retry state live.*, Q1,/);
+    assert.match(v.words(), /Where should retry state live/, "a question is open in the reader");
+    const xs = v.probe.presses.filter(p => /^Remove Q\d+: it no longer needs you/.test(p.label ?? ""));
+    assert.ok(xs.length > 0, "the open question has its x");
+    for (const x of xs) assert.equal(x.style?.opacity, 1, "shown, not opacity 0 until a hover nobody knows to make");
+  } finally { await v.done(); }
 });

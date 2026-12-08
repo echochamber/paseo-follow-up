@@ -26,7 +26,7 @@ The page checks GitHub and your agents (with the fix to copy for anything missin
 chats or uses your model usage: Follow-up's cards in chats, the composer pill, asking agents to state what they need,
 Trust bypass, following every workspace, auto-send, Summaries and AI priority. Each says what it costs. It ends with
 an optional card for Send to Paseo, which shows each pull request's workspace on GitHub and Graphite: one click
-installs its plugin, then you add the Chrome extension and pair it, and the card says which steps are done. Everything
+installs its plugin (the `send-to-paseo` package from npm, only after you click Install or approve an agent's request), then you add the Chrome extension and pair it, and the card says which steps are done. Everything
 else (how you ship PRs, who reviews, updates, other agents' models, where Follow-up shows) is in Settings, and the page
 says where. A fresh install's updates install on their own when no agent is busy; Settings → General changes that.
 Every switch is the same one Settings shows. Run it again from Settings → General → **Set up Follow-up again**.

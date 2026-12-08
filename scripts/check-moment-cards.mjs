@@ -161,11 +161,11 @@ try {
   await page.screenshot({ path: join(out, "moments-desktop-light-opened-question.png") });
   await context.close(); context = null;
 
-  // The new workspace view (Display enable_new_workspace_view on): a tap opens its reader at the question's or the
+  // The new workspace view (Display enable_workspace_view_beta on): a tap opens its reader at the question's or the
   // card's row; a chat question has no Your questions there, so its card is words only. Side panel (docked, 1440),
   // the tab (1440, docking off) and the phone (390), light and dark.
   const display = async values => { const plan = await call("follow.agent-act", { tool: "set_display", args: { values } }); if (plan.planId) await call("follow.agent-act", { tool: "set_display", args: { values, confirm: true, planId: plan.planId } }); };
-  await display({ enable_new_workspace_view: true });
+  await display({ enable_workspace_view_beta: true });
   const reader = page => page.locator('[data-testid="follow-up-reader"]').filter({ visible: true });
   const tapIn = async (where, scheme, viewport, anchor, name, expect) => {
     context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: scheme, deviceScaleFactor: 2 });

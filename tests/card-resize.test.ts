@@ -22,7 +22,7 @@ const { create, act } = await import("react-test-renderer" as string) as { creat
 
 const root = join(import.meta.dirname, "..");
 type Probe = { texts: number; layouts: { testID?: string; onLayout: (e: unknown) => void }[] };
-type ViewModule = { WorkspaceView: (p: Record<string, unknown>) => unknown };
+type ViewModule = { WorkspaceView: (p: Record<string, unknown>) => unknown; publishDisplay: (v: Record<string, unknown>) => void };
 /** WorkspaceView bundled for Node: React Native's views draw their children, and the probe counts every Text drawn. */
 async function bundleView(): Promise<ViewModule> {
   const dir = join(root, "node_modules", ".cache", "follow-card-resize");
@@ -50,7 +50,7 @@ const special = { View, Text, FlatList, useWindowDimensions: () => ({ width: 128
 for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`);
   const out = join(dir, "view.mjs");
   await build({
-    stdin: { contents: `export { WorkspaceView } from "./client/panel";`, resolveDir: root, loader: "ts" },
+    stdin: { contents: `export { WorkspaceView } from "./client/panel"; export { publishDisplay } from "./client/display";`, resolveDir: root, loader: "ts" },
     bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "silent", jsx: "automatic",
     alias: { "react-native": stub, "@getpaseo/plugin/client/ui": stub, "@getpaseo/plugin/client": stub },
     external: ["react", "react/*", "zod", "@tanstack/*", "@getpaseo/plugin", "lucide-react-native"],
@@ -67,30 +67,37 @@ const busy = workspace({
   obligations: Array.from({ length: 10 }, (_, i) => obligationSchema.parse({ id: `t${i}`, title: `Backfill table ${i}`, status: "waiting", afterPrs: [], evidence: "", enable_follow_up: true, revision: 0 })),
 });
 
-test("a-card-resize-redraws-no-other-card: a card that grows in the wide panel redraws no card", { timeout: 60_000 }, async () => {
+// The previous workspace view's columns (the default; the new view, a beta, has no card
+// columns, so this pins the previous one rather than reading whatever the default is.
+test("a-card-resize-redraws-no-other-card: a card that grows in the previous view's wide panel redraws no card", { timeout: 60_000 }, async () => {
   const probe: Probe = { texts: 0, layouts: [] };
   (globalThis as { __cardResizeProbe?: Probe }).__cardResizeProbe = probe;
-  const { WorkspaceView } = await bundleView();
+  const { WorkspaceView, publishDisplay } = await bundleView();
+  publishDisplay({ enable_workspace_view_beta: false });
   const theme = { colors: new Proxy({}, { get: () => "#000" }) };
   const open = new Set<string>(["needs", "prs", "tasks", "activity"]);
   const props = { theme, layout: { compact: false }, workspace: busy, folds: { isOpen: (k: string) => open.has(k), toggle: () => undefined }, openSettings: () => undefined, openOverview: () => undefined, resize: null, place: "panel" };
   const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
-  let r!: { unmount(): void };
-  await act(() => { r = create(createElement(QueryClientProvider, { client }, createElement(WorkspaceView as never, props as never))); });
-  // The panel is measured wide (three columns), then every card reports its height once.
-  const view = probe.layouts.filter(l => l.testID === "follow-up-view-panel").at(-1);
-  assert.ok(view, "the view reports its width");
-  const mark = probe.layouts.length, drawnNarrow = probe.texts;
-  await act(() => { view.onLayout({ nativeEvent: { layout: { width: 1600, height: 900, x: 0, y: 0 } } }); });
-  assert.ok(probe.texts - drawnNarrow > 50, `the wide panel draws its cards (${probe.texts - drawnNarrow} texts)`);
-  // Each card's slot reports its height (Slot's onLayout); the scroll and Activity measure themselves for other reasons.
-  const slots = probe.layouts.slice(mark).filter(l => !l.testID && /\bonHeight\(/.test(String(l.onLayout)));
-  assert.ok(slots.length >= 5, `the cards sit in measured slots (${slots.length})`);
-  await act(() => { for (const s of slots) s.onLayout({ nativeEvent: { layout: { width: 400, height: 200, x: 0, y: 0 } } }); });
-  // One card grows (a question opened, picked or closed in Needs you).
-  const drawn = probe.texts;
-  await act(() => { slots[0]!.onLayout({ nativeEvent: { layout: { width: 400, height: 260, x: 0, y: 0 } } }); });
-  assert.equal(probe.texts - drawn, 0, `one card's new height redrew ${probe.texts - drawn} texts: the heights belong to the columns, never WorkspaceView`);
-  await act(() => { r.unmount(); });
-  client.clear();
+  let r: { unmount(): void } | undefined;
+  // Unmounted whatever an assertion says: a view left mounted keeps its timers, and the run never exits.
+  try {
+    await act(() => { r = create(createElement(QueryClientProvider, { client }, createElement(WorkspaceView as never, props as never))); });
+    // The panel is measured wide (three columns), then every card reports its height once.
+    const view = probe.layouts.filter(l => l.testID === "follow-up-view-panel").at(-1);
+    assert.ok(view, "the view reports its width");
+    const mark = probe.layouts.length, drawnNarrow = probe.texts;
+    await act(() => { view.onLayout({ nativeEvent: { layout: { width: 1600, height: 900, x: 0, y: 0 } } }); });
+    assert.ok(probe.texts - drawnNarrow > 50, `the wide panel draws its cards (${probe.texts - drawnNarrow} texts)`);
+    // Each card's slot reports its height (Slot's onLayout); the scroll and Activity measure themselves for other reasons.
+    const slots = probe.layouts.slice(mark).filter(l => !l.testID && /\bonHeight\(/.test(String(l.onLayout)));
+    assert.ok(slots.length >= 5, `the cards sit in measured slots (${slots.length})`);
+    await act(() => { for (const s of slots) s.onLayout({ nativeEvent: { layout: { width: 400, height: 200, x: 0, y: 0 } } }); });
+    // One card grows (a question opened, picked or closed in Needs you).
+    const drawn = probe.texts;
+    await act(() => { slots[0]!.onLayout({ nativeEvent: { layout: { width: 400, height: 260, x: 0, y: 0 } } }); });
+    assert.equal(probe.texts - drawn, 0, `one card's new height redrew ${probe.texts - drawn} texts: the heights belong to the columns, never WorkspaceView`);
+  } finally {
+    await act(() => { r?.unmount(); });
+    client.clear();
+  }
 });

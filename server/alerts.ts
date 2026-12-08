@@ -30,6 +30,9 @@ export type AlertsStore = {
 };
 export type CallPluginFn = (pluginId: string, method: string, input: unknown, call?: { timeoutMs?: number }) => Promise<PluginCallResult>;
 
+/** What a press on a row that already left Needs you says. */
+export const GONE_TEXT = "That item was already gone from Needs you, so nothing ran. The list is up to date now.";
+
 /** How long the button waits for the plugin. Longer than a cross-plugin read: a fix can take a moment. */
 export const ALERT_ACTION_TIMEOUT_MS = 10_000;
 
@@ -156,7 +159,10 @@ export class Alerts {
    * The row's button: calls `action.rpc` on `action.plugin` (the source itself) with `action.input`. Kept on the item:
    * a failure (shown on the row), or nothing on success; the row stays until the plugin clears it.
    */
-  async act(source: string, key: string): Promise<{ ok: boolean; text: string }> {
+  async act(source: string, key: string): Promise<{ ok: boolean; gone?: boolean; text: string }> {
+    // A row the developer pressed that is already gone (the plugin cleared it; their screen was behind) is an answer,
+    // not an error: the surface refreshes and says so (a-delta-feed-heals-itself). 2026-12-06: it threw, and nothing showed.
+    if (!await this.find(source, key)) return { ok: false, gone: true, text: GONE_TEXT };
     const { alert, workspaceId } = await this.plan(source, key);
     const action = alert.action!;
     if (action.plugin !== alert.source) throw new Error("A button may only call the plugin that sent it.");

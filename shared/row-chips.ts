@@ -6,13 +6,14 @@
  *   the card's own Send path (`answerDraft`, `follow.answer-question`; one-answer-flow-for-every-question).
  * - An action: Done. A task's action card answers that card (`isDoneOnly`, one-ask-one-item); a bare Action brief
  *   uses the brief's Done (`follow.brief-action` `move: "done"`).
- * - A finished turn, a merged or closed PR: Sign off.
+ * - A finished turn, a merged or closed PR: Sign off, only while that news is all the workspace holds (isNewsOnly):
+ *   with a live item there, Sign off would leave the row where it is, so the row offers nothing and opens on a press.
  * - A review: Open PR (navigation, not an answer).
  * Everything else draws no chip line: the row is today's row. On purpose (Q193 = A, the focused version): a permission
  * (Allow/Deny runs a command, so it should be read in the card first), an unsent draft, a Send/Merge/Add reviewers row
  * (they already have their own one-click on the row), and a question with no options (the answer is words).
  */
-import type { HeadlineKey } from "./headline";
+import { isNewsOnly, type HeadlineKey } from "./headline";
 import { isDoneOnly, isOpen, TASK_DONE } from "./questions";
 
 export type RowChip =
@@ -32,6 +33,8 @@ export type RowChips = {
     | { kind: "question"; workspaceId: string; questionId: string; title: string }
     | { kind: "brief"; agentId: string; briefId: string | null }
     | { kind: "agent"; agentId: string }
+    /** An unread answer to the developer's own question (an update): Read marks it read (question_action done). */
+    | { kind: "answer"; requestId: string }
     | { kind: "link" };
   chips: RowChip[];
 };
@@ -45,6 +48,8 @@ type Input = {
   brief?: { id?: string; kind: string; state: string; questionIds?: readonly string[] } | null;
   /** The workspace's open questions, in Needs-you order (the one the row's line names first). */
   questions: readonly Q[];
+  /** The workspace's live Needs-you items: any of them and a news flag's Sign off is not offered. */
+  liveItems?: readonly unknown[];
   /** Open PR's link, for a review row. */
   pr?: { label: string; url: string | null } | null;
 };
@@ -67,7 +72,7 @@ export function rowChips(i: Input): RowChips | null {
       return { target: { kind: "brief", agentId: i.agentId, briefId: i.brief.id ?? null }, chips: [{ kind: "done" }] };
     return null;
   }
-  if (SIGN_OFF_KEYS.has(i.key) && i.agentId) return { target: { kind: "agent", agentId: i.agentId }, chips: [{ kind: "signoff" }] };
+  if (SIGN_OFF_KEYS.has(i.key) && i.agentId && isNewsOnly(i, i.liveItems ?? [])) return { target: { kind: "agent", agentId: i.agentId }, chips: [{ kind: "signoff" }] };
   if (i.key === "review" && i.pr?.url) return { target: { kind: "link" }, chips: [{ kind: "openpr", label: `Open ${i.pr.label.replace(/\+.*$/, "")}`, url: i.pr.url }] };
   return null;
 }
@@ -87,8 +92,13 @@ type Pick = Extract<RowChip, { kind: "pick" }>;
  * average alone suits long labels, but a short one with a "%" ran past it ("4%" drew as "4..").
  */
 export const labelPx = (label: string, charPx: number): number => (label.length + 0.6 * (label.match(/[%@MW]/g)?.length ?? 0)) * charPx;
-/** Each chip with its max width; brk marks the first chip of a wrapped second line. */
-export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): { chip: RowChip; max: number | null; brk?: boolean }[] {
+/**
+ * Each chip with its max width; brk marks the first chip of a wrapped second line; `whole` marks a pick given room for
+ * its whole label (a-whole-label-is-never-capped): it draws at its own width, never at `max`, which is only the
+ * estimate the line's arithmetic used. The average glyph undercounts capitals and wide glyphs, so a cap at it clipped
+ * short labels ("CSV" drew "C…", "4%" drew "4.."). Only a label the fit cuts is capped.
+ */
+export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): { chip: RowChip; max: number | null; brk?: boolean; whole?: true }[] {
   const picks = chips.filter((c): c is Pick => c.kind === "pick");
   const hasRead = chips.some(c => c.kind === "read");
   if (!picks.length) return chips.map(chip => ({ chip, max: null }));
@@ -111,7 +121,7 @@ export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): 
       // Read alone on a line looks orphaned: the option before it moves down to keep it company, if its line keeps one.
       const last = brk.length - 1;
       if (hasRead && brk[last] && last >= 2 && !brk[last - 1] && (o.readPx + o.gap + items[last - 1]!.w <= width)) { brk[last] = false; brk[last - 1] = true; }
-      return items.map(({ chip, w }, i) => ({ chip, max: chip.kind === "read" ? null : Math.ceil(w), ...(brk[i] ? { brk: true } : {}) }));
+      return items.map(({ chip, w }, i) => ({ chip, max: chip.kind === "read" ? null : Math.ceil(w), ...(chip.kind === "pick" ? { whole: true as const } : {}), ...(brk[i] ? { brk: true } : {}) }));
     }
     }
   }
@@ -137,7 +147,7 @@ export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): 
   for (const p of [...(rec && shown.includes(rec) ? [rec] : []), ...shown.filter(p => p !== rec)]) {
     const add = Math.max(0, Math.min(natural(p) - max.get(p)!, spare)); max.set(p, max.get(p)! + add); spare -= add;
   }
-  const out: { chip: RowChip; max: number | null }[] = shown.map(p => ({ chip: p, max: Math.ceil(max.get(p)!) }));
+  const out: { chip: RowChip; max: number | null; whole?: true }[] = shown.map(p => ({ chip: p, max: Math.ceil(max.get(p)!), ...(max.get(p)! >= chromeOf(p) + labelPx(p.label, o.charPx) ? { whole: true as const } : {}) }));
   if (hasRead) out.push({ chip: { kind: "read", hidden: picks.length - shown.length }, max: null });
   return out;
 }
@@ -195,7 +205,7 @@ export function chipSpoken(c: RowChip, target: RowChips["target"]): string {
     case "pick": return `Answer ${q} with ${c.letter}, ${c.label}${c.recommended ? ", recommended" : ""}`;
     case "read": return `Read ${q} in full${target.kind === "question" ? `: ${target.title}` : ""}${c.hidden ? `. ${c.hidden} more option${c.hidden === 1 ? "" : "s"} there` : ""}`;
     case "done": return target.kind === "question" ? `Done: answer ${q} with ${TASK_DONE.label}` : "Done: tell the agent it's done";
-    case "signoff": return "Sign off";
+    case "signoff": return "Mark read";
     case "openpr": return c.label.replace("Open #", "Open pull request #");
   }
 }

@@ -28,6 +28,11 @@ export function repoMerge(repository: Node): NonNullable<Snapshot["repoMerge"]> 
   return { methods, preferred: preferred && methods.includes(preferred) ? preferred : methods[0] ?? null, autoMerge: repository.autoMergeAllowed === true, mergeQueue: !!repository.mergeQueue?.id };
 }
 
+/** The newest CHANGES_REQUESTED review among each reviewer's latest, bot or person (invariant 305), else null. */
+function changesRequested(reviews: Node[]): { at: string; commit: string | null } | null {
+  const asks = reviews.filter(r => r.state === "CHANGES_REQUESTED" && typeof r.submittedAt === "string").sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt));
+  return asks[0] ? { at: asks[0].submittedAt, commit: asks[0].commit?.oid ?? null } : null;
+}
 export function parsePr(pr: Node, trunk: string, observedAt: string, required: string[]): Snapshot {
   const threads = pr.reviewThreads;
   // The head comes from headRefOid, the checks from the PR's last listed commit: two fields GitHub updates apart. After
@@ -64,6 +69,7 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
     title: pr.title, url: pr.url, state: pr.state, head: pr.headRefOid, mergeCommit: pr.mergeCommit?.oid ?? null, mergedAt: pr.mergedAt ?? null, closedAt: pr.closedAt ?? null, headBranch: pr.headRefName ?? "", base: pr.baseRefName, graphiteMergeStatus: null,
     trunk, draft: pr.isDraft, conflict: pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY",
     reviewDecision: pr.reviewDecision ?? "",
+    changesRequested: changesRequested(pr.latestReviews?.nodes ?? []),
     reviewers: {
       author: pr.author?.login ?? null,
       requested: (pr.reviewRequests?.nodes ?? []).flatMap((r: Node) => r.requestedReviewer?.__typename === "User" && r.requestedReviewer.login !== pr.author?.login && !r.requestedReviewer.login.endsWith("[bot]") ? [r.requestedReviewer.login] : []),
@@ -122,7 +128,7 @@ const RULES = "rules(first:100){pageInfo{hasNextPage} nodes{type repositoryRules
 const fields = `number title url state updatedAt headRefOid headRefName baseRefName isDraft mergeable mergeStateStatus reviewDecision mergedAt closedAt mergeCommit{oid} isInMergeQueue autoMergeRequest{enabledAt}
 author{login}
 reviewRequests(first:100){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Team{slug}}}}
-latestReviews(first:100){pageInfo{hasNextPage} nodes{state author{__typename login}}}
+latestReviews(first:100){pageInfo{hasNextPage} nodes{state submittedAt commit{oid} author{__typename login}}}
 baseRef{branchProtectionRule{requiredStatusCheckContexts} ${RULES} associatedPullRequests(first:100,states:[OPEN]){nodes{number headRefName state headRepository{nameWithOwner}}}}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{id isResolved comments(last:1){nodes{updatedAt}}}}
 commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100){${COUNTS} pageInfo{hasNextPage} nodes{

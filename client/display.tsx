@@ -10,13 +10,17 @@ import { useEffect, useSyncExternalStore } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { Text } from "./text";
 import { sharedRead } from "./shared-read";
-import { BRIEF_NUDGE_HINT, DEFAULT_OPEN_WORKSPACE_ON, displayPreferences, displayRpc, trustCountText, type OpenWorkspaceOn } from "../shared/display";
+import { BRIEF_NUDGE_HINT, DEFAULT_OPEN_WORKSPACE_ON, displayPreferences, displayRpc, newViewOn, trustCountText, type OpenWorkspaceOn } from "../shared/display";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { appVisible, onVisible } from "./visibility";
 import { NEW_NAME } from "../shared/new-name";
 import { isLanguageChoice, languageOptions, languageRowShown, localesNow, SAME_AS_PASEO } from "../shared/i18n";
 import { useAppLocale, useText } from "./i18n";
 import { recallLastKnown, registerLastKnown } from "./last-known";
+import { ACTIVE_LABEL, ACTIVE_WINDOWS, activeWindows, type ActiveWindow } from "../shared/home-arrange";
+
+/** Settings' Active rows say what Display → Active says on each list. */
+const ACTIVE_HINT = { home: "Also in Home's Display menu. Workspaces that need you, are working or sending, snoozed or pinned always show.", sidebar: "Also in the sidebar's Display menu, set separately from Home." };
 
 type Display = import("zod").infer<typeof displayPreferences.schema>;
 const listeners = new Set<(values: Display) => void>();
@@ -31,9 +35,9 @@ export function publishDisplay(values: Display) { for (const listener of listene
  * Display enable_cards as this client last read it, live: false only once a read said off (unknown is on, invariant 7).
  * Every place that draws an agent's card, or a link to one, asks this, so off draws none (docs/cards.md).
  */
-/** Display enable_new_workspace_view (invariant 220): the index-and-reader view. Off until the document says on. */
+/** The workspace view as the index and reader (invariant 220): only while Display enable_workspace_view_beta is on. */
 export function useNewView(): boolean {
-  return useSyncExternalStore(subscribeDisplay, () => latest?.enable_new_workspace_view === true, () => false);
+  return useSyncExternalStore(subscribeDisplay, () => newViewOn(latest), () => false);
 }
 export function useCardsOn(): boolean {
   return useSyncExternalStore(subscribeDisplay, () => latest?.enable_cards !== false, () => true);
@@ -175,7 +179,12 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
           value={settings.values.open_workspace_on ?? DEFAULT_OPEN_WORKSPACE_ON} options={[{ value: "view", label: "Workspace view" }, { value: "chat", label: "Main agent's chat" }]} disabled={settings.saving}
           onValueChange={(open_workspace_on: OpenWorkspaceOn) => save({ open_workspace_on })} />
         <SettingsSwitch label="Show Follow-up beside the chat" hint="Opening a chat from Follow-up also opens its workspace view in the side panel. Off: just the chat." value={settings.values.enable_dock_beside_chat} disabled={settings.saving} onValueChange={(enable_dock_beside_chat) => save({ enable_dock_beside_chat })} />
-        <SettingsSwitch label="New workspace view (beta)" hint="Everything in the workspace as a list on the left, the item you pick read whole on the right. Off: the view you have today." value={settings.values.enable_new_workspace_view} disabled={settings.saving} onValueChange={(enable_new_workspace_view) => save({ enable_new_workspace_view })} />
+        {/* Display → Active on each list (invariant 294): the same two settings, here so Settings search finds them. */}
+        <SettingsSelect label="Home shows workspaces active" hint={ACTIVE_HINT.home} value={activeWindows(settings.values).home}
+          options={ACTIVE_WINDOWS.map(w => ({ value: w, label: ACTIVE_LABEL[w] }))} disabled={settings.saving} onValueChange={(home_active: ActiveWindow) => save({ home_active })} />
+        <SettingsSelect label="Sidebar list shows workspaces active" hint={ACTIVE_HINT.sidebar} value={activeWindows(settings.values).sidebar}
+          options={ACTIVE_WINDOWS.map(w => ({ value: w, label: ACTIVE_LABEL[w] }))} disabled={settings.saving} onValueChange={(sidebar_active: ActiveWindow) => save({ sidebar_active })} />
+        <SettingsSwitch label="New workspace view (beta)" hint="Everything in the workspace as a list, the item you pick read whole beside it. Off: the workspace view you know." value={settings.values.enable_workspace_view_beta} disabled={settings.saving} onValueChange={(enable_workspace_view_beta) => save({ enable_workspace_view_beta })} />
       </SettingsCard>
       {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
     </SettingsSection>

@@ -10,8 +10,8 @@ import { BATCH_PREFIXES, RECOVERY_TITLES } from "./legacy";
 import { applyEntryPatch, diffEntry, listEntrySchema, sameJson, type ListWorkspace as Workspace } from "./list";
 import { z } from "zod";
 import { decodeLastKnown, encodeLastKnown } from "./last-known";
-import { answerMessage, awaitingSend, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
-import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, type Brief } from "./brief";
+import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen, isOther, pointedQuestions, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
+import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, newEntry, prEndEvent, REASONS, reduce, type InboxRow } from "./inbox";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
@@ -48,10 +48,10 @@ import { emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "
 import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
 import { questionText } from "./questions";
-import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout } from "./question-layout";
+import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout, questionColumns, MEASURE_PX, PANE_PX, WIDE_MIN, WIDE_READERS } from "./question-layout";
 export { reopenViolations } from "./reopen";
 
-/** Invariants 284 and 285: two invented projects, app and web, one row labelled billing. */
+/** Invariants 313 and 314: two invented projects, app and web, one row labelled billing. */
 const focusRows = [["a1", "needs", "app"], ["w1", "needs", "web"], ["w2", "needs", "web"], ["a2", "running", "app"], ["b1", "waiting", "web"]] as const;
 const focusFacts = (id: string) => ({ id, name: id, project: focusRows.find(r => r[0] === id)?.[2] ?? null, activityAt: null, labels: id === "b1" ? ["billing"] : [] });
 function focusFixture(): HomeModel {
@@ -405,12 +405,16 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
-    id: "an-answer-leaves-needs-you-only-when-delivered",
-    why: "2026-11-13: Copy recorded the developer's answer and the question left Needs you at once, though nothing had been sent; an answer forgotten on the clipboard left the agent waiting with nothing asking for it. A copied answer, or one put in the agent's chat (Paseo 0.16), stays in Needs you as waiting to be sent until a turn's tail shows the developer's message carrying its marker (\"Follow-up answer Qn (\"), or the developer signs that agent's row off (shared/questions.ts awaitingSend).",
-    check(w, now) {
-      const listed = new Set(needsYou(w, now).map(i => i.key));
-      const lost = w.enable_tracking && !w.archived ? (w.questions ?? []).filter(q => awaitingSend(q) && !listed.has(`answer:${q.id}`)) : [];
-      return lost.length ? `${lost.map(q => q.id).join(", ")} ${lost.length === 1 ? "is" : "are"} waiting to be sent but not in Needs you` : null;
+    id: "a-draft-is-not-an-answer",
+    why: "Invariant 292. 2026-12-06: on a question card in the chat the developer pressed Put in chat on option A; the card at once read \"In your message box · not sent yet\" with A ticked as their answer, and it stayed so after they deleted the text from the composer. Put in chat and Copy fill the composer or the clipboard and record nothing: the question stays open until a message the developer sends carries its pick (chatPick), and every pick Follow-up words parses back.",
+    check(w) {
+      const drafts = (w.questions ?? []).filter(q => q.answer?.by === "developer" && (q.answer.delivery.state === "copied" || q.answer.delivery.state === "in-chat"));
+      if (drafts.length) return `${drafts.map(q => q.id).join(", ")} stored a draft as the developer's answer`;
+      for (const q of (w.questions ?? []).filter(isOpen)) {
+        const pick = q.options[0]?.letter ?? "The developer's own words";
+        if (!q.outside && chatPick(q, answerMessage(q, pick))?.choice !== pick) return `${q.id}'s answer, sent from the message box, doesn't parse back to ${pick}`;
+      }
+      return null;
     },
   },
   {
@@ -609,7 +613,7 @@ export const INVARIANTS: Invariant[] = [
     check: (w, now) => {
       const check = w.batches.find(b => b.state === "pending" && completionCheck(b));
       if (!check || w.completion) return null;
-      if (!needsYou(w, now).some(i => i.kind === "send" && i.batchId === check.id)) return "the Done check is not in Needs you";
+      if (!needsYou(w, now).some(i => i.kind === "finish" && i.batchId === check.id)) return "the Done check is not in Needs you";
       return trackedGroup(w, now) === "needs" ? null : `Done check shown in ${trackedGroup(w, now)}`;
     },
   },
@@ -618,7 +622,7 @@ export const INVARIANTS: Invariant[] = [
     check: (w, now) => {
       const v = batchView(w, now);
       if (!v || v.phase !== "queued" || v.waitingOn !== "you" || w.hold || w.goneAgent || w.dormant || summary(w, now).status === "done") return null;
-      if (!needsYou(w, now).some(i => i.kind === "send" && i.batchId === v.batch.id)) return `"${v.line}" has no Send in Needs you`;
+      if (!needsYou(w, now).some(i => (i.kind === "send" || i.kind === "finish") && i.batchId === v.batch.id)) return `"${v.line}" has no Send in Needs you`;
       return trackedGroup(w, now) === "needs" ? null : `"${v.line}" shown in ${trackedGroup(w, now)}`;
     },
   },
@@ -629,7 +633,7 @@ export const INVARIANTS: Invariant[] = [
       if (trackedGroup(w, now) !== "quiet") return `Done but grouped ${trackedGroup(w, now)}`;
       if (liveLine(w, now).icon !== "done") return `Done but the live line says "${liveLine(w, now).text}"`;
       if (agentCard(w, now)) return "Done but an agent card is showing";
-      return needsYou(w, now).some(i => i.kind === "send" && i.finish) ? "Done but still asking to finish" : null;
+      return needsYou(w, now).some(i => i.kind === "finish") ? "Done but still asking to finish" : null;
     },
   },
   {
@@ -803,6 +807,32 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "a-card-never-says-answered-while-its-question-is-open",
+    why: "Invariant 280. 2026-12-06: an agent's end-of-turn card pointed at an open stored question; the developer then wrote the agent about something else, and the chat card collapsed to \"Answered · You replied\" while the question stayed open in Needs you (its answer null on the server). A message never settles any card by itself (Action, Review, decision, question): it settles only on Done (or a pick on the card), its Reply, or record_answer; its Needs-you row stays on every surface until then (cardHoldsRow), and a card stored as \"You replied\" reads open on every surface while a question it links is open (shownBrief, shouldReopen, the repair).",
+    check(_w, now) {
+      const at = new Date(now).toISOString();
+      const call = { ask: "Pick the archive bucket", kind: "decision" as const, decisions: [{ question: "Which bucket?", options: [{ label: "Cold" }, { label: "Shared" }] }] };
+      const open = briefStep(null, { type: "create", id: "brief:q", turnId: "t1", content: pickBrief({ agent: call }), flagged: true, seq: 1, questionIds: ["Q9"] }, at).brief;
+      if (!open) return "a needs_you with a decision made no brief";
+      for (const text of ["Unrelated: bump the banner copy", "Let's talk about it later", ""]) {
+        const after = briefStep(open, { type: "message", text }, at).brief;
+        if (after?.state !== "open") return `"${text}" turned a card with open Q9 into ${after?.state} "${after?.outcome}"`;
+      }
+      const action = briefStep(null, { type: "create", id: "brief:a", turnId: "t2", content: pickBrief({ agent: { ask: "Rotate the staging key", kind: "action" } }), flagged: true, seq: 2 }, at).brief;
+      const after = action && briefStep(action, { type: "message", text: "Unrelated: bump the banner copy" }, at).brief;
+      if (after?.state !== "open") return `a message turned an Action card into ${after?.state} "${after?.outcome}"`;
+      // The row goes with the card: a developer message keeps an open Action card's Needs-you flag (cardHoldsRow).
+      const flagged = { ...newEntry("agent"), brief: after, needs: { reasons: [{ reason: "finished" as const, at, detail: "No ask stated", dedupeKey: "finished" }], since: at } };
+      if (!reduce(flagged as never, { type: "message", from: "tom" }, at).needs) return "a developer message cleared the Needs-you row of an open Action card";
+      const q = { id: "Q9", question: "Which bucket?", options: [{ letter: "A", label: "Cold" }, { letter: "B", label: "Shared" }], answer: null, closed: null };
+      const stored: Brief = { ...open, state: "answered", outcome: "You replied", outcomeAt: at };
+      const shown = shownBrief(stored, { brief: stored }, [q as never]).brief;
+      if (shown.state !== "open") return `a stored "You replied" card shows ${shown.state} while Q9 is open`;
+      if (!shouldReopen(stored, new Set(["Q9"]))) return "the repair leaves a \"You replied\" card closed while Q9 is open";
+      return null;
+    },
+  },
+  {
     id: "pr-linked-asks-expire",
     why: "An agent's Action to merge a PR still read Needs you after the PR merged; then one asked after the merge was dropped at once. A Review or Action whose linked PRs are all known merged or closed, one of them after the ask by GitHub's time, stops asking; an unread or open one keeps it (askExpired).",
     check(w) {
@@ -926,6 +956,23 @@ export const INVARIANTS: Invariant[] = [
         if (!taskCardsFor(brief, w.questions ?? [], null).includes(q)) return `a brief restating ${q.id} wouldn't point at it`;
         const block = needsYouBlock(items, { questionIds: [q.id], kind: "action" }, w.questions);
         if (block.cards.some(c => c.kind === "brief")) return `a brief pointing at ${q.id} still draws its own card`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "a-pointer-ask-is-its-question",
+    why: "2026-12-07, the developer: a Needs-you card titled \"Waiting on your answer to Q30\", with a PR's chips and Open PR, sat apart from Q30 itself (\"why don't just bump the question?\"). An ask that only points at open questions is recorded as those questions (pointedQuestions), so the question shows once in the brief's place; a mixed ask keeps its card, and an id that isn't open never folds.",
+    check(w, now) {
+      const items = needsYou(w, now);
+      for (const q of w.questions ?? []) {
+        const pointer = { kind: "review", ask: `Waiting on your answer to ${q.id}` };
+        const folded = pointedQuestions(pointer, w.questions ?? []).map(x => x.id);
+        if (isOpen(q) !== folded.includes(q.id)) return isOpen(q) ? `an ask that only points at ${q.id} wouldn't fold into it` : `an ask pointing at ${q.id}, which isn't open, folds into it`;
+        if (pointedQuestions({ kind: "review", ask: `Answer ${q.id}, then merge the release PR` }, w.questions ?? []).length) return `an ask that adds something to ${q.id} folds and hides it`;
+        if (!isOpen(q)) continue;
+        const block = needsYouBlock(items, { questionIds: folded, kind: "decision" }, w.questions);
+        if (block.cards.some(c => c.kind === "brief")) return `a pointer at ${q.id} still draws its own card`;
       }
       return null;
     },
@@ -1113,9 +1160,28 @@ export const INVARIANTS: Invariant[] = [
         for (const width of [720, 960, 1280]) {
           const l = questionLayout({ width, phone: false, text, contextLines: 2, options });
           if (l.kind !== "newspaper") continue;
-          const whole = l.rest ? `${l.lead} ${l.rest}` : l.lead;
+          const whole = [l.lead, l.rest].filter(Boolean).join(" ");
           if (whole.replace(/\s+/g, " ") !== text.replace(/\s+/g, " ")) return `${q.id}: the lead and the rest don't make the question at ${width}px`;
-          if (!l.lead) return `${q.id}: an empty lead at ${width}px`;
+          // From WIDE_MIN (invariant 301) there is no full-width lead: the whole question reads at the measure.
+          if (!l.lead && width < WIDE_MIN) return `${q.id}: an empty lead at ${width}px`;
+        }
+      }
+      return null;
+    },
+  },
+  {
+    id: "wide-screens-use-their-width",
+    why: "2026-12-07 (AGENTS.md invariant 301): on a large monitor (a 2000x1050 window) the workspace view's reader was a 760 px box on the left, then a ~570 px empty band (~1100 px at 2560), and the question's context stayed folded behind More. Every render ran at 1440 or on a phone, so nobody saw it. Wide readers now give a question its columns (text at the measure, wider answers, the context beside from BESIDE_MIN), so running text keeps its measure and no band beside it is wider than a pane.",
+    check(w) {
+      // The reader's content width in a 2000 and a 2560 px window (Paseo's 320 px sidebar, the 380 px index, the padding).
+      for (const q of w.questions.slice(-5)) {
+        const text = questionText(q.question, q.links ?? []).text.trim();
+        if (!text) continue;
+        const options = q.options.map(o => ({ label: o.label, consequence: o.consequence ?? null }));
+        for (const width of WIDE_READERS) {
+          const cols = questionColumns(width, questionLayout({ width, phone: false, text, contextLines: 2, options }));
+          if (cols.text > MEASURE_PX) return `${q.id}: its text runs ${cols.text}px wide in a ${width}px reader (measure ${MEASURE_PX})`;
+          if (width - cols.used > PANE_PX) return `${q.id}: a ${width - cols.used}px empty band beside it in a ${width}px reader`;
         }
       }
       return null;
@@ -1163,7 +1229,8 @@ export function briefFactsViolations(b: Pick<Brief, "id" | "kind" | "source" | "
 
 /**
  * Needs-you cards (briefs live in the inbox store, not the workspace). An agent's current card follows its linked
- * questions: while one is open on the server, only the developer closes the card. `brief-follows-questions`.
+ * questions: while one is open on the server, only the developer's own click (a pick, Done, a sign-off) closes the card;
+ * a message never does (invariant 280). `brief-follows-questions`.
  */
 export function briefViolations(current: Pick<Brief, "id" | "state" | "outcome" | "questionIds">, openQuestionIds: ReadonlySet<string>): { id: string; detail: string }[] {
   return shouldReopen(current, openQuestionIds) ? [{ id: "brief-follows-questions", detail: `${current.id} is ${current.state} while ${current.questionIds.filter(id => openQuestionIds.has(id)).join(", ")} ${current.questionIds.filter(id => openQuestionIds.has(id)).length === 1 ? "is" : "are"} open` }] : [];

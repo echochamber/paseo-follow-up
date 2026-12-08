@@ -24,6 +24,8 @@ export type Recent = { agentIds: string[]; label: string; at: number; batch: boo
  * calls `nudge` (1.4.0). Nothing polls while the app is hidden; it refreshes once on return.
  */
 const POLL_MS = 15_000;
+/** The rows of an inbox that is off or not read yet: one frozen list, so a reader memoizing on rows sees no change. */
+const NO_ROWS = Object.freeze([]) as unknown as InboxRow[];
 
 /**
  * One shared poll of the inbox for every surface on this client. Sign-offs apply optimistically;
@@ -167,7 +169,8 @@ export function createInboxStore(client: PluginClientContext) {
     version: () => version,
     enabled: () => enabled && (data?.enabled ?? true),
     data: () => data,
-    rows: () => (enabled && data?.enabled ? view().rows : []),
+    // One empty list, never a fresh [] per call: readers memoize on it (Catch up's deck re-dealt every render).
+    rows: () => (enabled && data?.enabled ? view().rows : NO_ROWS),
     /** The Overseer's own row: never in rows, never counted (1.4.0-beta.0). */
     overseer: () => view().overseer,
     offlineSince: () => offlineSince,

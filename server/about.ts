@@ -16,6 +16,7 @@ import { messageSender, senderLabel, workItems } from "../shared/message-sender"
 import type { AiJobs } from "./ai-jobs";
 import { githubApi, type GithubApi } from "./github-api";
 import { isLoaded, type LoadSignals } from "../shared/agent-load";
+import { cacheAge } from "../shared/cache-age";
 
 
 /** Bounds on what goes into one overview prompt. */
@@ -329,7 +330,7 @@ export class AboutService {
     const after = await this.deps.store.read();
     const failure = after.failures[workspaceId];
     // Inside a failure's back-off a read of inputs only refreshes links, so it isn't "pending".
-    const mayWrite = opts.refresh || !(failure && this.now() - failure.at < ABOUT_RETRY_MS);
+    const mayWrite = opts.refresh || !(failure && cacheAge(this.now(), failure.at) < ABOUT_RETRY_MS);
     const pending = this.inflight.has(workspaceId) || (this.collecting.has(workspaceId) && !!mayWrite);
     const record = currentSummary(after.entries[workspaceId]);
     const found = this.found.get(workspaceId);

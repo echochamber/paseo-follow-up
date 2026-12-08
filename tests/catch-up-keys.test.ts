@@ -61,7 +61,7 @@ test("keys never fire while typing, except More context's ask; ⌘↵ follows th
   assert.equal(catchUpKey(press("j", { meta: true }), idle), null, "⌘J is the browser's");
   assert.deepEqual(catchUpKey(press("B"), idle), { action: "pick", arg: "B" });
   assert.equal(catchUpKey(press("B", { shift: true }), idle), null);
-  assert.deepEqual(catchUpKey(press("J", { shift: true }), idle), { action: "skip-workspace" }, "⇧J skips the workspace");
+  assert.equal(catchUpKey(press("J", { shift: true }), idle), null, "⇧J is no key: Skip workspace is gone (2.7.1)");
   assert.deepEqual(catchUpKey(press("j"), idle), { action: "skip" }, "J skips the card");
   assert.equal(catchUpKey(press("J", { shift: true }), typing), null);
   assert.deepEqual(catchUpKey(press("2"), { ...idle, moreOpen: true }), { action: "chip", arg: "2" });
@@ -87,7 +87,7 @@ test("Home's own keys are off while Catch up shows: its list isn't mounted and /
   const screen = await readFile(join(ROOT, "client/catch-up.tsx"), "utf8");
   assert.match(screen, /\{MODE\.keysHint\(finished\)\}/, "the hint line is MODE.keysHint");
   assert.equal(MODE.keysHint(true), "S keys · X leave", "the hint line names the sheet and Leave keys");
-  for (const label of ["Leave ${MODE.name} (X)", "Back (K or ←)", "Later (L)", "Open chat (O)", "More context (M)", "${skipCardHint(noun)} (J or →)", "${skipWorkspaceHint(wsLeft)} (⇧J)", "Close the keys (S)"]) assert.ok(screen.includes(label), `tooltip ${label}`);
+  for (const label of ["Leave ${MODE.name} (X)", "Back (K or ←)", "Later (L)", "Open chat (O)", "More context (M)", "${skipCardHint(noun)} (J or →)", "Close the keys (S)"]) assert.ok(screen.includes(label), `tooltip ${label}`);
 });
 
 test("the keys read as this platform spells them: ⌘ on a Mac, Ctrl elsewhere, as Send's own hint does", () => {
@@ -101,4 +101,28 @@ test("R lands on the card on screen, not the top of the queue", async () => {
   const screen = await readFile(join(ROOT, "client/catch-up.tsx"), "utf8");
   assert.match(screen, /dataSet: here \? \{ catchUpHere: "1" \}/, "the rail marks the card on screen");
   assert.match(screen, /\[data-catch-up-rail\] \[data-catch-up-here\]/, "R focuses that mark");
+});
+
+// Invariant 308 (every-catch-up-key-acts): the keys sheet (S) lists only keys that act. Every CATCH_UP_KEYS action has
+// a case in the screen's key handler, and a case gives up only when the control it presses isn't there (or the host
+// lacks what the sheet already filters on, `needs`), never on a deck count. 2026-12-07: ⇧J (Skip workspace) was
+// listed, but since Catch up deals one card per Needs-you row its case returned on `wsLeft < 2` every time.
+test("the keys sheet lists only keys that act: each action has a case, and no case is a no-op by construction", async () => {
+  const screen = await readFile(join(ROOT, "client/catch-up.tsx"), "utf8");
+  const start = screen.indexOf("switch (hit.action) {");
+  assert.ok(start > 0, "the screen's key handler switches on hit.action");
+  // The switch's body, to its matching brace.
+  let depth = 0, end = start;
+  for (let i = screen.indexOf("{", start); i < screen.length; i++) { if (screen[i] === "{") depth++; else if (screen[i] === "}" && --depth === 0) { end = i; break; } }
+  const body = screen.slice(start, end);
+  const parts = body.split(/\n\s*case "/).slice(1).map(p => ({ actions: [p.slice(0, p.indexOf('"')), ...[...p.matchAll(/case "([\w-]+)"/g)].map(m => m[1])], code: p }));
+  const handled = new Set(parts.flatMap(p => p.actions));
+  const listed = new Set(CATCH_UP_KEYS.map(k => k.action));
+  for (const a of listed) assert.ok(handled.has(a), `${a} is on the keys sheet but the screen's handler has no case for it`);
+  for (const a of handled) assert.ok(listed.has(a as never) || a === "rail-down", `the handler's ${a} isn't on the keys sheet`);
+  // Every early return in a case tests a control the case looked up (or the host's dictation, which `needs` filters).
+  const allowed = /^!(?:click\(|[a-z]\w*$|hostDictation\(\)$)/;
+  for (const p of parts) for (const m of p.code.matchAll(/if \((.+?)\) return;/g)) {
+    assert.match(m[1].trim(), allowed, `${p.actions[0]} returns on ${m[1]}: a listed key must act whenever its control is on the card`);
+  }
 });

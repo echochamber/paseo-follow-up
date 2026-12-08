@@ -168,3 +168,20 @@ export function runCardAction(item: Pick<RowMenuItem, "action">, c: CardMenuTarg
     default: return Promise.resolve(false);
   }
 }
+
+/** What a resource row's … menu acts on (client/view-r.tsx): the view's own handlers, each the page's path. */
+export type ResourceMenuTarget = { title: string; details: () => void; copy: () => Promise<unknown>; pin: () => void; unpin: () => void };
+
+/**
+ * A resource row's … menu (invariant 287): the same runAction as a row's. Pin and Unpin are usePinResource's, the
+ * page's buttons and link_item / unlink_item's path; they toast for themselves.
+ */
+export function runResourceAction(item: Pick<RowMenuItem, "action">, r: ResourceMenuTarget): Promise<boolean> {
+  switch (item.action) {
+    case "resource_details": return runAction({ label: "Details", run: async () => r.details(), success: null });
+    case "resource_copy": return runAction({ label: "Copy link", run: () => r.copy(), success: "Link copied", failure: "Couldn't copy the link" });
+    case "resource_pin": return runAction({ label: "Pin", run: async () => r.pin(), success: null });
+    case "resource_unpin": return runAction({ label: "Unpin", run: async () => r.unpin(), success: null });
+    default: return Promise.resolve(false);
+  }
+}

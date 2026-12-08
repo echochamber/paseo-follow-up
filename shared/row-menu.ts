@@ -24,7 +24,7 @@ export function laterChoices(now: Date, t: Tr = english): [LaterChoice, string][
 export const ROW_ACTIONS = {
   later: { tool: "snooze" },
   bring_back: { tool: "inbox_act", note: "action: \"unsnooze\"." },
-  sign_off: { tool: "sign_off" },
+  sign_off: { tool: "read" },
   later_ws: { tool: "snooze_workspace" },
   bring_back_ws: { tool: "snooze_workspace", note: "bring_back=true." },
   answer: { exempt: "Opens the question card; sending the answer is answer_question." },
@@ -50,6 +50,11 @@ export const ROW_ACTIONS = {
   card_keep: { tool: "card_action", note: "action: \"keep\" or \"unkeep\"; an agent can also keep it current by showing it again." },
   card_remove: { tool: "card_action", note: "action: \"remove\", and \"undo\" for its Undo; the card's own agent removes with show_card remove: true." },
   settings: { exempt: "Navigation: opens Follow-up's settings and changes nothing." },
+  // A resource row's … menu in the workspace view (client/view-r.tsx, invariant 287): the row itself opens the resource.
+  resource_details: { exempt: "Navigation: shows the resource's page (who pinned it and why) and changes nothing; link_items gives agents the same." },
+  resource_copy: { exempt: "Copies the resource's link to the clipboard and changes nothing." },
+  resource_pin: { tool: "set_linked_items", note: "action: \"add\"; the workspace's own agents pin with link_item, the same LinkedItems.link." },
+  resource_unpin: { tool: "set_linked_items", note: "action: \"remove\"; the workspace's own agents unpin with unlink_item. A spec is unpinned with set_workspace_spec remove, as the page's Unpin does." },
 } as const satisfies Record<string, { tool: string; note?: string } | { exempt: string }>;
 export type RowActionId = keyof typeof ROW_ACTIONS;
 
@@ -212,12 +217,14 @@ export function rowMenu(input: RowMenuInput): RowMenuSection[] {
 
   // 3. What Follow-up itself is stuck on, only when it applies.
   const send = needs.find(i => i.kind === "send" && !i.blocker);
+  const finish = needs.find(i => i.kind === "finish" && !i.blocker);
   const retry = needs.find(i => i.kind === "retry" && !i.exhausted);
   const hold = needs.some(i => i.kind === "hold");
   const askAgain = w && doneCheckLine(w) ? w.doneCheckResult?.batchId : undefined;
   add("fix", w ? [
     hold && { key: "clear_hold", action: "clear_hold", label: "Resume follow-up", icon: "Play" },
     send?.kind === "send" && { key: `send_repairs:${send.batchId}`, action: "send_repairs", label: `Send ${send.what}`, icon: "Send", arg: send.batchId },
+    finish?.kind === "finish" && { key: `send_repairs:${finish.batchId}`, action: "send_repairs", label: "Ask to finish", icon: "ListChecks", arg: finish.batchId },
     retry?.kind === "retry" && { key: `retry_batch:${retry.batchId}`, action: "retry_batch", label: "Retry", icon: "RotateCcw", arg: retry.batchId },
     !!askAgain && { key: `retry_batch:${askAgain}`, action: "retry_batch", label: "Ask to finish again", icon: "RotateCcw", arg: askAgain },
   ] : []);

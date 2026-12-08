@@ -15,14 +15,27 @@ type Handler = { command?: string; [key: string]: unknown };
 type Group = { hooks?: Handler[]; [key: string]: unknown };
 type Settings = { hooks?: Record<string, Group[]>; [key: string]: unknown };
 const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
-export function reconcileHooks(settings: Settings, script: string | null): Settings {
+/**
+ * The script's path as the hook command spells it. Under the home dir it starts from $HOME: settings files are often
+ * shared between machines (a dotfiles repo), and an absolute /home/<user> path would run nothing for any other user
+ * and be rewritten on every machine's start. Anywhere else (a PASEO_HOME outside the home dir) it stays absolute.
+ * The one spelling: Codex's hook check (server/codex-hooks.ts readCodexHooks) finds Follow-up's hooks by it.
+ */
+export function shellPath(script: string, home: string = homedir()): string {
+  if (!inside(home, script)) return quote(script);
+  return '"$HOME"/' + quote(relative(home, script));
+}
+export function reconcileHooks(settings: Settings, script: string | null, home: string = homedir()): Settings {
   const next = structuredClone(settings);
   next.hooks ??= {};
   for (const [event, groups] of Object.entries(next.hooks)) {
     next.hooks[event] = groups.map(group => ({ ...group, hooks: group.hooks?.filter(hook => !HOOK_MARKERS.some(marker => hook.command?.endsWith(marker))) })).filter(group => !group.hooks || group.hooks.length > 0);
     if (!next.hooks[event].length) delete next.hooks[event];
   }
-  if (script) for (const event of events) (next.hooks[event] ??= []).push({ hooks: [{ type: "command", command: `if [ -f ${quote(script)} ]; then node ${quote(script)}; fi ${HOOK_MARKER}`, timeout: 10 }] });
+  if (script) {
+    const path = shellPath(script, home);
+    for (const event of events) (next.hooks[event] ??= []).push({ hooks: [{ type: "command", command: `if [ -f ${path} ]; then node ${path}; fi ${HOOK_MARKER}`, timeout: 10 }] });
+  }
   return next;
 }
 /** Follow-up's own files (plugin data dir), never the user's: a plain temp file + rename is right here. */

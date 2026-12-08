@@ -28,7 +28,7 @@ import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
-import { openHome, homeRow } from "./ui-home.mjs";
+import { openHome, homeRow, CATCH_UP_ENTRY } from "./ui-home.mjs";
 import { harness } from "./harness.mjs";
 import { assertNoRealNames } from "./real-names.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
@@ -223,7 +223,7 @@ try {
   page.setDefaultTimeout(30000);
   await page.clock.setFixedTime(VIEW_TIME);
   await openHome(page, { origin, serverId });
-  const catchUp = visible(page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }));
+  const catchUp = visible(page.getByRole("button", { name: CATCH_UP_ENTRY }));
   await catchUp.waitFor();
   await visible(page.getByText("Ask about any workspace or agent")).waitFor({ timeout: 60000 });
   await page.waitForTimeout(1500); // fonts, avatars and the first PR chips settle before the first frame

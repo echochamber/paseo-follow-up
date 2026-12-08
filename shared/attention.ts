@@ -7,7 +7,8 @@ import { deliveryStatus } from "./queue";
 import { sentence } from "./errors";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, statusKnown, summary, type Task, type Status } from "./model";
 import type { ListBatch as Batch, ListPr as Pr, ListWorkspace as Workspace } from "./list";
-import { BASELINE_REASON, backlogOnly, STALE_REASON, MAIN_WAIT, NO_PROGRESS_CAP, QUIET_WAIT, holdsQueue, mainWait, personPart, stuckBatch } from "./send-decision";
+import { BASELINE_REASON, backlogOnly, MAIN_CLOSED_FINISH, MAIN_CLOSED_SEND, STALE_REASON, MAIN_WAIT, NO_PROGRESS_CAP, QUIET_WAIT, holdsQueue, mainWait, personPart, reviewAsks, stuckBatch } from "./send-decision";
+import { mainClosed } from "./main-closed";
 import { waitingOn, workingLine } from "./task-status";
 import { owedTask } from "./task-view";
 import { taskDue } from "./task-due";
@@ -17,9 +18,11 @@ import { orderedStacks, prLink, settledForDisplay, type PrLink } from "./present
 import { downstackScan, githubApproved, graphiteReady, isGithubFlow, mergeBlockers, prActionBlocks } from "./pr-actions";
 import { configuredReviewers, noReviewers, reviewersAsk, suggestedReviewers } from "./reviewers";
 import { developerMerges, maintainersWait, whoMerges } from "./pr-workflow";
-import { awaitingSend, isOpen as questionOpen, questionState, type QuestionState } from "./questions";
+import { isOpen as questionOpen, questionState, type QuestionState } from "./questions";
 import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
+import { flagFate, sectionOf, type InboxRow } from "./inbox";
 import { alertLive, alertNeedKey, alertOrder, type Alert } from "./alerts";
+import { fixHandled, shownTone } from "./overview-waits";
 
 /** One colour language for the stack bar, rail nodes and overview bars. */
 export type PrTone = "merged" | "approved" | "danger" | "warning" | "pending" | "draft" | "closed" | "unknown";
@@ -38,7 +41,7 @@ export function prTone(pr: Pr): PrTone {
 /** PRs that still need repairs from the agent: conflicts, required checks or review feedback. */
 export function needsRepair(pr: Pr): boolean {
   const s = pr.snapshot;
-  return !pr.error && !!s?.complete && s.state === "OPEN" && !s.draft && (s.conflict || !!s.failedChecks?.length || !!s.threads?.length || s.reviewDecision === "CHANGES_REQUESTED");
+  return !pr.error && !!s?.complete && s.state === "OPEN" && !s.draft && (s.conflict || !!s.failedChecks?.length || reviewAsks(s));
 }
 
 /**
@@ -74,12 +77,12 @@ export function stackOrder<P extends Pr>(prs: readonly P[]): P[] {
 
 export type Segment = { key: string; number: number; stack: string; tone: PrTone };
 /** The header bar: one segment per PR in active stacks, or every PR once everything has settled. */
-export function stackBar(w: Pick<Workspace, "prs">): { segments: Segment[]; merged: number; closed: number; total: number } {
+export function stackBar(w: Workspace, now = Date.now()): { segments: Segment[]; merged: number; closed: number; total: number } {
   const stacks = orderedStacks(w.prs);
   const active = stacks.filter(s => !s.prs.every(settledForDisplay));
   const shown = (active.length ? active : stacks).flatMap(s => stackOrder(s.prs));
   return {
-    segments: shown.map(p => ({ key: p.key, number: p.number, stack: p.stack, tone: prTone(p) })),
+    segments: shown.map(p => ({ key: p.key, number: p.number, stack: p.stack, tone: shownTone(p, w, now) })),
     merged: shown.filter(p => p.snapshot?.state === "MERGED").length,
     closed: shown.filter(p => p.snapshot?.state === "CLOSED").length,
     total: shown.length,
@@ -180,8 +183,14 @@ type NeedItemBase =
    * re-review (the PR sheet's reviewers). Send to agent hands it back (retryTask, the retry_batch tool).
    */
   | { kind: "person"; key: string; taskKey: string; prKey: string | null; review: boolean; /** Only part of the task (Batch.waitingOn): the agent goes on with the rest. */ part: boolean; title: string; detail: string }
-  /** `finish`: the Done check. It never auto-sends, so it always waits on you. */
-  | { kind: "send"; key: string; batchId: string; title: string; tasks: string[]; /** "2 repairs": what the message holds, in the developer's words (send-words). */ what: string; blocker: string | null; finish?: true;
+  /**
+   * The Done check (invariant 291, a-done-check-is-never-a-send): its own kind, never a `send`, so no surface can count
+   * or word it as "Send N tasks". It never auto-sends, so it always waits on you; Ask to finish sends it. `detail` says
+   * what that does when the main agent is closed (it opens it again).
+   */
+  | { kind: "finish"; key: string; batchId: string; title: string; detail: string | null; blocker: string | null }
+  | { kind: "send"; key: string; batchId: string; title: string; tasks: string[]; /** "2 repairs": what the message holds, in the developer's words (send-words). */ what: string; blocker: string | null;
+    /** What Send does that the title doesn't say: it opens a closed main agent again (MAIN_CLOSED_SEND). */ detail?: string;
     /** The PRs its repairs are about: Follow-up's own PR-event brief for one of them folds into this row (shared/needs-block.ts). */ prKeys?: string[];
     /** Only the backlog Auto-send found when it turned on (invariant 203): Home folds these into one line (invariant 249). */ backlog?: true }
   | { kind: "question"; key: string; questionId: string; title: string; detail: string; state: QuestionState; big: string | null }
@@ -196,7 +205,7 @@ type NeedItemBase =
    * button's last failure, shown on the row until the plugin clears the item.
    */
   | { kind: "alert"; key: string; source: string; alertKey: string; severity: "warning" | "critical"; label: string | null; failed: string | null; agentId: string | null; title: string; detail: string }
-  | { kind: "answer"; key: string; questionId: string; title: string; detail: string; waiting?: "copied" | "in-chat" }
+  | { kind: "answer"; key: string; questionId: string; title: string; detail: string }
   | { kind: "check"; key: string; actionId: string; title: string; detail: string }
   /** A forward or report to an agent that didn't go out (Workspace.undelivered): Retry or Cancel its queue item. */
   | { kind: "message"; key: string; itemId: string; title: string; detail: string }
@@ -256,6 +265,79 @@ export function activeNeeds(w: Workspace, now = Date.now()): NeedItem[] {
   return workspaceSnoozed(w, items, now) ? [] : items;
 }
 
+/** What `eligibleNeeds` reads of an inbox row: whose it is, whether it is in Later and what its open brief links. */
+export type ParkingRow = { agentId: string; workspaceId: string | null; needs: { since: string } | null; snooze: { at: string } | null; brief?: { state: string; questionIds?: string[] } | null };
+
+/**
+ * one-eligibility-for-needs-you (invariant 300, #570): what a workspace asks of the developer in Needs you right now.
+ * Home, the sidebar, Catch up's deck (the client's and the worker's `catch_up_deck`) all read this one rule, so a
+ * question is never dropped by one surface and dealt by another. It is `activeNeeds` (the workspace's own Later) less
+ * what an agent's Later put off:
+ * - the main agent's row in Later carries the workspace's items, so they wait with it, except a question asked after
+ *   that Later was set: a new ask is news, and it shows on its own (the parked items stay parked);
+ * - another root agent's row in Later puts off the questions its open brief links, and nothing else.
+ * A question that waits for one Later is never dealt through another row's brief: a brief that links it is no card of
+ * its own (`rowCards`). The workspace view still lists every open item, as before, under its own Later line.
+ */
+export function eligibleNeeds(w: Workspace, rows: readonly ParkingRow[], now = Date.now(), all: NeedItem[] = needsYou(w, now)): NeedItem[] {
+  // `all`: the workspace's needsYou, when the caller already has it (a-check-costs-linear-in-its-workspace: one pass).
+  const items = workspaceSnoozed(w, all, now) ? [] : all;
+  if (!items.length) return items;
+  const later = rows.filter(r => r.workspaceId === w.id && r.needs && r.snooze);
+  if (!later.length) return items;
+  const askedAt = new Map(w.questions.map(q => [q.id, Date.parse(q.askedAt)]));
+  const parked = new Set<string>();
+  let mainSince: number | null = null;
+  for (const r of later) {
+    if (r.agentId === w.mainAgentId) mainSince = Date.parse(r.snooze!.at);
+    if (r.brief?.state === "open") for (const id of r.brief.questionIds ?? []) parked.add(id);
+  }
+  return items.filter(i => {
+    if (i.kind === "question" && parked.has(i.questionId)) return false;
+    if (mainSince === null) return true;
+    return i.kind === "question" && (askedAt.get(i.questionId) ?? -Infinity) > mainSince;
+  });
+}
+
+/**
+ * The questions another root agent's own Needs-you row carries (invariant 300): its open brief links them, it shows in
+ * Needs you (flagged, not in Later, not dropped or Older), and the main agent's brief doesn't link them. That row is
+ * the one that shows and deals them, so a question is one row and one card: the workspace's row (or the main agent's)
+ * carries every other eligible item. Keyed by agent id.
+ */
+export function carriedQuestions(w: Workspace, rows: readonly InboxRow[], now = Date.now(), items: readonly NeedItem[] = eligibleNeeds(w, rows, now)): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  const eligible = new Set(items.flatMap(i => i.kind === "question" ? [i.questionId] : []));
+  if (!eligible.size) return out;
+  const mine = rows.filter(r => r.workspaceId === w.id);
+  const main = mine.find(r => r.agentId === w.mainAgentId);
+  const mainLinks = new Set(main?.brief?.state === "open" && sectionOf(main, now) === "needs" ? main.brief.questionIds ?? [] : []);
+  const taken = new Set<string>();
+  for (const r of mine) {
+    if (r.agentId === w.mainAgentId || r.brief?.state !== "open" || sectionOf(r, now) !== "needs" || flagFate(r, now) !== "show") continue;
+    const ids = (r.brief.questionIds ?? []).filter(id => eligible.has(id) && !mainLinks.has(id) && !taken.has(id));
+    if (!ids.length) continue;
+    ids.forEach(id => taken.add(id));
+    out.set(r.agentId, new Set(ids));
+  }
+  return out;
+}
+
+/**
+ * The workspace's eligible items less the questions another root agent's row carries (`carriedQuestions`), from one
+ * `needsYou` run (`all`, returned too), so a pass over a workspace builds its items once.
+ */
+export function workspaceNeeds(w: Workspace, rows: readonly InboxRow[], now = Date.now()): { all: NeedItem[]; items: NeedItem[]; carried: Map<string, NeedItem[]> } {
+  const all = needsYou(w, now);
+  const items = eligibleNeeds(w, rows, now, all);
+  const by = carriedQuestions(w, rows, now, items);
+  if (!by.size) return { all, items, carried: new Map() };
+  const owner = new Map([...by].flatMap(([agentId, ids]) => [...ids].map(id => [id, agentId] as const)));
+  const carried = new Map<string, NeedItem[]>();
+  for (const i of items) if (i.kind === "question" && owner.has(i.questionId)) carried.set(owner.get(i.questionId)!, [...carried.get(owner.get(i.questionId)!) ?? [], i]);
+  return { all, items: items.filter(i => !(i.kind === "question" && owner.has(i.questionId))), carried };
+}
+
 /**
  * Whether a PR asks the developer to add reviewers. The one predicate for Needs you's reviewers item and the inbox's
  * "Add reviewers" flag (server/inbox.ts followUpEvents), so the two never disagree: an open, non-draft PR with no
@@ -275,7 +357,7 @@ export function asksForReviewers(pr: Pr, w: Pick<Workspace, "prActions">): boole
  * - capped, person: the task's fingerprint (what GitHub shows for it) and why it is held.
  * - send: the batch and its tasks' fingerprints (a new batch, or a task added or changed).
  * - decision: the task's revision and ask. hold: the pause's reason. check: the action and its result.
- * - answer: the delivery state and the answer (failed again after a Retry, copied then put in chat).
+ * - answer: the delivery state and the answer (failed again after a Retry).
  * - message: the queue item and its state (queued past the stuck mark, then failed).
  * A question never needs a print: its dismissal closes it (server/questions.ts dismissQuestion).
  */
@@ -284,7 +366,7 @@ export function dismissPrint(i: NeedItem, w: Workspace): string {
     case "hold": return `${w.hold ?? ""}`;
     case "retry": { const b = w.batches.find(b => b.id === i.batchId); return `${i.batchId}|${b?.state ?? ""}|${b?.attempts ?? 0}|${b?.result ?? ""}`; }
     case "capped": case "person": { const h = (w.heldTasks ?? []).find(h => h.task.key === i.taskKey); return `${i.taskKey}|${h?.task.fingerprint ?? ""}|${i.detail}`; }
-    case "send": { const b = w.batches.find(b => b.id === i.batchId); return `${i.batchId}|${(b?.tasks ?? []).map(t => `${t.key}:${t.fingerprint}`).sort().join(",")}`; }
+    case "send": case "finish": { const b = w.batches.find(b => b.id === i.batchId); return `${i.batchId}|${(b?.tasks ?? []).map(t => `${t.key}:${t.fingerprint}`).sort().join(",")}`; }
     // An outside ask is keyed by when it was asked too: Remove hides that ask, and a re-ask (new askedAt) comes back.
     case "question": { const q = isOutsideId(i.questionId) ? outsideQuestions(w).find(q => q.id === i.questionId) : undefined; return q ? `${i.questionId}|${q.askedAt}` : i.questionId; }
     case "stuck": return `${i.key}|${i.detail}`;
@@ -377,13 +459,6 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   for (const m of w.undelivered ?? [])
     items.push({ kind: "message", key: `message:${m.id}`, itemId: m.id, title: `A message to ${m.agentTitle?.trim() || "an agent"} didn't go out`,
       detail: m.state === "failed" ? deliveryStatus({ state: "failed", reason: m.reason }).detail : `${m.reason ? `${sentence(m.reason)} ` : ""}Follow-up keeps retrying; Retry tries now, Cancel drops it.` });
-  // Copied or put in the agent's chat: the developer's to send, so it stays here until it is
-  // (an-answer-leaves-needs-you-only-when-delivered, shared/questions.ts awaitingSend).
-  for (const q of questions.filter(awaitingSend)) {
-    const inChat = q.answer!.delivery.state === "in-chat";
-    items.push({ kind: "answer", key: `answer:${q.id}`, questionId: q.id, waiting: inChat ? "in-chat" : "copied", title: `Your ${q.id} answer isn't sent yet`,
-      detail: inChat ? "It's in the agent's chat. Send it there, or from here." : "You copied it. Paste it into the agent's chat, or send it from here." });
-  }
   // An answer delivered to the agent that its owner's file still shows open after the agent's next turn: back once for
   // that delivery, with Send again (server/outside-answers.ts comebacks).
   for (const q of outside.filter(q => q.outside.comeback && q.answer?.delivery.state === "sent" && !q.outside.answeredThere))
@@ -401,8 +476,9 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   const idleWait = (b: Batch) => view?.batch.id === b.id && view.phase === "queued" && view.waitingOn === "you" && !w.hold && !w.goneAgent && !w.dormant;
   for (const b of pendingSends(w).filter(b => completionCheck(b) ? !w.completion : !w.enable_auto_sends || idleWait(b))) {
     items.push(completionCheck(b)
-      ? { kind: "send", key: `send:${b.id}`, batchId: b.id, tasks: b.tasks.map(t => t.title), what: sendItems(b.tasks), blocker: sendBlocker(w, b), title: FINISH_LINE, finish: true }
+      ? { kind: "finish", key: `send:${b.id}`, batchId: b.id, blocker: sendBlocker(w, b), title: FINISH_LINE, detail: mainClosed(w) ? MAIN_CLOSED_FINISH : null }
       : { kind: "send", key: `send:${b.id}`, batchId: b.id, tasks: b.tasks.map(t => t.title), what: sendItems(b.tasks), blocker: sendBlocker(w, b),
+      ...(mainClosed(w) ? { detail: MAIN_CLOSED_SEND } : {}),
       prKeys: [...new Set(b.tasks.flatMap(t => t.target.includes("#") ? [t.target] : []))],
       // Say it once: the tasks are rows in Tasks; the send item says only why it waits on you, and its button how many.
       ...(w.enable_auto_sends && w.sendWait !== "stale" && w.sendWait !== "unloaded" && backlogOnly(w, b) ? { backlog: true as const } : {}),
@@ -476,7 +552,8 @@ export function heldMerges(w: Workspace, now = Date.now()): { pr: Pr; by: Pr; li
   return out;
 }
 
-export type HeadlinePart = { text: string; tone?: "warning" | "danger" | "success" };
+/** `landed`: on the PR count part only, how many of its PRs merged or closed (a header leaves out a count of 0). */
+export type HeadlinePart = { text: string; tone?: "warning" | "danger" | "success"; landed?: number };
 /**
  * Where a set of PRs stands, merged and closed both counted as done (`closed-prs-are-settled`): "2 of 6 PRs merged,
  * 1 closed", "All 3 PRs closed", "4 PRs merged, 2 closed". `noun` false drops "PRs" for a stack row ("2 of 6 merged").
@@ -505,7 +582,7 @@ export function doneFoldWords(merged: number, closed: number): { show: string; h
  * section and its overview say one number, `one-needs-you-count`); a count also shows beside Done then.
  */
 export function headline(w: Workspace, now = Date.now(), needs?: number): HeadlinePart[] {
-  const bar = stackBar(w);
+  const bar = stackBar(w, now);
   const parts: HeadlinePart[] = [];
   const state = summary(w, now);
   const needPart = (n: number): HeadlinePart[] => n ? [{ text: `${n} need${n === 1 ? "s" : ""} you`, tone: "warning" }] : [];
@@ -516,12 +593,13 @@ export function headline(w: Workspace, now = Date.now(), needs?: number): Headli
     return unconfirmed.length ? [{ text: done("merged"), tone: "success" }, { text: `deploy unconfirmed for ${unconfirmedRefs(unconfirmed)}`, tone: "warning" }, ...needPart(needs ?? 0)]
       : [{ text: done("shipped"), tone: "success" }, ...needPart(needs ?? 0)];
   }
-  parts.push({ text: bar.total ? prCountText(bar) : "No PRs registered yet" });
+  parts.push(bar.total ? { text: prCountText(bar), landed: bar.merged + bar.closed } : { text: "No PRs registered yet" });
   parts.push(...needPart(needs ?? needsYou(w, now).length));
   // A PR whose only open condition waits on a person (a-human-only-outcome-is-a-human-item) isn't the agent's to fix.
   const personOnly = (p: Pr) => !p.snapshot?.conflict && !p.snapshot?.failedChecks?.length && !!w.heldTasks?.some(h => h.held === "person" && h.task.target === p.key);
-  const repair = w.prs.filter(p => needsRepair(p) && !personOnly(p)).length;
-  if (repair) parts.push({ text: `${repair} to fix`, tone: "danger" });
+  const repair = w.prs.filter(p => needsRepair(p) && !personOnly(p));
+  // Red only when one of them is in nobody's hands (shared/overview-waits.ts fixHandled, invariant 295).
+  if (repair.length) parts.push({ text: `${repair.length} to fix`, ...(repair.some(p => !fixHandled(p, w, now)) ? { tone: "danger" as const } : {}) });
   return parts;
 }
 

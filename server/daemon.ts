@@ -1,6 +1,6 @@
 import type { OutsideRuns } from "./outside-runs";
 import type { OutsideRun } from "../shared/outside-run";
-import { daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "./daemon-url.mjs";
+import { daemonAuth, daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "./daemon-url.mjs";
 import { imageSupport, imagesLeftOff } from "./image-support";
 import { taskAgentStates, waitedAgent } from "../shared/task-status";
 import { settleWithin, type Deadline } from "./teardown";
@@ -42,6 +42,7 @@ import type { TurnTimeline } from "./turn-timeline";
 import { PASEO_UNREACHABLE, PROBE_MS, deliveryReceipt } from "../shared/queue";
 import type { Delivered } from "./message-queue";
 import { paseoShowsLive } from "../shared/reopen";
+import { cacheAge } from "../shared/cache-age";
 type RecoveryAgentOptions = Partial<PluginBeforeRequests["agent.create"]["config"]> & { workspaceId: string; labels: Record<string, string>; idempotencyKey: string; env: Record<string, string>; /** Paseo 0.16 (features.backgroundAgents): no tab, no notification, no sidebar row. */ background?: boolean };
 
 /**
@@ -118,16 +119,23 @@ let beforeSend: (agentId: string, messageId: string, by?: string) => Promise<voi
 export function onBeforeSend(note: typeof beforeSend): void { beforeSend = note; }
 let stopped = false;
 export function clientEntry(): string { return createRequire(process.argv[1]).resolve(["@getpaseo", "client", "internal", "daemon-client"].join("/")); }
-export async function daemonOptions(): Promise<Record<string, unknown>> {
+/** The daemon passwords: an explicit one from the environment, else the legacy file as a fallback behind the local credential. */
+export async function daemonPasswords(): Promise<{ password?: string; fallback?: string }> {
   let password = process.env.PASEO_PASSWORD;
   if (!password && process.env.PASEO_PASSWORD_FILE) password = (await readFile(process.env.PASEO_PASSWORD_FILE, "utf8")).trim();
-  if (!password && paseoHome === join(homedir(), ".paseo")) password = await readFile(join(homedir(), "paseo-hub/secrets/daemon-password"), "utf8").then(s => s.trim()).catch(() => undefined);
+  if (password) return { password };
+  if (paseoHome !== join(homedir(), ".paseo")) return {};
+  const fallback = await readFile(join(homedir(), "paseo-hub/secrets/daemon-password"), "utf8").then(s => s.trim()).catch(() => undefined);
+  return fallback ? { fallback } : {};
+}
+export async function daemonOptions(): Promise<Record<string, unknown>> {
+  const { password, fallback } = await daemonPasswords();
   let url = process.env.PASEO_DAEMON_URL;
   if (!url) {
     const config = JSON.parse(await readFile(join(paseoHome, "config.json"), "utf8"));
     url = daemonUrl(config);
   }
-  return { url, clientId: "follow-up-worker", clientType: "cli", reconnect: { enabled: false }, connectTimeoutMs: 10_000, suppressSendErrors: true, ...(password ? { password } : {}) };
+  return { url, clientId: "follow-up-worker", clientType: "cli", reconnect: { enabled: false }, connectTimeoutMs: 10_000, suppressSendErrors: true, ...daemonAuth(paseoHome, url, password, fallback) };
 }
 /**
  * Every daemon call the worker makes, on the worker's one shared connection (a-running-worker-holds-one-daemon-connection).
@@ -190,7 +198,7 @@ export function sharedDaemon(open: () => Promise<Daemon> = openDaemon, o: { maxM
     if (current && now() - current.opened >= maxMs) { current.retired = true; const old = current; current = null; settle(old); }
     if (!current) {
       // Paseo was down a moment ago: this call fails as the last try did, without a socket of its own.
-      if (failed && now() - failed.at < gapMs()) { daemonGate.refused++; throw failed.error; }
+      if (failed && cacheAge(now(), failed.at) < gapMs()) { daemonGate.refused++; throw failed.error; }
       const client = open().then(c => { if (stopped) { void c.close().catch(() => undefined); throw new Error("Follow-up is stopping"); } clients.add(c); logged = null; failed = null; if (lost) { lost = false; reopened(); } return c; });
       const entry: Shared = { client, opened: now(), users: 0, retired: false };
       current = entry;
@@ -357,7 +365,7 @@ const originCache = new Map<string, { at: number; value: Promise<string | null> 
 export function checkoutRepo(path: string | null | undefined, ttlMs = 3_600_000): Promise<string | null> {
   if (!path) return Promise.resolve(null);
   const hit = originCache.get(path);
-  if (hit && Date.now() - hit.at < ttlMs) return hit.value;
+  if (hit && cacheAge(Date.now(), hit.at) < ttlMs) return hit.value;
   const value = new Promise<string | null>(resolve => execFile("git", ["-C", path, "remote", "get-url", "origin"], { timeout: 5_000 }, (error, stdout) => resolve(error ? null : githubRepoOf(String(stdout)))));
   originCache.set(path, { at: Date.now(), value });
   return value;
@@ -495,7 +503,7 @@ export class PaseoGateway implements Gateway {
           scans.push({ row, agent, repo, ...(kept ? { kept } : {}) });
           continue;
         }
-        if (!cached || cached.messageAt !== agent.lastUserMessageAt || this.dirty.has(agent.id) || (cached.history.error && now >= cached.retryAt) || (["running", "initializing"].includes(agent.status) && now - cached.at >= 15_000)) scans.push({ row, agent, repo });
+        if (!cached || cached.messageAt !== agent.lastUserMessageAt || this.dirty.has(agent.id) || (cached.history.error && now >= cached.retryAt) || (["running", "initializing"].includes(agent.status) && cacheAge(now, cached.at) >= 15_000)) scans.push({ row, agent, repo });
       }
       discovered.push(row);
     }

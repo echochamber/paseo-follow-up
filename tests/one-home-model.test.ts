@@ -27,7 +27,7 @@ test("one-home-model-per-change: four mounted consumers share one model, built o
   const inbox = store({ rows: () => [] });
   const paseo = store({ all: () => [], get: () => undefined });
   const priorities: never[] = []; const compass = {}; const context = {}; const usage = { resources: null };
-  const extras = store({ view: () => DEFAULT_HOME_VIEW, sort: () => "attention", sidebarSort: () => "attention", priorities: () => priorities, overseer: () => null, usage: () => usage, queue: () => ({ needs: [] }), compass: () => compass, context: () => context, alerts: () => [] });
+  const extras = store({ view: () => DEFAULT_HOME_VIEW, sort: () => "attention", sidebarSort: () => "attention", active: () => ({ home: "any", sidebar: "any" }), priorities: () => priorities, overseer: () => null, usage: () => usage, queue: () => ({ needs: [] }), compass: () => compass, context: () => context, alerts: () => [] });
   const sources = { inbox, live, paseo, extras } as never;
   const seen: unknown[][] = [[], [], [], []];
   // Home, Catch up, the sidebar view and the sidebar item's badge, each its own component, as in the app.

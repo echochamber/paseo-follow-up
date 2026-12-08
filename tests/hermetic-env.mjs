@@ -4,3 +4,47 @@
 for (const key of Object.keys(process.env)) if (/^(FOLLOW_UP_|FOLLOW_UP_|PASEO_)/.test(key)) delete process.env[key];
 // Every Store write is also validated whole and compared with the per-workspace validation it uses in the worker.
 process.env.FOLLOW_UP_STORE_FULL_VALIDATION = "1";
+// A file's run ends when its tests end (docs/testing.md, tests/test-run-ends.test.ts). 2026-12-06: three render tests
+// failed before their unmount and the views they left mounted kept their timers, so their files never exited and CI's
+// verify sat for 4 h 20 min. Once every test in the file has finished, anything still keeping it alive past a grace
+// is a leak: say so and exit failed. The grace is 2 min: some files (rpc-ack, rpc-cached) wind down for over a minute
+// on main, and still end on their own. Node's --test-force-exit was tried and dropped: it cancels markdown.test.ts's
+// async tests. The timer is unref'd, so a file that exits on its own never waits for it.
+export const LEAK_GRACE_MS = Number(process.env.TEST_LEAK_GRACE_MS ?? 120_000);
+if (process.env.NODE_TEST_CONTEXT?.startsWith("child")) {
+  const { after } = await import("node:test");
+  after(() => {
+    setTimeout(() => {
+      process.stderr.write(`[tests] every test in this file finished ${LEAK_GRACE_MS / 1000} s ago, but something still keeps it running (a view left mounted, a timer, a socket): failing instead of hanging. Unmount in a finally.\n`);
+      process.exit(1);
+    }, LEAK_GRACE_MS).unref();
+  });
+}
+// A test run never outlives its launcher (invariant 296, tests/test-run-ends.test.ts). 2026-12-06: systemd-oomd killed
+// all of Paseo with ~260 tsx processes alive (an esbuild each). A kill no handler sees (SIGKILL from an agent's tool
+// timeout or the OOM killer) on `npm test` or `tsx --test` left node's test runner orphaned, and it went on through
+// every remaining file. In a normal run every launcher above (npm, sh, tsx, the runner for a file) outlives what it
+// started, so an ancestor that is gone means this run was killed: the runner stops through its own SIGTERM path, which
+// ends its files, and a file exits. The walk stops below the session leader (an agent's shell, a terminal) and pid 1,
+// and a pid is matched with its start time, so a reused pid is still gone. Linux /proc only; elsewhere nothing runs.
+{
+  const { readFileSync } = await import("node:fs");
+  const stat = pid => {
+    try { const s = readFileSync(`/proc/${pid}/stat`, "utf8"); const f = s.slice(s.lastIndexOf(")") + 2).split(" "); return { ppid: Number(f[1]), session: Number(f[3]), start: f[19] }; }
+    catch { return null; }
+  };
+  const ancestors = [];
+  const self = stat(process.pid);
+  for (let pid = process.ppid; self && pid > 1 && pid !== self.session && ancestors.length < 16;) {
+    const s = stat(pid); if (!s) break;
+    ancestors.push({ pid, start: s.start }); pid = s.ppid;
+  }
+  if (ancestors.length) setInterval(() => {
+    const gone = ancestors.find(a => stat(a.pid)?.start !== a.start);
+    if (!gone) return;
+    process.stderr.write(`[tests] the process that started this run (pid ${gone.pid}) is gone, so this run was killed: stopping instead of running on as an orphan.\n`);
+    if (process.env.NODE_TEST_CONTEXT?.startsWith("child")) process.exit(1);
+    process.kill(process.pid, "SIGTERM");
+    setTimeout(() => process.exit(1), 5_000).unref();
+  }, 1_000).unref();
+}

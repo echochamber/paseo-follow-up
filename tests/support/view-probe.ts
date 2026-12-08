@@ -17,7 +17,7 @@ export type ViewProbe = {
   /** Every text field's onChangeText, by its accessibility label. */
   inputs: { label?: string; onChangeText?: (text: string) => void }[];
   /** Every pressable's onPress, by its accessibility label (latest render last). */
-  presses?: { label?: string; onPress?: (e?: unknown) => void }[];
+  presses?: { label?: string; onPress?: (e?: unknown) => void; style?: { opacity?: number } }[];
   /** When set: every Icon's name, and how many system spinners (ActivityIndicator) were drawn. */
   icons?: string[]; spinners?: number;
 };
@@ -47,11 +47,11 @@ const pass = p => R.createElement(R.Fragment, null, typeof p.children === "funct
 const statics = new Set(["prototype", "$$typeof", "defaultProps", "displayName", "contextType", "contextTypes", "childContextTypes", "getDerivedStateFromProps", "propTypes", "compare", "render", "type", "then"]);
 const deep = new Proxy(function Stub() {}, { get: (_t, k) => typeof k === "symbol" || statics.has(k) ? undefined : deep, construct: () => deep,
   apply: (_t, _self, args) => args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) && args.length <= 2 ? pass(args[0]) : deep });
-const View = R.forwardRef((p, _ref) => { probe().views++; if (p.onLayout) probe().layouts.push({ testID: p.testID, onLayout: p.onLayout }); return pass(p); });
+const View = R.forwardRef((p, _ref) => { probe().views++; if (p.onLayout) probe().layouts.push({ testID: p.testID, onLayout: p.onLayout }); if (p.onMouseEnter && probe().hovers) probe().hovers.push({ testID: p.testID, onMouseEnter: p.onMouseEnter, onMouseLeave: p.onMouseLeave }); return pass(p); });
 const Text = p => { probe().texts++; return pass(p); };
 const TextInput = R.forwardRef((p, _ref) => { probe().inputs.push({ label: p.accessibilityLabel ?? p.placeholder, onChangeText: p.onChangeText }); return null; });
 const FlatList = p => R.createElement(R.Fragment, null, ...(p.data ?? []).map((item, index) => R.createElement(R.Fragment, { key: p.keyExtractor ? p.keyExtractor(item, index) : index }, p.renderItem({ item, index }))));
-const Pressable = R.forwardRef((p, _ref) => { const pr = probe(); if (pr.presses && (p.onPress || p.onLongPress || p.onHoverIn)) pr.presses.push({ label: p.accessibilityLabel, onPress: p.onPress, onLongPress: p.onLongPress, onHoverIn: p.onHoverIn }); return R.createElement(R.Fragment, null, typeof p.children === "function" ? p.children({}) : p.children ?? null); });
+const Pressable = R.forwardRef((p, _ref) => { const pr = probe(); if (pr.presses && (p.onPress || p.onLongPress || p.onHoverIn)) pr.presses.push({ label: p.accessibilityLabel, onPress: p.onPress, onLongPress: p.onLongPress, onHoverIn: p.onHoverIn, style: typeof p.style === "function" ? p.style({ pressed: false }) : p.style }); return R.createElement(R.Fragment, null, typeof p.children === "function" ? p.children({}) : p.children ?? null); });
 // One caller per contract, as the real hook: a fresh one per render re-runs every effect that depends on it (an agent card's
 // saved-turn read then loops forever).
 const rpcCallers = new Map();

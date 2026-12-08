@@ -24,8 +24,10 @@ import { classify, compactionOnly, finishedReply, turnPrompt, type Sources } fro
 import { isCompactCommand } from "../shared/status";
 import { STALE_BRIEF } from "../shared/errors";
 import type { Question } from "../shared/questions";
-import { askExpired, briefAnswer, briefAsks, briefAnswers, briefOrigin, briefQuestionsEvent, briefStep, pickBrief, shouldReopen, validPick, type Brief, type BriefEvent, type BriefKind, type BriefSources, type NeedsYouRecord, type PrState } from "../shared/brief";
+import { askExpired, briefAnswer, briefReply, briefAsks, briefAnswers, briefOrigin, briefQuestionsEvent, briefStep, pickBrief, shouldReopen, validPick, wholeBrief, type Brief, type BriefEvent, type BriefKind, type BriefSources, type NeedsYouRecord, type PrState } from "../shared/brief";
 import { OTHER_LABEL, isOther } from "../shared/questions";
+import { foldPointerBrief } from "../shared/needs-block";
+import { cacheAge } from "../shared/cache-age";
 // The brief answer texts live with the brief (shared, so the status invariants build the same message).
 export { briefAnswer, briefAnswers } from "../shared/brief";
 
@@ -148,7 +150,7 @@ export class InboxStore {
     Object.freeze(entries); Object.freeze(next);
     const lastSeenOnly = top.length === 1 && top[0] === "lastSeen" && !changes.fields.has("entries");
     // A lastSeen-only change rides a write that is already waiting, else waits for LAST_SEEN_WRITE_MS.
-    if (lastSeenOnly && !this.persist.queued && this.written && this.now() - this.written.at < LAST_SEEN_WRITE_MS) { this.unsaved = next; return; }
+    if (lastSeenOnly && !this.persist.queued && this.written && cacheAge(this.now(), this.written.at) < LAST_SEEN_WRITE_MS) { this.unsaved = next; return; }
     this.unsaved = next; this.persist.set(next);
     if (this.writeMs <= 0) await this.persist.flush();
   }
@@ -271,8 +273,20 @@ export type BriefHost = {
   prs?(agentId: string): Promise<PrState[]>;
   /** The tracked workspace the agent is main in, for PR moves and questions. */
   workspaceId?(agentId: string): Promise<string | null>;
+  /** Which of these stored questions are settled, and how (invariant 300): a pick on one is refused. */
+  settledQuestions?(workspaceId: string, ids: string[]): Promise<ReadonlyMap<string, "answered" | "removed" | "closed">>;
   /** A brief collapsed; its decisions stored as questions may need settling. */
   settled?(agentId: string, brief: Brief): Promise<void>;
+  /**
+   * The developer's message left these linked questions' card open (invariant 280); empty when it picked. The worker
+   * keeps the still-open ones for this turn's end check (`hook-state/replied-<agent>.json`).
+   */
+  replied?(agentId: string, questionIds: string[]): Promise<void>;
+  /**
+   * The developer's message that started this agent's turn (invariant 292): a question's pick it carries (Put in chat
+   * or Copy, then sent) answers that question now, not at the turn's end.
+   */
+  sentByDeveloper?(agentId: string, text: string): Promise<void>;
 };
 /** Sends one message to the brief's agent. */
 export type Send = (text: string, messageId: string) => Promise<void>;
@@ -394,6 +408,13 @@ export class Inbox {
     if (event.type === "create" && e.goneAt) return;
     const result = briefStep(e.brief, event, at);
     if (result.brief === e.brief) return;
+    // Invariant 280: a card the agent's record_answer settled (its question, or "card") takes its row's finish flag
+    // with it, since no developer message follows to clear it. Done and the card's Reply send one, which does.
+    if (e.brief?.state === "open" && result.brief?.state !== "open" && (event.type === "reply" || event.type === "questions") && e.needs) {
+      const reasons = e.needs.reasons.filter(r => r.reason !== "finished");
+      e.needs = reasons.length ? { reasons, since: reasons.map(r => r.at).sort()[0]! } : null;
+      if (!e.needs) e.snooze = null;
+    }
     e.brief = result.brief;
     for (const b of result.appends) appends.push({ agentId, brief: b });
     if (event.type === "create" && event.flagged) state.briefOrigins = [...state.briefOrigins, { at, origin: briefOrigin(event.content.source) }].slice(-BRIEF_ORIGINS_MAX);
@@ -402,12 +423,15 @@ export class Inbox {
   private async flush(appends: { agentId: string; brief: Brief }[]): Promise<void> {
     for (const { agentId, brief } of appends) {
       await this.o.briefs?.sink(agentId, brief).catch(() => undefined);
+      // Invariant 280: a settled card leaves the turn-end note (a no-op unless one is kept for this agent).
+      if (brief.state !== "open") await this.o.briefs?.replied?.(agentId, []).catch(() => undefined);
       if (brief.state !== "open" && brief.questionIds.length) await this.o.briefs?.settled?.(agentId, brief).catch(() => undefined);
     }
   }
 
   /** The current turn per agent, from turn starts, so a needs_you call is matched to the turn it was made in. */
-  private turns = new Map<string, { turnId: string | null; at: number }>();
+  /** Each running root turn: its id, when it started, and `asked`: the developer's own message started it (invariant 281). */
+  private turns = new Map<string, { turnId: string | null; at: number; asked?: boolean }>();
   private async previousBriefAt(agentId: string): Promise<number | null> {
     const at = (await this.store.snapshot()).entries[agentId]?.brief?.at;
     const ms = at ? Date.parse(at) : NaN;
@@ -482,9 +506,19 @@ export class Inbox {
     // continuation after compaction or a schedule start a turn but leave the card open: its questions still are.
     // A developer's /compact asks for a compaction, not an answer: the ask stays open (a-compaction-is-not-a-finish).
     const answers = sender === "tom" && !isCompactCommand(prompt.message?.text);
+    if (answers) this.turns.set(agent.id, { turnId: turnId ?? null, at, asked: true });
     const brief: BriefEvent = answers ? { type: "message", text: prompt.message?.text ?? null } : { type: "turn_start" };
     // A turn runs only once Paseo has unarchived the agent, so its start reopens an archived row (shared/reopen.ts).
     await this.apply([...await this.reopening(root.rootId, true), { agentId: root.rootId, event: { type: "message", from: answers ? "tom" : "automation" }, brief: () => brief }]);
+    if (answers && prompt.message?.text) await this.o.briefs?.sentByDeveloper?.(agent.id, prompt.message.text).catch(() => undefined);
+    // Invariant 280: the developer wrote while the card's stored questions are open, and the words picked nothing. Only
+    // the agent can tell whether they answered; the worker notes it so this turn's end can name what is still open.
+    if (answers && this.o.briefs?.replied) {
+      const b = (await this.store.snapshot()).entries[root.rootId]?.brief;
+      // A card without stored questions is named as "card" (record_answer id "card").
+      const asks = b?.state === "open" && b.kind !== "done" && b.kind !== "error" && b.kind !== "paused" && b.kind !== "permission";
+      if (b) await this.o.briefs.replied(root.rootId, !asks ? [] : b.questionIds.length ? b.questionIds : ["card"]).catch(() => undefined);
+    }
   }
 
   async turnEnded(agent: { id: string; workspaceId: string | null; parentAgentId?: string | null }, outcome: { kind: "completed" } | { kind: "failed"; error: { message: string } } | { kind: "canceled"; reason: string }, turnId: string | null): Promise<void> {
@@ -505,6 +539,9 @@ export class Inbox {
     }
     // After a plugin reload mid-turn the turn start is lost; anything stated since the previous brief belongs to this turn.
     const turnAt = this.turns.get(agent.id)?.at ?? null;
+    // A turn the developer started (their own message): its declared Done is an update, not silence (invariant 281).
+    // Unknown after a reload, so it stays quiet: an agent's own follow-up turns never raise one.
+    const asked = !!this.turns.get(agent.id)?.asked;
     const since = turnAt ?? await this.previousBriefAt(root.rootId);
     this.turns.delete(agent.id);
     const stated = await this.sources(agent.id, since, turnId);
@@ -522,7 +559,7 @@ export class Inbox {
       const quiet = finishIsQuiet(stated.agent?.kind ?? null, status);
       // The ask replaces the reply's last line as the reason's detail (§4); the fallback keeps the old detail.
       const brief = await this.creator(root.rootId, turnId, "", "finished", stated, !quiet || stated.agent?.kind === "done", quiet);
-      await this.apply([{ agentId: root.rootId, event: { type: "turn_end", outcome: "completed", detail: reply?.text ? lastLine(reply.text) : "", delegated: root.delegated, quiet, ...(stated.agent?.kind === "done" ? { done: true } : {}) }, brief }]);
+      await this.apply([{ agentId: root.rootId, event: { type: "turn_end", outcome: "completed", detail: reply?.text ? lastLine(reply.text) : "", delegated: root.delegated, quiet, ...(stated.agent?.kind === "done" ? { done: true, ...(asked ? { asked: true } : {}) } : {}) }, brief }]);
     } else if (outcome.kind === "failed") {
       const message = outcome.error.message || "Turn failed";
       await this.apply([{ agentId: root.rootId, event: { type: "turn_end", outcome: "failed", detail: one(message) }, brief: await this.creator(root.rootId, turnId, "", "error", { ...stated, error: { message } }) }]);
@@ -695,7 +732,7 @@ export class Inbox {
    * recorded answer instead of sending it twice. The messageId is derived from it, so Paseo's own receipts also make a
    * resend a no-op.
    */
-  async briefAction(agentId: string, input: { briefId: string; decisionId?: string; choice?: string; words?: string; choices?: { decisionId: string; choice: string; words?: string }[]; move?: "retry" | "done"; answerId?: string; images?: ImageRef[] }, actor: Actor = DEVELOPER): Promise<Brief> {
+  async briefAction(agentId: string, input: { briefId: string; decisionId?: string; choice?: string; words?: string; choices?: { decisionId: string; choice: string; words?: string }[]; move?: "retry" | "done"; answerId?: string; images?: ImageRef[]; reply?: string }, actor: Actor = DEVELOPER): Promise<Brief> {
     const state = await this.store.snapshot();
     const b = state.entries[agentId]?.brief;
     // The same answer again (Retry after a lost reply, a double click): what was recorded, and delivery resumed if it had failed.
@@ -706,10 +743,26 @@ export class Inbox {
     }
     if (!b || b.id !== input.briefId) throw new Error(STALE_BRIEF.replaced);
     if (b.state !== "open") throw new Error(STALE_BRIEF.answered);
+    // one-eligibility-for-needs-you (invariant 300): a pick is checked against the worker's own store when it arrives,
+    // so a screen that drew a decision whose question was answered or removed since (or past its bounded history)
+    // sends nothing.
+    const picked = [input.decisionId, ...(input.choices ?? []).map(c => c.decisionId)].filter((id): id is string => !!id && b.questionIds.includes(id));
+    if (picked.length && b.workspaceId && this.o.briefs?.settledQuestions) {
+      const settled = await this.o.briefs.settledQuestions(b.workspaceId, picked);
+      const [id, how] = [...settled][0] ?? [];
+      if (id) throw new Error(`${id} was already ${how}, so nothing was sent. Reload to see the card as it is now.`);
+    }
     let text: string; let event: BriefEvent;
     if (input.move === "retry") {
       if (b.kind !== "error") throw new Error("Only a failed turn can be retried from its brief.");
-      text = "Retry the turn that failed. Pick up from the last step that finished."; event = { type: "message", text: null };
+      text = "Retry the turn that failed. Pick up from the last step that finished."; event = { type: "retry" };
+    } else if (input.reply !== undefined) {
+      // Invariant 280: the card's Reply settles it as "You replied" and sends the words tied to it. A card that asks a
+      // stored question takes its words as that question's answer (Something else), so the two never disagree.
+      if (b.kind === "done") throw new Error("This card asks nothing to reply to.");
+      if (b.questionIds.length) throw new Error(`This card asks ${b.questionIds.join(", ")}: answer it with Something else and your words.`);
+      if (!input.reply.trim()) throw new Error("Write your reply first.");
+      text = briefReply(b.ask, input.reply); event = { type: "reply" };
     } else if (input.move === "done") {
       if (b.kind !== "action") throw new Error("Only an Action brief can be marked done. Answer a decision with its options.");
       text = `Done: ${b.ask}`; event = { type: "done" };
@@ -1074,8 +1127,30 @@ export class Inbox {
   }
 
   /**
-   * One-time repair (1.4.0-beta.25): an agent's current card that a non-developer turn collapsed while its questions are
-   * still open comes back open, in the inbox and in the chat (the timeline item is re-appended with the same id).
+   * record_answer with id "card" (invariant 280): the agent says the developer's chat message answered its own open
+   * card, so the card reads "You replied" (the developer's words; the agent only recorded them). Nothing is sent: the
+   * agent already has the message. A card that asks stored questions is answered through them (record_answer Qn).
+   */
+  async recordReply(agentId: string): Promise<Brief> {
+    const b = (await this.store.snapshot()).entries[agentId]?.brief;
+    if (!b || b.state !== "open" || b.kind === "done") throw new Error("You have no open card to record an answer on. record_answer with id \"card\" settles your own open needs_you card after the developer answered it in chat.");
+    if (b.questionIds.length) throw new Error(`Your card asks ${b.questionIds.join(", ")}: call record_answer with that question's id instead.`);
+    const appends: { agentId: string; brief: Brief }[] = [];
+    const at = this.iso();
+    await this.store.mutate(s => {
+      this.step(s, agentId, { type: "reply" }, at, appends);
+      const brief = s.entries[agentId]?.brief;
+      if (brief?.id === b.id && brief.state !== "open") { brief.answeredBy = "developer"; for (const a of appends) if (a.brief.id === b.id) a.brief.answeredBy = "developer"; }
+    });
+    await this.flush(appends);
+    await this.o.briefs?.replied?.(agentId, []).catch(() => undefined);
+    return (await this.store.snapshot()).entries[agentId]?.brief ?? b;
+  }
+
+  /**
+   * One-time repair (1.4.0-beta.25, again in 2.7 for invariant 280): an agent's current card that a non-developer turn,
+   * or any message ("You replied"), collapsed while its questions are still open comes back open, in the inbox and in
+   * the chat (the timeline item is re-appended with the same id).
    * Only cards collapsed in the last week; `openQuestions` says which of an agent's linked questions are open.
    */
   async reopenCollapsed(openQuestions: (agentId: string, ids: string[]) => Promise<ReadonlySet<string>>): Promise<string[]> {
@@ -1084,7 +1159,7 @@ export class Inbox {
     for (const [agentId, e] of Object.entries(state.entries)) {
       const b = e?.brief;
       if (!b || b.state === "open" || !b.questionIds.length || !b.outcomeAt || this.now() - Date.parse(b.outcomeAt) > 7 * 86_400_000) continue;
-      if (shouldReopen(b, await openQuestions(agentId, b.questionIds).catch(() => new Set<string>()), false)) due.push(agentId);
+      if (shouldReopen(b, await openQuestions(agentId, b.questionIds).catch(() => new Set<string>()))) due.push(agentId);
     }
     const appends: { agentId: string; brief: Brief }[] = [];
     if (due.length) await this.store.mutate(s => {
@@ -1093,6 +1168,28 @@ export class Inbox {
         if (!b || b.state === "open") continue;
         const reopened: Brief = { ...b, state: "open", outcome: null, outcomeAt: null };
         s.entries[agentId]!.brief = reopened; appends.push({ agentId, brief: reopened });
+      }
+    });
+    await this.flush(appends);
+    return appends.map(a => a.agentId);
+  }
+
+  /**
+   * One-time repair (invariant 302, a-pointer-ask-is-its-question): an open brief stored before the fold, whose ask only
+   * points at open questions, becomes the questions it points at (`foldPointerBrief`), in the inbox and in the chat
+   * (the timeline item is re-appended with the same id). `questionsOf` gives the questions of the brief's workspace.
+   * Decided on the frozen snapshot; nothing is drafted when no brief is a pointer.
+   */
+  async foldPointers(questionsOf: (agentId: string, workspaceId: string | null) => readonly Question[] | undefined): Promise<string[]> {
+    const snap = await this.store.snapshot();
+    const fold = (agentId: string, b: Brief | null | undefined) => { const qs = b ? questionsOf(agentId, b.workspaceId ?? null) : undefined; return b && qs ? foldPointerBrief(wholeBrief(b), qs) : null; };
+    const due = Object.entries(snap.entries).filter(([agentId, e]) => fold(agentId, e?.brief));
+    if (!due.length) return [];
+    const appends: { agentId: string; brief: Brief }[] = [];
+    await this.store.mutate(s => {
+      for (const [agentId] of due) {
+        const folded = fold(agentId, s.entries[agentId]?.brief);
+        if (folded) { s.entries[agentId]!.brief = folded; appends.push({ agentId, brief: folded }); }
       }
     });
     await this.flush(appends);
@@ -1158,7 +1255,7 @@ export class Inbox {
     const now = this.now();
     // Stale-while-revalidate: answer from the last directory snapshot and refresh after; the client polls this list, so
     // the next poll carries the fresh one. Only the very first list waits, briefly (tests/rpc-ack.test.ts).
-    if (!this.cache || now - this.cache.at > LIST_FRESH_MS) void this.refreshDirectory().catch(() => undefined);
+    if (!this.cache || cacheAge(now, this.cache.at) > LIST_FRESH_MS) void this.refreshDirectory().catch(() => undefined);
     if (!this.cache) await Promise.race([this.directoryRefresh?.catch(() => undefined), new Promise(r => setTimeout(r, this.firstListMs))]);
     if (!this.cache) throw new Error("Paseo's agent list is still loading");
     const { agents, workspaces } = this.cache;
