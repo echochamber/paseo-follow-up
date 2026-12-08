@@ -346,7 +346,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   if (params.view === "log") return <LogView theme={theme} compact={compact} sources={deps.sources} onHome={deps.openHome} onOpen={key => { setSelected(key); deps.openHome(); }} />;
 
   const detail = selected === OVERSEER_KEY && overseer
-    ? <OverseerPane theme={theme} compact={compact} o={overseer} onRow={onSelect} focus={replyFocus} pending={pendingAsk} agentId={overseerStatus?.agentId ?? null} model={overseerStatus?.model ?? null} restartWith={overseerStatus?.restartWith ?? null} configured={overseerStatus?.configured ?? null} deps={deps} navigation={navigation} onBack={compact && !route ? () => setSelected(null) : undefined} />
+    ? <OverseerPane catchUp={deps.openCatchUp && deckSize > 0 ? { count: deckSize, onPress: deps.openCatchUp } : null} theme={theme} compact={compact} o={overseer} onRow={onSelect} focus={replyFocus} pending={pendingAsk} agentId={overseerStatus?.agentId ?? null} model={overseerStatus?.model ?? null} restartWith={overseerStatus?.restartWith ?? null} configured={overseerStatus?.configured ?? null} deps={deps} navigation={navigation} onBack={compact && !route ? () => setSelected(null) : undefined} />
     : current
     ? <DetailPane key={current.key} s={current} model={model} theme={theme} compact={compact} deps={deps} openFull={openFull} signOffNext={signOffNext} ask={ask?.key === current.key ? ask : null} onBack={compact && !route ? () => setSelected(null) : undefined} openAgent={navigation ? agentId => navigation.openAgent({ agentId }) : undefined} navigation={navigation} />
     : <BriefPane theme={theme} compact={compact} pane={pane} brief={brief} catchUp={deps.openCatchUp} deckSize={deckSize} onSelect={key => route ? route(key) : setSelected(key)}
@@ -805,18 +805,18 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
  * Today's message at the top of the Overseer's pane (PR 3 moves it into the Overseer panel): read when its row signal
  * moves, marked read once shown with its dot on (host-scoped, so every device's dot goes).
  */
-function TodayMessage({ theme, compact, deps, navigation, onRow }: { theme: Theme; compact: boolean; deps: HomeDeps; navigation: PluginScreenProps["navigation"]; onRow: (key: string) => void }) {
+function TodayMessage({ theme, compact, deps, navigation, onRow, catchUp }: { theme: Theme; compact: boolean; deps: HomeDeps; navigation: PluginScreenProps["navigation"]; onRow: (key: string) => void; catchUp?: { count: number; onPress: () => void } | null }) {
   const { extras } = deps.sources;
   const day = useSyncExternalStore(extras.subscribe, extras.day, extras.day);
   const { view, regenerate } = useDailyMessage(day?.key ?? "");
   useSeenOnShow(!!day?.dot, useCallback(() => void extras.seenDay(), [extras]));
   if (!view) return null;
   return <View style={{ paddingBottom: 16, marginBottom: 4, borderBottomWidth: 1, borderBottomColor: theme.colors.border }}>
-    <DailyMessageView theme={theme} compact={compact} view={view} regenerate={() => void regenerate()} navigation={navigation} onRow={onRow} onSetup={() => deps.openSettings("brief")} />
+    <DailyMessageView theme={theme} compact={compact} view={view} regenerate={() => void regenerate()} navigation={navigation} onRow={onRow} onSetup={() => deps.openSettings("brief")} catchUp={catchUp} />
   </View>;
 }
 
-function OverseerPane({ theme, compact, o, onRow, focus = 0, pending = null, agentId, model, restartWith, configured, deps, navigation, onBack }: { theme: Theme; compact: boolean; o: OverseerRowState; onRow: (key: string) => void; focus?: number; pending?: string | null; agentId: string | null; model: string | null; restartWith: string | null; configured: string | null; deps: HomeDeps; navigation: PluginScreenProps["navigation"]; onBack?: () => void }) {
+function OverseerPane({ catchUp = null, theme, compact, o, onRow, focus = 0, pending = null, agentId, model, restartWith, configured, deps, navigation, onBack }: { catchUp?: { count: number; onPress: () => void } | null; theme: Theme; compact: boolean; o: OverseerRowState; onRow: (key: string) => void; focus?: number; pending?: string | null; agentId: string | null; model: string | null; restartWith: string | null; configured: string | null; deps: HomeDeps; navigation: PluginScreenProps["navigation"]; onBack?: () => void }) {
   const c = theme.colors; const t = text(c, compact);
   const toast = useToast();
   const { inbox, extras } = deps.sources;
@@ -877,7 +877,7 @@ function OverseerPane({ theme, compact, o, onRow, focus = 0, pending = null, age
   if (o.state === "start") return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
     {header}
     <ScrollView contentContainerStyle={{ padding: compact ? 16 : 20, gap: 12 }}>
-      <TodayMessage theme={theme} compact={compact} deps={deps} navigation={navigation} onRow={onRow} />
+      <TodayMessage theme={theme} compact={compact} deps={deps} navigation={navigation} onRow={onRow} catchUp={catchUp} />
       <Text style={compact ? t.body : [t.body, { fontSize: 15, lineHeight: 22 }]}>One agent that knows every workspace's state. Tell it "the PRs look good, assign reviewers on all" or "tell the SCIM agent to use option B", and it finds the right agent and passes it on.</Text>
       <Text style={t.meta}>It never merges, posts to people or archives. It starts a new workspace only when you say so.{compact ? " It works in its own workspace, which stays off your lists." : ` It runs on ${configured ?? "Claude · Newest Opus"} in its own workspace, which stays off your lists.`} Change the model in Follow-up settings → Agents.</Text>
       <View style={{ flexDirection: "row" }}><Button theme={theme} compact={compact} grow={compact} kind="primary" icon="Play" title="Start the Overseer" loading={starting} onPress={() => void start()} /></View>
@@ -888,7 +888,7 @@ function OverseerPane({ theme, compact, o, onRow, focus = 0, pending = null, age
       <ReplyBox theme={theme} compact={compact} agentName="the Overseer" placeholder={compact ? "Ask or give a task" : "Ask or give a task: “assign reviewers on all ready PRs”"} hint={null} focus={focus} target={{ kind: "overseer" }}
         onSend={async (message, images) => { await agent.handle!.send(message, images?.length ? { images } : undefined); inbox.refresh(); }} />
     </View>}>
-      <TodayMessage theme={theme} compact={compact} deps={deps} navigation={navigation} onRow={onRow} />
+      <TodayMessage theme={theme} compact={compact} deps={deps} navigation={navigation} onRow={onRow} catchUp={catchUp} />
       {o.state === "error" && <Text accessibilityRole="alert" style={[t.body, { color: c.statusDanger }]}>{o.line}</Text>}
       {!!saved && <Text style={t.meta}>{saved}</Text>}
       {turn.error && !shown ? <View style={{ gap: 8, alignItems: "flex-start" }}>

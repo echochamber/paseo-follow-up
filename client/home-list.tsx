@@ -313,12 +313,12 @@ function OverseerRow({ theme, o, selected, touch, stacked = false, pinned = fals
     {stacked ? <View style={{ width: touch ? 18 : 16, alignItems: "center", paddingTop: 2 }}>{icon}</View> : icon}
     {stacked
       ? <View style={{ flex: 1, gap: 2 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={{ color: c.foreground, fontSize: touch ? 14 : 13, fontWeight: "600" }}>Overseer</Text>{o.dot && <DayDot color={c.accent} />}</View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={{ color: c.foreground, fontSize: touch ? 14 : 13, fontWeight: "600" }}>Overseer</Text>{o.dot && <DayDot color={c.foreground} />}</View>
           <Text numberOfLines={2} style={{ color: lineColor, fontSize: touch ? 13 : 12, lineHeight: touch ? 18 : 16 }}>{line}</Text>
         </View>
       : <>
           <Text style={{ color: c.foreground, fontSize: touch ? 14 : 13, fontWeight: "600" }}>Overseer</Text>
-          {o.dot && <DayDot color={c.accent} />}
+          {o.dot && <DayDot color={c.foreground} />}
           <Text numberOfLines={1} style={{ flex: 1, color: lineColor, fontSize: touch ? 13 : 12 }}>{line}</Text>
           {touch && <Icon name="ChevronRight" size={16} color={c.foregroundMuted} />}
         </>}

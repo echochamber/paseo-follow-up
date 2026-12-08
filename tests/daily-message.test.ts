@@ -2,7 +2,7 @@
 // `daily_message`. Every string and number here is invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ACTIONS_MAX, REGENERATE_MIN_MS, TASKS_MAX, buildDailyMessage, cardLine, daySignal, messageHeadline, regenerateGate, validAsks, type AskCandidate, type MessageInput } from "../shared/daily-message";
+import { ACTIONS_MAX, REGENERATE_MIN_MS, TASKS_MAX, buildDailyMessage, cardLine, daySignal, dispatchFor, messageHeadline, regenerateGate, validAsks, type AskCandidate, type MessageInput } from "../shared/daily-message";
 import type { SinceLine } from "../shared/brief-since";
 import type { Workstream } from "../shared/home";
 import type { NobodyNeed } from "../shared/nobody";
@@ -13,7 +13,7 @@ const NOW = Date.parse("2026-03-03T09:02:00Z");
 const row = (key: string, workspaceId: string, patch: Partial<Workstream> = {}) => ({ key, agentId: key, workspaceId, title: key, line: "waits on you", word: "Decision", pr: null, project: null, ...patch }) as Workstream;
 const nobody = (key: string, raisedTo: number | null = 1): NobodyNeed => ({ key, title: "Webhook retries drop events", url: `https://linear.example/${key}`, due: null, raisedTo, at: "2026-03-03T08:12:00Z", reasons: [] }) as NobodyNeed;
 const since = (id: string, warn = false): SinceLine => ({ id, icon: "ArrowUp", warn, head: `${id} raised Low → High`, meta: null, sub: "Export fails", source: id, workspace: null, url: null });
-const base = (patch: Partial<MessageInput> = {}): MessageInput => ({ now: NOW, timeZone: TZ, trigger: "morning", linear: [], merged: [], reviews: [], cleared: { line: null, titles: [] }, needs: [], nobody: [], meetings: null, asks: [], chatLabel: "Slack", sources: ["Linear", "Slack"], readAt: "2026-03-03T09:00:00Z", ...patch });
+const base = (patch: Partial<MessageInput> = {}): MessageInput => ({ now: NOW, timeZone: TZ, trigger: "morning", linear: [], merged: [], reviews: [], cleared: { line: null, titles: [] }, needs: [], others: [], nobody: [], meetings: null, asks: [], chatLabel: "Slack", sources: ["Linear", "Slack"], readAt: "2026-03-03T09:00:00Z", ...patch });
 const cand = (id: string, text: string): AskCandidate => ({ id, where: "DM", who: "Dana", text, at: null, url: `https://chat.example/${id}` });
 
 test("the title is the date and what's in it, never a concept name", () => {
@@ -41,12 +41,37 @@ test("an ask holds only when its quote is in the message, verbatim; the link is 
   assert.equal(validAsks(c, { asks: [{ id: "c1", title: "Take it", quote: "please fix the retry bug" }] }).length, 0);
 });
 
-test("main tasks: Home's order, capped, no workspace twice, an action item's issue not repeated", () => {
-  const m = buildDailyMessage(base({ needs: [row("a1", "w1"), row("a2", "w1"), row("a3", "w2"), row("a4", "w3"), row("a5", "w4")], nobody: [nobody("ACME-9")] }));
-  assert.deepEqual(m.tasks.map(t => t.id), ["a1", "a3", "a4"]);
+test("main tasks never repeat a workspace Needs you lists: issues nobody's on, reviews asked, then other workspaces", () => {
+  const m = buildDailyMessage(base({
+    needs: [row("a1", "w1"), row("a2", "w2")],
+    others: [row("b1", "w1", { group: "running" } as never), row("b2", "w3", { group: "running" } as never), row("b3", "w3", { group: "waiting" } as never), row("b4", "w4", { group: "waiting" } as never)],
+    reviews: [{ title: "Webhook signing", number: 219, repo: "example/api", url: null, author: "Lee" }],
+    nobody: [nobody("ACME-9"), nobody("ACME-12", null)],
+  }));
+  // Both issues are action items already; w1 has a Needs-you row (Catch up covers it); w3 once.
+  assert.deepEqual(m.tasks.map(t => t.id), ["review:example/api#219", "b2", "b4"]);
   assert.equal(m.tasks.length, TASKS_MAX);
-  assert.ok(m.actions!.some(a => a.id === "issue:ACME-9"));
-  assert.ok(!m.tasks.some(t => t.id === "issue:ACME-9"));
+  assert.ok(!m.tasks.some(t => ["a1", "a2", "b1", "b3", "issue:ACME-9", "issue:ACME-12"].includes(t.id)));
+  // A review asked is a task, so Since yesterday doesn't say it again.
+  assert.ok(!m.since.some(l => l.id.startsWith("review:")));
+});
+
+test("main tasks are empty when only Needs-you workspaces are left, so the section hides", () => {
+  const m = buildDailyMessage(base({ needs: [row("a1", "w1"), row("a2", "w2")], others: [row("b1", "w2", { group: "running" } as never)] }));
+  assert.deepEqual(m.tasks, []);
+});
+
+test("the source time reads updated, never read", () => {
+  const m = buildDailyMessage(base());
+  assert.match(cardLine(m, TZ), /updated 09:00/);
+  assert.doesNotMatch(cardLine(m, TZ), /\bread\b/);
+});
+
+test("Open a workspace names the workspace by the ask's short title, not the message's words", () => {
+  const [ask] = validAsks([cand("c1", "can you look at the retry bug before Thursday when you get a moment?")], { asks: [{ id: "c1", title: "Retry bug before Thu", quote: "look at the retry bug" }] });
+  assert.deepEqual(dispatchFor(ask), { source: ask.source, title: "Retry bug before Thu" });
+  const [issue] = buildDailyMessage(base({ nobody: [nobody("ACME-9")] })).actions!;
+  assert.deepEqual(dispatchFor(issue), { source: "ACME-9" });
 });
 
 test("action items are capped", () => {

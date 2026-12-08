@@ -155,14 +155,19 @@ Today's page of the Overseer (`shared/daily-message.ts`, `server/daily-message.t
 Overseer row's line and dot, its chat card, the message on Home's Overseer pane (the Overseer panel from PR 3) and
 `daily_message`.
 
+The order is what to do first, then what happened: Catch up, Action items, Your main tasks, Since yesterday, The day,
+on every surface. Section headers are Paseo's own (Settings' section headers): muted, sentence case, the same on
+desktop and phones.
+
 | Part | What | Built by |
 | --- | --- | --- |
 | Title | The date and what's in it, in code: "Tue, Mar 3 · 2 asks from Slack, ACME-311 raised to Urgent"; nothing: "Nothing new since yesterday". Never a concept name | `messageHeadline` |
-| Since yesterday | The Since block's lines (the queue's changes, what Compass heard), PRs merged since the last workday ended, review requests, rows cleared | the worker's models, no read of its own |
-| Your main tasks | Home's Needs-you order (AI priority when it's on), then issues nobody's on; at most 3, never a workspace twice | `mainTasks` |
-| Action items | At most 5: asks to the developer from the round's chat read (one fast-model pick, each quote checked verbatim against what was read, the link the message's own: `validAsks`), then issues nobody's on. Each has Open a workspace (Dispatch's first action, the same toast and Undo) and ⋯ (the Dispatch dialog); an item with a workspace shows it instead | `askPrompt`, `validAsks`, `issueActions` |
+| Catch up | "Catch up on N that need you" (Catch up's own button) when Needs you lists anything: the workspaces there are Catch up's, not the message's | Home's deck |
+| Action items | At most 5: asks to the developer from the round's chat read (one fast-model pick, each quote checked verbatim against what was read, the link the message's own: `validAsks`), then issues nobody's on. Each has Open a workspace (Dispatch's first action, the same toast and Undo; a chat ask's workspace is named by its short title, `dispatchFor`) and ⋯ (the Dispatch dialog); an item with a workspace shows it instead | `askPrompt`, `validAsks`, `issueActions` |
+| Your main tasks | What Needs you doesn't list: issues nobody's on that aren't action items, reviews asked of the developer, then running or waiting workspaces in Home's order (AI priority when it's on); never a workspace with a Needs-you row, never one twice; at most 3, and no section when none is left | `mainTasks` |
+| Since yesterday | The Since block's lines (the queue's changes, what Compass heard), PRs merged since the last workday ended, rows cleared | the worker's models, no read of its own |
 | The day | The day line, when the morning read kept today's meetings | `dayLine` |
-| Footer | Regenerate · "Read 09:02 · Linear, Slack, GitHub" · Connect more. No source on: "Connect Slack, Linear or your calendar to see asks and changes here." with Set up | `readWords` |
+| Footer | Regenerate · "Updated 09:02 · Linear, Slack, GitHub" (the chat card: "updated 09:02") · Connect more. No source on: "Connect Slack, Linear or your calendar to see asks and changes here." with Set up | `readWords` |
 
 **When.** Once each workday after the sweep time, from the worker's one loop, after the round's reads are back; a
 tight governor makes it wait, still due. And on Regenerate (the footer's button or `regenerate_day`): at most once per
@@ -177,7 +182,8 @@ while the Overseer is loaded (`DayTimeline`, the `BriefTimeline` rule); otherwis
 never by a resume or a poll, and is dropped when the day changes or Cards in chats is off. Not started: no card.
 
 **The row.** The Overseer row (Home and the sidebar view) shows today's title while it is idle or not started, and the
-host accent dot (never amber: amber means needs you) until the developer opens the message on any device
+unread dot in ink (never the accent: green means running or finished in these lists; never amber: amber means needs
+you) until the developer opens the message on any device
 (`seenAt`, host-scoped, `follow.daily-message-seen`). The home feed carries the signal (`day`); on Paseo 0.15 the
 Overseer's 15 s poll reads it. With the dot on, the sidebar's Overseer row opens Home's Overseer pane, where the message
 is; the chat card does the same. Home's Morning brief row is gone; its pane stays until the Overseer panel replaces it.

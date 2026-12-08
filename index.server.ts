@@ -2199,7 +2199,7 @@ export default function contribute(server: PluginServerContext) {
     const reviews = await rankSources.github().then(r => { sources.push("GitHub"); return r; }, e => { if (!(e instanceof SourceOffError)) errors.push(`GitHub: ${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 120)}`); return []; });
     if (kept) sources.push("Calendar");
     return { linear, merged, reviews, cleared: { line: signed.length ? `${signed.length} cleared on their own` : null, titles: signed.map(r => r.title).filter(Boolean).slice(0, 3) as string[] },
-      needs: model.groups.find(g => g.id === "needs")?.items ?? [], nobody: queue?.needs ?? [], meetings: kept?.events ?? null, sources, readAt: sources.length ? new Date(now).toISOString() : null, errors };
+      needs: model.groups.find(g => g.id === "needs")?.items ?? [], others: model.groups.filter(g => g.id === "running" || g.id === "waiting").flatMap(g => g.items), nobody: queue?.needs ?? [], meetings: kept?.events ?? null, sources, readAt: sources.length ? new Date(now).toISOString() : null, errors };
   };
   dailyMessages = new DailyMessages({
     store: dailyMessageStore, clock: briefClock, sweepAt: async () => (await morningBrief!.settings()).sweepAt, ground: dayGround,

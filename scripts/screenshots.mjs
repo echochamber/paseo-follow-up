@@ -12847,7 +12847,9 @@ async function dayMessageShots({ shoot, call, home }) {
     merged: [{ title: "Saved views", number: 205, repo: "example/app", url: "https://github.com/example/app/pull/205", at: new Date(now - 14 * 3600_000).toISOString() }, { title: "Retry jitter", number: 211, repo: "example/app", url: null, at: new Date(now - 12 * 3600_000).toISOString() }],
     reviews: [{ title: "Webhook signing", number: 219, repo: "example/api", author: "Lee", url: "https://github.com/example/api/pull/219" }],
     cleared: { line: "2 cleared on their own", titles: ["Invoice PDFs", "Push settings"] },
-    needs: ws.map((w, i) => ({ key: `ws:${w.id}`, agentId: w.mainAgentId ?? w.id, workspaceId: w.id, title: w.title, line: ["Waiting on your answer to Q1", "Checks failed on #231", "Ready to merge"][i], word: ["Question", "Repair", "Merge"][i], pr: null, project: null })),
+    // The first workspace has a Needs-you row (Catch up covers it, so it is no main task); the others are working.
+    needs: ws.slice(0, 1).map(w => ({ key: `ws:${w.id}`, agentId: w.mainAgentId ?? w.id, workspaceId: w.id, title: w.title, group: "needs", line: "Waiting on your answer to Q1", word: "Question", pr: null, project: null })),
+    others: ws.slice(1).map((w, i) => ({ key: `ws:${w.id}`, agentId: w.mainAgentId ?? w.id, workspaceId: w.id, title: w.title, group: "running", line: ["Fixing the flaky export test", "Waiting on CI for #231"][i] ?? "Working", word: null, pr: null, project: null })),
     nobody: [{ key: "ACME-431", title: "Webhook retries drop events", url: "https://linear.example/ACME-431", due: null, raisedTo: 1, at: new Date(now - 3 * 3600_000).toISOString(), reasons: [] }],
     meetings: [{ title: "Standup", start: new Date(now + 3600_000).toISOString(), end: new Date(now + 5400_000).toISOString(), url: null }, { title: "Design review", start: new Date(now + 5 * 3600_000).toISOString(), end: new Date(now + 6 * 3600_000).toISOString(), url: null }],
     asks: validAsks(cands, { asks: [{ id: "c1", title: "Take the retry bug before Thursday", quote: "take the retry bug" }, { id: "c2", title: "Approve the onboarding copy", quote: "need a yes" }] }),
@@ -12876,6 +12878,15 @@ async function dayMessageShots({ shoot, call, home }) {
     await shoot(`day-message-full-phone-${theme}`, PHONE, theme, pane(PHONE, page => page.getByText("Take the retry bug before Thursday")));
   }
   if (!(await call("follow.daily-message", {})).seenAt) throw new Error("opening the message didn't mark it read");
+  // Open a workspace on a chat ask: Dispatch's toast names the workspace by the ask's short title (dispatchFor).
+  for (const [size, theme, name] of [[DESKTOP, "light", "toast"], [PHONE, "dark", "toast-phone"]]) {
+    await shoot(`day-message-${name}-${theme}`, size, theme, async page => {
+      await pane(size === PHONE ? PHONE : null, p => p.getByText("Take the retry bug before Thursday"))(page);
+      await visible(page.getByRole("button", { name: "Open a workspace for Take the retry bug before Thursday" })).click();
+      await visible(page.getByText(/Start(ing|ed) Take the retry bug before Thursday/)).waitFor({ timeout: 30_000 });
+      await page.waitForTimeout(600);
+    }).catch(e => log(`day-message ${name}: no toast (${e.message.split("\n")[0]})`));
+  }
   // The chat card: Regenerate's first message of the day was appended to the loaded Overseer's chat (DayTimeline).
   for (const [name, size] of [["card", DESKTOP], ["card-phone", PHONE]]) for (const theme of ["light", "dark"]) {
     await shoot(`day-message-${name}-${theme}`, size, theme, async page => {

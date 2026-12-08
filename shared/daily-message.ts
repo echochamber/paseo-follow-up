@@ -78,8 +78,10 @@ export type MessageInput = {
   reviews: readonly ReviewAsk[];
   /** "3 workspaces finished, 2 cleared on their own" material: Home's cleared line and the rows it names. */
   cleared: { line: string | null; titles: string[] };
-  /** Home's Needs-you rows in Home's order (AI priority when it's on). */
+  /** Home's Needs-you rows in Home's order (AI priority when it's on): Catch up covers them, so no main task repeats one. */
   needs: readonly Workstream[];
+  /** Home's rows outside Needs you that are running or waiting, in Home's order: the workspaces a main task can be. */
+  others: readonly Workstream[];
   /** Issues nobody's on (raised, new at Urgent or High). */
   nobody: readonly NobodyNeed[];
   meetings: readonly BriefMeetingInput[] | null;
@@ -94,7 +96,7 @@ export type MessageInput = {
 
 const issueLine = (l: SinceLine): MessageLine => ({ id: `linear:${l.id}`, icon: l.icon, warn: l.warn, title: [l.head, l.sub].filter(Boolean).join(" · "), meta: l.meta, open: l.source ? { kind: "issue", key: l.source, url: l.url } : l.workspace ? { kind: "row", key: `ws:${l.workspace.workspaceId}` } : l.url ? { kind: "url", url: l.url } : null });
 
-/** Since yesterday: Linear's changes, merges, reviews asked of the developer, workspaces that finished. */
+/** Since yesterday: Linear's changes, merges, workspaces that finished (reviews asked are main tasks). */
 export function sinceLines(input: Pick<MessageInput, "linear" | "merged" | "reviews" | "cleared">): MessageLine[] {
   const out: MessageLine[] = input.linear.map(issueLine);
   if (input.merged.length) {
@@ -102,22 +104,33 @@ export function sinceLines(input: Pick<MessageInput, "linear" | "merged" | "revi
     const more = input.merged.length > 2 ? ` and ${input.merged.length - 2} more` : "";
     out.push({ id: "merged", icon: "GitMerge", warn: false, title: `${named}${more} merged`, meta: [...new Set(input.merged.map(p => p.repo))].join(", "), open: input.merged.length === 1 && input.merged[0].url ? { kind: "url", url: input.merged[0].url } : null });
   }
-  for (const r of input.reviews) out.push({ id: `review:${r.repo}#${r.number}`, icon: "Eye", warn: false, title: `${r.author ? `${r.author} asked you` : "You were asked"} to review #${r.number} ${r.title}`, meta: r.repo, open: r.url ? { kind: "url", url: r.url } : null });
   if (input.cleared.line) out.push({ id: "cleared", icon: "CircleCheck", warn: false, title: input.cleared.line, meta: input.cleared.titles.slice(0, 3).join(", ") || null, open: null });
   return out.slice(0, SINCE_MAX);
 }
 
-/** Your main tasks: Home's order, workspaces first, then issues nobody's on; never the same workspace twice. */
-export function mainTasks(needs: readonly Workstream[], nobody: readonly NobodyNeed[]): MainTask[] {
-  const out: MainTask[] = []; const seen = new Set<string>();
-  for (const w of needs) {
+/**
+ * Your main tasks: what to pick up that Needs you doesn't already list (Catch up covers those). Issues nobody's on
+ * that aren't action items, reviews asked of the developer, then workspaces outside Needs you (running or waiting,
+ * in Home's order); never a workspace with a Needs-you row, never one twice. Empty: the section isn't drawn.
+ */
+export function mainTasks(needs: readonly Workstream[], others: readonly Workstream[], nobody: readonly NobodyNeed[], reviews: readonly ReviewAsk[]): MainTask[] {
+  const out: MainTask[] = [];
+  for (const n of nobody) out.push({ id: `issue:${n.key}`, title: `${n.key} ${n.title}`, why: n.raisedTo === 1 ? "Urgent · nobody's on it" : n.raisedTo === 2 ? "High · nobody's on it" : "Nobody's on it", open: { kind: "issue", key: n.key, url: n.url } });
+  for (const r of reviews) out.push({ id: `review:${r.repo}#${r.number}`, title: `Review #${r.number} ${r.title}`, why: [r.author ? `${r.author} asked you` : "Asked of you", r.repo].join(" · "), open: { kind: "url", url: r.url ?? `https://github.com/${r.repo}/pull/${r.number}` } });
+  const seen = new Set(needs.map(w => w.workspaceId ?? w.key));
+  for (const w of others) {
+    if (w.group !== "running" && w.group !== "waiting") continue;
     const id = w.workspaceId ?? w.key;
     if (seen.has(id)) continue;
     seen.add(id);
     out.push({ id: w.key, title: w.title, why: [w.word, w.line].filter(Boolean).join(" · "), open: { kind: "row", key: w.key } });
   }
-  for (const n of nobody) out.push({ id: `issue:${n.key}`, title: `${n.key} ${n.title}`, why: n.raisedTo === 1 ? "Urgent · nobody's on it" : n.raisedTo === 2 ? "High · nobody's on it" : "Nobody's on it", open: { kind: "issue", key: n.key, url: n.url } });
   return out.slice(0, TASKS_MAX);
+}
+
+/** What Open a workspace sends Dispatch: the item's source, and for a chat ask its short title as the workspace's name. */
+export function dispatchFor(a: Pick<ActionItem, "kind" | "source" | "title">): { source: string; title?: string } {
+  return a.kind === "chat" ? { source: a.source, title: a.title.slice(0, 200) } : { source: a.source };
 }
 
 /** Issues nobody's on, as action items (no model: the queue already says why). */
@@ -151,7 +164,7 @@ export function buildDailyMessage(input: MessageInput): DailyMessage {
   const headline = messageHeadline({ ...input, chatAsks: chat.length });
   // An issue that is an action item isn't a main task too, and a main task's workspace isn't an action item's.
   const acted = new Set((actions ?? []).map(a => a.id));
-  const tasks = mainTasks(input.needs, input.nobody.filter(n => !acted.has(`issue:${n.key}`)));
+  const tasks = mainTasks(input.needs, input.others, input.nobody.filter(n => !acted.has(`issue:${n.key}`)), input.reviews);
   return {
     day: z.day, date, headline, title: `${date} · ${headline}`,
     since: sinceLines(input), tasks, actions,
@@ -221,7 +234,7 @@ export function daySignal(message: Pick<DailyMessage, "day" | "title" | "created
 
 /** The chat card's second line: what's inside, counted. */
 export function cardLine(m: Pick<DailyMessage, "since" | "tasks" | "actions" | "readAt">, timeZone: string): string {
-  const read = m.readAt ? `read ${new Date(m.readAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone })}` : "from GitHub and your workspaces";
+  const read = m.readAt ? `updated ${new Date(m.readAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone })}` : "from GitHub and your workspaces";
   return [m.since.length ? `${m.since.length} since yesterday` : null, m.tasks.length ? plural(m.tasks.length, "main task") : null, m.actions?.length ? plural(m.actions.length, "action item") : null, read].filter(Boolean).join(" · ");
 }
 

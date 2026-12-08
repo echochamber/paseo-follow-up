@@ -7,13 +7,14 @@ import { View } from "react-native";
 import { useRpc, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { dailyMessageRpc, dailyMessageSeenRpc, dispatchActionsRpc, dispatchRecordsRpc, dispatchRpc, dispatchUndoRpc, regenerateDayRpc } from "../shared/contracts";
-import { DAY_CARD_KIND, DAY_CARD_VERSION, dayCardSchema, type ActionItem, type DailyMessage, type DayCard, type MessageLine, type MessageOpen } from "../shared/daily-message";
+import { DAY_CARD_KIND, DAY_CARD_VERSION, dayCardSchema, dispatchFor, type ActionItem, type DailyMessage, type DayCard, type MessageLine, type MessageOpen } from "../shared/daily-message";
 import type { DispatchRecord } from "../shared/dispatch";
 import { errorText } from "../shared/errors";
 import { Button, IconButton, text, type Theme } from "./kit";
 import { Pressable, Text } from "./text";
 import { withAlpha } from "./theme";
 import { RichText } from "./rich-text";
+import { CatchUpButton } from "./catch-up";
 import { DayLineView } from "./daily-brief";
 import { openNew } from "./new";
 import { followDispatch } from "./dispatch-toast";
@@ -47,7 +48,7 @@ export function useDailyMessage(revision: string): { view: DayView | null; error
   const regenerate = useCallback(async () => {
     try {
       const r = await regen({});
-      if (r.state === "recent") pushToast("info", `Read ${r.at ? clockOf(r.at, view?.timeZone) : "a moment ago"}. Regenerate again in a few minutes.`);
+      if (r.state === "recent") pushToast("info", `Updated ${r.at ? clockOf(r.at, view?.timeZone) : "a moment ago"}. Regenerate again in a few minutes.`);
       setView(v => v ? { ...v, running: r.state !== "recent" } : v);
     } catch (e) { pushToast("error", errorText(e)); }
   }, [regen, view?.timeZone]);
@@ -57,14 +58,20 @@ export function useDailyMessage(revision: string): { view: DayView | null; error
 
 const clockOf = (iso: string, timeZone?: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(timeZone ? { timeZone } : {}) });
 
+/**
+ * A section header as Paseo's own screens draw one (Settings' `sectionHeaderTitle`, the agent list's date sections):
+ * muted, sentence case, the same on desktop and phones. Never small caps here (the kit's desktop `section` is).
+ */
+export const sectionHead = (c: Theme["colors"]) => ({ color: c.foregroundMuted, fontSize: 13, lineHeight: 18, fontWeight: "500" as const });
+
 function Section({ theme, compact, title, count, open: initial = true, children }: { theme: Theme; compact: boolean; title: string; count?: number; open?: boolean; children: ReactNode }) {
-  const c = theme.colors; const t = text(c, compact);
+  const c = theme.colors;
   const [open, setOpen] = useState(initial);
   return <View style={{ gap: 4 }}>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${title}${count !== undefined ? `, ${count}` : ""}`} onPress={() => setOpen(v => !v)}
       style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 44 : 28 }}>
-      <Text accessibilityRole="header" style={t.section}>{title}</Text>
-      {count !== undefined && <Text style={[t.section, { textTransform: "none" as const }]}>{String(count)}</Text>}
+      <Text accessibilityRole="header" style={sectionHead(c)}>{title}</Text>
+      {count !== undefined && <Text style={[sectionHead(c), { fontVariant: ["tabular-nums"] }]}>{String(count)}</Text>}
       <Icon name={open ? "ChevronDown" : "ChevronRight"} size={12} color={c.foregroundMuted} />
     </Pressable>
     {open && children}
@@ -97,7 +104,7 @@ function ActionRow({ theme, compact, a, first, navigation, onRow }: { theme: The
     try {
       const first = (await readActions({})).actions[0];
       if (!first) { openNew({ source: a.source }); return; }
-      const out = await send({ source: a.source, actionId: first.id }) as { record: DispatchRecord };
+      const out = await send({ ...dispatchFor(a), actionId: first.id }) as { record: DispatchRecord };
       followDispatch(out.record, {
         read: () => readRecords({}) as Promise<{ records: DispatchRecord[] }>,
         undo: dispatchId => undo({ dispatchId }) as Promise<DispatchRecord>,
@@ -134,17 +141,19 @@ function ActionRow({ theme, compact, a, first, navigation, onRow }: { theme: The
 const opener = (open: MessageOpen | null, onRow: (key: string) => void, dispatchOn: boolean): (() => void) | undefined =>
   !open ? undefined : open.kind === "row" ? () => onRow(open.key) : open.kind === "issue" ? (dispatchOn ? () => openNew({ source: open.key }) : open.url ? () => openLinkQuietly(open.url!) : undefined) : () => openLinkQuietly(open.url);
 
-/** The "Read 09:02 · Linear, Slack" footer words; no reads: where it came from instead. */
+/** The "Updated 09:02 · Linear, Slack" footer words; no reads: where it came from instead. */
 export function readWords(m: Pick<DailyMessage, "readAt" | "sources">, timeZone: string): string {
-  return m.readAt ? `Read ${clockOf(m.readAt, timeZone)}${m.sources.length ? ` · ${m.sources.join(", ")}` : ""}` : "From GitHub and your workspaces";
+  return m.readAt ? `Updated ${clockOf(m.readAt, timeZone)}${m.sources.length ? ` · ${m.sources.join(", ")}` : ""}` : "From GitHub and your workspaces";
 }
 
 /**
- * Today's message: date and what's in it, Since yesterday, Your main tasks, Action items, the day, and its footer
- * (Regenerate · when it was read and from what). Zero sources: the card that says what connecting adds.
+ * Today's message: date and what's in it, Catch up on what Needs you lists, then what to do first and what happened:
+ * Action items, Your main tasks, Since yesterday, the day; and its footer (Regenerate · when it was updated and from what). Zero sources: the card that says what connecting adds.
  */
-export function DailyMessageView({ theme, compact, view, regenerate, navigation, onRow, onSetup }: {
+export function DailyMessageView({ theme, compact, view, regenerate, navigation, onRow, onSetup, catchUp }: {
   theme: Theme; compact: boolean; view: DayView; regenerate: () => void; navigation: Nav; onRow: (key: string) => void; onSetup?: () => void;
+  /** "Catch up on N that need you": the workspaces Needs you lists, which Your main tasks leaves out. */
+  catchUp?: { count: number; onPress: () => void } | null;
 }) {
   const c = theme.colors; const t = text(c, compact);
   const dispatchOn = useFeatureOn("dispatch");
@@ -156,18 +165,19 @@ export function DailyMessageView({ theme, compact, view, regenerate, navigation,
   const zero = m.actions === null;
   return <View style={{ gap: compact ? 14 : 16 }}>
     <View style={{ gap: 2 }}>
-      <Text style={t.meta}>{`${m.date} · ${zero ? "from GitHub and your workspaces" : readWords(m, view.timeZone).replace(/^Read/, "read")}`}</Text>
+      <Text style={t.meta}>{`${m.date} · ${zero ? "from GitHub and your workspaces" : readWords(m, view.timeZone).replace(/^Updated/, "updated")}`}</Text>
       <Text accessibilityRole="header" style={t.headline}>{m.headline}</Text>
     </View>
-    {m.since.length > 0 && <Section theme={theme} compact={compact} title="Since yesterday" count={m.since.length}>
-      {m.since.map((l: MessageLine) => <LineRow key={l.id} theme={theme} compact={compact} icon={l.icon} iconColor={l.warn ? c.statusWarning : undefined} title={l.title} meta={l.meta} onPress={opener(l.open, onRow, dispatchOn)} />)}
+    {catchUp && catchUp.count > 0 && <CatchUpButton theme={theme} compact={compact} count={catchUp.count} onPress={catchUp.onPress} />}
+    {!!m.actions?.length && <Section theme={theme} compact={compact} title="Action items" count={m.actions.length}>
+      <View>{m.actions.map((a, i) => <ActionRow key={a.id} theme={theme} compact={compact} a={a} first={i === 0} navigation={navigation} onRow={onRow} />)}</View>
     </Section>}
     {m.tasks.length > 0 && <Section theme={theme} compact={compact} title="Your main tasks" count={m.tasks.length}>
       {m.tasks.map((k, i) => <LineRow key={k.id} theme={theme} compact={compact} title={k.title} meta={k.why || null} onPress={opener(k.open, onRow, dispatchOn)}
         lead={<Text style={[t.meta, { width: 14, textAlign: "right", paddingTop: 1 }]}>{String(i + 1)}</Text>} />)}
     </Section>}
-    {!!m.actions?.length && <Section theme={theme} compact={compact} title="Action items" count={m.actions.length}>
-      <View>{m.actions.map((a, i) => <ActionRow key={a.id} theme={theme} compact={compact} a={a} first={i === 0} navigation={navigation} onRow={onRow} />)}</View>
+    {m.since.length > 0 && <Section theme={theme} compact={compact} title="Since yesterday" count={m.since.length}>
+      {m.since.map((l: MessageLine) => <LineRow key={l.id} theme={theme} compact={compact} icon={l.icon} iconColor={l.warn ? c.statusWarning : undefined} title={l.title} meta={l.meta} onPress={opener(l.open, onRow, dispatchOn)} />)}
     </Section>}
     {m.day_line && <Section theme={theme} compact={compact} title="The day" open={!compact}>
       <DayLineView day={m.day_line} theme={theme} compact={compact} />

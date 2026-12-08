@@ -12,7 +12,7 @@ import { defaultWorkdays, type Clock } from "../shared/linear-queue";
 // Tuesday 2026-03-03.
 const TUE_0700 = Date.parse("2026-03-03T07:00:00Z");
 const CLOCK: Clock = { timeZone: "UTC", workdays: defaultWorkdays("UTC") };
-const ground = (): MessageGround => ({ linear: [], merged: [], reviews: [], cleared: { line: null, titles: [] }, needs: [], nobody: [], meetings: null, sources: [], readAt: null });
+const ground = (): MessageGround => ({ linear: [], merged: [], reviews: [], cleared: { line: null, titles: [] }, needs: [], others: [], nobody: [], meetings: null, sources: [], readAt: null });
 
 async function setup(t: test.TestContext, o: { chat?: ChatRead; pick?: () => Promise<{ asks: { id: string; title: string; quote: string }[] }> } = {}) {
   const dir = await tempDir(t, "daily-message-");

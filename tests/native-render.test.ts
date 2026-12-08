@@ -377,7 +377,7 @@ test("today's message on a phone renders under the phone's rules: the full messa
   const { DailyMessageView, DayCardView } = await import("../client/daily-message");
   const { buildDailyMessage, dayCard } = await import("../shared/daily-message");
   const base = { now: Date.parse("2026-03-03T09:02:00Z"), timeZone: "UTC", trigger: "morning" as const, merged: [{ title: "Saved views", number: 205, repo: "example/app", url: null, at: "2026-03-02T17:40:00Z" }], reviews: [],
-    cleared: { line: null, titles: [] }, needs: [], nobody: [{ key: "ACME-311", title: "Webhook retries drop events", url: null, due: null, raisedTo: 1, at: "2026-03-03T08:12:00Z", reasons: [] }] as never,
+    cleared: { line: null, titles: [] }, needs: [], others: [], nobody: [{ key: "ACME-311", title: "Webhook retries drop events", url: null, due: null, raisedTo: 1, at: "2026-03-03T08:12:00Z", reasons: [] }] as never,
     linear: [], meetings: [{ title: "Standup", start: "2026-03-03T09:30:00Z", url: null }], chatLabel: "Slack", sources: ["Linear", "Slack"], readAt: "2026-03-03T09:00:00Z" };
   const full = buildDailyMessage({ ...base, asks: [{ id: "chat:c1", kind: "chat", title: "Take the retry bug", who: "Dana · DM", quote: "can you take the retry bug?", url: null, source: "can you take the retry bug?", workspace: null }] });
   const zero = buildDailyMessage({ ...base, asks: null, sources: [], readAt: null });
@@ -390,4 +390,32 @@ test("today's message on a phone renders under the phone's rules: the full messa
   }
   const card = await render(createElement(DayCardView, { card: dayCard(full, "UTC"), theme, compact: true, onOpen: () => {} }));
   assert.equal(card.error, null, `the chat card crashed on a phone: ${(card.error as Error)?.message}`);
+});
+
+test("today's message reads what to do first: Action items, Your main tasks, Since yesterday, The day", async () => {
+  const { DailyMessageView } = await import("../client/daily-message");
+  const { buildDailyMessage } = await import("../shared/daily-message");
+  const row = { key: "ws:w9", agentId: "a9", workspaceId: "w9", title: "Saved views", agent: null, project: null, group: "running", tier: null, icon: "Circle", tone: "running", line: "working", word: null, badges: [], pr: null, at: null, readyToArchive: false };
+  const m = buildDailyMessage({ now: Date.parse("2026-03-03T09:02:00Z"), timeZone: "UTC", trigger: "morning", linear: [], reviews: [], needs: [], others: [row] as never,
+    merged: [{ title: "Saved views", number: 205, repo: "example/app", url: null, at: "2026-03-02T17:40:00Z" }], cleared: { line: null, titles: [] }, nobody: [],
+    meetings: [{ title: "Standup", start: "2026-03-03T09:30:00Z", url: null }], chatLabel: "Slack", sources: ["Slack"], readAt: "2026-03-03T09:00:00Z",
+    asks: [{ id: "chat:c1", kind: "chat", title: "Take the retry bug", who: "Dana · DM", quote: "can you take the retry bug?", url: null, source: "can you take the retry bug?", workspace: null }] });
+  for (const compact of [true, false]) {
+    const out = await render(createElement(DailyMessageView, { theme, compact, view: { message: m, running: false, timeZone: "UTC", lastRegenAt: null }, regenerate: () => {}, navigation: null, onRow: () => {} }));
+    assert.equal(out.error, null);
+    const heads = out.r!.root.findAll(n => typeof n.type === "string" && n.props.accessibilityRole === "header" && typeof n.props.children === "string").map(n => n.props.children as string);
+    assert.deepEqual(heads.filter(h => ["Action items", "Your main tasks", "Since yesterday", "The day"].includes(h)), ["Action items", "Your main tasks", "Since yesterday", "The day"], `order on ${compact ? "phones" : "desktop"}`);
+    // One header style on desktop and phones, Paseo's: sentence case, never small caps.
+    const styles = out.r!.root.findAll(n => typeof n.type === "string" && n.props.accessibilityRole === "header" && n.props.children === "Action items").map(n => Object.assign({}, ...([n.props.style].flat(9) as object[])) as { textTransform?: string; fontSize?: number });
+    assert.ok(styles.length && styles.every(s => !s.textTransform && s.fontSize === 13), `header style on ${compact ? "phones" : "desktop"}: ${JSON.stringify(styles)}`);
+  }
+});
+
+test("the Overseer row's unread dot is ink, not the accent", async () => {
+  const { HomeList } = await import("../client/home-list");
+  const src = (await import("node:fs")).readFileSync(new URL("../client/home-list.tsx", import.meta.url), "utf8");
+  assert.ok(HomeList);
+  const dots = [...src.matchAll(/<DayDot color=\{([^}]+)\}/g)].map(x => x[1]);
+  assert.ok(dots.length >= 1);
+  for (const d of dots) assert.equal(d, "c.foreground", "green already means running or finished in these lists");
 });
