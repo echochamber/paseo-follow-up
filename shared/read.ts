@@ -1,5 +1,5 @@
 /**
- * One dismiss for what only needs acknowledging (invariant 315, `a-read-only-item-has-one-read`): an answer to the
+ * One dismiss for what only needs acknowledging (invariant 318, `a-read-only-item-has-one-read`): an answer to the
  * developer's own question, an agent's update (a finished turn, a merged or closed PR), a notice. It is labelled Read
  * on every surface (Home, the sidebar, Catch up, the workspace view, phones, the pill and the agent tool's `read`),
  * and a click takes the item off the list at once; a refusal brings it back with a toast. An action the agent is told

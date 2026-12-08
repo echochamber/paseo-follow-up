@@ -236,8 +236,9 @@ export function ReplyForm({ r, theme, compact, onSent, onCancel }: { r: ContextR
 }
 
 /** One unread answer on the card: the answer in full, its actions, and Reply's field when open. */
-export function AnswerItem({ r, theme, compact, now, mainAgentId, openAgent, meta = true }: { r: ContextRequest; theme: Theme; compact: boolean; now: number; mainAgentId: string | null; openAgent?: (agentId: string) => void;
-  /** The state line above the question; off where a header already says it (the workspace view's reader). */ meta?: boolean }) {
+export function AnswerItem({ r, theme, compact, now, mainAgentId, openAgent, meta = true, onRead }: { r: ContextRequest; theme: Theme; compact: boolean; now: number; mainAgentId: string | null; openAgent?: (agentId: string) => void;
+  /** The state line above the question; off where a header already says it (the workspace view's reader). */ meta?: boolean;
+  /** After Read: where the item was open on its own (the new view's reader), it moves on, so nothing read stays on screen. */ onRead?: () => void }) {
   const c = theme.colors;
   const acts = useQuestionActs();
   const readAnswer = useReadAnswer();
@@ -253,7 +254,7 @@ export function AnswerItem({ r, theme, compact, now, mainAgentId, openAgent, met
     <AnswerView r={r} theme={theme} compact={compact} now={now} mainAgentId={mainAgentId} meta={meta} />
     {replying ? <ReplyForm r={r} theme={theme} compact={compact} onCancel={() => setReplying(false)} onSent={() => { setReplying(false); notice("Reply sent · it shows here while the agent answers"); }} />
       : <AnswerActions r={r} theme={theme} compact={compact} busy={busy} openChat={openChat}
-        onRead={() => readAnswer(r.id)}
+        onRead={() => { readAnswer(r.id); onRead?.(); }}
         onReply={() => setReplying(true)}
         onTask={() => run("task", () => acts.act(r.id, "task"), "Made a task for the agent that answered")}
         onAskAgain={() => run("again", async () => { await acts.ask({ workspaceId: r.workspaceId, agentId: r.cardKey ? r.agentId : r.askedOf, cardKey: r.cardKey, card: r.card || undefined, ask: r.ask, via: r.via === "slash" ? "slash" : r.cardKey ? "more" : "field" }); await acts.act(r.id, "read"); })} />}

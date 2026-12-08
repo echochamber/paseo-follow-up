@@ -3459,7 +3459,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    or closed, and an unread answer to the developer's own question are **Updates**: a status group under Needs you
    (its strip chip and badge show a muted number that never counts toward a badge), 3 shown then "N more", one Read
    per row and Read all on its header. Read is the inbox's sign-off (agent tool `read`, `sign_off` its alias for one
-   release) or an answer's Read (invariant 315); Sign off is gone from every surface, and a question's chip that opens the card reads
+   release) or an answer's Read (invariant 318); Sign off is gone from every surface, and a question's chip that opens the card reads
    Open. A failed turn stays an error in Needs you; an agent's own follow-up turns never raise an update. News is an
    update only while its workspace holds no live Needs-you item (`isNewsOnly`, `shared/headline.ts`): another plugin's
    row about the workspace (invariant 262) keeps it in Needs you on Home, the sidebar, Catch up and the view alike.
@@ -3797,7 +3797,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    to itself. 2026-12-08, the developer: "Maybe put that in every version mechanically, so the user could go the the
    full release notes if he wanted"; 2.6.0 and 2.7.0 had hand-written lines, which showed as dead text (invariant 120),
    and other versions had none. Guarded by `tests/changelog.test.ts` and `tests/native-render.test.ts`.
-315. **A read-only item has one Read** (`a-read-only-item-has-one-read`). Anything that only needs acknowledging (an
+318. **A read-only item has one Read** (`a-read-only-item-has-one-read`). Anything that only needs acknowledging (an
    answer to the developer's own question, an agent's update: a finished turn, a merged or closed PR; a notice that
    only informs) has one dismiss, and its word is Read (`READ_WORD`, `shared/read.ts`; `moves.signOff` says the same)
    on every surface: Home's and the sidebar's row chip, the new view's index and reader, the Your questions card,

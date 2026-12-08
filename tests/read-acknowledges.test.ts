@@ -8,7 +8,7 @@ import { QUESTION_ACTIONS, withPendingReads } from "../shared/your-questions";
 import { bundleStores, fakeHost, settle } from "./client-stores";
 
 /**
- * A read-only item has one Read (invariant 315, `a-read-only-item-has-one-read`). Anything that only needs
+ * A read-only item has one Read (invariant 318, `a-read-only-item-has-one-read`). Anything that only needs
  * acknowledging (an answer to the developer's own question, an agent's update, a notice) has one dismiss, labelled Read,
  * on every surface: Home's and the sidebar's row chip, the new view's index and reader, the Your questions card,
  * Catch up, the pill and phones, and the agent tool's `read`. A click takes it off the list at once; a refusal brings
@@ -84,4 +84,10 @@ test("an answer's Read reports a refusal as a toast", () => {
   const yq = read("client/your-questions.tsx");
   const hook = yq.slice(yq.indexOf("export function useReadAnswer"), yq.indexOf("/** A question still asking"));
   assert.match(hook, /acts\.act\(id, "read"\)\.catch\(e => \{ pushToast\("error"/);
+});
+
+test("the new view's reader moves on after Read: nothing read stays open with a live Read", () => {
+  const v = read("client/view-r.tsx");
+  assert.match(v, /<AnswerReader [^>]*onRead=\{onAnswered\}/, "the reader's Read steps on like an answered ask");
+  assert.match(read("client/your-questions.tsx"), /onRead=\{\(\) => \{ readAnswer\(r\.id\); onRead\?\.\(\); \}\}/);
 });

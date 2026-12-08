@@ -814,7 +814,7 @@ Requests live in the worker's memory for a day and a reload drops them. The full
 ## Read
 
 Anything that only needs acknowledging (an answer to your question, an agent's update, a notice) has one dismiss,
-Read, on every surface (invariant 315, `a-read-only-item-has-one-read`, `shared/read.ts`). It leaves every list on
+Read, on every surface (invariant 318, `a-read-only-item-has-one-read`, `shared/read.ts`). It leaves every list on
 the click: an answer reads as read in the client's store before the request (`withPendingReads`), an update is the
 inbox store's own patch, and a row's Read is never held for an Undo window. If the worker refuses, the item comes
 back with a toast. A task card's Done is not this: it tells the agent.
