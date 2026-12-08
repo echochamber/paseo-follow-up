@@ -46,3 +46,11 @@ export function isLoaded(agent: LoadSignals | null | undefined): boolean {
 export function withLiveStatus<T extends { status: string }>(row: T, live: string | null | undefined): T {
   return live && live !== row.status ? { ...row, status: live } : row;
 }
+
+/**
+ * A handle's refresh() as a real promise that always resolves (tests/refresh-not-a-promise.test.ts). 2026-12-05: useTurn
+ * chained .catch().then() straight onto refresh(), so a handle answering with anything but a Promise threw inside the
+ * effect and the agent card's boundary dropped the card ("handle.refresh(...).catch(...).then is not a function").
+ */
+export const refreshQuietly = (handle: { refresh(): unknown }): Promise<void> =>
+  Promise.resolve().then(() => handle.refresh()).then(() => undefined, () => undefined);
