@@ -68,6 +68,7 @@ const COPY_ON_ACCESS: Record<string, Collected> = {
  * not listed here or above fails the walk.
  */
 const EXEMPT: Record<string, string> = {
+  "server/report-issue/session.ts": "the kit's default reports file store (vendored from paseo-plugin-kit), which Follow-up never builds: server/report-send.ts passes its own JsonFileStore for reports.json",
   "server/replied-open.ts": "the turn-end note (invariant 280): a few ids for one agent, written only when the developer's free text leaves a linked question open, deleted once none is",
   "server/client-drops.ts": "an append-only capped log of client drop reports (invariant 266); it holds no collection in memory to copy",
   "server/agent-hooks.ts": "the provider's settings.json/hooks.json, written on install and lease renewals only",
