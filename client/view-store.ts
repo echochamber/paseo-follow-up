@@ -2,7 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import * as plugin from "@getpaseo/plugin";
 import * as sdk from "@getpaseo/plugin/client";
 import { z } from "zod";
-import { isViewKey, localViewStorage, setDeviceBackend, setViewStatus, subscribeView, viewSnapshot, type KeyValue } from "../shared/settings-nav";
+import { isViewKey, localViewStorage, setDeviceBackend, setViewStatus, subscribeView, viewChanged, viewSnapshot, type KeyValue } from "../shared/settings-nav";
 
 /**
  * The device settings document `follow-up-view` (Paseo 0.16, `scope: "device"`): view state only, keyed by the same
@@ -44,6 +44,56 @@ export function documentBackend(initial: ViewValues, persist: (values: ViewValue
   };
 }
 
+/**
+ * The device document as one host's copy of Follow-up sees it (`shared-browser-storage-is-written-per-entry`). The
+ * document is per plugin, not per host: with two hosts on one page each host's copy of this module keeps it in sync,
+ * so a write saves only the keys it changed, on top of the latest saved document (a refused save reloads and tries
+ * again), and reads take the latest document with this copy's unsaved writes over it. A copy never saves the whole
+ * document it once read, which would drop what the other host's copy wrote since.
+ */
+export function documentSync(current: () => State) {
+  /** Writes not yet seen in the document: the value, and the revision it was saved on once the save went through. */
+  const unsaved = new Map<string, { value: string; savedOn?: string }>();
+  let saving: Promise<void> = Promise.resolve();
+  const base = (): ViewValues => current().values ?? { migrated: false, entries: {} };
+  const view = (): ViewValues => {
+    const doc = current();
+    // A save is in once the document has moved past the revision it was made on.
+    for (const [k, u] of unsaved) if (u.savedOn != null && doc.revision !== u.savedOn) unsaved.delete(k);
+    if (!unsaved.size) return base();
+    const b = base();
+    return { ...b, entries: { ...b.entries, ...Object.fromEntries([...unsaved].map(([k, u]) => [k, u.value])) } };
+  };
+  const save = (patch: { migrated?: boolean; entries: Record<string, string> }) => {
+    saving = saving.then(async () => {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const s = current(); if (!s.save || s.revision == null) return;
+        const b = s.values ?? { migrated: false, entries: {} };
+        const next = { ...b, ...(patch.migrated ? { migrated: true } : {}), entries: { ...b.entries, ...patch.entries } };
+        if (await s.save(next, s.revision)) {
+          for (const [k, v] of Object.entries(patch.entries)) { const u = unsaved.get(k); if (u?.value === v) u.savedOn = s.revision; }
+          return;
+        }
+        // Refused: someone (the other host's copy) saved first. Reload and put this change on top of theirs.
+        await s.reload?.(); await new Promise(r => setTimeout(r, 0));
+      }
+    }).catch(() => undefined);
+  };
+  const backend: KeyValue = {
+    get: key => view().entries[key] ?? null,
+    set(key, value) { if (backend.get(key) === value) return; unsaved.set(key, { value }); save({ entries: { [key]: value } }); },
+  };
+  return {
+    backend,
+    /** Seeding: the cache's keys and the migrated mark, saved over whatever the document holds by then. */
+    seed(values: ViewValues) { for (const [k, v] of Object.entries(values.entries)) unsaved.set(k, { value: v }); save({ migrated: values.migrated, entries: values.entries }); },
+    /** The document changed (a save, a reload, the other host's write): readers re-render. */
+    refresh: () => viewChanged(),
+    /** Resolves when every save so far has landed (tests). */
+    settled: () => saving,
+  };
+}
+
 const localKeys = () => { try { const s = (globalThis as { localStorage?: Storage }).localStorage; return s ? Array.from({ length: s.length }, (_, i) => s.key(i) ?? "").filter(Boolean) : []; } catch { return []; } };
 
 // One owner: the first mounted Follow-up surface syncs the document; the rest only read through deviceStorage. When the
@@ -75,15 +125,14 @@ function useViewSyncLive() {
     if (!mine) return;
     if (live.current.status === "error") { setViewStatus("failed"); return; }
     if (!ready) return;
-    // Only this app writes its device document, so the backend is built once per owner and keeps its own copy.
-    let saving = Promise.resolve();
-    const persist = (values: ViewValues) => {
-      saving = saving.then(async () => { const s = live.current; if (s.save && !await s.save(values, s.revision!)) await s.reload?.(); await new Promise(r => setTimeout(r, 0)); }).catch(() => undefined);
-    };
+    // Saves go key by key on the latest document (documentSync): the other host's copy may write it too.
+    const sync = documentSync(() => live.current);
     const seeded = seedValues(live.current.values!, { keys: localKeys, get: key => localViewStorage.get(key) });
-    setDeviceBackend(documentBackend(seeded.values, persist));
-    if (seeded.changed) persist(seeded.values);
+    setDeviceBackend(sync.backend);
+    if (seeded.changed) sync.seed(seeded.values);
   }, [mine, ready, state.status]);
+  // A save from this copy or the other host's lands as a new revision: re-read what the document holds.
+  useEffect(() => { if (mine && ready) viewChanged(); }, [mine, ready, state.revision]);
 }
 
 /** Mount once per Follow-up surface. On 0.15 (no device settings) it does nothing. */

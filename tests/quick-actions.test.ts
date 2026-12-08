@@ -248,7 +248,8 @@ test("pending answers survive a reload where localStorage exists: in flight whil
   const data = new Map<string, string>();
   const g = globalThis as { localStorage?: unknown };
   const before = g.localStorage;
-  g.localStorage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); } };
+  g.localStorage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); }, removeItem: (k: string) => { data.delete(k); },
+    key: (i: number) => [...data.keys()][i] ?? null, get length() { return data.size; } };
   try {
     const first = await import(`../client/pending-answers.ts?first=${Date.now()}`) as typeof import("../client/pending-answers");
     first.setPendingAnswer("w1", "Q7", { choice: "B" });
