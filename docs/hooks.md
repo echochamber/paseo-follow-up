@@ -11,6 +11,9 @@
 - **When it's written.** `AgentHooks.start()` rewrites `agent-hook.mjs` and the settings entries on every worker
   start (each plugin load or reload). `stop()` removes them at teardown.
 - **Reversible.** Entries end with `# paseo-follow-up-hook`, and `reconcileHooks` removes them.
+- **The same for every user.** When `plugin-data/follow-up` is under the home dir, the command spells the script
+  from `$HOME`, so a settings file kept in a dotfiles repo and shared between machines reads the same everywhere
+  and isn't rewritten on each one. A data dir outside the home dir keeps its absolute path.
 - **Written through symlinks.** Settings files are often symlinks (dotfiles, a shared account dir). Every write to a
   user-owned config file goes through `server/write-through.ts`: it resolves the path, then backs up and replaces the
   target, so a link stays a link. A dangling link is refused with an error naming the path; Follow-up never creates
@@ -142,11 +145,14 @@ and no due tasks. Invariant 179, a-hook-codex-doesnt-run-falls-back:
   app-server` with Follow-up's `CODEX_HOME`, `initialize`, then `hooks/list`, which gives each hook its command, whether
   it is on and its `trustStatus` (trusted, untrusted, modified, managed), computed by Codex (`listCodexHooks`). Follow-up
   never re-derives Codex's hash and never reads `config.toml` or `auth.json` itself. Its hooks are the ones whose command
-  runs its `agent-hook.mjs` (`readCodexHooks`). A Codex without `hooks/list` (from before hook review) runs every hook.
+  runs its `agent-hook.mjs`, spelled as the command spells it (`shellPath`: from `$HOME` under the home dir)
+  (`readCodexHooks`). A Codex without `hooks/list` (from before hook review) runs every hook.
 - **Which Codex home.** The one Codex agents use: the `CODEX_HOME` in Paseo's provider settings for Codex
   (`agents.providers.codex.env`), else the worker's own (`codexHomeFor`, index.server.ts). Follow-up installs its hooks
   in that home too (`AgentHooks.addCodexHome`, removed on stop like the others), so there is something to review, and
-  asks Codex about that home; each home keeps its own answer.
+  asks Codex about that home; each home keeps its own answer. A `HOME` in the same provider env is the one the
+  command's `$HOME` expands to: when the script isn't under it, Follow-up's hooks count as not running there
+  (`CodexHooks.refresh`'s `userHome`), so the fallback below covers them.
 - **When it asks.** When a Codex session opens (at most `CODEX_OPEN_WAIT_MS`, so the session's instructions can follow
   the answer), when a Codex agent's turn starts, and when setup's checks run while Paseo has Codex on (so the row below
   shows before any Codex agent runs), and only when that home's `hooks.json` or `config.toml` changed
