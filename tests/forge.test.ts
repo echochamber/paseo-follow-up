@@ -102,11 +102,13 @@ test("glab's host check: no update check, a port goes in GITLAB_HOST, run outsid
   const plain = authStatus("gitlab.acme.dev", { PATH: "/usr/bin", GITLAB_HOST: "gl.acme.dev" });
   assert.deepEqual(plain.args, ["auth", "status", "--hostname", "gitlab.acme.dev"]);
   assert.equal(plain.env.GLAB_CHECK_UPDATE, "false");
+  assert.equal(plain.env.GLAB_SEND_TELEMETRY, "false", "no usage event to the host");
   assert.equal(plain.env.PATH, "/usr/bin");
   const port = authStatus("gitlab.acme.dev:8443", {});
   assert.deepEqual(port.args, ["auth", "status"], "glab's --hostname refuses host:port");
   assert.equal(port.env.GITLAB_HOST, "gitlab.acme.dev:8443");
   assert.equal(port.env.GLAB_CHECK_UPDATE, "false");
+  assert.equal(port.env.GLAB_SEND_TELEMETRY, "false");
   const seen: NodeJS.ProcessEnv[] = [];
   const hosts = new GitlabHosts({ env: {}, run: async (_bin, _args, env) => { seen.push(env); return true; } });
   hosts.start(); hosts.is("gitlab.acme.dev:8443"); await hosts.settled();

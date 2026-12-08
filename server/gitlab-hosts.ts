@@ -18,11 +18,12 @@ export type GlabRun = (bin: string, args: string[], env: NodeJS.ProcessEnv) => P
 /** Outside any git checkout (glab reads a repository's remotes from its cwd), like PR reads' glab calls. */
 const runGlab: GlabRun = (bin, args, env) => new Promise(resolve => execFile(bin, args, { env, cwd: tmpdir(), timeout: CHECK_TIMEOUT_MS, windowsHide: true }, error => resolve(!error)));
 /**
- * glab's call for one host. `GLAB_CHECK_UPDATE=false`: glab otherwise asks gitlab.com for a newer glab on its own.
+ * glab's call for one host. `GLAB_CHECK_UPDATE=false`: glab otherwise asks gitlab.com for a newer glab on its own;
+ * `GLAB_SEND_TELEMETRY=false`: glab otherwise posts a usage event to the host after every command.
  * glab's `--hostname` refuses `host:port`, so a host with a port goes in `GITLAB_HOST` instead.
  */
 export function authStatus(host: string, env: NodeJS.ProcessEnv): { args: string[]; env: NodeJS.ProcessEnv } {
-  const base = { ...env, GLAB_CHECK_UPDATE: "false" };
+  const base = { ...env, GLAB_CHECK_UPDATE: "false", GLAB_SEND_TELEMETRY: "false" };
   return host.includes(":") ? { args: ["auth", "status"], env: { ...base, GITLAB_HOST: host } } : { args: ["auth", "status", "--hostname", host], env: base };
 }
 
