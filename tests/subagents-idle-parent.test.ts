@@ -8,7 +8,7 @@ import { inboxListRpc } from "../shared/contracts";
 import { sectionSummary } from "../shared/view-r";
 import { workspace } from "./fixtures";
 
-// a-subagent-count-is-the-tree-s (invariant 314). 2026-12-08, on 2.7.2: the new view's Agents tab showed "Main agent"
+// a-subagent-count-is-the-tree-s (invariant 316). 2026-12-08, on 2.7.2: the new view's Agents tab showed "Main agent"
 // with "19 subagents" under it while the main agent ran; once it went idle the "N subagents" row vanished (no "Show all"
 // either) though its subagents still ran, and came back on its next turn. The count rode on the main agent's inbox row,
 // and follow.inbox-list has a row only for an agent that is flagged, running or signed off today.
@@ -31,7 +31,7 @@ async function listOf(t: test.TestContext, agents: AgentInfo[], enable_inbox = t
   return inbox.list();
 }
 
-test("314 an idle main agent keeps its subagent count: the list carries it whatever the parent's run state", async t => {
+test("316 an idle main agent keeps its subagent count: the list carries it whatever the parent's run state", async t => {
   const busy = await listOf(t, team("running"));
   const idle = await listOf(t, team("idle"));
   assert.ok(busy.rows.some(r => r.agentId === "main"), "a running main agent has an inbox row");
@@ -46,7 +46,7 @@ test("314 an idle main agent keeps its subagent count: the list carries it whate
   assert.deepEqual(subagentsOf((await listOf(t, team("idle"), false)).subagents, "main"), want);
 });
 
-test("314 the Agents section reads the list's counts, not an inbox row", async t => {
+test("316 the Agents section reads the list's counts, not an inbox row", async t => {
   const idle = await listOf(t, team("idle"));
   const w = workspace({ mainAgentId: "main" });
   const ctx = { rows: idle.rows, subagents: idle.subagents, needs: [], cards: [], permissions: 0, brief: null };

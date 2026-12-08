@@ -172,7 +172,7 @@ export function createInboxStore(client: PluginClientContext) {
     // One empty list, never a fresh [] per call: readers memoize on it (Catch up's deck re-dealt every render).
     rows: () => (enabled && data?.enabled ? view().rows : NO_ROWS),
     /**
-     * Every agent's subagent counts (invariant 314): apart from rows, which hold only flagged, running or signed-off
+     * Every agent's subagent counts (invariant 316): apart from rows, which hold only flagged, running or signed-off
      * agents, so an idle main agent's "N subagents" stays. Not gated on the Needs-you inbox being on.
      */
     subagents: () => data?.subagents ?? NO_SUBAGENTS,

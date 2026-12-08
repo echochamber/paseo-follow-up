@@ -84,7 +84,7 @@ const HEAD_MAX = MEASURE_PX + 28 + WIDE_FORM_MAX;
  *   remembered per device (`useFold`).
  * - Resources (invariant 273): what was pinned, a row each with its kind's icon; what was only found behind one
  *   "N more found" row. A resource's page in the reader opens it and has Pin or Unpin.
- * - Agents are a tree: an agent with subagents (Paseo's parentAgentId, the list's `subagents`, invariant 314) has a folded
+ * - Agents are a tree: an agent with subagents (Paseo's parentAgentId, the list's `subagents`, invariant 316) has a folded
  *   "N subagents" row; opening it reads follow.agent-tree (the worker's directory snapshot, never a wake) and shows
  *   them nested, each with its state; any opens in the reader. That row only folds: the reader keeps what it shows.
  * - Pull requests: one row per stack ("Checkout retries · 4 PRs · 1 to fix") and one per PR outside a stack. A stack
@@ -161,7 +161,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   column?: boolean;
   workspace: Workspace; theme: Theme; compact: boolean; now: number; place: ViewPlace; wide: boolean; width: number;
   header: ReactNode; top?: ReactNode; rows: readonly InboxRow[];
-  /** Every agent's subagent counts (the inbox store's `subagents()`, invariant 314); absent: none. */
+  /** Every agent's subagent counts (the inbox store's `subagents()`, invariant 316); absent: none. */
   subagents?: SubagentCounts; openAgent?: (id: string) => void; browserReady: boolean; parts: ReaderParts;
 }) {
   const c = theme.colors;
@@ -477,7 +477,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
       out.push({ key: `agent:${n.agentId}`, section: "agents", icon: running ? SPIN : "Bot", color: running ? runningColor(c) : c.foregroundMuted, title: who,
         meta: (n.work?.text && n.work.text !== who ? n.work.text : null) ?? (n.state.text ? lowerLead(n.state.text) : null), open: { kind: "agent", id: n.agentId }, ...(settled ? { settled } : {}) });
       // Its unsettled subagents (invariant 271); closed ones join the tree on "Show all N".
-      // From the list's counts, never the inbox row: an idle main agent has no row (invariant 314).
+      // From the list's counts, never the inbox row: an idle main agent has no row (invariant 316).
       const { live: subs, all: everyone } = subagentsOf(subagents, n.agentId);
       if (!everyone) continue;
       const showsAll = allSubs.includes(n.agentId);

@@ -2841,7 +2841,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`sectionSummary`). Guarded by `tests/view-r.test.ts`.
 221. **Agents are a tree, read without waking anyone** (`agents-as-a-tree`). An agent's subagents are Paseo's
    parentAgentId links: `follow.inbox-list` carries how many live ones each agent has (`subagents`, counted once per
-   list from the directory snapshot the worker holds; invariant 314), and opening its "N subagents" row reads `follow.agent-tree` (`Inbox.tree`,
+   list from the directory snapshot the worker holds; invariant 316), and opening its "N subagents" row reads `follow.agent-tree` (`Inbox.tree`,
    `agentTree` in `server/inbox.ts`): every live descendant, nested to any depth, from the same snapshot. No daemon
    request and no timeline read (invariant 1); archived and background agents (invariant 9) aren't listed. Any
    subagent opens in the reader, whose Chat reads through `follow.agent-turn`. The "N subagents" row only folds and
@@ -3823,7 +3823,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    start won, the other daemon's agents ran a hook reading the wrong data dir (no workspace context, no turn-end nudge,
    the wrong brief), and either stop removed both. Guarded by `tests/hooks-per-daemon.test.ts`.
 
-314. **A subagent count is the tree's** (`a-subagent-count-is-the-tree-s`). How many subagents an agent has doesn't
+316. **A subagent count is the tree's** (`a-subagent-count-is-the-tree-s`). How many subagents an agent has doesn't
    depend on its own run state, or on whether the Needs-you inbox is on. `follow.inbox-list` carries every agent's
    counts apart from its rows (`subagents`: `live` and `all` per agent id, `subagentCounts` in `server/inbox.ts`, from
    the directory snapshot and live status `follow.agent-tree` reads), and every surface that counts subagents reads

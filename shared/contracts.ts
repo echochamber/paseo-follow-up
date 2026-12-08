@@ -291,7 +291,7 @@ export const inboxListRpc = defineRpc({ name: "follow.inbox-list", input: z.obje
   overseer: inboxRowSchema.nullable().optional(),
   /** PRs in No review repositories that hand their merge back (shared/pr-workflow.ts handsMergeBack). Usually empty. */
   handedBack: z.array(z.string()).optional(),
-  /** Every agent's subagent counts (invariant 314): apart from the rows, so an idle main agent keeps its "N subagents". */
+  /** Every agent's subagent counts (invariant 316): apart from the rows, so an idle main agent keeps its "N subagents". */
   subagents: subagentCountsSchema.optional() }) });
 export const inboxActRpc = defineRpc({ name: "follow.inbox-act", input: z.strictObject({
   action: z.enum(["sign_off", "undo", "snooze", "unsnooze", "mute_turn", "set_finish_flags", "unsorted_flag", "unsorted_sign_off", "batch_undo"]),

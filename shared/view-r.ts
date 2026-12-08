@@ -223,7 +223,7 @@ export function taskWord(status: string, waiting: boolean, answered: boolean): s
 
 export function sectionSummary(s: IndexSection, w: Workspace, now: number, ctx: {
   rows: readonly (Pick<InboxRow, "agentId" | "status"> & Partial<NowRow>)[];
-  /** Every agent's subagent counts (follow.inbox-list `subagents`, invariant 314): never read off the rows. */
+  /** Every agent's subagent counts (follow.inbox-list `subagents`, invariant 316): never read off the rows. */
   subagents?: SubagentCounts; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; resources?: number; resourcesAll?: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
   tasks?: readonly (TaskRef & { status: string })[];
 }): SectionSummary {
@@ -255,7 +255,7 @@ export function sectionSummary(s: IndexSection, w: Workspace, now: number, ctx: 
       const compacting = lines.filter(n => n.state.kind === "compacting").length;
       const working = lines.filter(n => n.state.kind === "working" || n.state.kind === "permission").length;
       // Unsettled subagents only (invariant 271, descendants), from the list's counts, which hold every agent whatever its
-      // state: an idle main agent has no inbox row, and its subagents still count (invariant 314).
+      // state: an idle main agent has no inbox row, and its subagents still count (invariant 316).
       const subs = ids.reduce((n, id) => n + subagentsOf(ctx.subagents, id).live, 0);
       // Closed, not idle, when discovery saw the main agent closed (mainClosed, the reader line's source; invariant 291).
       const rest = mainClosed(w) ? ids.length > 1 ? "main agent closed" : "closed" : "idle";

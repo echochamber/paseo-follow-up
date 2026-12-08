@@ -1859,7 +1859,7 @@ const R_EARLIER = [
   ["Guest checkout too, please.", [msg("Started a second stack for guest receipts: #2151 sends the receipt after the retry settles, #2152 adds the retry line to it. #2152 conflicts with the receipt template change that merged this morning; I'll rebase after #2151's review.")]],
 ];
 /**
- * subagents-idle only (invariant 314, a-subagent-count-is-the-tree-s): one invented workspace whose main agent ended its
+ * subagents-idle only (invariant 316, a-subagent-count-is-the-tree-s): one invented workspace whose main agent ended its
  * turn and was signed off, with three subagents: one still running, one idle and one nested under the idle one. The shots step the clock past a day so the main agent has no inbox row, as an idle main agent the developer
  * signed off yesterday has none. Every name, number and title is invented.
  */
@@ -15205,7 +15205,7 @@ async function overviewHeldShots({ shoot: shootAny, call, seeded }) {
 }
 
 /**
- * The Agents tab with the main agent idle and no inbox row (`--only subagents-idle`, invariant 314): the workspace view's
+ * The Agents tab with the main agent idle and no inbox row (`--only subagents-idle`, invariant 316): the workspace view's
  * tab at 1440x900, light and dark, the Agents section open. Before 2.7.3 the "N subagents" row under "Main agent" was
  * gone while the main agent was idle; it must read "3 subagents" under it. Logs what the list says, and
  * fails when the row is missing, so the same set records main's UI as "before" with --si-before.

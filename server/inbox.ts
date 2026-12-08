@@ -1255,7 +1255,7 @@ export class Inbox {
     // Stale-while-revalidate: answer from the last directory snapshot and refresh after; the client polls this list, so
     // the next poll carries the fresh one. Only the very first list waits, briefly (tests/rpc-ack.test.ts).
     if (!this.cache || cacheAge(now, this.cache.at) > LIST_FRESH_MS) void this.refreshDirectory().catch(() => undefined);
-    // The workspace view's subagent counts don't depend on the Needs-you inbox being on (invariant 314).
+    // The workspace view's subagent counts don't depend on the Needs-you inbox being on (invariant 316).
     if (!enabled) return { enabled, rows: [], unsorted: null, firstRun: false, batchUndo: null, signOffs: state.signOffs, briefStats, overseer: null, subagents: this.subagentCounts() };
     if (!this.cache) await Promise.race([this.directoryRefresh?.catch(() => undefined), new Promise(r => setTimeout(r, this.firstListMs))]);
     if (!this.cache) throw new Error("Paseo's agent list is still loading");
@@ -1312,7 +1312,7 @@ export class Inbox {
   }
 
   /**
-   * Every agent's subagent counts (invariant 221, agents-as-a-tree; invariant 314, a-subagent-count-is-the-tree-s): its
+   * Every agent's subagent counts (invariant 221, agents-as-a-tree; invariant 316, a-subagent-count-is-the-tree-s): its
    * descendants by Paseo's parentAgentId, from the same directory snapshot and live status follow.agent-tree reads, for
    * every agent that has any, whatever its own state. Never on an inbox row: a row exists only while its agent is
    * flagged, running or signed off today, so 2.7.2's "N subagents" vanished whenever the main agent went idle. Counted

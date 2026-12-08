@@ -76,7 +76,7 @@ test("221 agents-as-a-tree: every live descendant by parentAgentId, nested to an
   // A cycle in parent links never loops.
   assert.equal(descendants(childrenOf([agent("x", "y"), agent("y", "x")]), "x"), 1);
   assert.equal(agentTree(agents, "main", 2).length, 2, "capped");
-  assert.deepEqual(subagentCounts(agents).main, { live: 4, all: 4 }, "the list carries each agent's subagent counts (invariant 314)");
+  assert.deepEqual(subagentCounts(agents).main, { live: 4, all: 4 }, "the list carries each agent's subagent counts (invariant 316)");
 });
 
 const failing = (patch = {}) => workspace({ prs: [pr({ snapshot: snapshot({ state: "OPEN", failedChecks: [], otherFailedChecks: ["lint (docs)"], ...patch }) })] });

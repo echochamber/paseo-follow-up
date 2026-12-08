@@ -778,7 +778,7 @@ export const DISMISSED_ASK_NOTE = "The developer dismissed this ask: it no longe
 export const subagentCountSchema = z.object({ live: z.number().int().nonnegative(), all: z.number().int().positive() });
 /**
  * Every agent's subagent counts by agent id (follow.inbox-list `subagents`); an agent with none is absent. Kept apart
- * from the inbox rows (invariant 314, a-subagent-count-is-the-tree-s): a row exists only while its agent is flagged,
+ * from the inbox rows (invariant 316, a-subagent-count-is-the-tree-s): a row exists only while its agent is flagged,
  * running or signed off today, and the count doesn't depend on the parent's run state.
  */
 export const subagentCountsSchema = z.record(z.string(), subagentCountSchema);
