@@ -121,6 +121,8 @@ export type HomeDeps = {
   openCatchUp?(): void;
   /** The PR stats page (`?view=stats`, docs/pr-stats.md#the-page); a phone's person opens as its own screen. */
   openStats?(params?: StatsParams): void;
+  /** The Pull requests page (screen `prs`, docs/prs.md#the-pull-requests-page). */
+  openPrs?(params?: Record<string, string>): void;
   openHome(): void;
   /** Home's list filtered to one group (`?group=`): a phone's brief is its own screen, so its Waiting line goes back here. */
   openGroup?(group: HomeGroupId): void;
@@ -226,7 +228,14 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     timeZone: day.timeZone ?? queue.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone }), [model, pane, alerts, queue, day]);
   const overseerStatus = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.overseer, deps.sources.extras.overseer);
   const prStatsOn = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.prStatsOn, deps.sources.extras.prStatsOn);
-  const openStats = prStatsOn && deps.openStats ? () => deps.openStats!() : undefined;
+  // The Pull requests page holds PR stats under its header switch: while it is on, Home's header opens it instead.
+  const prsOn = useFeatureOn("prs");
+  const openPrs = prsOn && deps.openPrs ? () => deps.openPrs!() : undefined;
+  const openStats = !openPrs && prStatsOn && deps.openStats ? () => deps.openStats!() : undefined;
+  // Home's `?view=stats` (an older link) moves to the page's Stats view while the page is on.
+  useEffect(() => {
+    if (params.view === "stats" && openPrs) deps.openPrs!({ view: "stats", ...Object.fromEntries(Object.entries({ repo: params.repo, period: params.period, person: params.person, sort: params.sort }).filter(([, v]) => !!v)) as Record<string, string> });
+  }, [params.view, params.n, !!openPrs]);
   const overseerInbox = useInbox(inbox, () => inbox.overseer());
   const overseer = overseerRowState(overseerStatus, overseerInbox);
   const toast = useToast();
@@ -376,13 +385,14 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
       <NobodyRows theme={theme} compact={compact} data={queue} onDismissed={deps.sources.extras.refreshQueue} /></>}
     afterNeeds={compact && model.needs > 0 && setupRow ? <><SetupOffer theme={theme} compact view={props.onboarding} /><FinishSetupLine theme={theme} compact /></> : undefined}
     emptyAction={dispatchOn ? <Button theme={theme} compact={compact} kind="primary" icon="Plus" title={NEW_NAME} onPress={() => openNew()} /> : undefined}
-    top={<ListTop theme={theme} dense={compact} title={compact ? undefined : <ListHeader theme={theme} compact={compact} onSettings={deps.openSettings} onKeys={() => setKeysOpen(v => !v)} onStats={openStats} onNew={dispatchOn ? () => openNew() : undefined} newLabel={newLabel} />}>
+    top={<ListTop theme={theme} dense={compact} title={compact ? undefined : <ListHeader theme={theme} compact={compact} onSettings={deps.openSettings} onKeys={() => setKeysOpen(v => !v)} onStats={openStats} onPrs={openPrs} onNew={dispatchOn ? () => openNew() : undefined} newLabel={newLabel} />}>
       {/* zIndex: on web every View is its own stacking context, so the sort menu only paints and hit-tests above the
           strip and meters below if this row sits above them. */}
       <View style={{ zIndex: 2, flexDirection: "row", alignItems: "center", gap: compact ? 2 : 6, paddingLeft: compact ? 16 : 16, paddingRight: compact ? 6 : 16 }}>
         <SearchField theme={theme} omnibox={omnibox} dense={compact} onEnter={item => void pick(item)} anywhereKey={anywhereKey} sidebarView={sidebarView} />
         {compact && dispatchOn && <IconButton theme={theme} compact icon="Plus" label={NEW_NAME} onPress={() => openNew()} />}
         {!(compact && nothing) && <DisplayMenu theme={theme} mode={model.sort} onSort={deps.sources.extras.setSort} view={view} onView={deps.sources.extras.setView} projects={arranged.projects} labels={arranged.labels} rankedAt={model.rankedAt} touch={compact} rank={rank} onRerank={deps.sources.extras.rankNow} active={within} onActive={setActive} />}
+        {compact && openPrs && <IconButton theme={theme} compact icon="GitPullRequest" label="Pull requests" onPress={openPrs} />}
         {compact && openStats && <IconButton theme={theme} compact icon="ChartNoAxesColumn" label="PR stats" onPress={openStats} />}
         {compact && <IconButton theme={theme} compact icon="Settings" label="Follow-up settings" onPress={deps.openSettings} />}
       </View>
@@ -473,7 +483,7 @@ export function DisplaySplit({ theme, main, side, field, defaultFraction, range,
 const HOME_DETAIL_MIN_PX = 360;
 const HOME_LIST_MIN_PX = 480;
 
-function ListHeader({ theme, compact, onSettings, onKeys, onStats, onNew, newLabel }: { theme: Theme; compact: boolean; onSettings: () => void; onKeys?: () => void; onStats?: () => void; onNew?: () => void; newLabel?: string | null }) {
+function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew, newLabel }: { theme: Theme; compact: boolean; onSettings: () => void; onKeys?: () => void; onStats?: () => void; onPrs?: () => void; onNew?: () => void; newLabel?: string | null }) {
   const c = theme.colors;
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 }}>
     {/* Home first, the version second: a muted caption on the title's line, never a control beside the cog. */}
@@ -486,6 +496,8 @@ function ListHeader({ theme, compact, onSettings, onKeys, onStats, onNew, newLab
     {/* The keys sheet's way in for the mouse (S from the keyboard); desktop web, where the keys are. */}
     {onKeys && Platform.OS === "web" && <IconButton theme={theme} compact={compact} icon="Keyboard" label="Keys (S)" tooltip onPress={onKeys} />}
     {/* Shown once a repository has PR statistics (docs/pr-stats.md#where-it-opens-from). */}
+    {/* The Pull requests page while it is on (its header switch holds PR stats), else PR stats itself. */}
+    {onPrs && <IconButton theme={theme} compact={compact} icon="GitPullRequest" label="Pull requests" tooltip onPress={onPrs} />}
     {onStats && <IconButton theme={theme} compact={compact} icon="ChartNoAxesColumn" label="PR stats" tooltip onPress={onStats} />}
     <IconButton theme={theme} compact={compact} icon="Settings" label="Follow-up settings" onPress={onSettings} />
   </View>;

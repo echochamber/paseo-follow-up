@@ -7,6 +7,8 @@ import { newViewOn } from "./shared/display";
 import { createNewKey, createSearchKey, installSearchShortcut } from "./client/search-key";
 import { requestSearch } from "./client/search-focus";
 import { contributeNewRow } from "./client/new-entry";
+import { contributePrsRow, PRS_NAME, PRS_SCREEN } from "./client/prs-entry";
+import { PrsPage } from "./client/prs";
 import { NEW_NAME, OLD_NAMES } from "./shared/new-name";
 import { closeNew, newShowing, openNew, setNewFallback, type NewRequest } from "./client/new";
 import { withButtonVisibility } from "./client/button-visibility";
@@ -14,7 +16,7 @@ import { type PluginClientContext, type PluginButtonRegistration, type PluginScr
 import { FollowSettings } from "./client/settings";
 import { FollowHome, HOME_SCREEN } from "./client/home";
 import { setOpenStats } from "./client/pr-stats-settings";
-import type { StatsParams } from "./client/pr-stats";
+import { StatsPage, type StatsParams } from "./client/pr-stats";
 import { MODE } from "./shared/catch-up";
 import { FollowPanel } from "./client/panel";
 import { createPaseoWorkspaces } from "./client/home-data";
@@ -105,8 +107,10 @@ export default function contribute(host: PluginClientContext) {
   const openLog = () => client.openScreen({ screenId: OVERVIEW, params: { view: "log" } });
   const openQueue = () => client.openScreen({ screenId: OVERVIEW, params: { view: "queue" } });
   const openCatchUp = () => client.openScreen({ screenId: OVERVIEW, params: { view: "catchup", at: "0", n: String(Date.now()) } });
-  // PR stats (docs/pr-stats.md#the-page): Home's view `stats`; a phone's person drill-down is its own screen.
-  const openStats = (params: StatsParams = {}) => client.openScreen({ screenId: OVERVIEW, params: { view: "stats", ...Object.fromEntries(Object.entries(params).filter(([, v]) => !!v)) as Record<string, string>, n: String(Date.now()) } });
+  // PR stats (docs/pr-stats.md#the-page): the Pull requests page's Stats view while that page is on (docs/prs.md#the-pull-requests-page),
+  // else Home's view `stats`; a phone's person drill-down is its own screen.
+  const openStats = (params: StatsParams = {}) => client.openScreen({ screenId: featureOnNow("prs") ? PRS_SCREEN : OVERVIEW, params: { view: "stats", ...Object.fromEntries(Object.entries(params).filter(([, v]) => !!v)) as Record<string, string>, n: String(Date.now()) } });
+  const openPrs = (params: Record<string, string> = {}) => client.openScreen({ screenId: PRS_SCREEN, params });
   setOpenStats(() => openStats());
   // "Set up Follow-up again" (Settings and ⌘K): restart the flow on the server, then open Home, which shows it.
   // `resume`: setup is already in progress, so open it where it was left instead of from the top.
@@ -169,7 +173,19 @@ export default function contribute(host: PluginClientContext) {
     holdAnswered: agentId => inbox.holdAnswered(agentId),
   };
   const openItem = (key: string, extra: { question?: string } = {}) => client.openScreen({ screenId: OVERVIEW, params: { item: key, ...(extra.question ? { question: extra.question } : {}) } });
-  const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openQueue, openCatchUp, openStats, openHome: openOverview, openGroup, openItem, briefDeps, searchKey, newKey };
+  const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openQueue, openCatchUp, openStats, openPrs, openHome: openOverview, openGroup, openItem, briefDeps, searchKey, newKey };
+  // The Pull requests page (client/prs.tsx): its list, or Stats under its header switch.
+  const Prs = (props: PluginScreenProps) => {
+    const params = (props.params ?? {}) as Record<string, string | undefined>;
+    const compact = props.layout.compact;
+    const stats = params.view === "stats" ? <StatsPage key={params.n ?? "stats"} theme={props.theme} compact={compact} params={{ repo: params.repo, period: params.period, person: params.person, sort: params.sort }}
+      deps={{ onHome: () => openPrs(), openSettings: () => openSettings("following"), openStats }} /> : undefined;
+    return <KeyboardRoom compact={compact}>
+      <PrsPage theme={props.theme} compact={compact} params={{ item: params.item, view: params.view, repo: params.repo }} stats={stats}
+        deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettings("following"), onView: v => v === "stats" ? openStats() : openPrs(), openWorkspace: openPanel }} />
+      {reportHost(props)}
+    </KeyboardRoom>;
+  };
   const Overview = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact}><FollowHome {...props} deps={homeDeps} />{reportHost(props)}</KeyboardRoom>;
   const Panel = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact}><FollowPanel {...props} place="panel" openSettings={openSettings} openOverview={openOverview} openView={openPanel} dockSide={dockSide} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
   const ViewTab = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact}><FollowPanel {...props} place="tab" openSettings={openSettings} openOverview={openOverview} dockSide={dockSide} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
@@ -179,6 +195,7 @@ export default function contribute(host: PluginClientContext) {
   bindOpenLarge((workspaceId, card) => client.openScreen({ screenId: CARD_SCREEN, params: { workspaceId, card } }));
   const removers: (() => unknown)[] = [
     client.addScreen({ id: OVERVIEW, title: "Follow-up", Component: Overview }),
+    client.addScreen({ id: PRS_SCREEN, title: PRS_NAME, Component: Prs }),
     client.addScreen({ id: LARGE_SCREEN, title: params => store.get(params.workspaceId ?? "")?.title ?? "Follow-up", Component: Large }),
     client.addScreen({ id: CARD_SCREEN, title: params => { const w = store.get(params.workspaceId ?? ""); return (w && "shownCards" in w ? w.shownCards?.find(x => x.id === params.card)?.title : null) ?? "Follow-up"; }, Component: CardLarge }),
     () => bindOpenLarge(null),
@@ -198,7 +215,6 @@ export default function contribute(host: PluginClientContext) {
       openPanel(VIEW, { location: "workspace" }); setTimeout(() => openRename({ workspaceId: workspace.id }), 0); } }),
     client.addCommandCenterItem({ id: "follow-up-overview", title: "Follow-up: Home", icon: "House", keywords: ["home", "workspaces", "needs you", "inbox", "attention", "brief", "overview"], context: "global", onSelect({ openScreen }) { openScreen({ screenId: OVERVIEW }); } }),
     client.addCommandCenterItem({ id: "follow-up-catch-up", title: MODE.command, icon: "Layers", keywords: ["catch up", "inbox", "needs you", "triage", "answer", "questions", "one by one"], context: "global", onSelect() { openCatchUp(); } }),
-    client.addCommandCenterItem({ id: "follow-up-pr-stats", title: "Follow-up: PR stats", icon: "ChartNoAxesColumn", keywords: ["statistics", "stats", "review time", "team", "leaderboard", "who", "PRs opened", "wait"], context: "global", onSelect() { openStats(); } }),
     client.addCommandCenterItem({ id: "follow-up-log", title: "Follow-up: Done while you were away", icon: "History", keywords: ["log", "overnight", "away", "repairs", "activity"], context: "global", onSelect({ openScreen }) { openScreen({ screenId: OVERVIEW, params: { view: "log" } }); } }),
     client.addCommandCenterItem({ id: "follow-up-settings", title: "Follow-up: settings", icon: "Settings", keywords: ["default", "following", "project", "display", "sidebar", "pill", "header", "inbox", "questions"], context: "global", onSelect() { openSettings(); } }),
     // "Set up Follow-up again": the setup flow from the top, on Home.
@@ -269,6 +285,17 @@ export default function contribute(host: PluginClientContext) {
   // The sidebar's New row, optional (its Display switch, new-row-is-optional). Paseo also lists it under its title in Settings →
   // Sidebar → Header, beside its own "New workspace".
   removers.push(contributeNewRow(client, newKey, enterNew));
+  // ⌘K: "Follow-up: Pull requests" while that page is on (it holds Stats, so "PR stats" finds it), else "Follow-up: PR stats".
+  let removePrsItem: (() => void) | null = null;
+  const syncPrsItem = (on: boolean) => {
+    removePrsItem?.();
+    removePrsItem = on
+      ? client.addCommandCenterItem({ id: "follow-up-prs", title: `Follow-up: ${PRS_NAME}`, icon: "GitPullRequest", keywords: ["PR", "PRs", "pull requests", "review", "reviews", "merge", "approve", "inbox", "PR stats", "statistics", "stats"], context: "global", onSelect() { openPrs(); } })
+      : client.addCommandCenterItem({ id: "follow-up-pr-stats", title: "Follow-up: PR stats", icon: "ChartNoAxesColumn", keywords: ["statistics", "stats", "review time", "team", "leaderboard", "who", "PRs opened", "wait"], context: "global", onSelect() { openStats(); } });
+  };
+  removers.push(followFeature("prs", syncPrsItem), () => removePrsItem?.());
+  // The sidebar's Pull requests row, optional (its Display switch and the page's feature switch).
+  removers.push(contributePrsRow(client, openScreen => openScreen({ screenId: PRS_SCREEN })));
   removers.push(searchKey.subscribe(syncSearch), () => removeSearch?.(), installSearchShortcut(client, searchKey, { screenId: OVERVIEW, focus: extras.searchFocus, filter: extras.filterStep }, { key: newKey, open: openNewAnywhere }));
   // Phase 2: only on hosts with the sidebar-view API (Paseo main after 2026-11-07).
   const views = sidebarViewHost(host);

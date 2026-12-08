@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  SECTION_IDS, SECTION_NAV, batchOf, batchPlan, buildInbox, checksGlyph, columnsFor, countLine, mergeGlyph, nounShort, paneFacts, reviewGlyph, rowLabel, sectionOf,
+  SECTION_IDS, SECTION_NAV, batchOf, bodyMarkdown, batchPlan, buildInbox, checksGlyph, columnsFor, countLine, mergeGlyph, nounShort, paneFacts, reviewGlyph, rowLabel, sectionOf,
   type InboxPr, type SectionId,
 } from "../shared/pr-inbox";
 
@@ -143,4 +143,10 @@ test("the short noun follows changeNoun", () => {
   assert.equal(nounShort(["example/app"]), "PRs");
   assert.equal(nounShort(["gitlab.acme.dev/team/app"]), "MRs");
   assert.equal(nounShort([]), "PRs");
+});
+
+test("a PR body's HTML reads as Markdown: images become images, other tags keep their words", () => {
+  const body = 'Fixes the retry.<!-- template -->\n<img width="400" alt="the new screen" src="https://github.com/user-attachments/assets/1234">\n<details><summary>Logs</summary>line one<br>line two</details>';
+  assert.equal(bodyMarkdown(body), "Fixes the retry.\n![the new screen](https://github.com/user-attachments/assets/1234)\nLogsline one\nline two");
+  assert.equal(bodyMarkdown("<img src='x.png'>"), "![Image](x.png)");
 });
