@@ -16,7 +16,7 @@ import { useHoverWithin } from "./hover-within";
 import { numberOfKey } from "../shared/forge";
 import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prSeenRpc, setPrSectionsRpc } from "../shared/contracts";
 import {
-  ago, age, batchOf, bodyMarkdown, buildInbox, columnsFor, countLine, initials, mergeState, outcomeWord, paneFacts, prKey, PREVIEW, railPill, refusedLine,
+  ago, age, batchOf, bodyMarkdown, buildInbox, columnsFor, countLine, initials, mergeState, outcomeWord, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine,
   rowLabel, SORT_KEYS, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrDetail, type PrInboxView, type PrSections, type Reviewer, type Row, type Section, type SectionPref, type Tone,
 } from "../shared/pr-inbox";
@@ -150,6 +150,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     selecting={selecting} onSelecting={() => { setSelecting(s => !s); setSelected([]); }} refreshing={refreshing || !!v?.reading} onRefresh={refresh} />;
   if (view === "stats") return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<View style={{ flex: 1 }}>{stats}</View></View>;
   if (!on) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<OffPage theme={theme} compact={compact} noun={inbox.noun} onSettings={deps.openSettings} /></View>;
+  if (v && !pageOffered(v)) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<NothingToList theme={theme} compact={compact} noun={inbox.noun} /></View>;
   if (!v || (v.at === null && v.reading)) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}
     {query.error && !v ? <Text style={[text(c, compact).body, { color: c.statusDanger, padding: 20 }]}>{`Couldn't read your ${inbox.noun.many}: ${errorText(query.error)}`}</Text>
       : <Text style={[text(c, compact).meta, { padding: 20 }]}>{`Reading your ${inbox.noun.many} from ${inbox.noun.site}…`}</Text>}
@@ -318,6 +319,15 @@ function EmptyPage({ theme, compact, repos, noun }: { theme: Theme; compact: boo
   </View>;
 }
 
+/** A direct route on a host with nothing the page lists (pageOffered): plain, naming only where it lists from. */
+function NothingToList({ theme, compact, noun }: { theme: Theme; compact: boolean; noun: PageNoun }) {
+  const c = theme.colors; const t = text(c, compact);
+  return <View style={{ padding: compact ? 16 : 20, gap: 10, alignItems: "flex-start" }}>
+    <Text style={t.title}>{`No ${noun.many} to show`}</Text>
+    <Text style={[t.body, { color: c.foregroundMuted, maxWidth: 440 }]}>{`This page lists the ${noun.many} you're on from ${noun.site}. Sign in to ${noun.site} on this host (gh auth login) and they show here.`}</Text>
+  </View>;
+}
+
 function OffPage({ theme, compact, noun, onSettings }: { theme: Theme; compact: boolean; noun: PageNoun; onSettings?: () => void }) {
   const c = theme.colors; const t = text(c, compact);
   return <View style={{ padding: compact ? 16 : 20, gap: 10, alignItems: "flex-start" }}>
@@ -333,7 +343,12 @@ function SectionCard({ ctx, section, wide }: { ctx: RowCtx; section: Section; wi
   const { theme } = ctx; const c = theme.colors;
   const [all, setAll] = useState(false);
   const folded = section.folded;
-  const cols = columnsFor(section.rows);
+  // The action column is drawn only while some row shows its action at rest; otherwise the hover action floats over
+  // the row's right end, and the title and its meta line take that width (never cut beside an empty column).
+  const restAction = section.rows.some(r => !!ctx.outcomes[r.key] || r.restful && !!r.primary);
+  const cols = columnsFor(section.rows).filter(k => k !== "action" || restAction);
+  const hoverAction = !restAction && section.rows.some(r => !!r.primary);
+  const widths: Partial<Record<Column, number>> = { ...COL, action: actionWidth(section.rows, ctx) };
   const muted = section.id === "merging";
   const nextSort = SORT_KEYS[(SORT_KEYS.indexOf(section.sort) + 1) % SORT_KEYS.length]!;
   return <View accessibilityLabel={section.name} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, overflow: "hidden" }}>
@@ -350,9 +365,9 @@ function SectionCard({ ctx, section, wide }: { ctx: RowCtx; section: Section; wi
       {builtIn(section) && <IconButton theme={theme} icon="EyeOff" label={`Hide ${section.name}`} tooltip onPress={() => ctx.savePref(section.id, { hidden: true })} />}
     </View>
     {!folded && <>
-      {wide && <ColumnHeads theme={theme} cols={cols} />}
+      {wide && <ColumnHeads theme={theme} cols={cols} widths={widths} />}
       <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} theme={theme} compact={false} icon="GitPullRequest" noun={ctx.inbox.noun.many}
-        row={(r, i) => wide ? <WideRow key={r.key} ctx={ctx} row={r} first={i === 0} cols={cols} /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} />} />
+        row={(r, i) => wide ? <WideRow key={r.key} ctx={ctx} row={r} first={i === 0} cols={cols} widths={widths} hoverAction={hoverAction} /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} />} />
     </>}
   </View>;
 }
@@ -360,18 +375,27 @@ function SectionCard({ ctx, section, wide }: { ctx: RowCtx; section: Section; wi
 // Wide columns (px). The title takes the free width; a column no row of the section fills is left out (columnsFor).
 const COL: Partial<Record<Column, number>> = { reviewers: 76, stack: 52, threads: 60, status: 70, changes: 78, updated: 64, action: 136 };
 const LEAD_W = 46;
+/**
+ * The action column as wide as its widest button (a label's glyphs at 12px semibold, its icon and padding), so a short
+ * "Merge" leaves the rest to the title instead of a fixed 136 px.
+ */
+function actionWidth(rows: readonly Row[], ctx: RowCtx): number {
+  const labels = rows.map(r => { const o = ctx.outcomes[r.key]; return o ? (o.phase === "failed" ? "Retry" : outcomeWord(o).text) : r.primary?.label ?? ""; });
+  const longest = Math.max(0, ...labels.map(l => l.length));
+  return Math.min(COL.action!, Math.max(72, 12 + 20 + 18 + Math.ceil(longest * 6.8)));
+}
 const HEADS: Partial<Record<Column, { label: string; align: "left" | "right" | "center" }>> = {
   reviewers: { label: "Reviewers", align: "left" }, stack: { label: "Stack", align: "left" }, threads: { label: "Threads", align: "left" },
   status: { label: "Status", align: "center" }, changes: { label: "Changes", align: "right" }, updated: { label: "Updated", align: "right" }, action: { label: "", align: "right" },
 };
 
-function ColumnHeads({ theme, cols }: { theme: Theme; cols: Column[] }) {
+function ColumnHeads({ theme, cols, widths }: { theme: Theme; cols: Column[]; widths: Partial<Record<Column, number>> }) {
   const c = theme.colors;
   const style = { color: c.foregroundMuted, fontSize: 10, lineHeight: 14, fontWeight: "600" as const, letterSpacing: 0.5, textTransform: "uppercase" as const };
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, height: 26, borderBottomWidth: 1, borderBottomColor: c.border }}>
     <View style={{ width: LEAD_W }} />
     <Text style={[style, { flex: 1 }]}>Title</Text>
-    {cols.filter(k => COL[k]).map(k => <Text key={k} style={[style, { width: COL[k], textAlign: HEADS[k]!.align }]}>{HEADS[k]!.label}</Text>)}
+    {cols.filter(k => widths[k]).map(k => <Text key={k} style={[style, { width: widths[k], textAlign: HEADS[k]!.align }]}>{HEADS[k]!.label}</Text>)}
   </View>;
 }
 
@@ -472,7 +496,7 @@ function FailLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   </View>;
 }
 
-function WideRow({ ctx, row, first, cols }: { ctx: RowCtx; row: Row; first: boolean; cols: Column[] }) {
+function WideRow({ ctx, row, first, cols, widths, hoverAction }: { ctx: RowCtx; row: Row; first: boolean; cols: Column[]; widths: Partial<Record<Column, number>>; hoverAction: boolean }) {
   // Invariant 287: the checkbox and the hover-only action are drawn while the pointer is anywhere in the row, its own
   // controls included (a nested Pressable would end the row's own hover).
   const hw = useHoverWithin();
@@ -503,7 +527,7 @@ function WideRow({ ctx, row, first, cols }: { ctx: RowCtx; row: Row; first: bool
         <Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text><Text style={{ color: c.foregroundMuted }}>{" "}</Text><Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text>
       </Text>;
       case "updated": return <Text key={k} style={{ width: COL.updated, textAlign: "right", color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{age(p, now)}</Text>;
-      case "action": return <View key={k} style={{ width: COL.action, paddingLeft: 12, alignItems: "flex-end" }}><ActionCell ctx={ctx} row={row} show={row.restful || hw.shown} /></View>;
+      case "action": return <View key={k} style={{ width: widths.action, paddingLeft: 12, alignItems: "flex-end" }}><ActionCell ctx={ctx} row={row} show={row.restful || hw.shown} /></View>;
       default: return null;
     }
   };
@@ -521,6 +545,8 @@ function WideRow({ ctx, row, first, cols }: { ctx: RowCtx; row: Row; first: bool
         {failed && <FailLine ctx={ctx} row={row} />}
       </View>
       {cols.map(k => cell(k, state))}
+      {hoverAction && hw.shown && row.primary && <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, justifyContent: "center", paddingLeft: 16, paddingRight: 12,
+        backgroundColor: on ? c.surface1 : open === row.key ? c.surface2 : c.surface1 }}><ActionCell ctx={ctx} row={row} show /></View>}
     </>}
   </Pressable></View>;
 }
@@ -819,13 +845,13 @@ function Facts({ ctx, row, state, compact, folded }: { ctx: RowCtx; row: Row; st
       <Icon name="Users" size={13} color={c.foregroundMuted} />
       <Text numberOfLines={2} style={[t.meta, { flex: 1 }]}>{reviewersLine}</Text>
     </View>
-    {canAuto && <Switch theme={theme} compact={compact} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} />}
+    {canAuto && <View style={{ alignSelf: "flex-start" }}><Switch theme={theme} compact={compact} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} /></View>}
   </View>;
   return <View style={{ gap: 18 }}>
     <Block theme={theme} label="Status">
       <Text style={{ color: toneInk(c, state.tone), fontSize: 13, fontWeight: "600" }}>{state.text}</Text>
       {statusLines}
-      {canAuto && <Switch theme={theme} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} hint={`${ctx.inbox.noun.site} merges it once checks and reviews pass.`} />}
+      {canAuto && <View style={{ alignSelf: "flex-start" }}><Switch theme={theme} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} hint={`${ctx.inbox.noun.site} merges it once checks and reviews pass.`} /></View>}
     </Block>
     {ck.state !== "none" && <Block theme={theme} label="Checks">
       <View style={{ flexDirection: "row", height: 4, borderRadius: 2, overflow: "hidden", backgroundColor: withAlpha(c.foregroundMuted, 0.18) }}>
