@@ -402,7 +402,7 @@ const needsYouOnce = perSnapshot((w: Workspace, now: number) => {
 });
 export const needsYou = (w: Workspace, now = Date.now()): NeedItem[] => [...needsYouOnce(w, now)];
 /**
- * The send that waits on the developer and can go now (invariant 314, a-send-that-waits-on-you-has-its-send): the one
+ * The send that waits on the developer and can go now (invariant 317, a-send-that-waits-on-you-has-its-send): the one
  * decision every surface reads to offer its Send (Home's and the sidebar view's row chip, the new view's index chip and
  * page, NeedsYouList). A blocked send names its blocker instead, so no surface offers a Send the server refuses.
  */

@@ -189,7 +189,7 @@ export function needWords(n: NeedItem, w: Pick<Workspace, "batches">): { title: 
 
 /**
  * An index row's one-click chips (invariant 200): a question entry offers the chips Home's row offers for that
- * question, Read last (it opens the row in the reader); a send that waits on you offers its Send (invariant 314). They sit on needsEntries' rows, so they add no row and no count.
+ * question, Read last (it opens the row in the reader); a send that waits on you offers its Send (invariant 317). They sit on needsEntries' rows, so they add no row and no count.
  */
 export function needChips(e: NeedEntry, w: Pick<Workspace, "id" | "questions">): RowChips | null {
   if (e.kind === "item" && e.item.kind === "send") return rowChips({ key: "repairs", agentId: null, workspaceId: w.id, questions: [], send: sendAsk([e.item]) });

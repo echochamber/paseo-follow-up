@@ -1,5 +1,5 @@
 /**
- * The one Send for a send that waits on the developer (invariant 314, a-send-that-waits-on-you-has-its-send). A send
+ * The one Send for a send that waits on the developer (invariant 317, a-send-that-waits-on-you-has-its-send). A send
  * Auto-send won't make (an agent the developer hasn't messaged lately, Auto-send off, the backlog) is a Needs-you item
  * only, so wherever it shows, its Send is here: `useSendBatch` is the one path (`follow.send`, what happened in
  * `sendOutcome`'s words), `SendButton` the button on a card or page (NeedsYouList: Home's pane, Catch up, the panel,

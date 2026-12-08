@@ -83,7 +83,7 @@ export const sendingSchema = z.object({
 });
 
 /**
- * What the developer's Send did, in one sentence (invariant 314): delivery can be deferred or unconfirmed without an
+ * What the developer's Send did, in one sentence (invariant 317): delivery can be deferred or unconfirmed without an
  * error, so every Send control (SendButton, the row's Send chip) says what actually happened to the batch.
  */
 export function sendOutcome(after: { batches: readonly { id: string; state: string; result?: string | null }[] }, batchId: string): { text: string; tone: "success" | "info" | "warning" | "error" } {

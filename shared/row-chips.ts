@@ -9,7 +9,7 @@
  * - A finished turn, a merged or closed PR: Sign off, only while that news is all the workspace holds (isNewsOnly):
  *   with a live item there, Sign off would leave the row where it is, so the row offers nothing and opens on a press.
  * - A review: Open PR (navigation, not an answer).
- * - A send that waits on you (`sendAsk`, invariant 314): Send. Its button lives in Needs you only, so the row is where
+ * - A send that waits on you (`sendAsk`, invariant 317): Send. Its button lives in Needs you only, so the row is where
  *   a list offers it (Home, the sidebar view, the new view's index).
  * Everything else draws no chip line: the row is today's row. On purpose (Q193 = A, the focused version): a permission
  * (Allow/Deny runs a command, so it should be read in the card first), an unsent draft, a Merge/Add reviewers row
@@ -40,7 +40,7 @@ export type RowChips = {
     | { kind: "agent"; agentId: string }
     /** An unread answer to the developer's own question (an update): Read marks it read (question_action done). */
     | { kind: "answer"; requestId: string }
-    /** A send that waits on the developer (invariant 314): what Send sends. */
+    /** A send that waits on the developer (invariant 317): what Send sends. */
     | { kind: "send"; workspaceId: string; batchId: string; what: string }
     | { kind: "link" };
   chips: RowChip[];

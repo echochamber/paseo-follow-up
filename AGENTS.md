@@ -3797,7 +3797,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    to itself. 2026-12-08, the developer: "Maybe put that in every version mechanically, so the user could go the the
    full release notes if he wanted"; 2.6.0 and 2.7.0 had hand-written lines, which showed as dead text (invariant 120),
    and other versions had none. Guarded by `tests/changelog.test.ts` and `tests/native-render.test.ts`.
-314. **A send that waits on you has its Send** (`a-send-that-waits-on-you-has-its-send`). A send Auto-send won't make
+317. **A send that waits on you has its Send** (`a-send-that-waits-on-you-has-its-send`). A send Auto-send won't make
    (an agent the developer hasn't messaged lately, Auto-send off, the backlog of invariant 203) is a Needs-you item only
    (`sending-never-waits-on-you`), so the Messages strip leaves its Send to Needs you, and every surface that shows that
    item offers it. One decision says which send that is (`sendAsk`, `shared/attention.ts`: the send item with no

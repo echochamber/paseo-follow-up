@@ -13,7 +13,7 @@ import { until } from "./support/until";
 import { clock, workspace } from "./fixtures";
 
 /**
- * Invariant 314 (`a-send-that-waits-on-you-has-its-send`). A send that waits on the developer (an agent they haven't
+ * Invariant 317 (`a-send-that-waits-on-you-has-its-send`). A send that waits on the developer (an agent they haven't
  * messaged lately, Auto-send off, the backlog) is a Needs-you item only (`sending-never-waits-on-you`), so Needs you is
  * the only place its Send can be. One decision says which send that is (`sendAsk`), and every surface that shows it
  * offers that one Send: Home's row and the sidebar view's (the row's chip), the new view's index (the same chip) and

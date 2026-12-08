@@ -92,7 +92,7 @@ export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) =
       return;
     }
     if (chip.kind === "send" && r.target.kind === "send") {
-      // A send that waits on you (invariant 314): SendButton's path, held like a pick so a stray click can be taken back.
+      // A send that waits on you (invariant 317): SendButton's path, held like a pick so a stray click can be taken back.
       const { workspaceId, batchId, what } = r.target;
       id = runUndoable(`Sending ${what} to the main agent`, {
         label: "Send", toast,
