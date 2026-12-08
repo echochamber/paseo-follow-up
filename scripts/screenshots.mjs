@@ -12958,13 +12958,26 @@ async function overseerPanelShots({ shoot, call, home }) {
   };
   const sidebarOn = async page => {
     await page.goto(`${ORIGIN}/settings/sidebar`);
-    await page.getByText("Default view", { exact: true }).first().click();
+    const option = page.getByText("Default view", { exact: true }).first();
+    if (!await option.waitFor({ timeout: 10_000 }).then(() => true, () => false)) return false;
+    await option.click();
     await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+    return true;
+  };
+  const fromCard = async page => {
+    await openHome(page);
+    await visible(page.getByRole("button", { name: "Open full" })).click();
+    const card = visible(page.getByRole("link", { name: /Open today's message$/ }));
+    await card.waitFor({ timeout: 60_000 }); await card.click();
   };
   for (const theme of ["light", "dark"]) {
     await shoot(`overseer-panel-wide-${theme}`, DESKTOP, theme, async page => {
-      await sidebarOn(page); await openHome(page);
-      await page.getByTestId("plugin-sidebar-view").getByRole("button", { name: /^Overseer\. / }).first().click();
+      // The sidebar view's Overseer row; a Paseo without sidebar views (no Default view setting) opens the same
+      // full-width screen (`view=overseer`) from the day's chat card instead.
+      if (await sidebarOn(page)) {
+        await openHome(page);
+        await page.getByTestId("plugin-sidebar-view").getByRole("button", { name: /^Overseer\. / }).first().click();
+      } else await fromCard(page);
       await check(page, "wide");
       // Side by side: the conversation's column starts right of the message.
       const [m, cv] = [await visible(page.getByText(full.headline, { exact: true })).boundingBox(), await visible(reply(page)).boundingBox()];
@@ -12983,17 +12996,11 @@ async function overseerPanelShots({ shoot, call, home }) {
   // What's moving says each thing once: Audit log export is a main task, so it isn't listed again.
   await shoot("overseer-panel-moving-light", DESKTOP, "light", async page => {
     await openHome(page); await check(page, "moving");
-    const audit = await page.getByText("Audit log export", { exact: true }).filter({ visible: true }).count();
-    if (audit > 2) throw new Error(`Audit log export shows ${audit} times (row and main task only)`);
+    const audit = await page.getByTestId("follow-up-overseer-panel").getByText("Audit log export", { exact: true }).filter({ visible: true }).count();
+    if (audit !== 1) throw new Error(`Audit log export shows ${audit} times in the panel (its main task only)`);
   });
   // The day's chat card opens the panel (full width, the native chat behind it).
-  for (const theme of ["light", "dark"]) await shoot(`overseer-panel-from-card-${theme}`, DESKTOP, theme, async page => {
-    await openHome(page);
-    await visible(page.getByRole("button", { name: "Open full" })).click();
-    const card = visible(page.getByRole("link", { name: /Open today's message$/ }));
-    await card.waitFor({ timeout: 60_000 }); await card.click();
-    await check(page, "from-card");
-  });
+  for (const theme of ["light", "dark"]) await shoot(`overseer-panel-from-card-${theme}`, DESKTOP, theme, async page => { await fromCard(page); await check(page, "from-card"); });
 }
 
 function pick(key) { const w = [...NEEDS_YOU_STATES, ...PICK_NOTES, ...MERGE_CLICK_STATES].find(x => x.key === key); return { title: w.title, prompt: w.prompt }; }

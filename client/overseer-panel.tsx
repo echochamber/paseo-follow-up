@@ -145,20 +145,20 @@ export function OverseerPanel(props: OverseerPanelProps) {
     onSend={async (words, images) => { await agent.handle!.send(words, images?.length ? { images } : undefined); inbox.refresh(); }} /> : null;
   const pad = compact ? 16 : 20;
 
-  if (side) return <View onLayout={onLayout} style={{ flex: 1, backgroundColor: c.surface0 }}>
+  if (side) return <View testID="follow-up-overseer-panel" onLayout={onLayout} style={{ flex: 1, backgroundColor: c.surface0 }}>
     {header}
     <View style={{ flex: 1, flexDirection: "row", minHeight: 0 }}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: pad, gap: 24, maxWidth: 760, paddingBottom: 32 }}>{message}{moving}</ScrollView>
       {o && <View style={{ width: Math.min(560, Math.round(width * 0.42)), borderLeftWidth: 1, borderLeftColor: c.border }}>
-        <DockedPane compact={false} style={{ backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 12, paddingBottom: 24 }}
+        <DockedPane compact={false} style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 12, paddingBottom: 24 }}
           dock={({ typingInContent }) => reply && !typingInContent && <View style={[{ borderTopWidth: 1, borderTopColor: c.border }, bottomInset(compact)]}>{reply}</View>}>
           {convoTitle}{conversation}
         </DockedPane>
       </View>}
     </View>
   </View>;
-  return <View onLayout={onLayout} style={{ flex: 1, backgroundColor: c.surface0 }}>
-    <DockedPane compact={compact} header={header} style={{ backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 24, paddingBottom: 32 }}
+  return <View testID="follow-up-overseer-panel" onLayout={onLayout} style={{ flex: 1, backgroundColor: c.surface0 }}>
+    <DockedPane compact={compact} header={header} style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 24, paddingBottom: 32 }}
       dock={({ typingInContent }) => reply && !typingInContent && <View style={[{ borderTopWidth: 1, borderTopColor: c.border }, bottomInset(compact)]}>{reply}</View>}>
       {message}
       {moving}
