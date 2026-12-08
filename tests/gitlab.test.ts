@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { Gitlab, GlabError, checksOf, glabApi, mergeState, mrPrint, reviewDecision, threadsOf, type GlabApi } from "../server/gitlab";
+import { Gitlab, GlabError, checksOf, glabApi, glabArgs, glabStatus, mergeState, mrPrint, reviewDecision, threadsOf, type GlabApi } from "../server/gitlab";
 import { Github } from "../server/github";
 import type { GithubApi } from "../server/github-api";
 import { parsePrRef } from "../shared/check-watch";
@@ -81,6 +81,21 @@ test("a final merged MR isn't read again; a failure never blanks a known one; a 
   assert.match(kept.error!, /GitLab status unavailable/);
   const missing = new Gitlab(fake({ FOLLOW_UP_GLAB_BIN: join(ROOT, "tests/fixtures/no-such-glab") }), () => clock);
   assert.match((await missing.observe([mr(18)])).get(`${REPO}#18`)!.error!, /glab isn't installed/);
+});
+
+test("glab's own shapes (1.132.0): a host with a port goes in GITLAB_HOST, the update check is off, errors carry HTTP status", async () => {
+  assert.deepEqual(glabArgs("gitlab.acme.dev", "projects/x", {}).args, ["api", "--hostname", "gitlab.acme.dev", "projects/x"]);
+  const ported = glabArgs("gitlab.acme.dev:8443", "projects/x", { GITLAB_HOST: "other.example" });
+  assert.deepEqual(ported.args, ["api", "projects/x"], "glab refuses --hostname with a port");
+  assert.equal(ported.env.GITLAB_HOST, "gitlab.acme.dev:8443");
+  assert.equal(glabArgs("gitlab.acme.dev", "p", {}).env.GLAB_CHECK_UPDATE, "false", "glab never asks gitlab.com for updates");
+  assert.equal(glabStatus("glab: 404 Project Not Found (HTTP 404)\n"), 404);
+  assert.equal(glabStatus("glab: Retry later (HTTP 429)\nglab: rate limited, retry after 30s\n"), 429);
+  assert.equal(glabStatus("error parsing --hostname: invalid hostname."), null);
+  await assert.rejects(fake()("gitlab.acme.dev:8443", "projects/platform%2Fapp/merge_requests/5"), (e: GlabError) => e.status === 401 && /401 Unauthorized/.test(e.message));
+  await assert.rejects(fake()("gitlab.acme.dev", "projects/platform%2Fweb%2Fapp/merge_requests/77"), (e: GlabError) => e.status === 404);
+  const known = mr(5, { key: "gitlab.acme.dev:8443/platform/app#5", repo: "gitlab.acme.dev:8443/platform/app", snapshot: snapshot({ prWorkflow: "gitlab" }) });
+  assert.match((await new Gitlab(fake(), () => clock).observe([known])).get(known.key)!.error!, /check glab authentication/);
 });
 
 test("checks: a pipeline on another commit is nothing reported yet; a fresh pipeline with no jobs is running", () => {

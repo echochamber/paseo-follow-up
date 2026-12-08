@@ -25,7 +25,14 @@
    "id": 701,
    "sha": "a1b2c3d4",
    "status": "failed"
-  }
+  },
+  "work_in_progress": false,
+  "squash_commit_sha": null,
+  "project_id": 4242,
+  "author": {
+   "username": "alice"
+  },
+  "reviewers": []
  },
  "gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/18/approvals": {
   "approved": false,
@@ -41,9 +48,13 @@
      "resolvable": true,
      "resolved": false,
      "created_at": "2026-01-01T09:10:00Z",
-     "updated_at": "2026-01-01T09:12:00Z"
+     "updated_at": "2026-01-01T09:12:00Z",
+     "id": 900,
+     "type": "DiffNote",
+     "body": "An invented review note."
     }
-   ]
+   ],
+   "individual_note": false
   },
   {
    "id": "d-done",
@@ -51,9 +62,13 @@
     {
      "resolvable": true,
      "resolved": true,
-     "updated_at": "2026-01-01T09:00:00Z"
+     "updated_at": "2026-01-01T09:00:00Z",
+     "id": 900,
+     "type": "DiffNote",
+     "body": "An invented review note."
     }
-   ]
+   ],
+   "individual_note": false
   },
   {
    "id": "d-note",
@@ -61,9 +76,13 @@
     {
      "resolvable": false,
      "resolved": false,
-     "updated_at": "2026-01-01T09:05:00Z"
+     "updated_at": "2026-01-01T09:05:00Z",
+     "id": 900,
+     "type": null,
+     "body": "An invented review note."
     }
-   ]
+   ],
+   "individual_note": false
   }
  ],
  "gitlab.acme.dev projects/platform%2Fweb%2Fapp/pipelines/701/jobs": [
@@ -71,25 +90,33 @@
    "id": 1,
    "name": "lint",
    "status": "success",
-   "allow_failure": false
+   "allow_failure": false,
+   "stage": "test",
+   "ref": "feature"
   },
   {
    "id": 2,
    "name": "unit",
    "status": "failed",
-   "allow_failure": false
+   "allow_failure": false,
+   "stage": "test",
+   "ref": "feature"
   },
   {
    "id": 3,
    "name": "flaky-e2e",
    "status": "failed",
-   "allow_failure": true
+   "allow_failure": true,
+   "stage": "test",
+   "ref": "feature"
   },
   {
    "id": 4,
    "name": "deploy-preview",
    "status": "manual",
-   "allow_failure": true
+   "allow_failure": true,
+   "stage": "test",
+   "ref": "feature"
   }
  ],
  "gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/19": {
@@ -111,7 +138,14 @@
    "id": 690,
    "sha": "e5f6a7b8",
    "status": "success"
-  }
+  },
+  "work_in_progress": false,
+  "squash_commit_sha": null,
+  "project_id": 4242,
+  "author": {
+   "username": "alice"
+  },
+  "reviewers": []
  },
  "gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/19/approvals": {
   "approved": true,
@@ -131,10 +165,17 @@
    "id": 9,
    "name": "unit",
    "status": "success",
-   "allow_failure": false
+   "allow_failure": false,
+   "stage": "test",
+   "ref": "feature"
   }
  ],
  "gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/77": {
-  "$status": 404
+  "$status": 404,
+  "message": "404 Project Not Found"
+ },
+ "gitlab.acme.dev:8443 projects/platform%2Fapp/merge_requests/5": {
+  "$status": 401,
+  "message": "401 Unauthorized"
  }
 }

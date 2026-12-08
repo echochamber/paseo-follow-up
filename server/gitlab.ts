@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { tmpdir } from "node:os";
 import type { Pr, Snapshot } from "../shared/model";
 import { cadence, dueForRead, SAFETY_READ_MS } from "../shared/poll";
 import { gitlabMrApi, gitlabParts, gitlabProjectApi } from "../shared/forge";
@@ -25,18 +26,35 @@ export class GlabError extends Error {
   constructor(message: string, readonly status: number | null, readonly missing = false) { super(message); }
 }
 const TIMEOUT_MS = 25_000;
-/** `glab api --hostname <host> <path>`, parsed as JSON. An argument array, never a shell. */
+/**
+ * The arguments and environment for `glab api` against `host` (checked against glab 1.132.0): `--hostname` names a host
+ * explicitly, but glab refuses one with a port, so a `host:port` goes in `GITLAB_HOST` instead. glab's own update check
+ * (a request to gitlab.com) is off, and the worker's directory is never glab's git context.
+ */
+export function glabArgs(host: string, path: string, env: NodeJS.ProcessEnv): { args: string[]; env: NodeJS.ProcessEnv } {
+  const ported = host.includes(":");
+  return {
+    args: ["api", ...(ported ? [] : ["--hostname", host]), path],
+    env: { ...env, ...(ported ? { GITLAB_HOST: host } : {}), GLAB_CHECK_UPDATE: "false", NO_COLOR: "1", NO_PROMPT: "1" },
+  };
+}
+/** The HTTP status in glab's error line, `glab: 404 Project Not Found (HTTP 404)`. */
+export const glabStatus = (stderr: string): number | null => { const m = /\(HTTP (\d{3})\)/.exec(stderr) ?? /\b([45]\d\d)\b/.exec(stderr); return m ? Number(m[1]) : null; };
+/** `glab api`, parsed as JSON. An argument array, never a shell. Paging is ours: glab's `--paginate` prints one array per page back to back. */
 export function glabApi(env: NodeJS.ProcessEnv = process.env): GlabApi {
   const bin = env.FOLLOW_UP_GLAB_BIN || "glab";
-  return (host, path) => new Promise((resolve, reject) => execFile(bin, ["api", "--hostname", host, path], { env: { ...env, NO_COLOR: "1", NO_PROMPT: "1" }, timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
-    if (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      const status = /\b(?:HTTP\s*)?([45]\d\d)\b/.exec(String(stderr ?? ""))?.[1];
-      reject(new GlabError(String(stderr ?? "").trim().split("\n")[0] || error.message, status ? Number(status) : null, code === "ENOENT"));
-      return;
-    }
-    try { resolve(JSON.parse(stdout)); } catch { reject(new GlabError("glab returned something that isn't JSON", null)); }
-  }));
+  return (host, path) => new Promise((resolve, reject) => {
+    const run = glabArgs(host, path, env);
+    execFile(bin, run.args, { env: run.env, cwd: tmpdir(), timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+      if (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        const text = String(stderr ?? "");
+        reject(new GlabError(text.trim().split("\n")[0] || error.message, glabStatus(text), code === "ENOENT"));
+        return;
+      }
+      try { resolve(JSON.parse(stdout)); } catch { reject(new GlabError("glab returned something that isn't JSON", null)); }
+    });
+  });
 }
 
 /** Jobs that still run (or wait to): their pipeline isn't done. */

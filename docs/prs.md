@@ -50,7 +50,9 @@ Graphite and the deploy check don't apply to them; a workspace whose PRs are all
 
 The reader runs `glab api --hostname <host> <path>` (an argument array, never a shell; auth is glab's own per host,
 `glab auth login` or `GITLAB_TOKEN` with `GITLAB_HOST`; paths from `gitlabMrApi`/`gitlabProjectApi` in
-`shared/forge.ts`) and fills the same Snapshot GitHub's reader does, with `prWorkflow: "gitlab"`:
+`shared/forge.ts`; a host with a port goes in `GITLAB_HOST`, since glab refuses it in `--hostname`; glab's own update
+check is off, `GLAB_CHECK_UPDATE=false`, and it runs outside any git directory; its own paging, since `--paginate`
+prints each page as its own array) and fills the same Snapshot GitHub's reader does, with `prWorkflow: "gitlab"`:
 
 | Snapshot | GitLab |
 | --- | --- |
