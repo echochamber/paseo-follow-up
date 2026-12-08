@@ -26,6 +26,7 @@ import { flagHeadline, FYI_KEYS } from "../shared/headline";
 import { HOME_GROUPS, briefPane, raisedLeads, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, type HomeGroupId, type HomeModel, type LogLine, type Workstream } from "../shared/home";
 import { age, backLabel, snoozeUntil, type InboxRow } from "../shared/inbox";
 import { errorText } from "../shared/errors";
+import { refreshQuietly } from "../shared/agent-load";
 import { prLinksByNumber } from "../shared/presentation";
 import { BriefCard, type BriefDeps } from "./brief";
 import { SummaryLine } from "./about";
@@ -502,7 +503,7 @@ export function useAgentLive(agentId: string | null) {
   useEffect(() => {
     if (!handle) return;
     let live = true;
-    void handle.refresh().then(() => live && bump(n => n + 1)).catch(() => undefined);
+    void refreshQuietly(handle).then(() => { if (live) bump(n => n + 1); });
     const off = handle.subscribe(() => { if (live) bump(n => n + 1); });
     return () => { live = false; off(); };
   }, [handle]);
