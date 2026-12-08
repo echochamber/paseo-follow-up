@@ -31,11 +31,10 @@ cadence and back-off as a GitHub PR: the merge request, its approvals, its resol
 pipeline's jobs, plus the project's default branch at most once an hour. Background reads are paced per GitLab host
 (60 calls a minute to start, halved when GitLab answers with a rate limit); your Refresh, agent tools and actions
 never wait on that pace. The Summary reads a linked merge request's title and description with one `glab api` read,
-never through GitHub. Merge, When ready (`glab mr merge`), turning
-When ready off (`glab api`), retargeting a stacked merge request and Add reviewers (`glab mr update`) run only from your
-click or a plan you confirmed, like on GitHub. Every call is an argument list run without a shell, outside any git
-checkout, with glab's update check and usage telemetry off (`GLAB_CHECK_UPDATE=false`, `GLAB_SEND_TELEMETRY=false`), so
-glab talks only to that GitLab host. Nothing about GitLab loads or runs on a host with no GitLab project or merge
+never through GitHub. Merge, When ready and turning When ready off (`glab api`), retargeting a stacked merge request
+and Add reviewers (`glab mr update`) run only from your click or a plan you confirmed, like on GitHub. Every call is
+an argument list run without a shell, outside any git checkout, with glab's update check and usage telemetry off
+(`GLAB_CHECK_UPDATE=false`, `GLAB_SEND_TELEMETRY=false`), so glab talks only to that GitLab host. Nothing about GitLab loads or runs on a host with no GitLab project or merge
 request.
 
 Reviewer lists live in `plugin-data/follow-up/reviewers.json` (owner-only), apart from `state.json`. Each list is per repository, plus a default for repositories without one, and each user keeps their own. Collaborator and team suggestions are read with `gh api` only when you open Add reviewer. They are cached for ten minutes, and never polled.
