@@ -115,7 +115,7 @@ import { gitProjectRepo } from "./server/daemon";
 import { batchArchive, pruneUnsent } from "./server/batch-archive";
 import { statusCheck } from "./server/status-check";
 import { NO_USAGE, usageKey } from "./shared/usage";
-import { isLoaded, activeWindowMs, DEFAULT_ACTIVE_WINDOW_DAYS, markInUse, ownTurn, OWN_USE_CALLS, OWN_USE_KINDS, USE_MARK_MS } from "./server/agent-load";
+import { isLoaded, activeWindowMs, DEFAULT_ACTIVE_WINDOW_DAYS, markInUse, ownTurn, OWN_USE_CALLS, sentTurn, USE_MARK_MS } from "./server/agent-load";
 import { DEFAULT_MAX_AUTO_SENDS } from "./shared/send-decision";
 import { ACTIVE_SCOPE_MIGRATION, PRUNE_MIGRATION, turnAutoSendOn, autoSendsByDefault, FOLLOW_EVERY_MIGRATION, followsByDefault, followsEvery, migrateFollowEvery, optedOut } from "./shared/settings";
 import { Overseer, OVERSEER_TOOLS, type OverseerPaseo, type OverseerTool, providerModel } from "./server/overseer";
@@ -247,8 +247,8 @@ export default function contribute(server: PluginServerContext) {
     if (!(await store.snapshot()).workspaces.some(w => mainWorkDue(w, agentId, Date.now()))) return;
     await store.mutate(state => { markMainWork(state, agentId); });
   };
-  // a-working-agent-is-in-use: agents whose current turn is Follow-up's repair or recovery (only those kinds went out
-  // to them), cleared when the turn ends. Their calls in that turn are the repair's, never their own use.
+  // a-working-agent-is-in-use: agents whose current turn is Follow-up's (a repair, a recovery or a turn-end check went
+  // out to them alone), cleared when the turn ends. Their calls in that turn are Follow-up's, never their own use.
   const repairTurns = new Set<string>();
   const noteInUse = async (agentId: string, opts: { call?: boolean; repairTurn?: boolean } = {}) => {
     const now = Date.now();
@@ -514,10 +514,13 @@ export default function contribute(server: PluginServerContext) {
   const alerts = new Alerts(directory, store, callPlugin, Date.now, writeHealth);
   const queue = new MessageQueue(directory, { deliverTo: (target, text, messageId, by, images) => gateway.deliverTo(target, text, messageId, by, images), arrived: (agentId, messageId, since, marker) => gateway.arrivedMessage(agentId, messageId, since, marker), probe: () => gateway.probe() }, { health: writeHealth, images: imageStore });
   engine.attachQueue(queue);
-  // A message the agent asked for or another agent sent is its own use; a repair or recovery alone marks its turn.
-  queue.onSent = (items, to) => {
+  // A message the agent asked for or another agent sent is its own use; a repair, a recovery or a turn-end check
+  // alone marks Follow-up's turn (sentTurn). A delivery confirmed late never clears a turn that runs now.
+  queue.onSent = (items, to, recovered) => {
     if (!to) return;
-    if (items.some(i => OWN_USE_KINDS.has(i.kind))) { repairTurns.delete(to); void noteInUse(to).catch(() => undefined); } else repairTurns.add(to);
+    const turn = sentTurn(items, { recovered, running: runningTurns.has(to) });
+    if (turn === "own") { if (!recovered) repairTurns.delete(to); void noteInUse(to).catch(() => undefined); }
+    else if (turn) repairTurns.add(to);
   };
   checkWatches.attachQueue(queue);
   scheduledTasks.attachQueue(queue);

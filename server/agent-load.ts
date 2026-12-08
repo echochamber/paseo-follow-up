@@ -2,6 +2,7 @@ import { settled, type State, type Workspace } from "../shared/model";
 import type { QueueKind } from "../shared/queue";
 import { messageSender } from "../shared/message-sender";
 import { startsTurn } from "./turn-timeline";
+import { isTurnEndItem } from "./turn-end";
 
 export { backgroundCount, isLive, isLoaded, liveStatus, LIVE_STATUSES, type LoadSignals } from "../shared/agent-load";
 import { isLoaded, type LoadSignals } from "../shared/agent-load";
@@ -36,6 +37,17 @@ export const OWN_USE_CALLS: ReadonlySet<string> = new Set([
   "follow.record-answer", "follow.withdraw-question", "follow.needs-you", "follow.show", "follow.wait-for-checks",
   "follow.link-item", "follow.unlink-item",
 ]);
+
+/**
+ * What a delivered envelope makes of the turn it starts: the agent's own use, Follow-up's turn (a repair, a recovery or
+ * a turn-end check: the calls in it are Follow-up's, never the agent's own), or nothing to mark. A delivery confirmed
+ * late (`recovered`, found in the chat after its send timed out) marks Follow-up's turn only while a turn runs: the
+ * turn it started may already be over, and the agent's next turn is its own.
+ */
+export function sentTurn(items: readonly { id: string; kind: QueueKind }[], opts: { recovered?: boolean; running?: boolean } = {}): "own" | "follow-up" | null {
+  if (items.some(i => OWN_USE_KINDS.has(i.kind) && !isTurnEndItem(i.id))) return "own";
+  return opts.recovered && !opts.running ? null : "follow-up";
+}
 
 /** A repair or recovery batch out to the agent now: its calls are the repair's, not the agent's own. */
 const repairOut = (w: Workspace) => w.batches.some(b => b.state === "sending" || b.state === "sent" || b.state === "uncertain");
