@@ -24,10 +24,14 @@ import { gzipSync } from "node:zlib";
  * and for paths outside a repository (`user`, `search/issues`), which the fixture `gh` can't answer.
  */
 /**
+ * `handleGraphql` (optional): `handle` sees POST /graphql too (body parsed, path "graphql"), so it can answer requests no
+ * single repository owns, such as the Pull requests page's search (server/pr-inbox.ts). Off by default, as before.
+ */
+/**
  * `logins` (optional): the accounts `gh auth status` reports signed in (Follow-up's own-repo rule reads them); none by
  * default, as before.
  */
-export async function fakeGithub({ dir, gh, owners = ["example"], handle, gzip = false, logins = [] }) {
+export async function fakeGithub({ dir, gh, owners = ["example"], handle, handleGraphql = false, gzip = false, logins = [] }) {
   const tokenOf = owner => `fixture-token-${owner}`;
   const accountMap = join(dir, "gh-account-map"); const auth = join(dir, "gh-auth");
   await writeFile(accountMap, owners.map(o => `${o} fixture-${o}`).join("\n") + "\n");
@@ -46,7 +50,7 @@ export async function fakeGithub({ dir, gh, owners = ["example"], handle, gzip =
     try {
       let raw = ""; for await (const chunk of req) raw += chunk;
       const graphql = req.method === "POST" && req.url === "/graphql";
-      if (handle && !graphql) {
+      if (handle && (!graphql || handleGraphql)) {
         const answer = await handle({ method: req.method, path: req.url.replace(/^\//, ""), body: raw ? JSON.parse(raw) : undefined, authorization: req.headers.authorization ?? null });
         if (answer) { requests.push({ method: req.method, path: req.url, repo: null }); return send(answer.status, answer.body ?? {}); }
       }
