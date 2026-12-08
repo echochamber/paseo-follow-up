@@ -11549,7 +11549,7 @@ async function whoMergesShots({ shoot }) {
  * gitlab (gitlab-writes-go-through-glab): GitLab merge requests read through the fake glab, the whole Paseo window.
  * Home with the approved MR's workspace open (Needs you's Merge, the Pull requests card), the MR's sheet (Merge and
  * Open on GitLab), the stack with a failed job, and the new workspace view (Display enable_workspace_view_beta on);
- * desktop and 390x844, light and dark. Fails on sideways scroll, a Graphite or GitHub word on a GitLab MR's sheet, a sheet not titled "Merge request #41" or a stack without "Merge requests" (the new view with its PRs tab open);
+ * desktop and 390x844, light and dark. Fails on sideways scroll, a Graphite or GitHub word on a GitLab MR's sheet, a sheet not titled "Merge request #41" or a stack without "Merge requests" (the new view with its PRs tab open, its row "2 merge requests · 1 to fix" and "See all merge requests");
  * writes gitlab.json.
  */
 async function gitlabShots({ shoot: shootAny, call, seeded }) {
@@ -11576,7 +11576,8 @@ async function gitlabShots({ shoot: shootAny, call, seeded }) {
         await visible(view === "new" ? page.getByText(/Send 2 repairs · #57/) : page.getByRole("button", { name: /^Pull request 57: / })).waitFor({ timeout: 90_000 });
         // The new view: its PRs tab open on the stack, headed with GitLab's noun; the previous view's card says it too.
         if (view === "new") await visible(page.getByRole("button", { name: /^PRs\b/ })).click();
-        const noun = await visible(page.getByText(/^Merge requests/)).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+        const seen = (re) => visible(page.getByText(re)).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+        const noun = await seen(/^Merge requests/) && (view !== "new" || await seen(/^2 merge requests · 1 to fix/) && await seen(/^See all merge requests$/));
         await page.waitForTimeout(1500);
         results.push({ shot: `gl-stack-${tag}`, overflow: await overflow(page), noun });
       });
