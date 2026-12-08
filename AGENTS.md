@@ -91,7 +91,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
-| The daily brief: the day's headline, today's meetings on a line, Needs you today (Home's brief pane, `daily_brief`) | `shared/daily-brief.ts`, `client/daily-brief.tsx` | [morning-brief](docs/morning-brief.md#the-daily-brief) |
+| The daily brief: the day's headline, today's meetings on a line, Needs you today (Home's brief pane, `follow.daily-brief`) | `shared/daily-brief.ts`, `client/daily-brief.tsx` | [morning-brief](docs/morning-brief.md#the-daily-brief) |
 | The daily message: the Overseer's page for today (title by date and content, Since yesterday, main tasks, action items, the day), its build once a workday and on Regenerate, the Overseer row's line and dot, its chat card (`daily_message`, `regenerate_day`) | `shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx` | [morning-brief](docs/morning-brief.md#the-daily-message) |
 | Settings → Compass (was Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
 | The brief's sources: recipes matched by tools, discovery, health, switches, Retry, Ask for unknown sources; the one read seam (mcpproxy's tool-read, or the agent reader: the developer's Claude Code and Codex servers read through guarded turns) | `shared/brief-sources.ts`, `server/brief-sources.ts`, `server/source-tools.ts`, `shared/source-hosts.ts`, `server/source-hosts.ts`, `shared/ask.ts`, `server/ask.ts` | [morning-brief](docs/morning-brief.md#sources) |
@@ -2597,7 +2597,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    follow-up stuff, when creating a custom panel for example, or user questions, I really like the new agent and new
    workspace timeline items". Guarded by `tests/moment-cards.test.ts`, `tests/chat-grouping.test.ts` and
    `scripts/check-moment-cards.mjs` (renders).
-197. **The brief is one model** (`the-brief-is-one-model`). Home's brief pane and `daily_brief` read one pure function,
+197. **The brief is one model** (`the-brief-is-one-model`). Home's brief pane (`follow.daily-brief`) reads one pure function,
    `dailyBrief` (`shared/daily-brief.ts`), over the same inputs: Home's model (its Needs you, in Home's order), the
    "Nobody's on it" rows the worker already pushes, and today's meetings. Every line names where it goes (a Home row,
    or Start… for an issue nobody's on) and the agent tool that acts on it, so nothing on the brief is human-only. The
@@ -3759,13 +3759,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `send-to-paseo` npm package with no action by the developer. Guarded by `tests/agent-install-approval.test.ts`.
 
 311. **The brief counts and lists what Needs you lists** (`the-brief-counts-and-lists-what-needs-you-lists`). Home's brief pane headline
-   (and `daily_brief`'s, from the same `briefPane`) starts where Needs you starts and counts the same rows: Home-level
+   (and `follow.daily-brief`'s, from the same `briefPane`) starts where Needs you starts and counts the same rows: Home-level
    rows with no workspace (another plugin's ask, an agent's request for approval, an issue nobody's on; `raisedLeads`,
    in the order they head the group) lead it ("Start with Disk at 97%. It's urgent."), then the first workspace row, and
    "N other things after that" is the strip's one Needs-you number. It never says "Nothing needs you" while Needs you
    counts a row; a count it has no row for reads "1 thing needs you." 2026-12-07, renders of an agent's approval
    request: the strip read "1 Needs you" and listed the row while the pane said "Nothing needs you.", since `briefPane`
-   read workspace rows only. The brief's Needs you today list (phones, `daily_brief`; `dailyBrief`) lists the same rows
+   read workspace rows only. The brief's Needs you today list (phones, `follow.daily-brief`; `dailyBrief`) lists the same rows
    in the same order: Home-level rows first (other plugins' asks and approval requests as Home holds them, then issues
    nobody's on), then the workspace rows, so its lines plus "+N more" equal the headline's count. `dailyBrief` takes the
    `alerts` as a required input, so no caller can leave them out; an approval request's line names tool `none` (only the

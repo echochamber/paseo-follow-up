@@ -102,7 +102,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "overseer_ask", rpc: "follow.overseer-ask", kind: "planned", input: z.strictObject({ text: z.string().trim().min(1).max(2000).optional(), images: imagePaths, ...confirm }) },
   // Catch up's deck; Your questions and More context (ask, read, act); the asked agent answers with context_reply
   { name: "catch_up_deck", rpc: "follow.catch-up-deck", kind: "read", input: none },
-  { name: "daily_brief", rpc: "follow.daily-brief", kind: "read", input: none },
+  { name: "daily_brief", rpc: "follow.daily-message", kind: "read", input: none }, // daily_message's old name (one minor)
   // The daily message (invariant 316): daily_message reads the same file the row, the card and the message draw.
   { name: "daily_message", rpc: "follow.daily-message", kind: "read", input: none },
   { name: "regenerate_day", rpc: "follow.regenerate-day", kind: "planned", before: { rpc: "follow.daily-message" }, input: z.strictObject({ ...confirm }), toRpc: () => ({}) },
@@ -224,7 +224,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "compass_note", rpc: "follow.compass-note", kind: "planned", before: { rpc: "follow.compass", input: (a: { workspace?: string }) => (a.workspace ? { workspace: a.workspace } : {}) }, input: noteActionBase.extend(confirm) },
   { name: "why_suggested", rpc: "follow.why-suggested", kind: "read", input: z.strictObject({ workspace: z.string().min(1).max(200).optional(), issue: z.string().min(1).max(60).optional(), note: z.string().min(1).max(80).optional() }) },
   { name: "read_compass", rpc: "follow.read-compass", kind: "planned", before: { rpc: "follow.compass", input: () => ({}) }, input: z.strictObject({ ...confirm }), toRpc: () => ({}) },
-  { name: "sweep_queue", rpc: "follow.sweep-queue", kind: "planned", before: { rpc: "follow.linear-queue", input: () => ({ limit: 1 }) }, input: z.strictObject({ ...confirm }), toRpc: () => ({}) },
+  { name: "sweep_queue", rpc: "follow.regenerate-day", kind: "planned", before: { rpc: "follow.daily-message" }, input: z.strictObject({ ...confirm }), toRpc: () => ({}) }, // regenerate_day's old name (one minor)
 ];
 
 /** Settings → Display (host-scoped preferences, trust bypass among them): read and planned write, served by the host. */
@@ -237,7 +237,7 @@ export const DISPLAY_TOOLS = ["display_settings", "set_display"] as const;
 export const PARITY: Record<string, { tools: readonly string[]; note?: string } | { exempt: string } | { pending: string }> = {
   "follow.list": { tools: ["list_prs", "workspace_status"] },
   // The daily brief (invariant 197): daily_brief answers from the same dailyBrief(); each line's click is its `tool`.
-  "follow.daily-brief": { tools: ["daily_brief", "answer_question", "merge", "read", "sign_off", "dispatch", "inbox_act", "alert_action", "dismiss_item"] },
+  "follow.daily-brief": { note: "Home's brief pane until it goes; agents read the day with daily_message.", tools: ["answer_question", "merge", "read", "sign_off", "dispatch", "inbox_act", "alert_action", "dismiss_item"] },
   "follow.get": { tools: ["list_prs", "workspace_status"] },
   // The Activity card's pages: workspace_status pages the same history (questions, batches) with its own offset.
   "follow.activity": { tools: ["workspace_status"] },
@@ -344,10 +344,10 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.dispatch-actions": { tools: ["dispatch_actions"], note: "Settings → New work's Actions list: every action in New's order, shown or hidden; the Morning brief's Since lines show the first two." },
   "follow.set-dispatch-actions": { tools: ["set_dispatch_actions"], note: "Settings → New work's move, show/hide, reset, delete and reset-all, the same changes set_dispatch_actions makes." },
   "follow.linear-queue": { tools: ["linear_queue"], note: "The brief's Since block, the queue screen and its raised Needs-you items. Only the developer's brief pane passes open (it marks the read \"since\" stands on), so linear_queue never moves it." },
-  "follow.sweep-queue": { tools: ["sweep_queue", "regenerate_day"], note: "The queue screen's Sweep now; Regenerate reads the queue again too." },
+  "follow.sweep-queue": { tools: ["regenerate_day"], note: "The queue screen's Sweep now; Regenerate (regenerate_day, old name sweep_queue) reads the queue again." },
   // The daily message: read it, Regenerate it (each action item's Open a workspace is dispatch).
-  "follow.daily-message": { tools: ["daily_message", "dispatch"] },
-  "follow.regenerate-day": { tools: ["regenerate_day"] },
+  "follow.daily-message": { tools: ["daily_message", "daily_brief", "dispatch"] },
+  "follow.regenerate-day": { tools: ["regenerate_day", "sweep_queue"] },
   "follow.daily-message-seen": { exempt: "Marks that the developer opened today's message (the Overseer row's dot). It is their view state: an agent reading daily_message hasn't seen it for them." },
   // The peek (client/turn-view.tsx): read-only, draws what an agent's chat already shows.
   "follow.agent-commands": { exempt: "The reply box's `/` list reads an agent's own slash commands; it changes nothing. An agent has its own commands in its session." },

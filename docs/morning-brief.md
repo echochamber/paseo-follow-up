@@ -81,7 +81,8 @@ today). An agent's read (`linear_queue`) never moves it.
   sweeps at its first tick after; a tight governor makes it wait, still due;
 - when the developer opens the brief and the last complete sweep is older than `QUEUE.staleMs` (6 h), in the
   background, so the reply doesn't wait on Linear;
-- on Sweep now (`sweep_queue`), which waits up to 45 s and then answers `running`;
+- on Sweep now (the queue screen's button, `follow.sweep-queue`), which waits up to 45 s and then answers `running`,
+  and on Regenerate (`regenerate_day`), which sweeps beside its other reads;
 - once, when the ranker runs with no snapshot at all (a fresh install).
 
 Nothing reads Linear while the brief is closed except the morning sweep.
@@ -104,7 +105,7 @@ elsewhere) unless Settings picks the days. The ranker's automatic runs use the s
   every issue changed since the last workday's sweep (stable all day, so opening the brief doesn't re-rank), each with
   its change. Its "not started" list is read from the queue: Urgent, or raised to High or Urgent, with no workstream.
 - **Agents:** `linear_queue` (read: the queue by priority, filtered all / no-workspace / changed, each issue's workspace
-  or none and its change, the changes since, the sweep's health) and `sweep_queue` (planned). The Overseer, untracked
+  or none and its change, the changes since, the sweep's health) and `regenerate_day` (planned; `sweep_queue` is its old name). The Overseer, untracked
   root agents and main agents get them; contributors, recovery agents and subagents don't (invariant 4).
 - An issue "has a workspace" by Dispatch's one predicate (`issueWorkspaces`, `shared/issue-workspace.ts`,
   a-taken-issue-is-not-a-suggestion): an unarchived workspace links it, or tracks a PR whose branch or title names its
@@ -202,11 +203,11 @@ invariant 197, `the-brief-is-one-model`). Top to bottom:
   order: other plugins' asks and agents' approval requests first, then issues nobody's on, then the workspace rows; at
   most `TODAY_MAX` (7) lines, the rest "+N more in Needs you". Phones only, where the brief is its own screen: on
   desktop Home's own Needs you sits right beside the pane in the same order, so the pane doesn't say it again
-  (`daily_brief` still returns the list). Each line is a title, why it's here (the row's word and line, the raise and
+  (`follow.daily-brief` still returns the list). Each line is a title, why it's here (the row's word and line, the raise and
   its source, or the plugin's detail) and where it goes: a Needs-you line selects its row, which opens the workspace
   view in Home's pane (`section` names the card it's about, as the redesigned view's `CardKey`: `needs`, or `work` for
   a merge or reviewers line, for the view to open at); an issue opens New on it (Start…); another plugin's ask or an
-  approval request opens Needs you, where its buttons are. `daily_brief` gives agents each line's tool
+  approval request opens Needs you, where its buttons are. Each line carries its tool
   (`answer_question`, `merge`, `sign_off`, `dispatch`, `alert_action`, …), so every click has its agent action; an
   approval request's is `none`, since only the developer answers it (invariant 310).
 - **Since** (the Linear queue's block), unchanged.
