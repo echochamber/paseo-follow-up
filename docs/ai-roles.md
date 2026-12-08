@@ -93,7 +93,9 @@ User-facing copy calls it **Summary** (the Settings → Agents role is "Summarie
 - **Reading an agent's steps.** It reads the root agent's latest steps from the live timeline only when Paseo
   already has the agent loaded. Otherwise it reads the provider transcript on disk (`server/transcript.ts`).
 - **Linked items.** Only the Linear issues and Slack threads the workspace itself links, through
-  `mcpproxy call tool-read`. It never searches.
+  `mcpproxy call tool-read`. It never searches. A linked PR's title and body come from one in-process GitHub REST
+  read, or for a GitLab merge request one `glab api` read of the MR (`liveSources`, the GitLab module loaded on demand),
+  never a GitHub read of a GitLab link.
 - **When overviews are written:**
   - Ahead of time only for non-dormant workspaces in Needs you, up to the daily cap (60).
   - Never while a Claude account is above 85 % of a limit, or while the governor holds background work.

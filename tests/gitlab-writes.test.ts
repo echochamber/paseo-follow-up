@@ -229,3 +229,17 @@ test("a GitLab stack's restack repair and Settings' rows say GitLab, and what is
   assert.match(repoWorkflowLine(row), /ships with GitLab · Graphite, merge queues and deploy checks aren't on GitLab yet/);
   assert.equal(reposShippingSummary([row]), "1 GitLab");
 });
+
+test("the Summary reads a linked GitLab MR through glab, never GitHub REST", async t => {
+  const dir = await tempDir(t, "follow-glab-about-");
+  const log = join(dir, "calls.log");
+  const { liveSources } = await import("../server/about");
+  const rest: string[] = [];
+  const sources = liveSources(async () => { throw new Error("mcpproxy not needed"); }, { rest: async (_repo: string, path: string) => { rest.push(path); return null; } }, async () => glabApi(env(log)));
+  const open = await sources.pr(REPO, 18);
+  assert.equal(open?.title, "Add retry to the export job");
+  assert.equal(open?.state, "OPEN");
+  assert.equal((await sources.pr(REPO, 19))?.state, "MERGED");
+  assert.deepEqual(rest, [], "no GitHub read for a GitLab MR");
+  assert.ok((await readFile(log, "utf8")).includes("projects/platform%2Fweb%2Fapp/merge_requests/18"));
+});
