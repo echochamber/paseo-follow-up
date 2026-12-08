@@ -16,6 +16,7 @@ import { clockLabel, pendingAt } from "./task-trigger";
 import { followUpObligations, recoveryBatch } from "./follow-up";
 import { orderedStacks, prLink, settledForDisplay, type PrLink } from "./presentation";
 import { downstackScan, githubApproved, graphiteReady, isGithubFlow, mergeBlockers, prActionBlocks } from "./pr-actions";
+import { groupNeeds, waitingItems, waitsOnOthers } from "./needs-group";
 import { configuredReviewers, noReviewers, reviewersAsk, suggestedReviewers } from "./reviewers";
 import { developerMerges, maintainersWait, whoMerges } from "./pr-workflow";
 import { isOpen as questionOpen, questionState, type QuestionState } from "./questions";
@@ -210,7 +211,12 @@ type NeedItemBase =
   /** A forward or report to an agent that didn't go out (Workspace.undelivered): Retry or Cancel its queue item. */
   | { kind: "message"; key: string; itemId: string; title: string; detail: string }
   | { kind: "merge"; key: string; prKey: string; number: number; title: string; detail: string }
-  | { kind: "reviewers"; key: string; prKey: string; number: number; /** Whom Follow-up suggests (reviewerLabel). */ suggested: string[]; title: string; detail: string };
+  | { kind: "reviewers"; key: string; prKey: string; number: number; /** Whom Follow-up suggests (reviewerLabel). */ suggested: string[]; title: string; detail: string }
+  /**
+   * Alike items folded into one row (alike-asks-are-one-row, shared/needs-group.ts): `of` is their kind, `members` each
+   * one, still actionable alone. Its one action does all of them.
+   */
+  | { kind: "group"; key: string; of: NeedItemBase["kind"]; members: NeedItem[]; title: string; detail: string };
 /**
  * Every Needs-you item that is about one PR carries `pr`: the row's one-click open of it, and what an agent hands the
  * developer (invariant a-row-that-names-a-pr-opens-it-in-one-click).
@@ -376,6 +382,8 @@ export function dismissPrint(i: NeedItem, w: Workspace): string {
     case "check": return `${i.actionId}|${i.detail}`;
     case "message": { const m = (w.undelivered ?? []).find(m => m.id === i.itemId); return `${i.itemId}|${m?.state ?? ""}`; }
     case "merge": case "reviewers": return `${i.prKey}|${w.prs.find(p => p.key === i.prKey)?.snapshot?.head ?? ""}`;
+    // A group is dismissed member by member (its x removes each), so its print is theirs.
+    case "group": return i.members.map(m => dismissPrint(m, w)).join("\u0000");
   }
 }
 /** The developer dismissed this item and it hasn't changed since (dismissPrint). */
@@ -398,8 +406,19 @@ export const allNeeds = (w: Workspace, now = Date.now()): NeedItem[] => [...allN
 /** What needs the developer, most urgent first, without what they dismissed. Answered once per store snapshot and clock reading (perSnapshot); each caller gets its own array. */
 const needsYouOnce = perSnapshot((w: Workspace, now: number) => {
   const all = allNeedsOnce(w, now);
-  return w.dismissed?.length ? all.filter(i => !isDismissedNeed(w, i.key, dismissPrint(i, w))) : all;
+  // alike-asks-are-one-row: alike items fold into one row, and items waiting on others leave the list (waitingOnOthers).
+  return groupNeeds(liveNeeds(w, all));
 });
+const liveNeeds = (w: Workspace, all: readonly NeedItem[]) => w.dismissed?.length ? all.filter(i => !isDismissedNeed(w, i.key, dismissPrint(i, w))) : [...all];
+/**
+ * Every live item one by one: not dismissed, not grouped, waiting-on-others included. For checks about single items
+ * (the status invariants); surfaces and counts read `needsYou`.
+ */
+export const liveNeedItems = (w: Workspace, now = Date.now()): NeedItem[] => liveNeeds(w, allNeedsOnce(w, now));
+/** `needsYou` before grouping: what a surface holds in place (a clicked row) before it groups (groupNeeds). */
+export const ungroupedNeeds = (w: Workspace, now = Date.now()): NeedItem[] => liveNeedItems(w, now).filter(i => !waitsOnOthers(i));
+/** What waits on someone else (a reviewer, another person): the quiet "N waiting on others" line, never counted. */
+export const waitingOnOthers = (w: Workspace, now = Date.now()): NeedItem[] => waitingItems(liveNeeds(w, allNeedsOnce(w, now)));
 export const needsYou = (w: Workspace, now = Date.now()): NeedItem[] => [...needsYouOnce(w, now)];
 /** A workspace's live alerts (shared/alerts.ts), critical first, then the oldest. */
 export const liveAlerts = (w: Pick<Workspace, "alerts">, now: number): Alert[] => (w.alerts ?? []).filter(a => alertLive(a, now)).sort(alertOrder);

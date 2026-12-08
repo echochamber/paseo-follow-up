@@ -36,7 +36,8 @@ import { NeedsYouList } from "./needs-you";
 import { DismissReveal } from "./dismiss";
 import { agentTreeRpc, sendRpc } from "../shared/contracts";
 import { freshLabel, pointedCards, stableOrder, startsFolded } from "../shared/card-view";
-import { ago, needsYou, stackOrder, type NeedItem } from "../shared/attention";
+import { ago, needsYou, stackOrder, waitingOnOthers, type NeedItem } from "../shared/attention";
+import { waitingLine } from "../shared/needs-group";
 import { compactPrStatus, checksState } from "../shared/pr-status";
 import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
@@ -44,7 +45,7 @@ import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
 import { CHIP_SLOP_DOWN } from "../shared/row-chips";
 import { linkedQuestion } from "../shared/task-status";
-import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, dockOneLine, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needWords, needsCount, needsEntries, needSubs, needsHeading, isUpdateRow, readerAsks, readerPlace, updateEntry, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
+import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, dockOneLine, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needWords, needsCount, needsEntries, needSubs, needsHeading, isUpdateRow, quietNeedsRow, readerAsks, readerPlace, updateEntry, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
 import { ResizableSplit } from "./split";
 import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
@@ -106,7 +107,7 @@ type Open =
   | { kind: "task"; id: string } | { kind: "tasks-done" }
   | { kind: "link"; key: string } | { kind: "found" }
   | { kind: "agent"; id: string; node?: AgentTreeNode } | { kind: "subagents"; id: string; all?: boolean }
-  | { kind: "answer"; id: string } | { kind: "questions" }
+  | { kind: "answer"; id: string } | { kind: "questions" } | { kind: "waiting" }
   | { kind: "overview" } | { kind: "list"; section: IndexSection };
 type Row = { key: string; section: IndexSection; icon: string; color: string; title: string; /** A question's number, drawn muted after the title (QuestionTitle, invariant 274). */ number?: string; meta?: string | null; metaColor?: string; open: Open; a11y?: string; muted?: boolean; depth?: number; expanded?: boolean;
   /** Settled (invariant 271): left out by default, listed behind its section's "Show all N". */
@@ -177,7 +178,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const tabPick = useTabPick(w.id, tab);
   const columnRoot = useRef<View>(null);
   useReportColumnShowing(w.id, columnRoot, column);
-  const needs = index.rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && r.open.kind !== "questions");
+  const needs = index.rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && !quietNeedsRow(r));
   // What the reader walks (Previous/Next, "N of M", the ask that takes a gone one's place): the asks, never the
   // workspace's update, which sits under its own "Updates" label (invariant 281).
   const asks = readerAsks(index.rows);
@@ -455,6 +456,9 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
       out.push({ key: `update:agent:${update.agentId}`, section: "needs", icon: update.done ? "CircleCheck" : HEADLINE_ICON[update.key], color: c.foregroundMuted, title: update.line || HEADLINE_WORD[update.key], muted: true, meta: word,
         open: { kind: "agent", id: update.agentId }, chips: { target: { kind: "agent", agentId: update.agentId }, chips: [{ kind: "signoff" }] }, a11y: `Update: ${word}. ${update.line}` });
     }
+    // alike-asks-are-one-row: what waits on someone else is one quiet row, never counted; it opens to those rows.
+    const waiting = waitingOnOthers(w, now);
+    if (waiting.length) out.push({ key: "waiting", section: "needs", icon: "Clock", color: c.foregroundMuted, title: waitingLine(waiting.length)!, muted: true, open: { kind: "waiting" }, a11y: `${waitingLine(waiting.length)}, not yours to act on` });
     // Your questions: everything the update row doesn't hold folds behind one row (settled, still asking, an older
     // unread answer); it opens the whole card.
     const quiet = parts.asked.filter(r => !(update?.kind === "answer" && update.id === r.id));
@@ -581,7 +585,7 @@ function IndexSectionBlockBody({ section: s, index, selected, theme, compact, on
   const allTop = index.all.filter(r => r.section === s && !r.depth).length;
   if (!rows.length && !allTop && s !== "needs") return null;
   // Needs you's heading (needsHeading, invariant 281): "Updates" when the block holds only the workspace's update.
-  const heading = s === "needs" ? needsHeading(rows.filter(r => r.open.kind !== "questions" && !isUpdateRow(r)).length, rows.filter(isUpdateRow).length) : null;
+  const heading = s === "needs" ? needsHeading(rows.filter(r => !quietNeedsRow(r) && !isUpdateRow(r)).length, rows.filter(isUpdateRow).length) : null;
   const label = heading?.title ?? SECTION_LABEL[s];
   const sum = label ? index.summary(s) : null;
   const pad = compact ? 16 : 14;
@@ -605,7 +609,7 @@ function IndexSectionBlockBody({ section: s, index, selected, theme, compact, on
   return <View style={{ marginTop: s === "goal" ? (compact ? 8 : 6) : compact ? 14 : 10 }}>
     {/* Only Pull requests has a control beside its header (All): the others draw the header alone, no row view. */}
     {!!label && (s === "prs" ? <View style={{ flexDirection: "row", alignItems: "center" }}>{head}{all}</View> : head)}
-    {fold.open && s === "needs" && !rows.some(r => r.open.kind !== "questions") && <Text style={[t.meta, { paddingHorizontal: pad, paddingVertical: 6 }]}>Nothing needs you right now</Text>}
+    {fold.open && s === "needs" && !rows.some(r => !quietNeedsRow(r)) && <Text style={[t.meta, { paddingHorizontal: pad, paddingVertical: 6 }]}>Nothing needs you right now</Text>}
     {fold.open && capped(rows, s, selected, allTop).map(r => r.key === `more:${s}` ? <IndexRow key={r.key} row={r} selected={false} theme={theme} compact={compact} onPress={() => openList(s)} />
       : <Fragment key={r.key}>{heading?.updatesLabel && isUpdateRow(r) && updatesLabel}<IndexRow row={r} selected={selected === r.key} theme={theme} compact={compact} lines={r.muted || (!wide && r.section === "needs") ? 2 : 1} onPress={() => onPick(r)} onChip={onChip} /></Fragment>)}
   </View>;
@@ -798,6 +802,10 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
     case "questions": body = <View style={{ marginHorizontal: compact ? -16 : -12, marginTop: compact ? -12 : -12 }}>
       <YourQuestionsCard workspaceId={w.id} mainAgentId={w.mainAgentId} theme={theme} compact={compact} openAgent={openAgent} style={{ marginTop: 0, borderWidth: 0 }} historyOpen />
     </View>; break;
+    case "waiting": { const items = waitingOnOthers(w, now);
+      body = <>{head("Clock", c.foregroundMuted, waitingLine(items.length) ?? "Nothing waits on others", "Not yours to act on now: each waits on a reviewer or another person.")}
+        <NeedsYouList workspace={w} theme={theme} compact={compact} now={now} flush rows={items} actions={{ openAgent, openPr: key => onPick({ kind: "pr", key }), openQuestion: () => undefined }} /></>;
+      break; }
     case "brief": body = parts.brief ? <>{(() => { const l = needLook({ kind: "brief", briefKind: (parts.brief.ask.kind as never) ?? null }); return head(l.icon, headlineColor(l.tone, c), parts.brief.title); })()}<View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.brief.card}</View></> : null; break;
     case "permissions": body = <>{head("ShieldQuestion", c.statusWarning, "Allow or deny", "An agent waits for your answer before it runs the tool.")}<View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.permissions}</View></>; break;
     case "pr": {
@@ -1224,7 +1232,7 @@ function NeedsFillBody(p: PanelProps) {
   const all = index.rows.filter(r => r.section === "needs");
   // The folded Your questions row isn't an ask: it never makes Needs you look non-empty (one-needs-you-count); nor is
   // the workspace's update (invariant 281): alone, it titles the block "Updates" (needsHeading), never "Needs you 0".
-  const asks = all.filter(r => r.open.kind !== "questions" && !isUpdateRow(r));
+  const asks = all.filter(r => !quietNeedsRow(r) && !isUpdateRow(r));
   const heading = needsHeading(asks.length, all.filter(isUpdateRow).length);
   const sum = index.summary("needs");
   const [box, setBox] = useState(0);

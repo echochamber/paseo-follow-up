@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { Engine, type Runtime, type Gateway } from "../server/engine";
 import { Store } from "../server/store";
 import type { Snapshot, Workspace } from "../shared/model";
-import { headline, needsYou } from "../shared/attention";
+import { headline, liveNeedItems, needsYou, waitingOnOthers } from "../shared/attention";
 import { batchView } from "../shared/status";
 import { violations } from "../shared/status-invariants";
 import { repairRows } from "../shared/task-rows";
@@ -50,7 +50,7 @@ async function blockedBy(f: Awaited<ReturnType<typeof fixture>>, result = STALE,
   return sent.id;
 }
 /** Needs you without the Done check, which rightly appears once every PR has merged. */
-const kinds = (w: Workspace, now: number) => needsYou(w, now).filter(i => i.kind !== "finish").map(i => i.kind);
+const kinds = (w: Workspace, now: number) => liveNeedItems(w, now).filter(i => i.kind !== "finish").map(i => i.kind);
 
 test("a blocked review batch leaves Needs you once its PR merges (no hand edit)", async t => {
   const f = await fixture(t, reviewed());
@@ -121,9 +121,11 @@ test("a human-only outcome is a PR item for the developer, not an agent failure"
   await blockedBy(f, STALE, true);
   await f.engine.tick();
   let w = await f.get();
-  const items = needsYou(w, f.now());
+  // A person item waits on someone else: the quiet line, out of the count (alike-asks-are-one-row).
+  const items = liveNeedItems(w, f.now());
   assert.ok(!items.some(i => i.kind === "retry"), "never \"The repairs didn't finish\"");
-  const item = items.find(i => i.kind === "person");
+  assert.ok(!needsYou(w, f.now()).some(i => i.kind === "person"), "not counted in Needs you");
+  const item = waitingOnOthers(w, f.now()).find(i => i.kind === "person");
   assert.ok(item, `a person item, got ${items.map(i => i.kind)}`);
   assert.equal(item.title, "#1 waits on its reviewer");
   assert.equal(item.detail, STALE);
@@ -145,7 +147,7 @@ test("a human-only outcome is a PR item for the developer, not an agent failure"
   f.observe("example/app#1", snapshot({ reviewDecision: "APPROVED" }));
   f.advance(60_000); await f.engine.tick();
   w = await f.get();
-  assert.ok(!needsYou(w, f.now()).some(i => i.kind === "person"));
+  assert.ok(!liveNeedItems(w, f.now()).some(i => i.kind === "person"));
   assert.ok(!w.heldTasks?.some(h => h.held === "person"));
 });
 
@@ -165,7 +167,7 @@ test("Send to agent hands a human-only task back to the agent (the same path as 
   await f.store.mutate(s => { controlWorkspace(s, { workspaceId: "workspace", retryTask: "review:example/app#1" }, f.now()); });
   await f.engine.tick(); f.advance(61_000); await f.engine.tick();
   assert.equal(f.sends.length, 2); assert.match(f.sends[1].text, /example\/app#1/);
-  assert.ok(!needsYou(await f.get(), f.now()).some(i => i.kind === "person"));
+  assert.ok(!liveNeedItems(await f.get(), f.now()).some(i => i.kind === "person"));
 });
 
 test("acknowledge_batch offers humanOnly, and only with blocked", async t => {

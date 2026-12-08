@@ -574,6 +574,24 @@ chat's card, Home, the panel, the sidebar, the badge, Catch up, `inbox_list`) un
   the draft, then insert the answer, after a blank line when there's a draft. It never calls `setPrompt`, inserts
   nothing when the exact answer is already there, and falls back to Copy when the composer can't come on screen.
 
+## Alike asks are one row
+
+`alike-asks-are-one-row` (AGENTS.md invariant 316): Needs you counts and lists what the developer has to act on.
+
+- **Alike items fold.** Items of one kind with the same action and target become one row where the first of them
+  stood: "Add alice and bob as reviewers on 18 PRs", with **Add to 18 PRs** (each PR's own request, as its row's button
+  sends) and **Show the 18 PRs**, which lists each PR as its own row with its own button and x. The rule is one table,
+  `GROUPS` in `shared/needs-group.ts`; only reviewers rows that name the same people group today, and the table says
+  why each other kind doesn't. A group of one is the plain row again; a dismissed member leaves the group.
+- **Waiting on others is one quiet line.** A person item (a review only its reviewer can change, a part only a person
+  can move) isn't the developer's to act on now. It leaves Needs you and every count, and the block ends with "3
+  waiting on others" (`waitingOnOthers`), which opens to those rows with their Ask for re-review, Open #N and Hand back.
+  With nothing else to do, that line stands alone and the workspace isn't in Home's Needs you.
+- **One source.** `needsYou` returns the grouped list, so Home, the sidebar view, Catch up (one card per group), the
+  panel, the new view, the pill and the phone count the same rows. Dismiss works on `allNeeds` (ungrouped): a group's x
+  removes every member, and its Undo brings them all back.
+- **Agents.** The group's one action is `add_reviewers` with the PRs as a list (`list_prs needs_reviewers` finds them).
+
 ## One Needs you block per surface
 
 `an-open-question-renders-once-per-surface`: the panel and Home's detail pane each draw one "Needs you · N" block

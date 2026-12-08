@@ -87,7 +87,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `shared/spin.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
-| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit) | [needs-you](docs/needs-you.md) |
+| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/needs-group.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit) | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
@@ -924,7 +924,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    **A person part is a person item** (`a-person-part-is-a-person-item`): when only part of it waits on a person, the
    agent names that part in `acknowledge_batch` `waitingOn` with any outcome; the agent's latest answer for the task
    decides (`personPart`, `shared/send-decision.ts`, keyed by the task so review churn keeps it), Needs you shows it as a
-   person item (Open #N first, then Hand back to agent) that headlines the row like any other, and later messages for
+   person item (Open #N first, then Hand back to agent) on its quiet "N waiting on others" line, uncounted (invariant
+   316, which supersedes the old "headlines the row like any other"), and later messages for
    that task tell the agent to leave it and count only the threads it acts on. An `in_progress` answer without
    `waitingOn` carries the part over ("already on it" isn't "nothing waits on a person"). 2026-11-23 (the
    batch-churn renders): the agent said one thread needed the reviewer's call, and the update after the review changed
@@ -3782,6 +3783,22 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the home and passwords (`auth`), never the token. Guarded by `tests/daemon-clients.test.ts` (the hello the worker,
    the generated bridge, the install and the move each send, on their own listener, across the listener and password
    cases; the sweep of every `DaemonClient` the plugin builds).
+316. **Alike asks are one row** (`alike-asks-are-one-row`). Needs you lists what the developer has to act on, once per
+   decision. Items of one kind that take the same action on the same target fold into one `group` row where the first
+   of them stood ("Add alice and bob as reviewers on 18 PRs"), with one action that does all of them (each member's own
+   request, the same path as its row's button; an agent passes the PRs to `add_reviewers`) and a "Show the 18 PRs"
+   expand listing each member, still actionable and dismissable alone. Which kinds group, by what key (kind + action +
+   target), is one table, `GROUPS` (`shared/needs-group.ts`): today only reviewers rows naming the same people; every
+   kind left out says why there (a stack's Merge is already one row, a batch's Send is one per workspace, a question is
+   its own decision). Items that wait on someone else (`WAITING_KINDS`: a person item, waiting on a reviewer or another
+   person) aren't the developer's to act on now: they leave Needs you and every count, and the surfaces that list a
+   workspace's Needs you (the panel, Home's detail pane, the new view) end it with one quiet line, "3 waiting on
+   others" (`waitingOnOthers`), that opens to those rows. `needsYou` returns the grouped list, so every count (Home, the
+   sidebar view, Catch up's deck, which deals one card per group, the panel, the new view, the pill, the phone) reads one
+   source; `allNeeds` stays ungrouped for Dismiss and Undo, a group's x removes each member with one Undo, and the
+   status invariants check the items one by one (`liveNeedItems`). 2026-12-08, the developer: one workspace read "Needs
+   you 24" for one merge, three rows waiting on reviewers and 18 "Add reviewers to #N" rows naming the same two people.
+   Guarded by `tests/alike-asks-are-one-row.test.ts` and `tests/reviewers-click.test.ts`.
 
 ## Bugs
 

@@ -1,3 +1,4 @@
+import { memberItems } from "./needs-group";
 import { answeredThereText, isOutsideId, runOpen, runWork, type OutsideRun } from "./outside-run";
 import { questionMetaLine } from "./question-title";
 import { sendButton } from "./send-words";
@@ -141,7 +142,8 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
   // whom Follow-up suggests, else the PR's title (a-headline-says-only-what-is-new).
   if (key === "reviewers") {
     const label = `${HEADLINE_WORD.reviewers} ${top.detail}`.trim();
-    const item = items.find((i): i is Extract<NeedItem, { kind: "reviewers" }> => i.kind === "reviewers" && `#${i.number}` === top.detail);
+    // A PR folded into a group (alike-asks-are-one-row) still names its own reviewers.
+    const item = memberItems(items).find((i): i is Extract<NeedItem, { kind: "reviewers" }> => i.kind === "reviewers" && `#${i.number}` === top.detail);
     // Without the workspace's items (the inbox list), Follow-up's own reviewers brief names whom it suggests.
     // An agent's own ask in other words stays its ask.
     const asks = !!brief && briefAsks(brief, row);
@@ -264,6 +266,12 @@ export function workspaceHeadline(items: NeedItem[]): Headline | null {
     // a-headline-says-only-what-is-new: the label names the PR, so the line is the PR's title or whom to ask.
     case "merge": return { key: "merge", label: `Merge #${top.number}`, line: top.detail || top.title, source: "workspace" };
     case "reviewers": return { key: "reviewers", label: `Add reviewers #${top.number}`, line: reviewersLine(top), source: "workspace" };
+    // alike-asks-are-one-row: the group says how many and, for reviewers, whom.
+    case "group": {
+      const first = top.members[0]!;
+      if (first.kind === "reviewers") return { key: "reviewers", label: `Add reviewers · ${top.members.length} PRs`, line: `${reviewersLine(first)} · ${top.members.length} PRs`, source: "workspace" };
+      return { ...workspaceHeadline([first])!, line: top.title };
+    }
   }
 }
 
