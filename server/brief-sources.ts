@@ -38,10 +38,12 @@ export type BriefSourcesDeps = {
 const oneLine = (e: unknown) => String((e as Error)?.message ?? e).split("\n")[0].replace(/\s+/g, " ").slice(0, 200);
 
 /**
- * Settings → Morning brief's Sources (docs/morning-brief.md#sources): what mcpproxy has, which recipe each server
- * matches, the developer's switches and each source's health. mcpproxy is asked when Settings opens (`view({check})`),
- * on Check sources again, and once on a workday morning with the sweep (`tick`); never on its own timer. The RPCs
- * answer at once from what's known: a check or a Retry runs after the reply, and the view says it's running.
+ * Settings → Morning brief's Sources (docs/morning-brief.md#sources): what the host has (mcpproxy, or the developer's
+ * agent CLI: sources-need-no-proxy), which recipe each server matches, the developer's switches and each source's
+ * health. The host is asked when Settings opens (`view({check})`), on Check sources again, and once on a workday
+ * morning with the sweep (`tick`); never on its own timer. The RPCs answer at once from what's known: a check or a
+ * Retry runs after the reply, and the view says it's running. On the agent reader nothing is read until the developer
+ * turns a source on, and the morning check lists only servers that are on (nothing-runs-unset).
  */
 export class BriefSources {
   private upstreamList: Upstream[] | null = null;
@@ -57,13 +59,20 @@ export class BriefSources {
   constructor(private d: BriefSourcesDeps) {}
   private now() { return this.d.now?.() ?? Date.now(); }
 
-  /** Ask mcpproxy again: its servers and their read tools. One check at a time. */
-  check(): Promise<void> {
+  /**
+   * Ask the host again: its servers and their read tools. One check at a time. `background` (the morning tick): on the
+   * agent reader, only servers the developer turned on get a listing turn.
+   */
+  check(opts: { background?: boolean } = {}): Promise<void> {
     return this.checking ??= (async () => {
       try {
-        const [upstreams] = await Promise.all([this.d.tools.upstreams(), this.d.tools.discover("always")]);
-        this.upstreamList = upstreams; this.lastError = null;
-      } catch (e) { this.lastError = `mcpproxy couldn't list its servers: ${oneLine(e)}`; this.d.log?.(`[follow-up] morning brief: ${this.lastError}`); }
+        const [, upstreams] = await Promise.all([this.d.tools.discover("always", { list: opts.background ? "wanted" : "all" }), this.d.tools.upstreams(true)]);
+        // The agent reader's notes (listed, not yet, failed) are written by the discovery, so read the list after it.
+        this.upstreamList = this.d.tools.host() === "agent" ? await this.d.tools.upstreams() : upstreams; this.lastError = null;
+      } catch (e) {
+        this.lastError = this.d.tools.host() === "agent" ? `Couldn't list your MCP servers: ${oneLine(e)}` : `mcpproxy couldn't list its servers: ${oneLine(e)}`;
+        this.d.log?.(`[follow-up] morning brief: ${this.lastError}`);
+      }
       await this.d.store.mutate(f => { f.sources.checkedAt = new Date(this.now()).toISOString(); });
     })().finally(() => { this.checking = null; this.d.onChange?.(); });
   }
@@ -78,7 +87,8 @@ export class BriefSources {
     const reads: Record<string, SourceRead | undefined> = {};
     const newer = (id: string, r: SourceRead | null | undefined) => { if (r && (!reads[id] || reads[id]!.at < r.at)) reads[id] = r; };
     // Each recipe's reads land on the server that served it: the first one that's on.
-    const serving = (id: RecipeId) => matched.find(m => m.recipe === id && (file.sources.on[sourceId(m.server)] ?? recipe(id).defaultOn))?.server ?? null;
+    const defaultsOff = this.d.tools.host() === "agent";
+    const serving = (id: RecipeId) => matched.find(m => m.recipe === id && (file.sources.on[sourceId(m.server)] ?? (!defaultsOff && recipe(id).defaultOn)))?.server ?? null;
     if (rank?.lastRunAt) {
       for (const [k, id] of Object.entries(RANK_TO_RECIPE)) {
         const h = rank.health[k]; const server = serving(id);
@@ -90,26 +100,28 @@ export class BriefSources {
     const linear = serving("linear");
     if (linear) newer(sourceId(linear), sweep);
     for (const [id, r] of Object.entries(file.sources.reads)) newer(id, r);
-    return briefSources({ upstreams: this.upstreamList ?? [], matched, on: file.sources.on, reads, github: { accounts, off: this.githubOff }, asked: file.sources.asked, now: this.now() });
+    return briefSources({ upstreams: this.upstreamList ?? [], matched, on: file.sources.on, reads, github: { accounts, off: this.githubOff }, asked: file.sources.asked, now: this.now(), defaultsOff });
   }
 
-  /** The card's rows. `check` (Settings opening) asks mcpproxy again after replying; so does a first read. */
+  /** The card's rows. `check` (Settings opening) asks the host again after replying; so does a first read. */
   async view(opts: { check?: boolean } = {}): Promise<SourcesView> {
     if (opts.check || (!this.upstreamList && !this.lastError)) void this.check();
     const sources = await this.rows();
     const file = await this.d.store.read();
-    return { sources, checkedAt: file.sources.checkedAt, error: this.lastError, line: sourcesLine(sources), checking: !!this.checking, retrying: [...this.retrying], previewing: [...this.previewing] };
+    return { sources, host: this.d.tools.host(), checkedAt: file.sources.checkedAt, error: this.lastError, line: sourcesLine(sources), checking: !!this.checking, retrying: [...this.retrying], previewing: [...this.previewing] };
   }
 
   /** Whether a recipe's source is on, and which of its servers the brief may read (the ranker's and the finder's gate). */
   async gate(id: RecipeId | "github", opts: { cachedOnly?: boolean } = {}): Promise<{ on: boolean; allowed?: (server: string) => boolean }> {
     const on = (await this.d.store.read()).sources.on;
     if (id === "github") return { on: on[GITHUB_SOURCE] ?? true };
-    const allowed = (server: string) => on[sourceId(server)] ?? recipe(id).defaultOn;
     const discovery = opts.cachedOnly ? this.d.tools.cached() : await this.d.tools.discover().catch(() => null);
+    // The agent reader: a source is on only when the developer turned it on (nothing-runs-unset).
+    const defaultOn = discovery?.host !== "agent" && recipe(id).defaultOn;
+    const allowed = (server: string) => on[sourceId(server)] ?? defaultOn;
     // No server has it: "on" (the read itself reports there's nothing to read). One that's off everywhere: off.
     const servers = (discovery?.matched ?? []).filter(m => m.recipe === id);
-    return { on: !servers.length ? recipe(id).defaultOn : servers.some(m => allowed(m.server)), allowed };
+    return { on: !servers.length ? defaultOn : servers.some(m => allowed(m.server)), allowed };
   }
 
   /** Turn sources on or off, Retry one, or check again. Unknown ids, Paseo and sources with no recipe are refused. */
@@ -201,7 +213,7 @@ export class BriefSources {
     await this.d.store.mutate(f => { f.sources.reads[row.id] = read; });
   }
 
-  /** The worker's loop: once a workday, after the sweep time, ask mcpproxy again (with the morning run), then the Ask sources. */
+  /** The worker's loop: once a workday, after the sweep time, ask the host again (with the morning run), then the Ask sources. */
   async tick(): Promise<void> {
     if (this.checking || this.asking) return;
     const file = await this.d.store.read();
@@ -211,7 +223,7 @@ export class BriefSources {
     const [h, m] = file.queue.sweepAt.split(":").map(Number);
     if (z.hour * 60 + z.minute < h * 60 + m) return;
     const sweptAt = now - (z.hour * 60 + z.minute - h * 60 - m) * 60_000;
-    if (!(file.sources.checkedAt && zoned(Date.parse(file.sources.checkedAt), clock.timeZone).day === z.day && Date.parse(file.sources.checkedAt) >= sweptAt)) await this.check();
+    if (!(file.sources.checkedAt && zoned(Date.parse(file.sources.checkedAt), clock.timeZone).day === z.day && Date.parse(file.sources.checkedAt) >= sweptAt)) await this.check({ background: true });
     await this.morningAsks(sweptAt);
   }
 }

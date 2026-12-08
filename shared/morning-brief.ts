@@ -65,7 +65,7 @@ export const morningBriefFileSchema = z.object({
   /** The newest plan Compass found, and the one before it (last week's, kept while this week's isn't found). */
   found: foundPlanSchema.nullable(),
   previous: foundPlanSchema.nullable(),
-  /** When the one-time import from the morning-brief skill's registry ran (it runs once, found or not). */
+  /** When an older install ran its one-time import of another tool's plan settings (kept as read; nothing sets it now). */
   importedAt: z.string().nullable(),
   /**
    * Sources (shared/brief-sources.ts): the developer's switches by source id (a recipe's default otherwise), when
@@ -193,41 +193,6 @@ export function applyPlanChange(p: PlanSettings, c: PlanChange, now: number): { 
   else if (c.link && next.link) next.mode = "link";
   if (next.mode === "link" && !next.link) return { ok: false, error: "Paste the plan's link first." };
   return { ok: true, plan: next };
-}
-
-// ---------- the one-time import from the morning-brief skill's registry ----------
-
-/**
- * The plan settings the morning-brief skill's registry implies (its `sources[]` entry read by `claude_artifact`): its
- * discovery block (the author and channels it searches) becomes Find it for me, and its verified link the first find.
- * Values are read, never logged; the file is never copied or edited. Null: nothing usable in it.
- */
-export function importFromRegistry(json: string, now: number): { plan: PlanSettings; found: FoundPlan | null } | null {
-  let j: unknown;
-  try { j = JSON.parse(json); } catch { return null; }
-  const sources = (j as { sources?: unknown })?.sources;
-  if (!Array.isArray(sources)) return null;
-  const src = sources.find(s => s && typeof s === "object" && (s as { reader?: unknown }).reader === "claude_artifact") as Record<string, unknown> | undefined;
-  if (!src) return null;
-  const d = (src.discovery && typeof src.discovery === "object" ? src.discovery : {}) as Record<string, unknown>;
-  const str = (v: unknown, n = 100) => typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null;
-  const id = (v: unknown) => { const s = str(v, 20); return s && /^[A-Z0-9]{6,20}$/.test(s) ? s : null; };
-  const personName = str(d.author_name);
-  const person = personName ? { id: id(d.author_id), name: personName.replace(/^@/, "") } : null;
-  const channels = (Array.isArray(d.channels) ? d.channels : []).flatMap(c => {
-    const name = str((c as { label?: unknown; name?: unknown })?.label ?? (c as { name?: unknown })?.name);
-    return name ? [{ id: id((c as { id?: unknown }).id), name: name.replace(/^#/, "") }] : [];
-  }).slice(0, PLAN_CHANNELS_MAX);
-  const url = canonicalArtifactUrl(str(src.url, 2000));
-  const at = new Date(now).toISOString();
-  const plan = planSettingsSchema.parse({});
-  // Its person and channels move into a Compass source on the next read (moveToCompass).
-  if (person && channels.length) { plan.mode = "compass"; plan.person = person; plan.channels = channels; }
-  else if (url) { plan.mode = "link"; plan.link = url; plan.linkAt = at; }
-  else return null;
-  const posted = str(d.selected_shared_at, 40);
-  const found = url && plan.mode === "compass" ? { url, postedAt: posted && !Number.isNaN(Date.parse(posted)) ? new Date(posted).toISOString() : null, where: str(d.selected_shared_in), foundAt: at, source: null } : null;
-  return { plan, found };
 }
 
 // ---------- chat replies (search results come back as text, sometimes inside {"results": "..."}) ----------

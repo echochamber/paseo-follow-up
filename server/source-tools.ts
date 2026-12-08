@@ -2,15 +2,24 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fitArgs, matchServers, parseReadTools, parseUpstreams, recipe, selfIdFrom, toolFor, type Matched, type ReadTool, type RecipeId, type Upstream } from "../shared/brief-sources";
 import { cacheAge } from "../shared/cache-age";
+import { isWriteShaped } from "../shared/source-hosts";
+import type { UsageTrigger } from "../shared/usage-record";
+import type { AgentReader } from "./source-hosts";
 
 /**
- * Which mcpproxy server holds which source, found by the tools it exposes (shared/brief-sources.ts's recipes), never
- * by its name: nothing-built-in-about-a-workplace. Every outside read in Follow-up that goes through mcpproxy
- * (New's Linear reader, the Morning brief's sweep, the ranker's chat and calendar, the Summary's issue and thread
- * reads, Linked's team list) asks this for its tool, and calls it only through `mcpproxy call tool-read` with a tool
- * mcpproxy listed as read-only (sources-are-read-only).
+ * Which server holds which source, found by the tools it exposes (shared/brief-sources.ts's recipes), never by its
+ * name: nothing-built-in-about-a-workplace. Every outside read in Follow-up (New's Linear reader, the Morning brief's
+ * sweep, the ranker's chat and calendar, the Summary's issue and thread reads, Linked's team list, Compass, Ask) asks
+ * this for its tool and reads through it, only with a read tool, never one whose name has a write shape
+ * (sources-are-read-only).
  *
- * Discovery is one `mcpproxy tools list --risk read` call, made the first time a reader needs a tool and again when
+ * Two hosts behind one seam (sources-need-no-proxy): **mcpproxy** when it is installed (it wins: `mcpproxy call
+ * tool-read` with a tool it lists as read-only), else the **agent reader** (server/source-hosts.ts: the servers the
+ * developer's own Claude Code and Codex list, read through one guarded turn per call). Which one serves is decided by
+ * each discovery: mcpproxy missing from PATH (ENOENT) hands it to the agent reader; mcpproxy installed but down is
+ * mcpproxy's error, as before, so nothing is read twice.
+ *
+ * Discovery is one `mcpproxy tools list --risk read` call (or the agent reader's lists), made the first time a reader needs a tool and again when
  * asked (Settings → Morning brief opening, Check sources again, the morning run): never on its own timer. It heals
  * itself: a reader that finds no server for its recipe asks again first (at most once per `MISS_REDISCOVER_MS`), so an
  * upstream that was down or still connecting at the first discovery is found once it's back; a failed discovery is
@@ -34,10 +43,14 @@ export const liveRun: Run = async (command, args, timeout) => (await exec(comman
 
 /** The error a reader gets when no server has a recipe's tools. Its wording reads as "not set up" to the readers' checks. */
 export class NoSourceError extends Error {
-  constructor(id: RecipeId, role: string) { super(`${recipe(id).label} tools not found in mcpproxy (no read-only server has ${role}).`); this.name = "NoSourceError"; }
+  constructor(id: RecipeId, role: string) { super(`${recipe(id).label} tools not found (no connected read-only server has ${role}).`); this.name = "NoSourceError"; }
 }
 
-export type Discovery = { at: number; tools: ReadTool[]; matched: Matched[] };
+/** The host that served a discovery. */
+export type HostKind = "mcpproxy" | "agent";
+const missingCommand = (e: unknown) => (e as { code?: unknown })?.code === "ENOENT";
+
+export type Discovery = { at: number; tools: ReadTool[]; matched: Matched[]; host: HostKind };
 
 /** A recipe no server has: discovery older than this is asked again before the reader gets NoSourceError. */
 export const MISS_REDISCOVER_MS = 10 * 60_000;
@@ -50,14 +63,22 @@ export class SourceDirectory {
   private failed: { at: number; error: unknown } | null = null;
   /** Discovery calls made, for tests and the scale check. */
   discoveries = 0;
+  private agent: AgentReader | null = null;
   constructor(private run: Run = liveRun, private now: () => number = Date.now) {}
+
+  /** The agent reader that serves a host without mcpproxy (the worker sets it once; tests may leave it unset). */
+  useAgent(reader: AgentReader | null): void { this.agent = reader; }
+  /** What served the last discovery (null before the first). */
+  host(): HostKind | null { return this.found?.host ?? null; }
 
   /**
    * The read tools and their recipes: cached; `fresh` asks mcpproxy again (`always`: even inside a failure's
    * `FAILED_DISCOVERY_MS`, for a developer's Check sources again). A failed discovery keeps the last good one for
-   * readers that have it; without one, its error answers every read for `FAILED_DISCOVERY_MS`.
+   * readers that have it; without one, its error answers every read for `FAILED_DISCOVERY_MS`. On the agent reader,
+   * `list` says which servers not listed yet get a listing turn: "all" when the developer asked (Settings opening,
+   * Check sources again), "wanted" (only servers turned on) for everything else (nothing-runs-unset).
    */
-  discover(fresh: boolean | "always" = false): Promise<Discovery> {
+  discover(fresh: boolean | "always" = false, opts: { list?: "all" | "wanted" } = {}): Promise<Discovery> {
     if (this.found && !fresh) return Promise.resolve(this.found);
     if (fresh !== "always" && this.failed && cacheAge(this.now(), this.failed.at) < FAILED_DISCOVERY_MS) {
       return this.found ? Promise.resolve(this.found) : Promise.reject(this.failed.error);
@@ -65,8 +86,14 @@ export class SourceDirectory {
     return this.pending ??= (async () => {
       this.discoveries++;
       try {
-        const tools = parseReadTools(await this.run("mcpproxy", ["tools", "list", "--risk", "read", "-o", "json", "--log-level=error"], 30_000));
-        this.found = { at: this.now(), tools, matched: matchServers(tools) };
+        let tools: ReadTool[]; let host: HostKind = "mcpproxy";
+        try { tools = parseReadTools(await this.run("mcpproxy", ["tools", "list", "--risk", "read", "-o", "json", "--log-level=error"], 30_000)); }
+        catch (e) {
+          if (!this.agent || !missingCommand(e)) throw e;
+          host = "agent";
+          tools = await this.agent.tools({ fresh: !!fresh, list: opts.list ?? "wanted" });
+        }
+        this.found = { at: this.now(), tools, matched: matchServers(tools), host };
         this.failed = null;
         return this.found;
       } catch (error) { this.failed = { at: this.now(), error }; throw error; }
@@ -76,14 +103,17 @@ export class SourceDirectory {
   /** What the last discovery found, without asking mcpproxy (null before the first). */
   cached(): Discovery | null { return this.found; }
 
-  /** `mcpproxy upstream list`: each server's own state, for the Sources card's health. */
-  async upstreams(): Promise<Upstream[]> {
-    return parseUpstreams(await this.run("mcpproxy", ["upstream", "list", "-o", "json", "--log-level=error"], 30_000));
+  /** Each server's own state, for the Sources card's health: `mcpproxy upstream list`, else the agent CLIs' lists. */
+  async upstreams(fresh = false): Promise<Upstream[]> {
+    try { return parseUpstreams(await this.run("mcpproxy", ["upstream", "list", "-o", "json", "--log-level=error"], 30_000)).map(u => ({ ...u, host: "mcpproxy" as const })); }
+    catch (e) { if (!this.agent || !missingCommand(e)) throw e; return this.agent.upstreams(fresh); }
   }
 
   /** `server:tool` for a recipe's role, or null when no server has it. `allowed` narrows the servers (the brief's switches). */
   async tool(id: RecipeId, role: string, allowed?: (server: string) => boolean): Promise<string | null> {
     let d = await this.discover();
+    // The agent reader reads only servers the developer turned on, whoever asks (nothing-runs-unset).
+    if (d.host === "agent" && this.agent) { const on = await this.agent.wantedNow(); const outer = allowed; allowed = s => on.has(s) && (!outer || outer(s)); }
     // No server has it at all (not merely switched off): the first discovery may have run while its upstream was
     // down, so ask again, at most once per MISS_REDISCOVER_MS.
     if (!toolFor(d.matched, id, role) && cacheAge(this.now(), d.at) >= MISS_REDISCOVER_MS) d = await this.discover(true).catch(() => d);
@@ -98,6 +128,7 @@ export class SourceDirectory {
   /** The developer's own chat id, from the chat server's tool descriptions. */
   async selfId(allowed?: (server: string) => boolean): Promise<string | null> {
     const d = await this.discover();
+    if (d.host === "agent" && this.agent) { const on = await this.agent.wantedNow(); const outer = allowed; allowed = s => on.has(s) && (!outer || outer(s)); }
     const servers = new Set(d.matched.filter(m => m.recipe === "chat" && (!allowed || allowed(m.server))).map(m => m.server));
     return selfIdFrom(d.tools.filter(t => servers.has(t.server)));
   }
@@ -106,12 +137,16 @@ export class SourceDirectory {
   async serverTools(server: string): Promise<ReadTool[]> { return (await this.discover()).tools.filter(t => t.server === server); }
 
   /** One read of `server`'s tool by name, through `tool-read`, only if it's in the read list. Arguments as given (Ask checked them). */
-  async callTool(server: string, tool: string, args: Record<string, unknown>, opts: { reason: string; timeoutMs: number }): Promise<string> {
+  async callTool(server: string, tool: string, args: Record<string, unknown>, opts: { reason: string; timeoutMs: number; trigger?: UsageTrigger }): Promise<string> {
     if (!(await this.serverTools(server)).some(t => t.name === tool)) throw new Error(`${tool} isn't one of ${server}'s read tools.`);
     return this.read(`${server}:${tool}`, args, opts);
   }
 
-  private async read(tool: string, json: Record<string, unknown>, opts: { reason: string; timeoutMs: number }): Promise<string> {
+  private async read(tool: string, json: Record<string, unknown>, opts: { reason: string; timeoutMs: number; fresh?: boolean; trigger?: UsageTrigger }): Promise<string> {
+    const at = tool.indexOf(":");
+    // A name with a write shape is refused on every host, even when a recipe names it (sources-are-read-only).
+    if (isWriteShaped(tool.slice(at + 1))) throw new Error(`${tool.slice(at + 1)} changes things, so Follow-up never calls it.`);
+    if (this.found?.host === "agent" && this.agent) return this.agent.read(tool.slice(0, at), tool.slice(at + 1), json, opts);
     return mcpproxyText(await this.run("mcpproxy", ["call", "tool-read", `--tool-name=${tool}`, `--json_args=${JSON.stringify(json)}`, `--reason=Follow-up: ${opts.reason}`, "--log-level=error", "-o", "json"], opts.timeoutMs));
   }
 
@@ -119,7 +154,7 @@ export class SourceDirectory {
    * One read: the recipe's tool for `role`, with only the arguments its schema takes, through `tool-read`. Throws
    * NoSourceError when no (allowed) server has it.
    */
-  async call(id: RecipeId, role: string, args: Record<string, unknown>, opts: { reason: string; timeoutMs: number; allowed?: (server: string) => boolean; fit?: boolean }): Promise<string> {
+  async call(id: RecipeId, role: string, args: Record<string, unknown>, opts: { reason: string; timeoutMs: number; allowed?: (server: string) => boolean; fit?: boolean; fresh?: boolean; trigger?: UsageTrigger }): Promise<string> {
     const tool = await this.tool(id, role, opts.allowed);
     if (!tool) throw new NoSourceError(id, role);
     const json = opts.fit === false ? args : fitArgs(await this.props(tool), args);

@@ -156,7 +156,8 @@ import type { SourcesChange } from "./shared/brief-sources";
 import { featureOffMessage } from "./shared/features.mjs";
 import { heardWords, nobodyNeeds } from "./shared/nobody";
 import { COMPASS } from "./shared/compass";
-import { sourceDirectory } from "./server/source-tools";
+import { liveRun, sourceDirectory } from "./server/source-tools";
+import { AgentReader, SourceToolsStore } from "./server/source-hosts";
 import { AboutService, AboutStore, liveSources, rootHistory, type AboutContext } from "./server/about";
 import { LinkedService, LinkedStore, liveLinkedSources, type LinkResult } from "./server/linked";
 import { workspaceRefs } from "./shared/linked-extract";
@@ -631,7 +632,7 @@ export default function contribute(server: PluginServerContext) {
     // Compass off (invariant 242): none of the three runs, so nothing is read and no model is called.
     if (await gate("compass:read")) {
       if (linearQueue) void linearQueue.tick().catch(() => undefined);
-      // The brief's sources: mcpproxy is asked again once a workday after the sweep time (same loop, same rule).
+      // The brief's sources: the host is asked again once a workday after the sweep time (same loop, same rule).
       if (briefSources) void briefSources.tick().catch(() => undefined);
       // Compass's morning read: once a workday after the sweep time (same loop, same rule). It brings this week's plan too.
       if (compass) void compass.tick().catch(() => undefined);
@@ -2062,7 +2063,14 @@ export default function contribute(server: PluginServerContext) {
     workstreams: () => overseer!.workstreams(), planningUrl: () => morningBrief!.planUrl(), clock: briefClock,
     windows: async () => { const q = await morningBrief!.settings(); return { chatHours: q.chatHours, calendarDays: q.calendarDays }; },
     sources: { ...rankSources, asks: async () => await gate("compass:inputs") ? briefSources!.askedItems() : [], compass: async () => compass && await gate("compass:show") ? compass.forRanker() : [] } });
-  // The brief's sources (server/brief-sources.ts): what mcpproxy has, the switches, each source's health, Retry.
+  // sources-need-no-proxy (server/source-hosts.ts): without mcpproxy, the servers the developer's own Claude Code and
+  // Codex list serve every outside read, through guarded jobs on this runner. Only servers turned on are read.
+  sourceDirectory().useAgent(new AgentReader({
+    jobs: aiJobs, store: new SourceToolsStore(directory), run: liveRun,
+    role: async () => { const r = await agentSettings.role("about"); return { provider: r.provider, model: r.model }; },
+    wanted: async () => new Set(Object.entries((await morningBriefStore.read()).sources.on).filter(([id, on]) => on && id.startsWith("mcp:")).map(([id]) => id.slice(4))),
+  }));
+  // The brief's sources (server/brief-sources.ts): what the host has, the switches, each source's health, Retry.
   briefSources = new BriefSources({
     store: morningBriefStore, tools: sourceDirectory(), deviceZone: () => clientTimeZone,
     ranker: async () => { const s = await ranker!.state(); return { lastRunAt: s.lastRunAt, health: s.health, errors: s.errors }; },
@@ -2171,7 +2179,7 @@ export default function contribute(server: PluginServerContext) {
     return compassAll();
   });
   handle(rpc.readCompassRpc, async (_input, context) => { await requireReady(); if (!await gate("compass:read")) throw new Error(featureOffMessage("compass")); const r = await compass!.readWithin(actorOf(context).kind === "agent" ? "agent" : "manual"); return { ...r, view: await compassAll() }; });
-  // Compass off: Settings → Compass opening asks mcpproxy nothing, and Retry, Check again and Preview are refused.
+  // Compass off: Settings → Compass opening asks the host nothing, and Retry, Check again and Preview are refused.
   handle(rpc.briefSourcesRpc, async ({ check }) => { await requireReady(); return briefSources!.view({ check: !!check && await gate("compass:read") }); });
   handle(rpc.setBriefSourcesRpc, async input => { await requireReady(); return setInputs(input); });
   handle(rpc.rankStatusRpc, async () => { await requireReady(); return ranker!.status(); });
