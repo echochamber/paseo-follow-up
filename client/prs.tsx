@@ -507,6 +507,9 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction }: { ctx: RowCtx; 
   const failed = o?.phase === "failed";
   const merged = p.state === "MERGED" || o?.action === "merge" && o.phase === "done";
   const revs = p.reviewers.slice(0, 3);
+  // The hover action floats over the row's end: the cells under it (Changes, Updated) step aside while it shows, so
+  // nothing reads half covered. Their words stay in the row's label and the pane.
+  const floating = hoverAction && hw.shown && !!row.primary;
   const cell = (k: Column, state: unknown): ReactNode => {
     switch (k) {
       case "reviewers": return <View key={k} style={{ width: COL.reviewers, flexDirection: "row", alignItems: "center", gap: 3 }}>
@@ -523,10 +526,10 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction }: { ctx: RowCtx; 
       case "status": return <View key={k} style={{ width: COL.status, flexDirection: "row", justifyContent: "center", gap: 3 }}>
         {statusGlyphs(p).map(g => <GlyphIcon key={g.what} theme={theme} g={g} />)}
       </View>;
-      case "changes": return <Text key={k} style={{ width: COL.changes, textAlign: "right", fontSize: 12, fontVariant: ["tabular-nums"] }}>
+      case "changes": return <Text key={k} style={{ width: COL.changes, textAlign: "right", fontSize: 12, fontVariant: ["tabular-nums"], opacity: floating ? 0 : 1 }}>
         <Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text><Text style={{ color: c.foregroundMuted }}>{" "}</Text><Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text>
       </Text>;
-      case "updated": return <Text key={k} style={{ width: COL.updated, textAlign: "right", color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{age(p, now)}</Text>;
+      case "updated": return <Text key={k} style={{ width: COL.updated, textAlign: "right", color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"], opacity: floating ? 0 : 1 }}>{age(p, now)}</Text>;
       case "action": return <View key={k} style={{ width: widths.action, paddingLeft: 12, alignItems: "flex-end" }}><ActionCell ctx={ctx} row={row} show={row.restful || hw.shown} /></View>;
       default: return null;
     }
@@ -545,7 +548,7 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction }: { ctx: RowCtx; 
         {failed && <FailLine ctx={ctx} row={row} />}
       </View>
       {cols.map(k => cell(k, state))}
-      {hoverAction && hw.shown && row.primary && <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, justifyContent: "center", paddingLeft: 16, paddingRight: 12,
+      {floating && <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, justifyContent: "center", paddingLeft: 16, paddingRight: 12,
         backgroundColor: on ? c.surface1 : open === row.key ? c.surface2 : c.surface1 }}><ActionCell ctx={ctx} row={row} show /></View>}
     </>}
   </Pressable></View>;
