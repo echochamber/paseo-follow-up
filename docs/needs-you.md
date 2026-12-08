@@ -588,13 +588,19 @@ card beside a question list.
   on a row flagged for something else (a merged PR) leaves the block to that reason, and the flag's headline
   (`flagHeadline`: pill, sidebar row, Home row) reads it too (`doneBriefViolations` in `shared/status-invariants.ts`).
 - **A brief without an ask never sits beside Needs you** (`a-brief-without-an-ask-never-sits-beside-needs-you`).
-  "No ask stated" or "Nothing needed" is drawn only while nothing in Needs you speaks for the row (`briefCardShown`,
+  A turn that stated nothing (source none) or "Nothing needed" is drawn only while nothing in Needs you speaks for the row (`briefCardShown`,
   `shared/brief.ts`); beside a question or an answer waiting to be sent it would say there's nothing to do.
   The flag's headline (`flagHeadline`: Home row, sidebar row, pill) follows the same rule: such a brief supplies the
   line only where its card would draw and only for the finish it came with. Beside drawn items the top item is the
-  line; for another flag the flag's own fact is (a merged PR's title), never "Merged · No ask stated".
+  line; for another flag the flag's own fact is (a merged PR's title), never "Merged" over the agent's last line.
+- **An update says what the agent said.** A finish whose turn stated nothing reads the agent's own last line (the
+  finish flag's detail) on its row, the sidebar, the pill and the new view's Updates ("Finished · Rebasing #7311 onto
+  main."), else "See its last message" (`NO_ASK_LINE`); the chat's card under the reply reads "It didn't say what it
+  needs from you. Its last message is right above." (`FALLBACK_ASK`, `shared/brief.ts`). Never Follow-up's own term
+  ("No ask stated" until 2.7.3: the renders of a repair's reply showed "No ask stated · finished" with a Read chip).
+  Guarded by `tests/update-row-says-what-it-said.test.ts`.
 - **The newest brief decides** (`newest-brief-decides`). An agent's needs_you kind=done is its newest word: it
-  resolves an older finish flag whose brief asked nothing ("No ask stated", source none) and replaces that brief
+  resolves an older finish flag whose brief asked nothing (source none) and replaces that brief
   (`resolveStaleFinish` in `shared/inbox.ts`, the quiet guard in `server/inbox.ts` `creator`). Only an ask the
   developer hasn't answered (`briefAsks`: a decision, action or review) outlives a later done (F7). Before this, an
   agent nobody messages kept its stale "No ask stated" flag for hours (2026-11-13). `rowViolations` checks it.
@@ -650,7 +656,7 @@ card beside a question list.
   is the PR's title, a review flag reads "2 threads to fix", and Home drops the chip's ref from the line (`sayNew`:
   "Merge conflict to fix", not "… on #240" beside a #240 chip). A ref the row doesn't show stays. It covers the lines
   Follow-up writes; a question's or decision's line is the agent's own words and isn't reworded.
-- **No "No ask stated" beside an open question:** the chat's fallback card says "Waiting on your answer to Q1".
+- **No stated-nothing line beside an open question:** the chat's fallback card says "Waiting on your answer to Q1".
 - **A blocked task names what it waits on** (`blockedLine`, `shared/task-status.ts`): "Blocked · waits for Q1", or the
   evidence's first sentence.
 - Home's chips and the composer pill stay pointers. Tests: `tests/question-once.test.ts`.
@@ -747,7 +753,7 @@ unknown-agent failures. The fix covers the proven append lifecycle gap without c
 
 An open outside run's asks are Needs-you questions with the owner's id ("Progress Q1") and the same answer flow, and its
 stuck items are `stuck` items ("Stuck · Ticket 04", "From Progress · …"). An ask answered in the owner's own UI counts
-nowhere; it lives on the agent line. The brief card and the finish flag count open outside asks, so "No ask stated" never
+nowhere; it lives on the agent line. The brief card and the finish flag count open outside asks, so the stated-nothing line never
 sits beside one. Send, the pre-send "Answered in Progress" check, the once-per-delivery comeback and Remove keyed by
 `askedAt`: [outside-runs.md](outside-runs.md#answers).
 

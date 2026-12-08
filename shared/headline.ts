@@ -3,7 +3,7 @@ import { questionMetaLine } from "./question-title";
 import { sendButton } from "./send-words";
 import type { NeedItem } from "./attention";
 import { FINISH_ASK, FINISH_WORD } from "./status";
-import { briefAsks, briefCardShown, reviewersBriefPr, type BriefKind } from "./brief";
+import { briefAsks, briefCardShown, NO_ASK_LINE, reviewersBriefPr, type BriefKind } from "./brief";
 import { age, displayReason, reasonRank, type InboxRow, type Reason, type ReasonEntry } from "./inbox";
 
 /**
@@ -160,10 +160,11 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
   // a-settled-done-check-is-not-queued-again: a finish after a Done check that declared nothing says so, with its
   // reason, never "No ask stated".
   const line = key === "finished" && doneLine && !items.length && (!brief || brief.source === "none") ? doneLine
-    : speaks ? (brief!.source === "none" ? "No ask stated" : brief!.ask)
+    // A turn that stated nothing reads the agent's own last line (the finish flag's detail), else NO_ASK_LINE.
+    : speaks ? (brief!.source === "none" ? (key === "finished" && fact ? fact : NO_ASK_LINE) : brief!.ask)
     : brief && items.length ? items[0].title
     : flagFact(key, fact) || HEADLINE_WORD[key];
-  const own = line !== doneLine && (speaks ? brief!.source !== "none" : !!brief && items.length > 0 && items[0].kind === "question");
+  const own = line !== doneLine && (speaks ? brief!.source !== "none" || line === fact : !!brief && items.length > 0 && items[0].kind === "question");
   return { key, label: since ? `${HEADLINE_WORD[key]} ${since}` : HEADLINE_WORD[key], line, source: "flag", ...(own ? { agentWords: true } : {}) };
 }
 
