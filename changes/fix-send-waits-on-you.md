@@ -1,0 +1,1 @@
+- Fixed: a message that waits for your Send now has its Send button everywhere it shows, including on its row and its page in the new workspace view.

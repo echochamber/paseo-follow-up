@@ -50,7 +50,7 @@ test("314: Home's row and the sidebar view's carry the Send chip, on every sort"
     assert.deepEqual(row.chips?.chips, [{ kind: "send", label: "Send 2 repairs" }], `${name}: Home's row`);
     assert.deepEqual(row.chips?.target, { kind: "send", workspaceId: "w-kiln", batchId: "b-ember", what: "2 repairs" });
     assert.equal(chipSpoken(row.chips!.chips[0]!, row.chips!.target), "Send 2 repairs to the main agent");
-    for (const sort of ["priority", "recent", "status"] as const)
+    for (const sort of ["priority", "recent", "name", "oldest", "project"] as const)
       assert.deepEqual(resortHome(model, sort).byKey.get("ws:w-kiln")?.chips?.chips, row.chips?.chips, `${name}: the sidebar view sorted by ${sort}`);
   }
 });
@@ -58,21 +58,21 @@ test("314: Home's row and the sidebar view's carry the Send chip, on every sort"
 test("314: the new view's index row carries the same Send chip", () => {
   for (const [name, patch] of Object.entries(waits)) {
     const w = ws(patch);
-    const entry = needsEntries(needsYou(w, clock), {}).find(e => e.kind === "item" && e.item.kind === "send");
+    const entry = needsEntries(needsYou(w, clock), { permissions: 0, brief: null }).find(e => e.kind === "item" && e.item.kind === "send");
     assert.ok(entry, name);
     assert.deepEqual(needChips(entry, w)?.chips, [{ kind: "send", label: "Send 2 repairs" }], `${name}: the index row`);
   }
 });
 
 test("314: a blocked send names its blocker and draws no chip (never a Send the server refuses)", () => {
-  const w = ws({ ...waits.stale, hold: null, prs: [{ key: "acme/kiln#31", error: "rate limited" } as never] });
+  // Another message still open holds the queue: the server would refuse this Send, so the row says why instead.
+  const w = ws({ enable_auto_sends: false, batches: [pending(), pending({ id: "b-out", state: "sent", sentAt: at(1000) })] });
   const items = needsYou(w, clock);
   const send = items.find(i => i.kind === "send");
-  if (send?.kind === "send" && send.blocker) {
-    assert.equal(sendAsk(items), null);
-    const entry = needsEntries(items, {}).find(e => e.kind === "item" && e.item.kind === "send")!;
-    assert.equal(needChips(entry, w), null);
-  }
+  assert.equal(send?.kind === "send" && send.blocker, "Another batch is still open");
+  assert.equal(sendAsk(items), null);
+  const entry = needsEntries(items, { permissions: 0, brief: null }).find(e => e.kind === "item" && e.item.kind === "send")!;
+  assert.equal(needChips(entry, w), null);
 });
 
 test("314: Home's pane, Catch up, the panel and phones draw a send through the one SendButton", async () => {
