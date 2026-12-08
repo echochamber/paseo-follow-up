@@ -32,11 +32,11 @@ import { contributeRowBadges } from "./client/row-badges";
 import { LargeRedirect, LARGE_SCREEN } from "./client/large";
 import { bindDismissInbox } from "./client/dismiss";
 import { createInboxStore } from "./client/inbox-store";
-import { keepLastKnown, noteLastKnownHost, startLastKnownClient } from "./client/last-known";
+import { keepLastKnown, noteLastKnownHost, notedHost, startLastKnownClient } from "./client/last-known";
 import { contributeInboxCommands, markSidebarViewOffered } from "./client/inbox";
 import { setAppLocaleSource } from "./client/i18n";
 import type { BriefDeps } from "./client/brief";
-import { inboxSidebarView, sidebarViewHost } from "./client/sidebar-view";
+import { inboxSidebarView, registerSidebarSection, sidebarViewHost } from "./client/sidebar-view";
 import { OVERSEER_KEY } from "./client/home-list";
 import { contributeBrief } from "./client/brief";
 import { clientDropRpc, clientTimeZoneRpc, setOnboardingRpc } from "./shared/contracts";
@@ -273,7 +273,13 @@ export default function contribute(host: PluginClientContext) {
   // Phase 2: only on hosts with the sidebar-view API (Paseo main after 2026-11-07).
   const views = sidebarViewHost(host);
   // Setup offers "Use Follow-up as your sidebar" only once the view is registered (invariant 289).
-  if (views) { markSidebarViewOffered(); removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: inboxSidebarView(sources, () => client.openScreen({ screenId: OVERVIEW, params: { item: OVERSEER_KEY, at: String(Date.now()) } }), openPanel, dockSide, searchKey) })); }
+  if (views) {
+    markSidebarViewOffered();
+    const sidebar = inboxSidebarView(sources, () => client.openScreen({ screenId: OVERVIEW, params: { item: OVERSEER_KEY, at: String(Date.now()) } }), openPanel, dockSide, searchKey);
+    removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: sidebar }));
+    // Paseo mounts one copy's view; every copy (one per host) offers its own section to it (app-wide-surfaces-cover-every-host).
+    removers.push(registerSidebarSection({ workspaceIds: () => sources.paseo.all().map(w => w.id), subscribe: sources.paseo.subscribe, knownHost: notedHost, Body: sidebar.Body }));
+  }
 
   const offPageHide = onPageHide(() => keepLastKnown());
 

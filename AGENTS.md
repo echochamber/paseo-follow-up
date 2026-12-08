@@ -106,7 +106,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
 | Feature switches: one switch per big feature (the registry, the worker's gates, the screens' hooks and the header switch) | `shared/features.mjs`, `shared/features.d.mts`, `server/features.ts`, `client/features.tsx` | [settings](docs/settings.md#feature-switches) |
-| Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `shared/sidebar-setup.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
+| Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `shared/sidebar-setup.ts`, `shared/sidebar-hosts.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
@@ -3797,6 +3797,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    to itself. 2026-12-08, the developer: "Maybe put that in every version mechanically, so the user could go the the
    full release notes if he wanted"; 2.6.0 and 2.7.0 had hand-written lines, which showed as dead text (invariant 120),
    and other versions had none. Guarded by `tests/changelog.test.ts` and `tests/native-render.test.ts`.
+316. **An app-wide surface covers every host** (`app-wide-surfaces-cover-every-host`). Each host runs its own copy of
+   Follow-up (its own bundle, sources and RPCs), but Paseo mounts an app-wide surface, the sidebar view, from one copy,
+   and its props name no host. Such a surface never draws only the copy Paseo mounted: with two hosts or more it draws
+   one section per host in the app's order (`useHosts`), each named and foldable, an offline host marked. Every copy
+   registers its own section on `globalThis` (`registerSidebarSection`, `client/sidebar-view.tsx`), and one pure rule
+   (`assignHostSections`, `shared/sidebar-hosts.ts`) says which copy draws which host, from the workspaces each copy's
+   host lists, then the host a surface gave it, so the answer is the same whichever copy is mounted and a host is
+   never drawn twice. A copy's section is its own list, bound to its own model, actions and host's refs, in its own
+   error boundary; a host with no copy here (no Follow-up, or a version before this rule) draws its workspaces as plain
+   rows that open on that host. Hosts are never merged into one list. One host draws as before. 2026-12-08 (the
+   multi-host audit): with two hosts, Needs you showed one arbitrary host's workspaces, hid every other host's, and
+   flipped host as hosts went offline and back. Guarded by `tests/sidebar-every-host.test.ts`.
 
 ## Bugs
 
