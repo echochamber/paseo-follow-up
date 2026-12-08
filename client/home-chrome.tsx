@@ -422,7 +422,12 @@ export function FilterLine({ theme, view, onView, touch, outside = 0, peek = fal
   const strong = focused && !peek;
   return <View testID="follow-up-focus-line" style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingTop: touch ? 8 : 6 }}>
     {focused && <Icon name="Crosshair" size={touch ? 14 : 12} color={peek ? c.foregroundMuted : c.foreground} />}
-    <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: strong ? c.foreground : c.foregroundMuted, fontSize: size, fontWeight: strong ? "500" : "400" }}>{peek && focused ? activePart ? `Focus paused · ${activePart}` : "Showing everything" : parts.join(" · ")}</Text>
+    {/* The focus leads in full ink; this surface's Active part follows muted. Narrow lists (the sidebar, a phone)
+        wrap the words to a second line rather than cut the Active part off. */}
+    <Text numberOfLines={2} style={{ flexShrink: 1, minWidth: 0, color: strong ? c.foreground : c.foregroundMuted, fontSize: size, fontWeight: strong ? "500" : "400" }}>
+      {peek && focused ? activePart ? "Focus paused" : "Showing everything" : focused ? parts[0] : parts.join(" · ")}
+      {focused && activePart && <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` · ${activePart}`}</Text>}
+    </Text>
     <View style={{ flex: 1 }} />
     {!focused ? link("Show all", "Show all workspaces", () => onActive?.("any"), true)
       : peek ? link("Back to focus", "Back to focus", () => onPeek?.(false), true)

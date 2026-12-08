@@ -3600,7 +3600,27 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         await page.getByText("Showing everything", { exact: true }).first().waitFor();
       });
     }
+    // Display → Active (invariant 294) joins the focus line as its second part: one line, one elsewhere count, End.
+    await actPlanned(call, caller, "set_display", { values: { home_active: "7", sidebar_active: "7" } });
+    for (const scheme of ["light", "dark"]) {
+      await fshoot(`focus-active-${scheme}`, DESKTOP, scheme, async page => {
+        const view = await focusView(page);
+        await view.getByText(/^Focus: app · Active in the last week/).first().waitFor({ timeout: 30000 });
+        await rest(page);
+      });
+      await fshoot(`focus-active-phone-${scheme}`, PHONE, scheme, async page => {
+        await openHome(page);
+        await page.setViewportSize(PHONE);
+        await page.getByText(/^Focus: app · Active in the last week/).first().waitFor({ timeout: 30000 });
+      });
+    }
     await setFocus([]);
+    await fshoot("focus-active-only-dark", DESKTOP, "dark", async page => {
+      const view = await focusView(page);
+      await view.getByText(/^Active in the last week/).first().waitFor({ timeout: 30000 });
+      await rest(page);
+    });
+    await actPlanned(call, caller, "set_display", { values: { home_active: "any", sidebar_active: "any" } });
   }
   // Section search (--secsearch-review, Paseo 0.16): the panel's Pull requests, Tasks and Activity searched in place, on
   // Billing retries with five more tasks (three done, so the "done" fold holds them). Each section light and dark (the
