@@ -59,6 +59,9 @@ with plain GitHub; Graphite is optional.
 Type in Home's search box and an agent that knows all your workspaces passes your question to the one doing the work.
 Optionally, Follow-up orders the list by what your Linear issues, Slack mentions and review requests say matters most.
 
+To keep a workspace on top, right-click its row and pick **Mark important**. Its rows then come first in Needs you,
+right after anything that's blocked on you, and wear a small star. **Not important** puts it back.
+
 On Paseo 0.16 or newer, Follow-up can also be your sidebar: pick **Follow-up: Needs you** in Settings → Sidebar →
 View. Follow-up 2.0 still runs on Paseo 0.15; there it simply doesn't offer the view.
 

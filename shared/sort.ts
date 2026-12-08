@@ -39,6 +39,16 @@ const tie = (a: Workstream, b: Workstream) => a.key.localeCompare(b.key);
 const score = (s: Workstream, p: Map<string, Priority>) => s.workspaceId ? p.get(s.workspaceId)?.score ?? -1 : -1;
 
 /**
+ * Important leads Needs you (invariant 315, `important-leads-needs-you`): the rows of workspaces the developer marked
+ * important come first in Needs you. The Priority sort (the default, and the ranker's) keeps blocking asks above them
+ * (`byPriority`: blocking, Important, the score, urgency); Recent, Oldest waiting and Name put them first and order the
+ * rest as before. Outside Needs you it says nothing. Every surface that lists Needs you (Home, the sidebar view, Catch
+ * up's deck) sorts through `compareFor`, so this is the one place the order is decided.
+ */
+const importantFirst = (group: HomeGroupId) => (a: Workstream, b: Workstream): number =>
+  group === "needs" ? Number(!!b.important) - Number(!!a.important) : 0;
+
+/**
  * Urgency, the Priority sort without a ranker: blocking asks, then decisions only the developer makes, then finished
  * turns (the tier). Inside a tier: important ones (a big open question), then the nearest task deadline, then the
  * oldest ask. Outside Needs you, the default order of each group.
@@ -53,20 +63,26 @@ export function byUrgency(group: HomeGroupId) {
 }
 
 /**
- * Priority with fresh external priorities: blocking asks stay above everything; inside that and in the rest,
- * the ranker's score decides, then urgency. Rows without a score keep their urgency order after the scored ones.
+ * Priority with fresh external priorities: blocking asks stay above everything, then Important workspaces (invariant
+ * 315); inside each, the ranker's score decides, then urgency. Rows without a score keep their urgency order after the
+ * scored ones. Without priorities the order is urgency's, which already puts blocking asks (tier 0) first.
  */
 export function byPriority(group: HomeGroupId, priorities: Map<string, Priority>) {
-  const urgency = byUrgency(group);
-  if (!priorities.size) return urgency;
+  const urgency = byUrgency(group), important = importantFirst(group);
   return (a: Workstream, b: Workstream): number => {
     const blockA = group === "needs" && a.tier === 0, blockB = group === "needs" && b.tier === 0;
-    return Number(blockB) - Number(blockA) || score(b, priorities) - score(a, priorities) || urgency(a, b);
+    return Number(blockB) - Number(blockA) || important(a, b) || (priorities.size ? score(b, priorities) - score(a, priorities) : 0) || urgency(a, b);
   };
 }
 
 export function compareFor(mode: SortMode, group: HomeGroupId, priorities: Map<string, Priority> = new Map()) {
   const priority = byPriority(group, priorities);
+  if (mode === "priority" || mode === "project") return compareWithin(mode, priority);
+  const lead = importantFirst(group), inner = compareWithin(mode, priority);
+  return (a: Workstream, b: Workstream): number => lead(a, b) || inner(a, b);
+}
+
+function compareWithin(mode: SortMode, priority: (a: Workstream, b: Workstream) => number) {
   switch (mode) {
     case "priority": return priority;
     case "recent": return (a: Workstream, b: Workstream) => newestFirst(a.activityAt ?? a.at, b.activityAt ?? b.at) || tie(a, b);

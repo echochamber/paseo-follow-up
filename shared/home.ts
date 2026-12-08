@@ -139,6 +139,11 @@ export type Workstream = {
   activeAt?: string | null;
   /** Existing importance data: a big open question. */
   urgent?: boolean;
+  /**
+   * The developer marked the row's workspace important (`Workspace.important`): in Needs you it sorts after blocking
+   * asks and before everything else (invariant 315), and the row wears a quiet star so the order explains itself.
+   */
+  important?: boolean;
   /** The nearest task deadline, when a scheduled task has one. */
   due?: string | null;
   /** A fresh external priority (Priority sort): the one-line reason and its sources. Never invented. */
@@ -386,7 +391,7 @@ export function badges(input: { headline: Headline | null; row?: InboxRow; works
 
 function sigOf(s: Omit<Workstream, "sig">): string {
   return [s.group, s.tier, s.icon, s.tone, s.title, s.agent, s.lead ? `${s.lead.text}:${s.lead.position}` : "", s.line, s.word, s.at, s.wakeAt ?? "", s.readyToArchive, s.badges.map(b => b.text).join("|"), s.pr ? `${s.pr.label}:${s.pr.checks?.text}` : "",
-    s.priority ? `${s.priority.reason}:${s.priority.source?.label}` : "", s.compass ?? "", s.sendNow ? `send:${s.sendNow.batchId}` : "", chipsSig(s.chips), s.running ?? 0].join("\u0001");
+    s.priority ? `${s.priority.reason}:${s.priority.source?.label}` : "", s.compass ?? "", s.sendNow ? `send:${s.sendNow.batchId}` : "", chipsSig(s.chips), s.running ?? 0, s.important ? "important" : ""].join("\u0001");
 }
 const sendNowOf = (s: Sending) => s.state === "queued" && s.canSendNow ? { batchId: s.batchId, count: s.count, what: s.what } : null;
 /** Where a review row's Open #N goes: the row's PR through prLink (Graphite or GitHub), like every row that names a PR. */
@@ -402,6 +407,8 @@ function chipsOf(key: HeadlineKey, agentId: string | null, w: Workspace | undefi
   const questions = [...order.map(id => qs.find(q => q.id === id)).filter(<T,>(q: T | undefined): q is T => !!q), ...qs.filter(q => !order.includes(q.id))];
   return rowChips({ key, agentId, workspaceId: w?.id ?? null, brief: brief ?? null, questions: questions as never, liveItems: items, pr: pr ? { label: pr.label, url: chipPrUrl(w, pr) } : null });
 }
+/** The quiet mark an Important workspace's row and the view's head wear before the title (invariant 315); labels say "Important". */
+export const IMPORTANT_STAR = "★ ";
 const make = (s: Omit<Workstream, "sig">): Workstream => ({ ...s, sig: sigOf(s) });
 const stripSig = ({ sig: _sig, ...s }: Workstream): Omit<Workstream, "sig"> => s;
 const lowerFirst = lowerLead;
@@ -659,7 +666,8 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     const badges = w && recentMainChange(w, now) ? [...s.badges, { text: "Main agent changed", tone: "muted" as const }].slice(0, 2) : s.badges;
     const compass = s.workspaceId && noteOwner.get(s.workspaceId) === s.key ? input.compass![s.workspaceId] : null;
     const n = runningMarkOf(s, w);
-    return make({ ...stripSig(s), badges, activityAt, activeAt, urgent, due, priority, compass, ...(n ? { running: n } : {}) });
+    const important = !!w?.important;
+    return make({ ...stripSig(s), badges, activityAt, activeAt, urgent, due, priority, compass, ...(n ? { running: n } : {}), ...(important ? { important } : {}) });
   });
   const byGroup = new Map<HomeGroupId, Workstream[]>(HOME_GROUPS.map(g => [g, []]));
   for (const s of finished) byGroup.get(s.group)!.push(s);

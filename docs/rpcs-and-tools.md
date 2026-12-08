@@ -151,6 +151,7 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `ai_rename` | `follow.rename-status` (the dry run: name now, suggestion, undoable rename), `follow.rename-workspace` (rename or `undo`) | planned. `title` skips the model; `undo=true` restores the name before the last rename for 24 h. |
 | `dispatch` | `follow.dispatch-preview` (the dry run: source, action, project and why, base, branch, agent, the exact instructions), `follow.dispatch` (confirm) | planned. Dispatch's start from a Linear key or link, a GitHub issue or PR link, another link or words; confirm is refused when the instructions changed since the dry run ([dispatch.md](dispatch.md)). |
 | `dispatch_sources`, `dispatch_records` | `follow.dispatch-sources` (open Linear issues, or `query` to search, plus the latest starts), `follow.dispatch-records` (the last 50) | read |
+| `mark_important` | `follow.control` `important` (the same mutator as the row menu's Mark important / Not important) | planned. Its Needs-you rows lead Needs you after blocking asks (invariant 315); recorded as `agent:<id>`. |
 | `pin_workspace` | Paseo's `setPinned` on the workspace (the same pin as Paseo's sidebar) | planned. Pin to top or Unpin, as the row menu does |
 | `dispatch_undo` | `follow.dispatch-undo` | planned. Cancels a start still waiting for Paseo, or archives what it created within 10 minutes. |
 | `dispatch_actions`, `set_dispatch_actions` | `follow.dispatch-actions`, `follow.set-dispatch-actions` (upsert, move, hide, reset, delete, reset-all) | read / planned |

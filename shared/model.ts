@@ -239,6 +239,12 @@ export const workspaceSchema = z.object({
    */
   snooze: z.object({ until: z.string(), at: z.string(), keys: z.array(z.string()) }).nullable().optional(),
   /**
+   * Marked important by the developer (the row menu's Mark important, or an agent's confirmed `mark_important`): its
+   * Needs-you rows lead Needs you on every surface, after blocking asks (invariant 315, `important-leads-needs-you`).
+   * `at` is when it was marked, `by` who (developer, or agent:<id>). Null or absent: not important.
+   */
+  important: z.object({ at: z.string(), by: z.string().max(200) }).nullable().optional(),
+  /**
    * Needs-you items the developer dismissed (dismissing-anything-in-needs-you-sends-the-agent-nothing): the item's key
    * and its print (shared/attention.ts dismissPrint), what it said, when and by whom. An item stays hidden while its
    * print matches; a change (a new head, a new failure, a new batch) is a new print, so it comes back. Nothing here is

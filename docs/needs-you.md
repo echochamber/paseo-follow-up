@@ -366,6 +366,17 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
     chosen order is the Display setting `home_sort` (`shared/display.ts`) for Home and `sidebar_sort` for the sidebar
     view, each on every device; `homeSortSync` reads both, and the first client to load moves its old per-device choice
     there once. The sidebar re-sorts the shared model (`resortHome`, `shared/home.ts`), never builds its own.
+  - **Important leads Needs you** (invariant 315, `important-leads-needs-you`). The row menu's **Mark important** /
+    **Not important** (or an agent's confirmed `mark_important`) sets `Workspace.important` (`{ at, by }`, on any
+    workspace record that isn't archived, followed or not; `follow.control` `important`). In Needs you the Priority
+    sort (the default) puts blocking asks first (tier 0: a permission, an error, a pause, a decision), then the rows
+    of Important workspaces, then the ranker's score, then urgency; Recent, Oldest waiting and Name put Important rows
+    first and keep their own order for the rest; outside Needs you the mark changes nothing. One comparator decides
+    it (`compareFor`, `shared/sort.ts`: `byPriority`, `importantFirst`), so Home, the sidebar
+    view's own sort and Catch up's deck (dealt in Home's order) agree. The row wears a quiet star before its title
+    (`IMPORTANT_STAR`, muted, in every layout) and its label says "Important"; the workspace view's head wears the same
+    star. Marking moves no activity (`updatedAt`), so Recent doesn't reorder on it. A Transfer move carries the mark; a
+    copy doesn't. It is Follow-up's own mark, apart from Paseo's pin (Pinned).
   - `shared/home-arrange.ts`: the Display field `home_view` and `arrangeHome`, which lays Home's model out for Home
     and the sidebar view: the Project, Labels and background filters, Paseo's pins lifted into Pinned (newest pin
     first; a pinned Needs-you row keeps its mark and still counts in Needs you), then Grouping by status (the groups

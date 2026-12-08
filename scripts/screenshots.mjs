@@ -3805,6 +3805,47 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       if (!/sort Recent/.test(side) || !/sort Priority/.test(home)) throw new Error(`expected the sidebar on Recent and Home on Priority: "${side}" / "${home}"`);
     });
   }
+  // Important leads Needs you (--only important, invariant 315): Home's Needs you before and after the developer marks
+  // its last row's workspace important from the row menu, desktop and 390x844, dark and light. Checks the marked row
+  // moved up under any blocking asks, wears the star, and that a reload keeps it (the mark is the worker's).
+  if (only.includes("important")) {
+    // Home's Needs-you rows in order: each row's label, from the group's header to the next header.
+    const needsRows = page => page.evaluate(() => {
+      const heads = /^(Needs you|Updates|Sending|Working|Waiting|Waiting on others|Later|Older|Quiet|Pinned)(, \d+)?\. (Collapse|Expand)/;
+      const out = []; let inNeeds = false;
+      for (const el of document.querySelectorAll('[aria-label]')) {
+        const label = el.getAttribute("aria-label") ?? "";
+        if (heads.test(label) && !el.id) { inNeeds = label.startsWith("Needs you"); continue; }
+        if (inNeeds && el.id?.startsWith("follow-up-row-")) out.push(label);
+      }
+      return out;
+    });
+    let target = null;
+    const frame = (tag) => async (theme, [device, viewport]) => shoot(`important-${tag}-${device}-${theme}`, viewport, theme, async page => {
+      await openHome(page);
+      await page.setViewportSize(viewport);
+      await page.getByText("Needs you", { exact: true }).first().waitFor({ timeout: 60000 });
+      await page.waitForTimeout(800);
+      const rows = await needsRows(page);
+      log(`important ${tag} ${device}-${theme}: ${rows.map(r => r.split(". ")[0]).join(" | ")}`);
+      if (tag === "after" && target && !rows.some(r => r.startsWith(target) && /\. Important\./.test(r))) throw new Error(`${target} isn't marked Important in Needs you: ${rows.join(" | ")}`);
+    });
+    const shots = [["desktop", DESKTOP], ["phone", PHONE]];
+    for (const theme of ["dark", "light"]) for (const d of shots) await frame("before")(theme, d);
+    // Mark the last Needs-you row's workspace important, as the developer does: right-click, Mark important.
+    await shoot("important-menu-desktop-dark", DESKTOP, "dark", async page => {
+      await openHome(page);
+      await page.getByText("Needs you", { exact: true }).first().waitFor({ timeout: 60000 });
+      await page.waitForTimeout(800);
+      const before = await needsRows(page);
+      if (before.length < 3) throw new Error(`need at least 3 Needs-you rows to show a move, found ${before.length}`);
+      target = before.at(-1).split(" › ")[0].split(". ")[0];
+      await page.locator(`[id^="follow-up-row-"][aria-label^="${target.replace(/"/g, '\\"')}"]`).first().click({ button: "right", position: { x: 60, y: 12 } });
+      await page.getByRole("menuitem", { name: "Mark important" }).first().waitFor({ timeout: 15000 });
+    });
+    await call("follow.control", { workspaceId: (await call("follow.list", {})).workspaces.find(w => w.title === target)?.id ?? fail(`no workspace titled ${target}`), important: true });
+    for (const theme of ["dark", "light"]) for (const d of shots) await frame("after")(theme, d);
+  }
   // The sidebar view's status badges (--only badges, Paseo 0.17+ for pins: HARNESS_PASEO=0.16 runs the ~/.local CLI):
   // the row under the filter bar, above Pinned, at Paseo's narrowest and widest sidebar (its resize handle dragged to
   // each end), light and dark, then with Working filtered. Two workspaces are pinned so Pinned sits under the row.
