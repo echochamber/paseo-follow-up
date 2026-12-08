@@ -11631,7 +11631,7 @@ async function prsShots({ shoot, call }) {
       await open(page, vp, {}, "Retry failed webhook deliveries with backoff");
       // A phone starts selecting from the header's Select; on desktop a row's checkbox shows on hover, then on every row.
       if (phone) await visible(page.getByRole("button", { name: "Select", exact: true })).click();
-      else await visible(page.getByRole("button", { name: /Cache the plan lookup per request/ })).hover();
+      else { await visible(page.getByText("Cache the plan lookup per request", { exact: true })).hover(); await page.waitForTimeout(300); }
       for (const n of [2205, 2220, 2207]) await visible(page.getByRole("checkbox", { name: `Select #${n}` })).click();
       await visible(page.getByLabel("Selection")).waitFor({ timeout: 30_000 });
       await page.waitForTimeout(500);
