@@ -2,7 +2,7 @@ import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { dismissRpc, inboxActRpc, inboxFeed, inboxListRpc } from "../shared/contracts";
 import { openFeed, type Feed } from "./feeds";
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
-import { withoutWithdrawnAsks, type InboxRow } from "../shared/inbox";
+import { NO_SUBAGENTS, withoutWithdrawnAsks, type InboxRow } from "../shared/inbox";
 import type { Question } from "../shared/questions";
 import { withSettledBrief } from "../shared/optimistic-answers";
 import { onNoReviewRepos, setHandedBackPrs } from "../shared/pr-workflow";
@@ -171,6 +171,11 @@ export function createInboxStore(client: PluginClientContext) {
     data: () => data,
     // One empty list, never a fresh [] per call: readers memoize on it (Catch up's deck re-dealt every render).
     rows: () => (enabled && data?.enabled ? view().rows : NO_ROWS),
+    /**
+     * Every agent's subagent counts (invariant 314): apart from rows, which hold only flagged, running or signed-off
+     * agents, so an idle main agent's "N subagents" stays. Not gated on the Needs-you inbox being on.
+     */
+    subagents: () => data?.subagents ?? NO_SUBAGENTS,
     /** The Overseer's own row: never in rows, never counted (1.4.0-beta.0). */
     overseer: () => view().overseer,
     offlineSince: () => offlineSince,

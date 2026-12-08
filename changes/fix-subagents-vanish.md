@@ -1,0 +1,1 @@
+- The Agents tab keeps a main agent's subagents in view when it goes idle. Before, the "N subagents" row vanished until its next turn.

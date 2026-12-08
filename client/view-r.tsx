@@ -50,7 +50,7 @@ import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
 import { takeViewAt, useViewAt } from "./view-at";
 import { tabLink, useColumnShowing, useReportColumnShowing, useTabPick, useTabShows } from "./tab-showing";
-import type { AgentTreeNode, InboxRow } from "../shared/inbox";
+import { NO_SUBAGENTS, subagentsOf, type AgentTreeNode, type InboxRow, type SubagentCounts } from "../shared/inbox";
 import type { InboxStore } from "./inbox-store";
 import type { Pr, Workspace } from "../shared/model";
 import { overviewWaits, queuedFix, shownTone, type PrWait, type QueuedFix } from "../shared/overview-waits";
@@ -149,7 +149,7 @@ const samePlace = (a: Place, b: Place) => a.selKey === b.selKey && a.narrowOpen 
 const openKey = (o: Open): string => o.kind === "need" ? `need:${o.item.key}` : o.kind === "card" ? `card:${o.id}` : o.kind === "pr" ? `pr:${o.key}` : o.kind === "stack" ? `stack:${o.stack}`
   : o.kind === "task" ? `task:${o.id}` : o.kind === "link" ? `link:${o.key}` : o.kind === "answer" ? `answer:${o.id}` : o.kind === "agent" ? `agent:${o.id}` : o.kind === "subagents" ? `subagents:${o.id}${o.all ? ":all" : ""}` : o.kind;
 
-export function ViewR({ workspace: w, theme, compact, now, place, wide, width, header, top, rows, openAgent, browserReady, parts, jump, column = false, inbox }: {
+export function ViewR({ workspace: w, theme, compact, now, place, wide, width, header, top, rows, subagents = NO_SUBAGENTS, openAgent, browserReady, parts, jump, column = false, inbox }: {
   /** The inbox store, for an update's Read (the agent's sign-off). Absent: Read on an agent's update does nothing. */
   inbox?: InboxStore | null;
   /** The header's "5 need you" / "1 to fix", pressed: select the first ask, or the first PR to fix. */
@@ -160,7 +160,9 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
    */
   column?: boolean;
   workspace: Workspace; theme: Theme; compact: boolean; now: number; place: ViewPlace; wide: boolean; width: number;
-  header: ReactNode; top?: ReactNode; rows: readonly InboxRow[]; openAgent?: (id: string) => void; browserReady: boolean; parts: ReaderParts;
+  header: ReactNode; top?: ReactNode; rows: readonly InboxRow[];
+  /** Every agent's subagent counts (the inbox store's `subagents()`, invariant 314); absent: none. */
+  subagents?: SubagentCounts; openAgent?: (id: string) => void; browserReady: boolean; parts: ReaderParts;
 }) {
   const c = theme.colors;
   const [openSubs, setOpenSubs] = useState<readonly string[]>([]);
@@ -172,7 +174,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const full = wide || columnShown;
   const tab = place === "tab" && full;
   // The panel's column lists what the wide tab lists, so a pick names the same row there.
-  const index = useIndexRows(w, theme, now, rows, full || column, parts, openSubs, allSubs, place);
+  const index = useIndexRows(w, theme, now, rows, subagents, full || column, parts, openSubs, allSubs, place);
   const tabShows = useTabShows(w.id, column);
   const tabPick = useTabPick(w.id, tab);
   const columnRoot = useRef<View>(null);
@@ -404,7 +406,7 @@ function useAgentTrees(ids: readonly string[], all: readonly string[]) {
 }
 
 /** Every row of the index, in the fixed section order. */
-function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readonly InboxRow[], wide: boolean, parts: ReaderParts, openSubs: readonly string[], allSubs: readonly string[], place: ViewPlace) {
+function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readonly InboxRow[], subagents: SubagentCounts, wide: boolean, parts: ReaderParts, openSubs: readonly string[], allSubs: readonly string[], place: ViewPlace) {
   const c = theme.colors;
   const on = useCardsOn();
   const data = useCards(w.id, on ? w.shownCards : undefined, on);
@@ -475,8 +477,8 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
       out.push({ key: `agent:${n.agentId}`, section: "agents", icon: running ? SPIN : "Bot", color: running ? runningColor(c) : c.foregroundMuted, title: who,
         meta: (n.work?.text && n.work.text !== who ? n.work.text : null) ?? (n.state.text ? lowerLead(n.state.text) : null), open: { kind: "agent", id: n.agentId }, ...(settled ? { settled } : {}) });
       // Its unsettled subagents (invariant 271); closed ones join the tree on "Show all N".
-      const ib = byAgent.get(n.agentId);
-      const subs = ib?.subagents ?? 0; const everyone = Math.max(subs, ib?.subagentsAll ?? 0);
+      // From the list's counts, never the inbox row: an idle main agent has no row (invariant 314).
+      const { live: subs, all: everyone } = subagentsOf(subagents, n.agentId);
       if (!everyone) continue;
       const showsAll = allSubs.includes(n.agentId);
       const expanded = openSubs.includes(n.agentId);
@@ -554,7 +556,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
     ...w.prs.map(x => x.snapshot?.mergedAt ?? ""), ...w.questions.map(q => q.askedAt ?? "")].sort().pop() || null;
   // Unsettled rows by default (invariant 271); `all` keeps the settled ones for "Show all N".
   const resources = res.pinned.filter(i => !finishedLink(i)).length;
-  return { now, lastAt, all: sorted, rows: sorted.filter(r => !r.settled), cards, linked: items, res, sections, summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, cards: cards.current, resources, resourcesAll: res.pinned.length, needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
+  return { now, lastAt, all: sorted, rows: sorted.filter(r => !r.settled), cards, linked: items, res, sections, summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, subagents, cards: cards.current, resources, resourcesAll: res.pinned.length, needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
 }
 
 type Index = ReturnType<typeof useIndexRows>;

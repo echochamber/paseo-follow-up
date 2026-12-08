@@ -13,7 +13,7 @@ import { BackgroundAgents } from "./background-agents";
 import { deepFreeze } from "./store";
 import { copyOnAccess, detach, peek, type Changes } from "./cow";
 import { z } from "zod";
-import { AGENT_TREE_MAX, besideAlert, type AgentTreeNode } from "../shared/inbox";
+import { AGENT_TREE_MAX, besideAlert, type AgentTreeNode, type SubagentCounts } from "../shared/inbox";
 import { finishedAgent } from "../shared/finished";
 import { BRIEF_ORIGINS_MAX, briefOriginSchema, emptyInbox, entrySchema, expired, inboxStateSchema, newEntry, reduce, StaleSignOff, type Entry, type InboxEvent, type InboxRow, type InboxState, type Reason, liveFlag, withoutRunState, FACT_REASONS, endedPrs, prEndEvent, reviewersBriefPr, markNotified, notifiedBefore, prNotice, pruneNotified } from "../shared/inbox";
 import type { State as FollowState, Workspace as FollowWorkspace } from "../shared/model";
@@ -1246,16 +1246,17 @@ export class Inbox {
   }
 
   /** Rows for every root agent that is flagged, snoozed, running or signed off today, plus Unsorted. */
-  async list(): Promise<{ enabled: boolean; rows: InboxRow[]; unsorted: InboxRow[] | null; firstRun: boolean; batchUndo: { at: string; count: number } | null; signOffs: number; briefStats: BriefStats; overseer: InboxRow | null }> {
+  async list(): Promise<{ enabled: boolean; rows: InboxRow[]; unsorted: InboxRow[] | null; firstRun: boolean; batchUndo: { at: string; count: number } | null; signOffs: number; briefStats: BriefStats; overseer: InboxRow | null; subagents: SubagentCounts }> {
     const enabled = await this.on();
     const state = await this.store.snapshot();
     const briefStats = briefShare(state, this.now());
     const overseerId = await this.o.overseer?.().catch(() => null) ?? null;
-    if (!enabled) return { enabled, rows: [], unsorted: null, firstRun: false, batchUndo: null, signOffs: state.signOffs, briefStats, overseer: null };
     const now = this.now();
     // Stale-while-revalidate: answer from the last directory snapshot and refresh after; the client polls this list, so
     // the next poll carries the fresh one. Only the very first list waits, briefly (tests/rpc-ack.test.ts).
     if (!this.cache || cacheAge(now, this.cache.at) > LIST_FRESH_MS) void this.refreshDirectory().catch(() => undefined);
+    // The workspace view's subagent counts don't depend on the Needs-you inbox being on (invariant 314).
+    if (!enabled) return { enabled, rows: [], unsorted: null, firstRun: false, batchUndo: null, signOffs: state.signOffs, briefStats, overseer: null, subagents: this.subagentCounts() };
     if (!this.cache) await Promise.race([this.directoryRefresh?.catch(() => undefined), new Promise(r => setTimeout(r, this.firstListMs))]);
     if (!this.cache) throw new Error("Paseo's agent list is still loading");
     const { agents, workspaces } = this.cache;
@@ -1268,9 +1269,6 @@ export class Inbox {
       if (parent && parent.workspaceId === a.workspaceId) continue;
       roots.set(a.id, { agent: this.withLiveStatus(a), delegatedFrom: parent ? parent.id : null });
     }
-    // invariant 221 (agents-as-a-tree): each root's live descendants by Paseo's parentAgentId, counted once per list
-    // from the directory snapshot already held (no daemon request, never a timeline read: invariant 1).
-    const kids = childrenOf(agents);
     const rootsPer = new Map<string, number>();
     for (const { agent } of roots.values()) if (agent.workspaceId) rootsPer.set(agent.workspaceId, (rootsPer.get(agent.workspaceId) ?? 0) + 1);
     const alerted = await this.alerted();
@@ -1295,8 +1293,6 @@ export class Inbox {
       brief: live.brief,
       turnStartedAt,
       ...(agent.backgroundWork ? { backgroundWork: agent.backgroundWork } : {}),
-      ...(descendants(kids, agent.id) ? { subagents: descendants(kids, agent.id) } : {}),
-      ...(descendants(kids, agent.id, true) ? { subagentsAll: descendants(kids, agent.id, true) } : {}),
       };
     };
     const rows: InboxRow[] = [];
@@ -1312,7 +1308,19 @@ export class Inbox {
     }
     const unsorted = state.unsorted?.flatMap(id => { const r = roots.get(id); return r && id !== overseerId && r.agent.status !== "closed" && !state.entries[id]?.needs ? [row(r.agent, r.delegatedFrom, state.entries[id])] : []; }) ?? null;
     const batch = state.batchUndo && Date.parse(state.batchUndo.expires) > now ? { at: state.batchUndo.at, count: state.batchUndo.entries.length || (state.batchUndo.unsorted?.length ?? 0) } : null;
-    return { enabled, rows, unsorted: unsorted?.length ? unsorted : null, firstRun: state.signOffs < 10, batchUndo: batch, signOffs: state.signOffs, briefStats, overseer };
+    return { enabled, rows, unsorted: unsorted?.length ? unsorted : null, firstRun: state.signOffs < 10, batchUndo: batch, signOffs: state.signOffs, briefStats, overseer, subagents: this.subagentCounts() };
+  }
+
+  /**
+   * Every agent's subagent counts (invariant 221, agents-as-a-tree; invariant 314, a-subagent-count-is-the-tree-s): its
+   * descendants by Paseo's parentAgentId, from the same directory snapshot and live status follow.agent-tree reads, for
+   * every agent that has any, whatever its own state. Never on an inbox row: a row exists only while its agent is
+   * flagged, running or signed off today, so 2.7.2's "N subagents" vanished whenever the main agent went idle. Counted
+   * once per list from the snapshot already held (no daemon request, never a timeline read: invariant 1).
+   */
+  private subagentCounts(): SubagentCounts {
+    if (!this.cache) return {};
+    return subagentCounts(this.cache.agents.map(a => this.withLiveStatus(a)));
   }
 }
 
@@ -1459,6 +1467,18 @@ export function descendants(kids: ReadonlyMap<string, readonly AgentInfo[]>, id:
   const seen = new Set<string>([id]); const todo = [id]; let n = 0;
   while (todo.length) for (const k of kids.get(todo.pop()!) ?? []) if (!seen.has(k.id)) { seen.add(k.id); if (all || !finishedAgent(k)) n++; todo.push(k.id); }
   return n;
+}
+/**
+ * Each agent's descendant counts, for every agent with at least one live (not archived) descendant: `live` leaves closed
+ * ones out (invariant 271), `all` counts them too ("Show all N"). The one source of every surface's subagent count.
+ */
+export function subagentCounts(agents: readonly AgentInfo[]): SubagentCounts {
+  const kids = childrenOf(agents); const out: SubagentCounts = {};
+  for (const id of kids.keys()) {
+    const all = descendants(kids, id, true);
+    if (all) out[id] = { live: descendants(kids, id), all };
+  }
+  return out;
 }
 /** An agent's live descendants, depth first (each parent before its children), with their depth under it (1 = a child). */
 export function agentTree(agents: readonly AgentInfo[], rootId: string, cap = AGENT_TREE_MAX, all = true): AgentTreeNode[] {

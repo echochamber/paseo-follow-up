@@ -639,13 +639,6 @@ export const inboxRowSchema = z.object({
     /** An add-reviewers brief's PR, so the client withdraws it with the PR's reviewers flag (`withoutWithdrawnAsks`). */ prKey: z.string().optional() }).nullable().optional(),
   /** When the agent's current turn started, if the worker saw it start (status invariant running-is-not-stale). */
   turnStartedAt: z.string().nullable().optional(),
-  /**
-   * Its unsettled subagents by Paseo's parentAgentId, any depth (invariant 221): not closed (Paseo's idle unload ends a
-   * finished subagent, never archives it; invariant 271); absent means none. follow.agent-tree lists them.
-   */
-  subagents: z.number().int().positive().optional(),
-  /** Every live (not archived) subagent, closed ones included: the "Show all N" count; absent means none. */
-  subagentsAll: z.number().int().positive().optional(),
   /** Paseo 0.16: the agent's live background work (shells, tasks); absent means none or a 0.15 host. */
   backgroundWork: z.number().int().positive().optional(),
 });
@@ -777,6 +770,26 @@ export function sameAsk(a: string, b: string): boolean {
 /** What needs_you tells an agent whose restated ask the developer had dismissed. */
 export const DISMISSED_ASK_NOTE = "The developer dismissed this ask: it no longer needs them, so it wasn't flagged again and nothing was sent. Don't raise it again; if something really changed, say what changed in a new ask.";
 
+/**
+ * An agent's subagents by Paseo's parentAgentId, any depth (invariant 221): `live` its unsettled ones, not closed (Paseo's
+ * idle unload ends a finished subagent, never archives it; invariant 271), `all` every live (not archived) one, closed
+ * ones included (the "Show all N" count). follow.agent-tree lists them.
+ */
+export const subagentCountSchema = z.object({ live: z.number().int().nonnegative(), all: z.number().int().positive() });
+/**
+ * Every agent's subagent counts by agent id (follow.inbox-list `subagents`); an agent with none is absent. Kept apart
+ * from the inbox rows (invariant 314, a-subagent-count-is-the-tree-s): a row exists only while its agent is flagged,
+ * running or signed off today, and the count doesn't depend on the parent's run state.
+ */
+export const subagentCountsSchema = z.record(z.string(), subagentCountSchema);
+export type SubagentCounts = z.infer<typeof subagentCountsSchema>;
+/** One empty map, never a fresh {} per read: readers memoize on it. */
+export const NO_SUBAGENTS: SubagentCounts = Object.freeze({}) as SubagentCounts;
+/** One agent's counts from a list's `subagents` (absent: none). */
+export function subagentsOf(counts: SubagentCounts | null | undefined, agentId: string): { live: number; all: number } {
+  const c = counts?.[agentId];
+  return c ? { live: c.live, all: Math.max(c.live, c.all) } : { live: 0, all: 0 };
+}
 /** The most subagents follow.agent-tree lists for one agent (the rest are counted, not listed). */
 export const AGENT_TREE_MAX = 200;
 /** One subagent under a root agent (follow.agent-tree): its parent, its depth under the root (1 = a child) and its state. */
