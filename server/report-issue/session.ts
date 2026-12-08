@@ -5,7 +5,6 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { ReportOutcome } from "./index.ts";
 import type { ReportKind } from "./render.ts";
-import { reportWorkspaceTitle } from "./sheet.ts";
 
 /**
  * Report sessions: every report the developer sends from the plugin's Report an issue sheet gets a workspace of its own
@@ -65,6 +64,8 @@ export type ReportSessionOptions<Q = ReportQuestion> = {
   dataDir: string;
   /** The tool a report agent asks the developer through (the plugin's question card). */
   askTool: string;
+  /** The new workspace's title: `reportWorkspaceTitle` from the plugin's copy of `report-issue-sheet`. */
+  title: (kind: ReportKind, text: string, error?: string | null) => string;
   /** What a report agent starts with (`reportPrompt` with the plugin's names, `session: true`). */
   prompt: (kind: ReportKind, text: string, error: string | null, subjectId: string | null) => string;
   /** The project the workspace `fromWorkspaceId` belongs to, or null when it has none. */
@@ -165,7 +166,7 @@ export class ReportSessions<Q = ReportQuestion> {
     if (!await this.o.multiplicity()) throw new Error("This Paseo can't start another workspace in the same project folder. Use Open on GitHub instead.");
     const paseo = await this.o.paseo();
     if (!paseo) throw new Error("Paseo isn't reachable right now. Try again in a moment.");
-    const title = reportWorkspaceTitle(kind, text, error);
+    const title = this.o.title(kind, text, error);
     const config = await this.o.provider();
     const workspace = await paseo.workspaces.create({ title, source: { kind: "directory", path: project.path, projectId: project.projectId } });
     // An agent that can't start (a disabled provider) or a workspace the plugin can't follow would leave an empty

@@ -3,15 +3,14 @@
  * where it goes, and the title its workspace gets. Every report opens a workspace of its own (server/report-send.ts);
  * there is no Send to (2026-12-05: nobody needs to pick an agent for a report).
  */
-import { placeLine as kitPlaceLine } from "../server/report-issue/sheet";
+import { placeLine as kitPlaceLine } from "./report-issue-sheet/index";
 
 /*
- * The sheet's words, the workspace title and the report's subject are the kit's (server/report-issue/sheet.ts,
- * vendored from paseo-plugin-kit; it imports nothing at runtime, so the client takes it too). Follow-up's own: where
- * the report agent's questions show up, and the sheet's height.
+ * The sheet's words, the workspace title and the report's subject are the kit's (shared/report-issue-sheet/, vendored
+ * from paseo-plugin-kit's report-issue-sheet). Follow-up's own: where the report agent's questions show up, and the
+ * sheet's height.
  */
-export type { ReportKind } from "../server/report-issue/render";
-export { ABOUT_LINE, KIND_WORD, WORKSPACE_TITLE_MAX, reportSubject, reportWorkspaceTitle } from "../server/report-issue/sheet";
+export { ABOUT_LINE, KIND_WORD, WORKSPACE_TITLE_MAX, reportSubject, reportWorkspaceTitle, type ReportKind } from "./report-issue-sheet/index";
 /** The sheet's line under the text: where the report goes and what happens there. */
 export const placeLine = (project: string) => kitPlaceLine(project, "in Needs you");
 /**

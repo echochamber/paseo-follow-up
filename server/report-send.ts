@@ -5,6 +5,7 @@ import { reportPrompt } from "./report-issue-adapter";
 import { ReportSessions, agentTitleFor as kitAgentTitleFor, reportsFileSchema, type ReportPaseo, type ReportsFile } from "./report-issue/session";
 import type { ReportKind } from "./report-issue/render";
 import { isDismissed, isOpen, type Question } from "../shared/questions";
+import { reportWorkspaceTitle } from "../shared/report-send";
 
 export { DISMISS_GRACE_MS, type ReportRecord, type ReportSendInput, type ReportSendResult } from "./report-issue/session";
 
@@ -63,7 +64,7 @@ type ReportQuestionOf = Pick<Question, "askedBy" | "answer" | "closed">;
 export class ReportWorkspaces extends ReportSessions<ReportQuestionOf> {
   constructor(d: ReportWorkspaceDeps) {
     super({
-      name: "Follow-up", dataDir: dirname(d.path), askTool: "follow_ask_question",
+      name: "Follow-up", dataDir: dirname(d.path), askTool: "follow_ask_question", title: reportWorkspaceTitle,
       store: new JsonFileStore<ReportsFile>({ path: d.path, schema: reportsFileSchema, empty: () => ({ reports: [] }) }),
       prompt: (kind, text, error, subjectId) => reportPrompt(kind, text, error, subjectId, { session: true }),
       project: async workspaceId => {
