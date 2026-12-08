@@ -30,13 +30,14 @@ const TIMEOUT_MS = 25_000;
 /**
  * The arguments and environment for `glab api` against `host` (checked against glab 1.132.0): `--hostname` names a host
  * explicitly, but glab refuses one with a port, so a `host:port` goes in `GITLAB_HOST` instead. glab's own update check
- * (a request to gitlab.com) is off, and the worker's directory is never glab's git context.
+ * (a request to gitlab.com) is off, so is its usage telemetry (otherwise a POST to the host's /usage_data/track_event on
+ * every call, outside the project), and the worker's directory is never glab's git context.
  */
 export function glabArgs(host: string, path: string, env: NodeJS.ProcessEnv): { args: string[]; env: NodeJS.ProcessEnv } {
   const ported = host.includes(":");
   return {
     args: ["api", ...(ported ? [] : ["--hostname", host]), path],
-    env: { ...env, ...(ported ? { GITLAB_HOST: host } : {}), GLAB_CHECK_UPDATE: "false", NO_COLOR: "1", NO_PROMPT: "1" },
+    env: { ...env, ...(ported ? { GITLAB_HOST: host } : {}), GLAB_CHECK_UPDATE: "false", GLAB_SEND_TELEMETRY: "false", NO_COLOR: "1", NO_PROMPT: "1" },
   };
 }
 /** The HTTP status in glab's error line, `glab: 404 Project Not Found (HTTP 404)`. */
