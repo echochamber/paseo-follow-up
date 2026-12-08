@@ -1,1 +1,0 @@
-- Questions lead with their title. The question number now follows it in small grey text instead of opening the title in bold, on Needs you, the workspace view, the question sheet, Catch up and search.

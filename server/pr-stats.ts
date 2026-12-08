@@ -11,6 +11,7 @@ import { StatsGate, type GateDeps, type RateLimit, type ReadOrigin } from "./pr-
 import { StatsStore, type RepoStats } from "./pr-stats-store";
 import { StatsSync } from "./pr-stats-sync";
 import { WriteBehind, type WriteHealth } from "./write-behind";
+import { cacheAge } from "../shared/cache-age";
 
 /**
  * PR statistics, the service (docs/pr-stats.md): `stats.json` (which repositories are on and how), the opt-in
@@ -283,7 +284,7 @@ export class PrStats {
   private async readTeam(repo: string, own: StatsRepoSettings): Promise<StatsStatus["teamMembers"] | undefined> {
     if (own.team.kind !== "github") return own.status?.teamMembers ? null : undefined;
     const last = own.status?.teamMembers;
-    if (last && last.team === own.team.team && this.now() - last.at * 1000 < TEAM_READ_MS) return undefined;
+    if (last && last.team === own.team.team && cacheAge(this.now(), last.at * 1000) < TEAM_READ_MS) return undefined;
     const [org, slug] = own.team.team.split("/") as [string, string];
     const owner = repo.split("/")[0]!;
     try {

@@ -1,1 +1,0 @@
-- In the sidebar, Home and the workspace view, hovering or focusing a cut question line or answer shows its full text, with the answer's consequence. Wrapped answer chips sit closer together.

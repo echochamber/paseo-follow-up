@@ -1,4 +1,5 @@
 import type { Daemon } from "./daemon";
+import { cacheAge } from "../shared/cache-age";
 
 /**
  * A turn's timeline is read once (a-turn-s-timeline-is-read-once). Run T, 2026-11-13 (a copy of a live install, 20
@@ -111,7 +112,7 @@ export class TurnTimeline {
   /** The last turn end's read, until the next turn starts or TURN_READ_KEEP_MS passes. */
   private fresh(id: string): Kept | null {
     const kept = this.kept.get(id);
-    if (kept && this.now() - kept.at > TURN_READ_KEEP_MS) { this.kept.delete(id); return null; }
+    if (kept && cacheAge(this.now(), kept.at) > TURN_READ_KEEP_MS) { this.kept.delete(id); return null; }
     return kept ?? null;
   }
 

@@ -52,11 +52,10 @@
   screens. Settings → General → Language picks it, a row shown only once Follow-up ships a second language (with
   English alone a picker has one real choice; `languageRowShown`); `display_settings` lists the choices as `languages` and
   `set_display` sets it with `{ values: { language: "en" } }`, refusing a language Follow-up doesn't ship.
-- **Previous workspace view** is the Display field `use_previous_workspace_view` (default off). Since 2.7.0 the
-  workspace view is an index and a reader for everyone ([client](client.md#the-new-workspace-view), invariant 220);
-  on brings back the view from before 2.7, unchanged, for this one version (the switch goes away in the next).
-  Settings → Chats & display → Opening from the sidebar and Home; `set_display` sets it. The 2.7 betas'
-  `enable_new_workspace_view` is never read: stored false or true, an update gets the new view.
+- **New workspace view (beta)** is the Display field `enable_workspace_view_beta` (default off): the workspace view as
+  an index and a reader ([client](client.md#the-new-workspace-view-beta), invariant 220). Off draws the view as before.
+  Settings → Chats & display → Opening from the sidebar and Home; `set_display` sets it. The 2.7 betas' keys
+  (`enable_new_workspace_view`, `use_previous_workspace_view`) are never read, so an update starts with it off.
 - **Show Follow-up beside the chat** is the Display field `enable_dock_beside_chat` (default on): every chat Follow-up
   opens (a sidebar row on the chat setting, Home's Enter and Open, Open chat in the workspace view's More and its tab)
   docks the workspace view in the side panel beside it; off opens the chat alone (`rowOpenSteps`' `dock`,

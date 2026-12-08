@@ -8,6 +8,7 @@ import { withDeadline } from "./delivery";
 /** Smart Session's recorder ticks every minute; reading faster only repeats it. */
 export { USAGE_POLL_MS as USAGE_TTL_MS } from "../shared/usage";
 import { USAGE_POLL_MS as USAGE_TTL_MS } from "../shared/usage";
+import { cacheAge } from "../shared/cache-age";
 /** The file fallback only counts while Smart Session still writes it. */
 const FILE_FRESH_MS = 24 * 3_600_000;
 /** The longest one read of Smart Session may stay in flight; a silent daemon can't hold the refresh forever. */
@@ -33,7 +34,7 @@ export class UsageReader {
    * nothing cached waits, at most `firstReadMs`.
    */
   async read(): Promise<Usage> {
-    if (!this.cached || this.now() - this.cached.at >= USAGE_TTL_MS) void this.refresh();
+    if (!this.cached || cacheAge(this.now(), this.cached.at) >= USAGE_TTL_MS) void this.refresh();
     if (this.cached) return this.cached.value;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const waited = new Promise<Usage>(resolve => { timer = setTimeout(() => resolve(NO_USAGE), this.firstReadMs); timer.unref?.(); });

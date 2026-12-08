@@ -2,6 +2,7 @@ import type { Project } from "../shared/settings";
 import { pages, withDaemon, type Agent, type Daemon } from "./daemon";
 import { isBackgroundAgent } from "./background-agents";
 import { isLoaded } from "./agent-load";
+import { cacheAge } from "../shared/cache-age";
 
 /** A row of Paseo's workspace list. fetch_workspaces carries more (git and GitHub runtime) for the Overseer. */
 export type WorkspaceRow = { id: string; name: string; projectId?: string | null; labels?: string[]; archivingAt?: string | null; [key: string]: unknown };
@@ -89,7 +90,7 @@ export class DaemonDirectory {
     if (this.loading) { await this.loading.catch(() => undefined); if (!options.fresh) return this.read(); }
     const now = this.now();
     const rows = this.rows;
-    const due = !rows || options.fresh === true || now - rows.at >= BACKSTOP_REFRESH_MS || (this.dirty && now - rows.at >= DIRTY_REFRESH_MS);
+    const due = !rows || options.fresh === true || cacheAge(now, rows.at) >= BACKSTOP_REFRESH_MS || (this.dirty && cacheAge(now, rows.at) >= DIRTY_REFRESH_MS);
     if (!due && rows && options.fresh === "agents") return this.listedThisTick() && !options.force ? rows : this.refreshAgents(options.force === true);
     if (!due && rows && !this.projectsStale) return rows;
     if (!due && rows) return this.refreshProjects();

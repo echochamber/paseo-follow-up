@@ -305,6 +305,11 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
 - **Grouping** (`shared/home.ts`): every workstream in one list, grouped by what it needs (`HOME_GROUPS`: needs,
   sending, running, waiting, later, quiet). A tracked workspace's group comes from `trackedGroup`, which reads the
   status model ([workspaces.md](workspaces.md#status-model)).
+- **The brief counts and lists what Needs you lists** (invariant 311, `the-brief-counts-and-lists-what-needs-you-lists`):
+  `briefPane` takes the Home-level rows (`raisedLeads`: other plugins' asks, then issues nobody's on), so the first of
+  them leads the headline before any workspace row, the count is the strip's, and it never reads "Nothing needs you"
+  while Needs you counts a row. Its Needs you today list (`dailyBrief`) lists those same rows, other plugins' asks and
+  approval requests included, in Needs you's order. Home and `daily_brief` pass the same rows.
 - **One ask reads the same everywhere** (invariant 249, `one-ask-reads-the-same-everywhere`): every Home-level
   Needs-you number reads `useHomeCounts` (Display's filters applied); a running agent never hides its workspace's ask
   (an approved PR reads Merge with "· 1 running"); a finish after Ask again reads that the Done check is out
@@ -345,7 +350,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   sent only when it ends, through the card's own path (`follow.answer-question`, `follow.sign-off`); meanwhile the row
   holds its place and reads "Sending A · CSV [Undo]", then "Sent" for 2 s. That row's Undo is the only one, on every
   surface: the window runs without a toast over the list (`inPlace`; Ctrl+Z still finds it). In the new workspace view
-  (the default since 2.7) each index Needs-you question row carries the same line (`needChips` in
+  (Display › New workspace view (beta)) each index Needs-you question row carries the same line (`needChips` in
   `shared/view-r.ts`, on `needsEntries`' rows, so the count stays one), and its Read opens the row in the reader. A line
   draws nothing until it is measured, then its chips once; a line drawn later starts at the last measured width. Cost
   (Home, 20 question rows): `tests/home-cost.test.ts`.
@@ -385,24 +390,21 @@ Catch up deals Needs you one card at a time: act, next, act, next. Design and To
 - **The session** (`Session`, `startSession`, `settle`, `park`, `sync`, `nextPos`): pure, so the screen and the tests
   agree. A card that leaves Needs you elsewhere is `gone`, never pulled from under the developer; a new one joins at
   the end; Skip moves a card behind the rest (a second pass picks it up); done cards stay so Back can show them.
-- **Two skips** (view-only, no server state; `VIEW_PARITY`): the card's Skip names what it skips ("Skip question",
+- **Skip** (view-only, no server state; `VIEW_PARITY`): the card's Skip names what it skips ("Skip question",
   "Skip permission", "Skip merge", else "Skip card"), and its tooltip and accessible name say it comes back after the
-  rest. Skip workspace (`skipWorkspace`) skips every card of the workspace still to act on at once, each counted as one
-  skipped card, and moves to the next workspace; they come back on the second pass. It shows only while the workspace
-  has more than one card left (with one it equals Skip), as a quiet text button at the top right of the card, on the
-  line with the workspace title it skips, on phone and desktop alike (⇧J on desktop). Back right after it returns to
-  the card it was pressed on (`Session.back`).
+  rest. There is no Skip workspace: the deck deals one card per Needs-you row, so a workspace's group holds one card
+  and skipping it is Skip (2.7.1 removed the button, ⇧J and the drag's workspace wording).
 - **The phone drag**: the card follows the finger (translateX only), and the peek underneath says what the release does
-  ("Skip workspace · N cards", or "Skip question" with one card left, or "Back") and names the card it lands on. A drag
+  ("Skip question", "Skip card" and so on, or "Back") and names the card it lands on. A drag
   held halfway stays there. The direction locks in the first 8 px (`swipeLock`), so a vertical scroll stays
-  a scroll; on release, past 35 % of the width or a fling (`swipeOutcome`), left skips the workspace (`applySwipe`, the
-  same `skipWorkspace` as the button and ⇧J; the bar's Skip stays the way to skip one card) and right goes Back, otherwise it springs back. Reduced motion: no follow, just the move. Paseo's plugin UI
+  a scroll; on release, past 35 % of the width or a fling (`swipeOutcome`), left skips the card (`applySwipe`, the
+  same `settle(…, "skipped")` as Skip and J) and right goes Back, otherwise it springs back. Reduced motion: no follow, just the move. Paseo's plugin UI
   has no gesture primitive, so it is React Native's PanResponder and Animated (native driver off the web).
 - **Keys** (desktop web): every move has one, from the one list `CATCH_UP_KEYS` (`shared/catch-up.ts`) that the
   handler (`catchUpKey`), the hint line and the S sheet read. A–H pick, W writes your own answer, ⌘↵ sends, J/→ skip the card,
-  ⇧J skip the workspace, K/← back, M opens More context (1–4 pick an ask, ⌘↵ asks the agent), N adds a note, L Later,
+  K/← back, M opens More context (1–4 pick an ask, ⌘↵ asks the agent), N adds a note, L Later,
   O Open chat, R goes to the queue (↑/↓ move, Enter opens, R again returns), V dictates (when Paseo has dictation),
-  S shows the keys, X leaves. None is a combo
+  S shows the keys, X leaves. The sheet lists only keys that act (`every-catch-up-key-acts`, invariant 308). None is a combo
   Paseo binds (`PASEO_BOUND`): Paseo keeps ? (its shortcuts) and Esc (interrupt agent), so the sheet is S and leaving
   is X. Home's own keys are off while Catch up shows (`tests/catch-up-keys.test.ts`). The keys have one owner
   (`every-catch-up-key-works-wherever-focus-is`): a window capture-phase listener that acts when focus is inside the
@@ -797,3 +799,14 @@ row is the plugin's.
 - **Agents.** `alert_action` (planned; its dry run lists every live item from `follow.alerts`) presses the button;
   `dismiss_item { alert }` or `{ workspaceId, key }` removes one. A workspace's items are in `workspace_status` and
   `catch_up_deck` like the rest.
+
+## An agent's request to install or start code
+
+Invariant `outside-code-waits-for-the-developer` (310). When an agent asks for an action that installs, updates or
+starts code from outside Follow-up (Send to Paseo's install or turn-on, installing a Follow-up version, turning on
+automatic or beta updates, the plugin-id move), its confirm runs nothing: Needs you shows a Home-level row, at the head
+with other plugins' rows, titled with what would run ("Install and start Send to Paseo?") and a line naming the agent
+leading with where the code comes from, then who asked ("send-to-paseo from npm · asked by “Release helper”"). It has **Approve** and **Decline** instead
+of a Remove. Approve runs the action once, as the asking agent; Decline drops it; a failed Approve says why on the row.
+Requests live in the worker's memory for a day and a reload drops them. The full list and the gate:
+[rpcs-and-tools.md](rpcs-and-tools.md#actions-that-install-or-start-outside-code).

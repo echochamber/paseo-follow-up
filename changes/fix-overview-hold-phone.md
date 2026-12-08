@@ -1,1 +1,0 @@
-- On a phone, the Overview's auto-send pause box puts Send now under its text, and the Agents list says a compacting main agent is compacting, as the Overview does.

@@ -1,1 +1,0 @@
-- A "Nothing needed" line in the chat stays that one quiet line after you send the next message. It no longer turns into a card that says "You replied".

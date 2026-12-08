@@ -34,21 +34,25 @@ and in your chats, saying what each choice costs.
 
 All your workspaces, across every project, on one screen. Each shows its state, a one-line summary, what each agent
 is working on now, and the Linear issues, Slack threads and docs it's about. It's on Home, or always open as Paseo's
-sidebar, with your pinned workspaces on top and status counts you tap to filter.
+sidebar, with your pinned workspaces on top and status counts you tap to filter. Display → Active hides workspaces
+idle for longer than a day, week or month, unless they need you.
 
 <img alt="Follow-up as Paseo's sidebar: status counts under the filter, the Overseer and two pinned workspaces on top, then Needs you" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-260-sidebar.png" width="321">
 
-Click a workspace and its view has everything you need to run it: PRs and checks, what needs you, each agent's chat
-with a reply box, the questions you asked, tasks and activity. Rest the pointer on an agent's line for its latest
-steps.
+Each workspace's Follow-up panel, beside its chat, shows what needs you, its PRs and tasks, and the repairs it sent.
+A new workspace view is in beta: one list of everything in the workspace, what needs you first, and the item you pick
+open whole beside it; on a phone, Needs you sits under a row of tiles. Turn on New workspace view (beta) in
+Settings → Chats & display.
 
-<img alt="The workspace view: the workspace's PRs and their progress, a question waiting in Needs you, and the main agent's chat" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-260-view.png">
+Dispatch starts new work from a Linear issue, a link or a sentence: Follow-up makes the workspace, starts the agent and
+tracks it. Pick an action and Dispatch closes at once, with a toast to open the workspace or undo.
 
 ### Automatic follow-ups, through merge, deploy and after
 
 Before the merge, failed checks, merge conflicts and review comments go back to the agent that made the PR by
 themselves. Where your team wants every GitHub comment written by a person, set review comments to Fix only (the agent
-pushes the fix and never replies) or Off, per repository, in Settings → Following → Shipping PRs. After it, the tasks an agent recorded come due when the PR merges, when it's deployed, a set number of days
+pushes the fix and never replies) or Off. Workflows in Settings → Following → Shipping PRs bundle that with the merge
+method and review, one per repository, and a repository you can't merge in never asks you to. After it, the tasks an agent recorded come due when the PR merges, when it's deployed, a set number of days
 later or at a time you pick, and go back to the agent that owns them: verify it in production, reply in the Slack
 thread once it's live, check the numbers again next week. Work isn't done when the agent stops, or even when the PR merges. Merging
 and answering stay yours: see [what it never does on its own](#what-it-never-does-on-its-own).
@@ -57,11 +61,15 @@ and answering stay yours: see [what it never does on its own](#what-it-never-doe
 
 Questions, failed checks, reviews and merges from every workspace, in one list. AI orders it by what your Linear
 issues, Slack mentions and review requests say matters most. News sits in a quiet Updates group under it (a turn you
-asked for that finished, a merge, an answer to your question): it never counts toward the badge, and one Read clears it. Agents ask for decisions as cards with lettered options
-and a recommendation, so you answer in seconds without opening the chat or loading its context.
+asked for that finished, a merge, an answer to your question): it never counts toward the badge, and one Read clears
+it. Agents ask for decisions as cards with lettered options and a recommendation, so you answer in seconds without
+opening the chat or loading its context.
 
-Using the Progress plugin too? Its runs show on the agent's line, and its questions and stuck tickets land in Needs
-you, answerable right there.
+Answer a question right from its row, with a few seconds to Undo.
+
+Your other Paseo plugins can put what they need from you in Needs you too, one row each with a button that fixes it.
+Using the Progress plugin? Its runs show on the agent's line, and its questions and stuck tickets land in Needs you,
+answerable right there.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-home-dark.png">
@@ -80,8 +88,8 @@ and it answers or passes your words to the agent doing the work. It can re-rank 
 
 ### Agents show their work, and you can ask them
 
-Screenshots, benchmarks, tables or a report an agent wants you to see show up as cards in the workspace view, next to
-the question they're about. Ask any agent something from its workspace view, from Home, or with /ask in its chat; the
+Screenshots, benchmarks, tables or a report an agent wants you to see show up as cards in the workspace view, and a
+question that's about one links to it. Ask any agent something from its workspace view, from Home, or with /ask in its chat; the
 answer stays in Your questions.
 
 <img alt="An agent's card in the workspace view: before and after latency as bars for p50, p95 and p99, a table of endpoints with the change, and a link to a flame graph" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-260-cards.png" width="550">
@@ -114,7 +122,8 @@ Everything it adds can be turned off, and off means off: Settings → Chats & di
 it shows; Settings → Agents has the jobs that use your model usage on their own (Summaries, AI priority, which starts off
 on a new install), each with what it costs; Settings → Following has auto-send. Big features have one switch at the
 top of their settings tab: Dispatch and Compass off stop everything they run and show, and keep their settings for later.
-The search field on top of every settings screen finds any setting by its words.
+The search field on top of every settings screen finds any setting by its words, even typed on the wrong
+keyboard layout.
 
 It runs on your machine with your own GitHub sign-in. [Data and access](docs/data-access.md) says exactly what it reads and
 writes.
@@ -126,7 +135,8 @@ Chrome extension and a pull request on GitHub or Graphite shows the workspace th
 "Needs you · Merge ready". **Open** jumps to its agent in Paseo, or send that agent an instruction from the same popup.
 Follow-up can also switch Graphite's **Merge when ready** through it, after you confirm in Chrome. Setup's last group and
 Settings → Chats & display set it up: one click installs the plugin, then add the extension and pair it, and each step
-says whether it's done.
+says whether it's done. This optional setup installs and starts the `send-to-paseo` package from npm, only after you
+click Install or approve an agent's request.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-send-to-paseo-dark.png">

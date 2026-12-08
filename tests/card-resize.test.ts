@@ -67,13 +67,13 @@ const busy = workspace({
   obligations: Array.from({ length: 10 }, (_, i) => obligationSchema.parse({ id: `t${i}`, title: `Backfill table ${i}`, status: "waiting", afterPrs: [], evidence: "", enable_follow_up: true, revision: 0 })),
 });
 
-// The previous workspace view's columns (Display use_previous_workspace_view, until it goes): the new view has no card
+// The previous workspace view's columns (the default; the new view, a beta, has no card
 // columns, so this pins the previous one rather than reading whatever the default is.
 test("a-card-resize-redraws-no-other-card: a card that grows in the previous view's wide panel redraws no card", { timeout: 60_000 }, async () => {
   const probe: Probe = { texts: 0, layouts: [] };
   (globalThis as { __cardResizeProbe?: Probe }).__cardResizeProbe = probe;
   const { WorkspaceView, publishDisplay } = await bundleView();
-  publishDisplay({ use_previous_workspace_view: true });
+  publishDisplay({ enable_workspace_view_beta: false });
   const theme = { colors: new Proxy({}, { get: () => "#000" }) };
   const open = new Set<string>(["needs", "prs", "tasks", "activity"]);
   const props = { theme, layout: { compact: false }, workspace: busy, folds: { isOpen: (k: string) => open.has(k), toggle: () => undefined }, openSettings: () => undefined, openOverview: () => undefined, resize: null, place: "panel" };

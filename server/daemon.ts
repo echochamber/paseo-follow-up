@@ -42,6 +42,7 @@ import type { TurnTimeline } from "./turn-timeline";
 import { PASEO_UNREACHABLE, PROBE_MS, deliveryReceipt } from "../shared/queue";
 import type { Delivered } from "./message-queue";
 import { paseoShowsLive } from "../shared/reopen";
+import { cacheAge } from "../shared/cache-age";
 type RecoveryAgentOptions = Partial<PluginBeforeRequests["agent.create"]["config"]> & { workspaceId: string; labels: Record<string, string>; idempotencyKey: string; env: Record<string, string>; /** Paseo 0.16 (features.backgroundAgents): no tab, no notification, no sidebar row. */ background?: boolean };
 
 /**
@@ -190,7 +191,7 @@ export function sharedDaemon(open: () => Promise<Daemon> = openDaemon, o: { maxM
     if (current && now() - current.opened >= maxMs) { current.retired = true; const old = current; current = null; settle(old); }
     if (!current) {
       // Paseo was down a moment ago: this call fails as the last try did, without a socket of its own.
-      if (failed && now() - failed.at < gapMs()) { daemonGate.refused++; throw failed.error; }
+      if (failed && cacheAge(now(), failed.at) < gapMs()) { daemonGate.refused++; throw failed.error; }
       const client = open().then(c => { if (stopped) { void c.close().catch(() => undefined); throw new Error("Follow-up is stopping"); } clients.add(c); logged = null; failed = null; if (lost) { lost = false; reopened(); } return c; });
       const entry: Shared = { client, opened: now(), users: 0, retired: false };
       current = entry;
@@ -357,7 +358,7 @@ const originCache = new Map<string, { at: number; value: Promise<string | null> 
 export function checkoutRepo(path: string | null | undefined, ttlMs = 3_600_000): Promise<string | null> {
   if (!path) return Promise.resolve(null);
   const hit = originCache.get(path);
-  if (hit && Date.now() - hit.at < ttlMs) return hit.value;
+  if (hit && cacheAge(Date.now(), hit.at) < ttlMs) return hit.value;
   const value = new Promise<string | null>(resolve => execFile("git", ["-C", path, "remote", "get-url", "origin"], { timeout: 5_000 }, (error, stdout) => resolve(error ? null : githubRepoOf(String(stdout)))));
   originCache.set(path, { at: Date.now(), value });
   return value;
@@ -495,7 +496,7 @@ export class PaseoGateway implements Gateway {
           scans.push({ row, agent, repo, ...(kept ? { kept } : {}) });
           continue;
         }
-        if (!cached || cached.messageAt !== agent.lastUserMessageAt || this.dirty.has(agent.id) || (cached.history.error && now >= cached.retryAt) || (["running", "initializing"].includes(agent.status) && now - cached.at >= 15_000)) scans.push({ row, agent, repo });
+        if (!cached || cached.messageAt !== agent.lastUserMessageAt || this.dirty.has(agent.id) || (cached.history.error && now >= cached.retryAt) || (["running", "initializing"].includes(agent.status) && cacheAge(now, cached.at) >= 15_000)) scans.push({ row, agent, repo });
       }
       discovered.push(row);
     }

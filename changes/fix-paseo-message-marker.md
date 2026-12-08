@@ -1,1 +1,0 @@
-- On Paseo 0.19, another agent's message in a saved conversation reads as that agent's in Follow-up's Chat section and Needs you, never as yours with Paseo's marker showing.

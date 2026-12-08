@@ -49,18 +49,22 @@ jobs:
       - run: npm run verify
       - run: npm run test:install
       - run: npm pack --dry-run
-      # vendored-kit-matches-its-tag: server/daemon-endpoint/ is paseo-plugin-kit's module, copied at the tag its
+      # vendored-kit-matches-its-tag: server/daemon-endpoint/, server/call-plugin/ and client/popover-canvas/ are paseo-plugin-kit's modules, copied at the tag its
       # headers name. The kit is checked out at that tag, not installed (.npmrc allows no git dependencies), and its
-      # own `vendor --check` compares the copy. Last, so nothing above scans the checkout. tests/daemon-url.test.ts
-      # keeps this ref equal to the headers' version.
+      # own `vendor --check` compares the copy. Last, so nothing above scans the checkout. tests/vendored-kit.test.ts
+      # finds every copy by its header and keeps this ref and these checks in step with them.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tomgrin10/paseo-plugin-kit
-          ref: v0.4.0-beta.1
+          ref: v0.5.0-beta.0
           path: .paseo-plugin-kit
           persist-credentials: false
       - name: Vendored kit modules match the kit
         run: node .paseo-plugin-kit/bin/paseo-kit.mjs vendor --check daemon-endpoint server/daemon-endpoint
+      - name: Vendored plugin caller matches the kit
+        run: node .paseo-plugin-kit/bin/paseo-kit.mjs vendor --check call-plugin server/call-plugin
+      - name: Vendored popover canvas matches the kit
+        run: node .paseo-plugin-kit/bin/paseo-kit.mjs vendor --check popover-canvas client/popover-canvas
 
   # Its own job, in parallel with verify: the live-sized run alone takes about 20 minutes, and in series it made every
   # PR wait for both. Both jobs are required.

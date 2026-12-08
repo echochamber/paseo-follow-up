@@ -46,7 +46,7 @@ import { emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "
 import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
 import { questionText } from "./questions";
-import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout } from "./question-layout";
+import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout, questionColumns, MEASURE_PX, PANE_PX, WIDE_MIN, WIDE_READERS } from "./question-layout";
 export { reopenViolations } from "./reopen";
 
 /**
@@ -1121,9 +1121,28 @@ export const INVARIANTS: Invariant[] = [
         for (const width of [720, 960, 1280]) {
           const l = questionLayout({ width, phone: false, text, contextLines: 2, options });
           if (l.kind !== "newspaper") continue;
-          const whole = l.rest ? `${l.lead} ${l.rest}` : l.lead;
+          const whole = [l.lead, l.rest].filter(Boolean).join(" ");
           if (whole.replace(/\s+/g, " ") !== text.replace(/\s+/g, " ")) return `${q.id}: the lead and the rest don't make the question at ${width}px`;
-          if (!l.lead) return `${q.id}: an empty lead at ${width}px`;
+          // From WIDE_MIN (invariant 301) there is no full-width lead: the whole question reads at the measure.
+          if (!l.lead && width < WIDE_MIN) return `${q.id}: an empty lead at ${width}px`;
+        }
+      }
+      return null;
+    },
+  },
+  {
+    id: "wide-screens-use-their-width",
+    why: "2026-12-07 (AGENTS.md invariant 301): on a large monitor (a 2000x1050 window) the workspace view's reader was a 760 px box on the left, then a ~570 px empty band (~1100 px at 2560), and the question's context stayed folded behind More. Every render ran at 1440 or on a phone, so nobody saw it. Wide readers now give a question its columns (text at the measure, wider answers, the context beside from BESIDE_MIN), so running text keeps its measure and no band beside it is wider than a pane.",
+    check(w) {
+      // The reader's content width in a 2000 and a 2560 px window (Paseo's 320 px sidebar, the 380 px index, the padding).
+      for (const q of w.questions.slice(-5)) {
+        const text = questionText(q.question, q.links ?? []).text.trim();
+        if (!text) continue;
+        const options = q.options.map(o => ({ label: o.label, consequence: o.consequence ?? null }));
+        for (const width of WIDE_READERS) {
+          const cols = questionColumns(width, questionLayout({ width, phone: false, text, contextLines: 2, options }));
+          if (cols.text > MEASURE_PX) return `${q.id}: its text runs ${cols.text}px wide in a ${width}px reader (measure ${MEASURE_PX})`;
+          if (width - cols.used > PANE_PX) return `${q.id}: a ${width - cols.used}px empty band beside it in a ${width}px reader`;
         }
       }
       return null;
