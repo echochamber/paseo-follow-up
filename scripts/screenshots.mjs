@@ -2222,9 +2222,9 @@ const GL_STATES = [
   { key: "gl-ready", title: "Export retries", minute: 186, prompt: "Retry failed invoice exports, on the GitLab project.", flag: false,
     steps: [rpc("follow.enroll", { goal: "Retry failed invoice exports" }), rpc("follow.register-pr", { url: `${GL_URL}/-/merge_requests/41`, stack: "Export retries" }),
       msg("Opened !41 with glab mr create; it's approved and its pipeline passed.")] },
-  { key: "gl-stack", title: "Webhook signing", minute: 188, prompt: "Sign outgoing webhooks, split into two merge requests.", flag: false,
-    steps: [rpc("follow.enroll", { goal: "Sign outgoing webhooks" }), rpc("follow.register-pr", { url: `${GL_URL}/-/merge_requests/57`, stack: "Webhook signing" }),
-      rpc("follow.register-pr", { url: `${GL_URL}/-/merge_requests/58`, stack: "Webhook signing", parentNumber: 57 }),
+  { key: "gl-stack", title: "Payload signatures", minute: 188, prompt: "Sign outgoing webhooks, split into two merge requests.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "Sign outgoing webhooks" }), rpc("follow.register-pr", { url: `${GL_URL}/-/merge_requests/57`, stack: "Payload signatures" }),
+      rpc("follow.register-pr", { url: `${GL_URL}/-/merge_requests/58`, stack: "Payload signatures", parentNumber: 57 }),
       msg("Opened !57 and !58; the unit job failed on !57.")] },
 ];
 /** The fake glab's answers for GL_STATES: every string and number invented. */
@@ -11572,7 +11572,8 @@ async function gitlabShots({ shoot: shootAny, call, seeded }) {
       });
       await shoot(`gl-stack-${tag}`, vp, theme, async page => {
         await open(page, vp, stack.title);
-        await visible(page.getByRole("button", { name: /^Pull request 57: / })).waitFor({ timeout: 90_000 });
+        // The previous view lists the MRs; the new view counts them on its PRs tab and names !57's repairs.
+        await visible(view === "new" ? page.getByText(/Send 2 repairs · #57/) : page.getByRole("button", { name: /^Pull request 57: / })).waitFor({ timeout: 90_000 });
         await page.waitForTimeout(1500);
         results.push({ shot: `gl-stack-${tag}`, overflow: await overflow(page) });
       });
