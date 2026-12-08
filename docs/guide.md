@@ -188,7 +188,7 @@ Settings (the gear on Home, or ⌘K → **Follow-up: settings**) has seven categ
   agents do while a question waits, and, on Paseo 0.15, Wait for background jobs.
 - Dispatch: Dispatch in the sidebar, the actions it offers (order, show or hide, reset to built-in), which project each Linear team's work
   goes to, and the base branch per project.
-- Chats & display: what Follow-up adds to your chats (the pill, cards in chats, agent cards, questions you ask in chat, the nudge to state what they need), where it shows (the sidebar item, header button, Needs-you inbox) and the keys.
+- Chats & display: what Follow-up adds to your chats (the pill, cards in chats, agent cards, questions you ask in chat, the nudge to state what they need), which rows Follow-up adds to the sidebar (Follow-up, Catch up, Dispatch), where it shows (header button, Needs-you inbox) and the keys.
 - Morning brief: this week's plan, its sources and the Linear queue.
 
 ## Report a bug or request a feature

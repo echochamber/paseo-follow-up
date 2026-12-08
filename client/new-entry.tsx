@@ -13,6 +13,7 @@ import { useNewOpen } from "./new";
 import type { NewKey } from "./search-key";
 import { subscribeDisplay } from "./display";
 import { sidebarVisibility } from "./sidebar-visibility";
+import { ROW_ICONS, ownedTitle } from "../shared/sidebar-rows";
 import { NEW_NAME } from "../shared/new-name";
 
 /**
@@ -24,7 +25,7 @@ export function NewSidebarRow(key: NewKey, enter: (openScreen: PluginSidebarItem
   return function FollowNewRow({ openScreen, theme }: PluginSidebarItemProps) {
     const label = useSyncExternalStore(key.subscribe, key.label, key.label);
     const open = useNewOpen();
-    return <SidebarRow icon="Plus" label={NEW_NAME} active={open} onPress={() => enter(openScreen)}
+    return <SidebarRow icon={ROW_ICONS.dispatch} label={NEW_NAME} active={open} onPress={() => enter(openScreen)}
       trailing={label && Platform.OS === "web" ? <Text accessibilityElementsHidden importantForAccessibility="no" style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>{label}</Text> : undefined} />;
   };
 }
@@ -36,7 +37,7 @@ export function NewSidebarRow(key: NewKey, enter: (openScreen: PluginSidebarItem
  * touches nothing else: Home's + New, ⌘K and New's key keep opening New.
  */
 export function contributeNewRow(client: Pick<PluginClientContext, "addSidebarHeaderItem">, key: NewKey, enter: (openScreen: PluginSidebarItemProps["openScreen"]) => void) {
-  const row = sidebarVisibility(() => client.addSidebarHeaderItem({ id: "new", title: NEW_NAME, Component: NewSidebarRow(key, enter) }));
+  const row = sidebarVisibility(() => client.addSidebarHeaderItem({ id: "new", title: ownedTitle(NEW_NAME), Component: NewSidebarRow(key, enter) }));
   row.set(true);
   // The row shows while its own switch and Dispatch's (invariant 242) are both on; either one off removes it.
   const off = subscribeDisplay(values => row.set(values.enable_new_sidebar_row !== false && featureOnNow("dispatch")));

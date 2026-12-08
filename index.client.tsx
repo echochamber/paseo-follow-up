@@ -7,6 +7,7 @@ import { newViewOn } from "./shared/display";
 import { createNewKey, createSearchKey, installSearchShortcut } from "./client/search-key";
 import { requestSearch } from "./client/search-focus";
 import { contributeNewRow } from "./client/new-entry";
+import { contributeCatchUpRow } from "./client/sidebar-rows";
 import { NEW_NAME, OLD_NAMES } from "./shared/new-name";
 import { closeNew, newShowing, openNew, setNewFallback, type NewRequest } from "./client/new";
 import { withButtonVisibility } from "./client/button-visibility";
@@ -161,6 +162,7 @@ export default function contribute(host: PluginClientContext) {
   const i18n = (client as { i18n?: { locale?: string; subscribe?: (listener: () => void) => () => void } }).i18n;
   setAppLocaleSource(() => i18n?.locale, typeof i18n?.subscribe === "function" ? listener => i18n.subscribe!.call(i18n, listener) : undefined);
   const removeDisplay = contributeDisplay(client, { id: "follow-up-overview", title: "Follow-up", Component: sidebarItem(sources, OVERVIEW, { openSettings: category => openSettings(category as SettingsCategory) }) });
+  const removeCatchUpRow = contributeCatchUpRow(client, sources, OVERVIEW, () => openCatchUp());
   const briefDeps: BriefDeps = {
     signOff: agentId => void inbox.signOff([agentId]), openNext,
     openAgent: agentId => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), open: agentId } }),
@@ -282,7 +284,7 @@ export default function contribute(host: PluginClientContext) {
     keepLastKnown(); offPageHide(); endLastKnown(); endPresence();
     setReportFallback(null); setReportError(null); setNewFallback(null);
     stopped = true;
-    offActivity(); visibility.dispose(); removeDisplay(); offSettle(); store.stop(); inbox.stop();
+    offActivity(); visibility.dispose(); removeDisplay(); removeCatchUpRow(); offSettle(); store.stop(); inbox.stop();
     for (const r of removers) void r();
     for (const button of headers.values()) button.remove();
     await paseoWorkspaces.stop();

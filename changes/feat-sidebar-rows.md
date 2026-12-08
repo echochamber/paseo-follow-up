@@ -1,0 +1,3 @@
+- Catch up can have its own row in the sidebar, carrying the Needs-you count, so you can skip Home and go straight to what needs you.
+- Settings → Chats & display → In the sidebar switches each of Follow-up's sidebar rows (Follow-up, Catch up, Dispatch) on or off, beside a live picture of your sidebar.
+- In Paseo's Settings → Sidebar, Follow-up's rows now read "Follow-up: Catch up" and "Follow-up: Dispatch", and Dispatch's row has its own icon.

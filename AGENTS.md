@@ -89,7 +89,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
 | Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit) | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
-| Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
+| Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `client/sidebar-rows.tsx`, `shared/sidebar-rows.ts`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
 | The daily brief: the day's headline, today's meetings on a line, Needs you today (Home's brief pane, `daily_brief`) | `shared/daily-brief.ts`, `client/daily-brief.tsx` | [morning-brief](docs/morning-brief.md#the-daily-brief) |
 | Settings → Compass (was Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
@@ -1634,7 +1634,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 
 114. **Dispatch's sidebar row is optional; Dispatch stays reachable** (`new-row-is-optional`). The sidebar's
    Dispatch row (called New before 2.4) is one Display switch, `enable_new_sidebar_row` (on by default; unreadable means
-   on, invariant 7), shown in Settings → Dispatch and set by agents with `set_display`; the row is registered only while
+   on, invariant 7), shown in Settings → Dispatch and Chats & display → In the sidebar (invariant 332) and set by agents with `set_display`; the row is registered only while
    it's on, live on every device (`contributeNewRow`, `client/new-entry.tsx`). Off removes only the row: Home's
    + Dispatch, ⌘K and Dispatch's key never read it. Where the switch shows, so does the tip to hide Paseo's own New
    workspace row, naming the place (Paseo 0.17.4 gives plugins no way to change or open its sidebar settings;
@@ -3832,6 +3832,25 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    flagged, running or signed off today. 2026-12-08, the developer, on 2.7.2: the Agents tab showed "Main agent" with
    "19 subagents" while it ran; once it went idle the row vanished, not even Show all, though its subagents still ran,
    and it came back on the main agent's next turn. Guarded by `tests/subagents-idle-parent.test.ts` and `INVARIANTS`.
+
+332. **Follow-up's sidebar rows live in one card** (`sidebar-rows-live-in-one-card`). Follow-up adds three optional
+   rows to Paseo's sidebar: Follow-up (Home), Catch up and Dispatch. Each is one host-scoped Display field (`showSidebar`,
+   `enable_catch_up_sidebar_row`, `enable_new_sidebar_row`; on by default, unreadable means on, invariant 7), registered
+   only while on, live on every device, and set by agents with `set_display`. All three switch in one card, Settings →
+   Chats & display → In the sidebar (`SidebarRowsCard`, `client/sidebar-rows.tsx`), beside a live picture of the
+   sidebar; Dispatch's tab keeps its switch and points there. Off removes only that row: Home stays in ⌘K, the search
+   key and Back to Home, Catch up on Home's button and in ⌘K, Dispatch as invariant 114 says. Order and a per-device hide
+   are Paseo's (its Settings → Sidebar, which a plugin can't read, set or open), and it lists plugin rows by title with
+   one shared icon, so every row's title names Follow-up (`ownedTitle`, "Follow-up: Catch up") and every row draws an
+   icon no other Follow-up surface uses (`ROW_ICONS`, `shared/sidebar-rows.ts`; Dispatch is Pickaxe, never Send's paper
+   plane). 2026-12-08, the developer: a Catch up row so Home becomes optional, and one setup section where every
+   sidebar entry can be toggled. Guarded by `tests/sidebar-rows.test.ts` and `tests/new-row.test.ts`
+   ([docs/client.md](docs/client.md#sidebar-rows)).
+333. **The sidebar count shows once** (`the-sidebar-count-shows-once`). The Needs-you count sits on one sidebar row:
+   Catch up while its row is on, Follow-up's otherwise (`countRow`, `catchUpRowOn`), never both. Every place that shows
+   it reads the same Home counts (`useHomeCounts`, invariant 249), the In the sidebar card's picture included, never the
+   inbox's own row count (which counts rows the sidebar doesn't). With nothing to catch up on, the Catch up row stays
+   without a count and opens Catch up's "Nothing needs you" end. Guarded by `tests/sidebar-rows.test.ts`.
 
 ## Bugs
 

@@ -197,7 +197,7 @@ RPCs the agent tools `set_dispatch_actions` and `set_dispatch_settings` run.
   rule, offered as "Make it a rule".
 - **Bases**: the base branch per project that can take a worktree; empty is the repository's default branch.
 - **Sidebar** (last, after the tab's real work): Dispatch in the sidebar, the Display switch
-  `enable_new_sidebar_row` (on by default), and while it's on, one line on hiding Paseo's own New workspace row ([below](#paseos-new-workspace)); agents change it with `set_display`.
+  `enable_new_sidebar_row` (on by default; the same switch as Chats & display → In the sidebar, which this section points to), and while it's on, one line on hiding Paseo's own New workspace row ([below](#paseos-new-workspace)); agents change it with `set_display`.
 
 The agent Dispatch starts for an action without its own is **Settings → Agents → Dispatch** (role `dispatch`). Its default
 is "Same as the Overseer": the Overseer's provider, model, mode and effort. A pick of its own is a normal row (provider,

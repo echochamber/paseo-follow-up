@@ -4,7 +4,7 @@
 
 | Setting | Stored in | Code |
 | --- | --- | --- |
-| Display (header button, sidebar item, Dispatch's sidebar row, composer pill, cards in chats, inbox, closed-PR flags, brief nudge, Summaries, Overseer, ranker, trust bypass, Home's order) | Paseo host settings document `display` (`displayPreferences`). It's host-scoped and keeps older saved sidebar values. | `shared/display.ts`, `client/display.tsx` |
+| Display (header button, the sidebar rows: Follow-up, Catch up and Dispatch, composer pill, cards in chats, inbox, closed-PR flags, brief nudge, Summaries, Overseer, ranker, trust bypass, Home's order) | Paseo host settings document `display` (`displayPreferences`). It's host-scoped and keeps older saved sidebar values. | `shared/display.ts`, `client/display.tsx` |
 | Question mode | host settings `questionPreferences` | `shared/questions.ts` |
 | Following, projects, per-workspace exceptions; its Advanced section: the active window (`activeWindowDays`) and repairs at once (`maxAutoSends`) | `state.json` | `shared/settings.ts`; RPCs `follow.follow-settings`, `follow.set-follow-settings`, `follow.project-settings`, `follow.set-project-tracking` |
 | Agents (incl. Dispatch, role `dispatch`) and Wait | `agents.json` | [ai-roles.md](ai-roles.md), [wait.md](wait.md) |
@@ -80,8 +80,8 @@
   answers, Done, created agents, tool rows; `chatCardsOn` in `client/display.tsx`). Off, the worker appends nothing and
   chats show Paseo's own rows; a card a later feature adds to chats asks `chatCardsOn` too. `set_display` sets it.
 - **Settings → Chats & display is grouped by what a switch touches** (2.7): In your chats (Composer pill, Cards in
-  chats, Ask agents to state what they need, Agent cards, Questions you ask in chat), Where it shows (Sidebar item,
-  Workspace header button, Needs-you inbox, Flag merged and closed PRs), Opening from the sidebar and Home, Keyboard.
+  chats, Ask agents to state what they need, Agent cards, Questions you ask in chat), In the sidebar (2.8: the Follow-up, Catch up and Dispatch rows in one card,
+  [client.md](client.md#sidebar-rows)), Where it shows (Workspace header button, Needs-you inbox, Flag merged and closed PRs), Opening from the sidebar and Home, Keyboard.
   Jobs that spend model usage on their own are Settings → Agents, each with its switch and cost; Auto-send is Settings
   → Following.
 - **Search from anywhere** is the Display field `search_shortcut`: `mod-shift-k` (⌘⇧K on a Mac, Ctrl+Shift+K elsewhere; the

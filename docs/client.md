@@ -7,7 +7,7 @@
 - **Workspace panels:** `PANEL` (`follow-up`, the right side panel) and `VIEW` (`follow-up-view`, the workspace view
   as a main-area tab). Both draw the workspace view (invariant 135).
 - **Header button:** one per workspace.
-- **Sidebar item.**
+- **Sidebar rows** ([below](#sidebar-rows)): Follow-up (Home), Catch up and Dispatch, each optional.
 - **Command Center items:** open (the view tab), open in the side panel, spec, Home, Search, Done while you were away, settings, Set up
   again, and Ask the Overseer.
 - **Slash command:** `/follow-up`.
@@ -118,7 +118,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/list-keys.ts`, `shared/list-keys.ts` | The keyboard walk through a list's rows, for Home and the sidebar view. See [Keyboard walk](#keyboard-walk). |
 | `client/row-menu.tsx`, `client/menu-item.tsx`, `client/row-actions.ts`, `shared/row-menu.ts`, `client/panel-menu.tsx`, `client/rename.tsx` | The row menu: right-click, long-press or the menu key (Shift+F10) on a Home row or search result. See [Row menu](#row-menu). |
 | `client/home-view.ts` | Home's derived model: sort choice, priorities, titles for search, limits. |
-| `client/home-data.ts` | Paseo's own workspace list, for untracked rows (Quiet) and header buttons; `useHomeModel`, Home's model for every surface that draws it (Home, Catch up, the sidebar view, the sidebar item's badge), built once per store change and shared (`sharedHome`, invariant 141). |
+| `client/home-data.ts` | Paseo's own workspace list, for untracked rows (Quiet) and header buttons; `useHomeModel`, Home's model for every surface that draws it (Home, Catch up, the sidebar view, the sidebar rows' count), built once per store change and shared (`sharedHome`, invariant 141). |
 | `client/sidebar-view.tsx`, `client/sidebar-visibility.ts` | Home's list as Paseo's sidebar (on hosts that support it), and its registration. |
 | `client/tab-showing.ts` | Whether a workspace's Follow-up tab is on screen (`useTabShowing`) and whether the side panel's column is (`useColumnShowing`); each reports its own root (web only). Beside the tab the side panel draws the new view's column, which drives the tab's reader (`tabLink`: the tab publishes its row, the panel sends picks); the tab gives the reader its whole width while the column shows (invariant 278). Pure part: `shared/tab-showing.ts`. |
 | `client/open-steps.ts` | Runs a picked row's open steps (`rowOpenSteps`, invariant 135): the workspace view's tab alone, or the agent's chat with the view docked in the side panel; `openRowChat` is Open chat's plan wherever it's offered (the view's More, the tab's Open chat). |
@@ -989,3 +989,32 @@ back out of a row confirmation and then close its restored menu. Native hardware
 Keys help uses `modal={false}`: it stays a nonmodal ARIA dialog so Home's keyboard walk keeps working. Without a
 public context-preserving nonmodal portal, it is clamped to the intersection of its pane and the visual viewport
 and scrolls there, instead of drawing into host chrome. Action menus and popovers retain the modal portal.
+
+## Sidebar rows
+
+Follow-up adds up to three rows at the top of Paseo's sidebar (invariants 332 and 333; `client/sidebar-rows.tsx`,
+`shared/sidebar-rows.ts`):
+
+| Row | Opens | Display field | Icon |
+| --- | --- | --- | --- |
+| Follow-up | Home, Needs you first (`sidebarItem`, `client/live.tsx`) | `showSidebar` | `FOLLOW_UP_ICON` |
+| Catch up | Catch up, full width (`contributeCatchUpRow`) | `enable_catch_up_sidebar_row` | Layers |
+| Dispatch | Dispatch (`contributeNewRow`, `client/new-entry.tsx`) | `enable_new_sidebar_row` | Pickaxe |
+
+- **One place to switch them:** Settings → Chats & display → In the sidebar, a card with a live picture of the
+  sidebar beside a switch per row (`SidebarRowsCard`). Each is a host-scoped Display field, on by default, live on
+  every device, and `set_display` sets it. Dispatch's tab keeps its own switch and points here; with Dispatch off its
+  row's switch is disabled and says why.
+- **Off removes only the row.** What it opens stays reachable: Home from ⌘K's "Follow-up: Home", the search key and
+  Back to Home; Catch up from Home's button and ⌘K; Dispatch from Home, its key and ⌘K.
+- **Paseo owns order and per-device hiding.** Paseo 0.20's Settings → Sidebar lists every row, Paseo's and plugins',
+  with up/down and a switch, per device. A plugin can't read or set that order or open that page, and it lists every
+  plugin row with one shared icon, so each Follow-up row's title names its owner (`ownedTitle`: "Follow-up: Catch up")
+  and each draws an icon no other Follow-up surface uses (`ROW_ICONS`). Dispatch's candidates, checked against every
+  icon Follow-up draws and Paseo's own sidebar and New agent icons: Send (Send and the Sending section), Plus (Paseo's New workspace), SquarePen
+  (Paseo's New agent), Rocket, Play, Zap, Hammer and Sparkles (all used elsewhere in Follow-up), then the unused
+  CirclePlay (too close to Play), PlaneTakeoff (reads as the paper plane), WandSparkles (magic, not work) and Pickaxe,
+  the one picked: "go do the work".
+- **The count shows once** (`countRow`): on Catch up while its row is on, else on Follow-up's. Both read the same Home
+  counts (`useHomeCounts`, invariant 249), and so does the card's picture. With nothing to catch up on the Catch up row
+  stays, without a count, and opens Catch up's "Nothing needs you" end.
