@@ -149,6 +149,8 @@ test("New's images go with the new agent's first message (agents.create), then t
 test("one rule decides who takes images: built-in providers yes, an unknown one says so by name", () => {
   assert.equal(imageSupport({ provider: "claude/opus" }).ok, true);
   assert.equal(imageSupport({ provider: "codex" }).ok, true);
+  assert.deepEqual(imageSupport({ provider: "antigravity" }), { ok: true, provider: "Antigravity", reason: null });
+  assert.deepEqual(imageSupport({ provider: "antigravity/gemini-2.5-pro" }), { ok: true, provider: "Antigravity", reason: null });
   assert.deepEqual(imageSupport({ provider: "acme-acp", providerLabel: "Acme Agent" }), { ok: false, provider: "Acme Agent", reason: "Acme Agent can't take images; remove them to send." });
   assert.equal(imageSupport({ provider: "acme-acp", capabilities: ["prompt.message", "prompt.image"] }).ok, true, "a host that reports prompt.image is believed");
   assert.equal(imageSupport(null).ok, false);
