@@ -1,5 +1,5 @@
 /**
- * The new view's Overview as a board (invariant 320, the-overview-shows-the-whole-workspace): what the Overview draws
+ * The new view's Overview as a board (invariant 343, the-overview-shows-the-whole-workspace): what the Overview draws
  * and where, decided from the reader's width and what the workspace holds. The client (client/view-r.tsx `Board`)
  * draws; this decides. Pure, so the tests read every shape at every width.
  *
@@ -9,9 +9,13 @@
  *   the other columns, each tile into the shortest column so far, in this order, so nothing sits under a blank half.
  * - Columns grow with the width (`boardColumns`): one on a phone, the side panel and a narrow tab, then two, three and
  *   four. Never more columns than tiles to fill them.
+ * - A board never shows one tile beside empty space: what exists is shown (Agents whenever there is an agent, the
+ *   resources and the recent activity Follow-up already holds), from three columns up or whenever the board would
+ *   otherwise hold fewer tiles than three; the client stretches every column to the fold and lets lists show the rows
+ *   that fit (2026-12-08 review: a quiet workspace at 2560 was one chat tile with 40 % blank beside it).
  */
 
-export type BoardTile = "needs" | "agent" | "prs" | "tasks" | "agents" | "cards" | "card";
+export type BoardTile = "needs" | "agent" | "prs" | "tasks" | "agents" | "resources" | "activity" | "cards" | "card";
 
 /** The reader widths, in px, from which the board draws 2, 3 and 4 columns. */
 export const BOARD_COLUMNS_AT = [1000, 1560, 2200] as const;
@@ -21,7 +25,9 @@ export const LEAD_MIN = 560;
 /** One column: from this width the small tiles (everything after the lead and the main agent) sit two by two. */
 export const PAIR_MIN = 640;
 /** The rows a tile lists before its "All N" (its section's whole list in the reader). */
-export const TILE_ROWS: Record<Exclude<BoardTile, "needs" | "agent" | "card">, number> = { prs: 8, tasks: 6, agents: 5, cards: 4 };
+export const TILE_ROWS: Record<Exclude<BoardTile, "needs" | "agent" | "card">, number> = { prs: 8, tasks: 6, agents: 5, resources: 5, activity: 6, cards: 4 };
+/** A board with fewer tiles than this shows the extras (resources, activity) at any width. */
+export const SPARSE_TILES = 3;
 
 export function boardColumns(width: number, phone: boolean): 1 | 2 | 3 | 4 {
   if (phone || width < BOARD_COLUMNS_AT[0]) return 1;
@@ -37,6 +43,8 @@ export type BoardInput = {
   agent: boolean;
   /** Rows each list tile would draw before its cap (0: no tile). */
   prs: number; tasks: number; agents: number; cards: number;
+  /** Resources pinned or found, and the activity rows Follow-up holds (0: no tile). */
+  resources: number; activity: number;
 };
 
 export type Board = {
@@ -58,7 +66,7 @@ export function boardLayout(i: BoardInput): Board {
   const lead: BoardTile | null = i.needs > 0 ? "needs" : i.agent ? "agent" : null;
   // The newest card whole only where there is room for it beside everything else (four columns).
   const cols = boardColumns(i.width, i.phone);
-  const rest: BoardTile[] = [
+  const base: BoardTile[] = [
     ...(lead === "needs" && i.agent ? ["agent" as const] : []),
     ...(i.prs ? ["prs" as const] : []),
     ...(i.tasks ? ["tasks" as const] : []),
@@ -67,6 +75,8 @@ export function boardLayout(i: BoardInput): Board {
     ...(i.cards ? ["cards" as const] : []),
   ];
   const head = lead ? [lead] : [];
+  const extras = cols >= 3 || head.length + base.length < SPARSE_TILES;
+  const rest: BoardTile[] = [...base, ...(extras && i.resources ? ["resources" as const] : []), ...(extras && i.activity ? ["activity" as const] : [])];
   if (cols === 1) return { columns: [[...head, ...rest]], paired: !i.phone && i.width >= PAIR_MIN };
   // Never a column with nothing in it: as many as the tiles fill.
   const n = Math.max(1, Math.min(cols, head.length + rest.length));
@@ -74,9 +84,10 @@ export function boardLayout(i: BoardInput): Board {
   const columns: BoardTile[][] = Array.from({ length: n }, () => []);
   const heights = columns.map(() => 0);
   if (lead) { columns[0]!.push(lead); heights[0] = weight(lead, i); }
-  // Two columns: the lead's column also takes the main agent under Needs you (the work's two live things together).
+  // The lead's column also takes the main agent under Needs you (the work's two live things together), whose chat then
+  // grows into the rest of the column.
   let queue = rest;
-  if (n === 2 && lead === "needs" && rest[0] === "agent") { columns[0]!.push("agent"); heights[0]! += weight("agent", i); queue = rest.slice(1); }
+  if (lead === "needs" && rest[0] === "agent") { columns[0]!.push("agent"); heights[0]! += weight("agent", i); queue = rest.slice(1); }
   const from = lead ? 1 : 0;
   for (const t of queue) {
     let best = from;

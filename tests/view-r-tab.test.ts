@@ -67,7 +67,7 @@ test("270: history order is card -> the question that opened it -> overview; ste
   assert.deepEqual(h, []);
 });
 
-type Probe = { texts: number; views: number; rpcs: Record<string, number>; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; inputs: unknown[]; presses: { label?: string; onPress?: () => void; onLongPress?: () => void; onHoverIn?: () => void; style?: { opacity?: number } }[]; icons: string[]; spinners: number; hovers: { testID?: string; onMouseEnter: () => void; onMouseLeave?: () => void }[] };
+type Probe = { texts: number; views: number; rpcs: Record<string, number>; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; inputs: unknown[]; presses: { label?: string; selected?: boolean; onPress?: () => void; onLongPress?: () => void; onHoverIn?: () => void; style?: { opacity?: number } }[]; icons: string[]; spinners: number; hovers: { testID?: string; onMouseEnter: () => void; onMouseLeave?: () => void }[] };
 type Listener = (e: unknown) => void;
 
 async function renderView(width: number, place: "tab" | "panel", tag: string, patch: (w: ReturnType<typeof import("./support/view-r-cost").packed>) => unknown = w => w, compact = false, linkedPatch: (l: ReturnType<typeof import("./support/view-r-cost").linked>) => unknown = l => l) {
@@ -140,25 +140,26 @@ const BOARD = /"Needs you"," 3","\d"," of ","3"/;
 test("270: the tab has one plain Back that follows history; Esc follows it; stepping adds nothing", { timeout: 240_000 }, async () => {
   const v = await renderView(1440, "tab", "view-r-tab-back-wide");
   try {
-    // The view opens on the Overview (invariant 320): its Needs-you card holds the first ask; nothing to go back to.
+    // The view opens on the Overview (invariant 343): its Needs-you card holds the first ask; nothing to go back to.
     assert.match(v.words(), BOARD, "the Overview's Needs-you card");
     assert.match(v.words(), /Where should retry state live/);
     assert.equal(v.backs(), 0, "at the start there is nothing to go back to");
-    await v.press(/^Where should retry state live.*Q1/);
-    assert.equal(v.backs(), 1, "the ask's page: one Back");
+    // On the Overview an ask's index row moves the card to it (invariant 343): no page, no step of the history.
+    await v.press(/^Show the retry banner to guest shoppers too.*Q2/);
+    assert.match(v.words(), /"2"," of ","3"/, "the card shows Q2");
+    assert.equal(v.backs(), 0, "moving the card is no step");
     // Pull requests is machinery: it starts folded (invariant 272), so open it first.
     await v.press(/^Pull requests, /);
     await v.press(/^Stack Checkout retries/);
     assert.equal(v.backs(), 1, "one Back on screen");
-    await v.press(/^#2143 Show retry progress/);
-    assert.match(v.words(), /unit \(checkout\)/, "the PR is in the reader");
+    // Off the Overview, an ask's row opens its page.
+    await v.press(/^Where should retry state live.*Q1/);
+    assert.doesNotMatch(v.words(), BOARD, "the question on its own page");
     assert.equal(v.backs(), 1);
     await v.press("Back");
-    assert.match(v.words(), /PRs, in merge order/, "Back: the stack that opened the PR");
+    assert.match(v.words(), /PRs, in merge order/, "Back: the stack before it");
     await v.key("Escape");
-    assert.doesNotMatch(v.words(), BOARD, "Esc: the question before it, on its own page");
-    await v.key("Escape");
-    assert.match(v.words(), BOARD, "then the Overview");
+    assert.match(v.words(), BOARD, "Esc: then the Overview");
     assert.equal(v.backs(), 0, "at the start there is nothing to go back to");
     assert.doesNotMatch(v.words(), /Back to /, "no Back names where it goes");
   } finally { await v.done(); }
@@ -167,20 +168,26 @@ test("270: the tab has one plain Back that follows history; Esc follows it; step
 test("270: stepping between asks adds no history step", { timeout: 240_000 }, async () => {
   const v = await renderView(1440, "tab", "view-r-tab-back-step");
   try {
+    // An ask's page, reached from a page (on the Overview the row moves the card instead, invariant 343).
+    await v.press(/^Pull requests, /);
+    await v.press(/^Stack Checkout retries/);
     await v.press(/^Where should retry state live.*Q1/);
     await v.press("Next");
     assert.match(v.words(), /retry banner to guest shoppers/, "Next walks to Q2");
     await v.press("Back");
-    assert.match(v.words(), BOARD, "Back skips the walk: straight to the Overview");
+    assert.match(v.words(), /PRs, in merge order/, "Back skips the walk: straight to the stack");
   } finally { await v.done(); }
 });
 
-test("320: the Overview's Needs-you card browses its asks in place; the index's first row is the Overview", { timeout: 240_000 }, async () => {
+test("343: the Overview's Needs-you card browses its asks in place; the index's first row is the Overview", { timeout: 240_000 }, async () => {
   const v = await renderView(1440, "tab", "view-r-tab-board");
   try {
     assert.match(v.words(), /"1"," of ","3"/, "the card counts its asks");
     await v.press("Next ask");
     assert.match(v.words(), /"2"," of ","3"/, "Next ask: the second, in the card");
+    // The card and the index are one thing: the index marks the ask the card shows.
+    const marked = v.probe.presses.filter(x => x.selected && !/^Ask \d/.test(x.label ?? "")).map(x => x.label ?? "");
+    assert.ok(marked.some(l => /retry banner to guest shoppers/.test(l)), `the index marks Q2: ${marked.join(" | ")}`);
     assert.equal(v.backs(), 0, "browsing the card is no step of the history");
     assert.match(v.words(), /"Overview","ACME-412 Retry declined card payments"/, "the index's first row: Overview, the goal's first line under it");
     await v.press(/^Ask 3 of 3: /);
@@ -341,7 +348,7 @@ test("273: a found link reads as the Linked sheet names it, never its raw key; a
 for (const [place, width] of [["tab", 1440], ["panel", 420]] as const) test(`59: the reader's open question shows its Remove x without hover (${place}, desktop)`, { timeout: 240_000 }, async () => {
   const v = await renderView(width, place, `view-r-dismiss-${place}`);
   try {
-    // The panel lands on the Overview, whose Needs-you card shows the first ask in place (invariant 320).
+    // The panel lands on the Overview, whose Needs-you card shows the first ask in place (invariant 343).
     assert.match(v.words(), /Where should retry state live/, "a question is open in the reader");
     const xs = v.probe.presses.filter(p => /^Remove Q\d+: it no longer needs you/.test(p.label ?? ""));
     assert.ok(xs.length > 0, "the open question has its x");
