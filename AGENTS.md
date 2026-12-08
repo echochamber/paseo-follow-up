@@ -131,15 +131,23 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    for an hour. Check `isLoaded()` (`shared/agent-load.ts`) or use the cached directory first. For an unloaded
    agent, read its transcript on disk (`server/transcript.ts`). Sending is not reading: whether Paseo has an agent
    loaded never decides an Auto-send (Q177; Paseo unloads after an idle hour, so 106 of 118 main agents read unloaded
-   and Auto-send almost never sent), and a send resumes it. What decides is the developer: a main agent they haven't
-   messaged within the active window (`activeWindowDays`, Settings → Following → Advanced) gets its repairs on their
-   Send only (`sendWait` `stale`, "you haven't messaged this agent lately, so it waits for you"), and the limit of
-   invariant 133 paces the rest. A message the agent requested (a time trigger or `wait_for_checks` verdict) resumes an
+   and Auto-send almost never sent), and a send resumes it. What decides is use: a main agent not in use within the
+   active window (`activeWindowDays`, Settings → Following → Advanced) gets its repairs on the developer's Send only
+   (`sendWait` `stale`, "this agent hasn't been in use lately, so it waits for you"), and the limit of invariant 133
+   paces the rest. **A working agent is in use** (`a-working-agent-is-in-use`): use is the developer's last message or
+   the main agent's own work (`recentlyUsed`, `Workspace.mainUseAt`, marked hourly at most by `markInUse`): its own
+   Follow-up calls (`OWN_USE_CALLS`: cards, tasks, sync, `register_pr`, questions, `wait_for_checks`), a turn another
+   agent or its own schedule started (`ownTurn`), and a message it asked for (`OWN_USE_KINDS`: a time trigger, a
+   `wait_for_checks` verdict, an answer). Follow-up's repair, recovery and bookkeeping turns never count, nor any call
+   made in one, so a forgotten agent can't keep itself in use. Every signal is one Follow-up already has (its RPCs,
+   the turn read it keeps, its queue), so nothing reads an agent for it. The class: a liveness rule that read one
+   proxy (the developer's message) for what it means (is this agent in use); 2026-12-08, the developer, on a main
+   agent busy with its own cards and checks: "why are these not sending by themselves?" A message the agent requested (a time trigger or `wait_for_checks` verdict) resumes an
    unloaded agent too, including status `closed` (Paseo's idle runtime cleanup, shutdown or provider retirement),
    outside the window and the limit. It waits for a running turn and cancels only for an archived workspace, an
    archived agent or a gone agent. The Chat section in the workspace view (invariant 135) never loads an agent: it reads
    live while the agent is loaded and its saved transcript otherwise (`follow.agent-turn`); Home's item pane and its
-   Overseer pane read the same way (`useTurn`) and no pane offers a Load button. Guarded by `tests/never-wake.test.ts`, `tests/workspace-view.test.ts`, `tests/auto-send-limit.test.ts`,
+   Overseer pane read the same way (`useTurn`) and no pane offers a Load button. Guarded by `tests/never-wake.test.ts`, `tests/workspace-view.test.ts`, `tests/auto-send-limit.test.ts`, `tests/agent-in-use.test.ts`,
    `tests/daemon-load.test.ts` and `npm run test:scale`. See [docs/resources.md](docs/resources.md).
 2. **Stay inside resource budgets.**
    - One worker process, and no process per agent or per job.

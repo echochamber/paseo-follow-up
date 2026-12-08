@@ -114,7 +114,7 @@ function AdvancedSection({ data, busy, set }: { data: { activeWindowDays?: numbe
   const atOnce = data.maxAutoSends ?? DEFAULT_MAX_AUTO_SENDS;
   return <SettingsSection title="Advanced">
     <SettingsCard>
-      <SettingsSelect label="Pause auto-send after" hint="If you haven't messaged a workspace's agent in this long, its repairs wait for your Send. Without an open PR the workspace also rests until you start a turn there."
+      <SettingsSelect label="Pause auto-send after" hint="If a workspace's agent hasn't been in use this long (no message from you, no work of its own), its repairs wait for your Send. Without an open PR the workspace also rests until a turn starts there."
         value={String(days)} disabled={busy}
         options={[...new Set([1, 3, 7, 14, days])].sort((a, b) => a - b).map(d => ({ value: String(d), label: d === 1 ? "1 day" : `${d} days` }))}
         onValueChange={value => set({ activeWindowDays: Number(value) })} />
