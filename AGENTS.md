@@ -3874,6 +3874,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    with the same event (the brief's `at`). Needs you's order still reads how long a row has waited. 2026-12-08 (the
    update-row renders): the card under a finished turn read "Finished · now" over a pill reading "Finished 5m", because
    an earlier finish five minutes before had set `needs.since`. Guarded by `tests/word-and-age-agree.test.ts`.
+344. **A red chip never folds** (`a-red-chip-never-folds`). A desktop row's red chips (a danger badge such as
+   Conflict or Budget reached, or a PR chip whose checks failed: `urgentChip`, `shared/home.ts`) never hide behind "+N".
+   The rail holds their whole width (`railHolds`, the rail's min-width, beside "+N" when other chips fold), and the
+   row's reserves leave it (`rowReserve` and `titleRoom` take `holds`), so the line gives up its text first, below
+   `LINE_FLOOR` and down to nothing, before a red chip drops. Amber, green and grey chips still fold as invariant 34
+   says. 2026-12-08 renders at 1440: a finished row whose line was "Rebasing acme/orchard#7311 onto main." drew its
+   Conflict and its PR as "+2" while the line kept 33 characters: the rail's shrink factor took its share of every
+   squeeze, so a chip that just fit dropped. Guarded by `tests/red-chip-never-folds.test.ts` and
+   `tests/row-chips.test.ts`.
 
 ## Bugs
 
