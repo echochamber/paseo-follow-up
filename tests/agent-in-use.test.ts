@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { PaseoGateway, type Agent, type Daemon, type withDaemon } from "../server/daemon";
 import { HistoryCache } from "../server/history-cache";
 import { SessionGuard } from "../server/session-guard";
-import { markInUse, ownTurn, OWN_USE_CALLS, OWN_USE_KINDS, recentlyUsed, USE_MARK_MS, workspaceActive } from "../server/agent-load";
+import { markInUse, ownTurn, OWN_USE_CALLS, OWN_USE_KINDS, recentlyUsed, sentTurn, USE_MARK_MS, workspaceActive } from "../server/agent-load";
 import { QUEUE_KINDS } from "../shared/queue";
 import { BATCH_PREFIX } from "../shared/legacy";
-import { TURN_END_PREFIX } from "../server/turn-end";
+import { TURN_END_PREFIX, turnEndItemId } from "../server/turn-end";
 import type { Batch, State } from "../shared/model";
 import { clock, workspace } from "./fixtures";
 import { tempDir } from "./support/store-temp-dir";
@@ -83,4 +83,22 @@ test("a repair turn's own calls never mark it: Follow-up's message out with it i
   state.workspaces[0]!.batches = [{ ...sent, state: "completed", settledAt: iso(clock) }];
   assert.equal(markInUse(state, "a-kiln", clock, { call: true, repairTurn: true }), false, "the rest of the repair's turn, after its acknowledgment, is still the repair's");
   assert.equal(markInUse(state, "a-kiln", clock, { call: true }), true, "a later turn's call is its own");
+});
+
+test("a turn-end check is Follow-up's bookkeeping: its message and the calls in its turn are never the agent's own use", () => {
+  const check = { id: turnEndItemId("a-kiln", "t-7", "m-1"), kind: "message" as const };
+  const asked = { id: "message:a-kiln:m-2", kind: "message" as const };
+  const repair = { id: "repair:w-kiln:b-1", kind: "repair" as const };
+  assert.equal(sentTurn([check]), "follow-up", "a turn-end check marks Follow-up's turn, never use");
+  assert.equal(sentTurn([asked]), "own", "a message the agent asked for is its own use");
+  assert.equal(sentTurn([repair]), "follow-up");
+  assert.equal(sentTurn([check, asked]), "own", "an envelope with the agent's own message is its own");
+});
+
+test("a delivery confirmed late counts like one confirmed at once, and marks Follow-up's turn only while a turn runs", () => {
+  const asked = { id: "message:a-kiln:m-2", kind: "message" as const };
+  const repair = { id: "repair:w-kiln:b-1", kind: "repair" as const };
+  assert.equal(sentTurn([asked], { recovered: true }), "own", "a requested message found in the chat later is still use");
+  assert.equal(sentTurn([repair], { recovered: true, running: true }), "follow-up", "the repair's turn runs: its calls are the repair's");
+  assert.equal(sentTurn([repair], { recovered: true, running: false }), null, "the repair's turn is over: the agent's next turn is its own");
 });
