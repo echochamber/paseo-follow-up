@@ -72,8 +72,7 @@ test("332: the three switches sit in one card, In the sidebar, and nowhere else 
   assert.ok(!/label="Sidebar item"/.test(display), "the old lone switch is gone from Where it shows");
   const card = await read("client/sidebar-rows.tsx");
   for (const f of ["showSidebar", "enable_catch_up_sidebar_row", "enable_new_sidebar_row"]) assert.match(card, new RegExp(`save\\("${f}"`), `${f} has its switch in the card`);
-  const index = (await import("../shared/settings-index.mjs")) as { SETTINGS_INDEX?: { id: string }[]; default?: { id: string }[] };
-  const entries = JSON.stringify(index);
+  const entries = await read("shared/settings-index.mjs");
   for (const id of ["display.in-the-sidebar.follow-up", "display.in-the-sidebar.catch-up", "display.in-the-sidebar.dispatch"]) assert.ok(entries.includes(id), `Settings search finds ${id}`);
 });
 
