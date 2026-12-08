@@ -12,7 +12,7 @@ import { FloatingSurface } from "./floating-surface";
 import { useMarked, useMarkedOnScreen } from "./on-screen";
 import { PermissionBlock, useAgentLive } from "./home";
 import { agentTurnRpc } from "../shared/contracts";
-import { isLoaded, type LoadSignals } from "../shared/agent-load";
+import { isLoaded, refreshQuietly, type LoadSignals } from "../shared/agent-load";
 import { errorText } from "../shared/errors";
 import { answerLine } from "../shared/overseer";
 import { since } from "../shared/now";
@@ -113,7 +113,7 @@ export function useTurn(agentId: string | null | undefined, enabled = true, turn
       } catch (e) { setState(s => ({ ...s, running: false, error: errorText(e) })); }
     };
     // The snapshot says whether the agent is loaded; only then is its timeline read (reading loads an unloaded agent).
-    void handle.refresh().catch(() => null).then(() => {
+    void refreshQuietly(handle).then(() => {
       if (!live) return;
       const current = handle.current();
       if (!current || !isLoaded(current as unknown as LoadSignals)) { void readSavedTurn(); return; }

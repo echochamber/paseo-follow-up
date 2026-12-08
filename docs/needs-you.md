@@ -329,7 +329,10 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   then when and why, never the workspace's or agent's title), and Send now only where the server would take the
   developer's Send and the send doesn't wait on them; a send that waits on the developer is a Needs-you item only
   (invariant `sending-never-waits-on-you`), said once: "Send · This agent hasn't been in use lately, so it waits for you" (in use: the developer's message or the agent's own work, invariant 1), or with
-  Auto off "Send · 2 tasks ready · auto-send is off here", never the row's title. Send now is outlined: filled is only for what waits on the developer.
+  Auto off "Send · 2 tasks ready · auto-send is off here", never the row's title. Wherever that item shows, so does
+  its Send (invariant 317, `a-send-that-waits-on-you-has-its-send`): `sendAsk` picks it, a row offers it as a Send
+  chip (Home, the sidebar view, phones, the new view's index) and a card or page as `SendButton`
+  (`client/send-control.tsx`: NeedsYouList, the new view's page), both through `useSendBatch`. Send now is outlined: filled is only for what waits on the developer.
   A queued message after a send the agent never acknowledged says "no reply to the last message, so they go again";
   a refused send says it tries again shortly. `autoSendHold` is the one machine-wide hold line (the resource
   governor), shown once at the top of Sending and only while it has rows (`HomeModel.hold`), the same words on every
@@ -340,7 +343,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   `needs-you-chips-read-before-you-pick`): one line under a Needs-you row answers its headline ask. A question's
   lettered options (the recommended one with a stronger disc and border and the card's thumb glyph, never coloured), then **Read**,
   which always ends the line; an action card's Done; Sign off on a finished, merged or closed row; Open #N on a review
-  row. Read opens the question card itself (`QuestionBody`: the whole text, context, links, task line, every option with
+  row; Send on a send that waits on you (invariant 317), held 6 s with Undo like a pick. Read opens the question card itself (`QuestionBody`: the whole text, context, links, task line, every option with
   its consequence, Something else, Add note, Send), never a copy: on desktop Home in the row's peek (`PeekHost`, the same
   one an agent row's turn uses; a question row peeks its question after a 350 ms rest or on focus, and Read pins it), on
   a phone and in the sidebar view as a sheet. One peek at a time, Esc closes it and focus goes back to the row. The card

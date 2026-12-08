@@ -87,7 +87,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `shared/spin.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
-| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit) | [needs-you](docs/needs-you.md) |
+| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `client/send-control.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit) | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
@@ -2848,8 +2848,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (click or Enter), per device (`useFold`, invariant 132), and folded keeps its count and most urgent state in words
    (`sectionSummary`). Guarded by `tests/view-r.test.ts`.
 221. **Agents are a tree, read without waking anyone** (`agents-as-a-tree`). An agent's subagents are Paseo's
-   parentAgentId links: the inbox row carries how many live ones it has (`subagents`, counted once per list from the
-   directory snapshot the worker holds), and opening its "N subagents" row reads `follow.agent-tree` (`Inbox.tree`,
+   parentAgentId links: `follow.inbox-list` carries how many live ones each agent has (`subagents`, counted once per
+   list from the directory snapshot the worker holds; invariant 316), and opening its "N subagents" row reads `follow.agent-tree` (`Inbox.tree`,
    `agentTree` in `server/inbox.ts`): every live descendant, nested to any depth, from the same snapshot. No daemon
    request and no timeline read (invariant 1); archived and background agents (invariant 9) aren't listed. Any
    subagent opens in the reader, whose Chat reads through `follow.agent-turn`. The "N subagents" row only folds and
@@ -3805,6 +3805,55 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    to itself. 2026-12-08, the developer: "Maybe put that in every version mechanically, so the user could go the the
    full release notes if he wanted"; 2.6.0 and 2.7.0 had hand-written lines, which showed as dead text (invariant 120),
    and other versions had none. Guarded by `tests/changelog.test.ts` and `tests/native-render.test.ts`.
+314. **Shared browser storage is written per entry** (`shared-browser-storage-is-written-per-entry`). Paseo evaluates
+   each host's client bundle on its own, so with two hosts on one page every Follow-up module runs twice, each copy with
+   its own memory, over one localStorage, sessionStorage and per-plugin device document. A module that keeps something
+   there writes only the entries it changed (a key per entry: pending answers `follow-up:pending-answer:<workspace>/<question>`,
+   answer drafts, reply drafts; or one value per key), never its whole in-memory map to one fixed key, and never brings
+   back an entry the storage no longer holds (the other copy settled it). The device document `follow-up-view` saves
+   only the keys a write changed, on top of the latest saved document, and reloads and tries again when a save is
+   refused (`documentSync`, `client/view-store.ts`). 2026-12-08 (the multi-host audit): both hosts' copies wrote their
+   whole pending-answers map to `follow-up:pending-answers`, so answering on one host dropped the other host's answer in
+   flight and a reload lost it; the view document was saved whole from each copy's own snapshot the same way. Guarded by
+   `tests/shared-browser-storage.test.ts` (each module loaded twice against one storage, and a scan for `setItem` on a
+   fixed key in `client/` and `shared/`).
+315. **A user-level file is shared by every daemon of the user** (`a-user-level-file-is-shared-by-every-daemon`). Two
+   Paseo daemons under one OS user (two `PASEO_HOME`s: a desktop-managed and a CLI daemon, a second test daemon) each run
+   a Follow-up worker, and both write the same user-level files: Claude Code's `settings.json` and every Codex home's
+   `hooks.json`. A worker adds and removes only its own entry there (the one that runs its own data dir's
+   `agent-hook.mjs`, either spelling) and 1.x's, never another daemon's (`reconcileHooks`, `server/agent-hooks.ts`), so
+   no start replaces another worker's hook and no stop removes it. Each hook therefore runs for every daemon's agents,
+   so the worker stamps every launch with its data dir (`FOLLOW_UP_DATA_DIR`, `withTools` in `index.server.ts`) and a
+   hook gives an agent stamped by another data dir nothing (`ownAgent`, `server/agent-hook.mjs`); an unstamped agent
+   (opened before the update) is served as before. Any new user-level write follows the same rule. The other user-level
+   writes are removals only (1.x's global MCP entries, `server/mcp-registrations.ts`), which every daemon agrees on.
+   2026-12-08 (the multi-host audit): each start dropped every Follow-up hook and added its own, so the last worker to
+   start won, the other daemon's agents ran a hook reading the wrong data dir (no workspace context, no turn-end nudge,
+   the wrong brief), and either stop removed both. Guarded by `tests/hooks-per-daemon.test.ts`.
+
+316. **A subagent count is the tree's** (`a-subagent-count-is-the-tree-s`). How many subagents an agent has doesn't
+   depend on its own run state, or on whether the Needs-you inbox is on. `follow.inbox-list` carries every agent's
+   counts apart from its rows (`subagents`: `live` and `all` per agent id, `subagentCounts` in `server/inbox.ts`, from
+   the directory snapshot and live status `follow.agent-tree` reads), and every surface that counts subagents reads
+   that map through `subagentsOf` (`shared/inbox.ts`): the Agents tab's "N subagents" and "Show all N" rows and the
+   Agents section's header (`sectionSummary`). An inbox row never carries a count: a row exists only while its agent is
+   flagged, running or signed off today. 2026-12-08, the developer, on 2.7.2: the Agents tab showed "Main agent" with
+   "19 subagents" while it ran; once it went idle the row vanished, not even Show all, though its subagents still ran,
+   and it came back on the main agent's next turn. Guarded by `tests/subagents-idle-parent.test.ts` and `INVARIANTS`.
+317. **A send that waits on you has its Send** (`a-send-that-waits-on-you-has-its-send`). A send Auto-send won't make
+   (an agent the developer hasn't messaged lately, Auto-send off, the backlog of invariant 203) is a Needs-you item only
+   (`sending-never-waits-on-you`), so the Messages strip leaves its Send to Needs you, and every surface that shows that
+   item offers it. One decision says which send that is (`sendAsk`, `shared/attention.ts`: the send item with no
+   blocker), and one path sends it (`useSendBatch`, `client/send-control.tsx`, `follow.send`, saying what happened in
+   `sendOutcome`'s words). A row offers it as its Send chip (`rowChips` `send`): Home, the sidebar view, phones and the
+   new view's index (`needChips`); a card or page draws `SendButton`: NeedsYouList (Home's pane, Catch up, the panel)
+   and the new view's page for the item. A blocked send names its blocker and draws no chip, never a Send the server
+   refuses (invariant 8). A new surface that draws a send item uses one of the two or names why it draws no Send.
+   2026-12-08, the developer on the new view with Auto-send on: "I have no place to do anything"; the index said "Send 2
+   repairs", and its page said why it waited and listed each repair Queued, with no Send anywhere: the strip hid it for
+   Needs you, and the new view drew only the strip. Guarded by `tests/send-waits-on-you.test.ts` (each surface: Home's
+   and the sidebar's rows on every sort, the index's chip, the page rendered and pressed, a scan of every client file
+   that draws a send item).
 
 ## Bugs
 
