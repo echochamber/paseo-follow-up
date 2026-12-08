@@ -4,7 +4,7 @@ import { NEW_NAME } from "../shared/new-name";
 import { Platform, View, type FlatList as NativeFlatList } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, FlatList } from "@getpaseo/plugin/client/ui";
-import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, hiddenChips, lineBasis, LINE_SHOWS, lineFloor, lineFloorCss, markFloorCss, titleMaxCss, titleRoom, lineWidth, rowReserve, titleFloor, prChipSpoken, prLabelText, railChips, railKeeps, runningMark } from "../shared/home";
+import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, hiddenChips, lineBasis, LINE_SHOWS, lineFloor, lineFloorCss, markFloorCss, titleMaxCss, titleRoom, lineWidth, rowReserve, titleFloor, prChipSpoken, prLabelText, metaChips, railChips, railKeeps, runningMark, type RailChip } from "../shared/home";
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow, PriorityLine } from "./home-chrome";
 import { age, wakeLabel, wakeShort } from "../shared/inbox";
@@ -568,8 +568,8 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
         {s.word && leads(s.group) ? <Text style={{ color, fontWeight: "600" }}>{s.word}</Text> : null}{s.word && leads(s.group) && s.line ? " · " : ""}{line}
       </Text></Marked>}
       {!!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={12} lines={2} />}
-      {detail ? detail.meta && <MetaLine s={s} d={detail} c={c} touch dim={older} />
-        : !!s.pr && <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17, fontVariant: ["tabular-nums"], ...(older ? { opacity: 0.6 } : {}) }}><PrSummaryText s={s} c={c} /></Text>}
+      {/* a-phone-row-says-what-the-desktop-row-says (invariant 342): the rail's own chips, badges and the PR, as text. */}
+      {(detail?.meta || metaChips(rail, "touch").length > 0) && <MetaLine d={detail} chips={metaChips(rail, "touch")} c={c} touch dim={older} />}
       {sendNow && <View style={{ flexDirection: "row", marginTop: 6 }}>{sendNow}</View>}
       {chips && <ChipLine s={s} theme={theme} layout="touch" onChip={onChip!} anchor={anchor} top={8} above={20 + (via || ((!!s.word || !!s.line || !!s.lead) && !generic) ? 20 : 0)} />}
     </View> : dense ? <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
@@ -584,7 +584,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       </Text></Marked>}
       {/* Three lines at most, like Paseo's rows plus Follow-up's line: the reason line stays on Home and in the workspace view. */}
       {!detail && !!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={11} lines={2} />}
-      {detail?.meta && <MetaLine s={s} d={detail} c={c} touch={false} dim={older} />}
+      {detail?.meta && <MetaLine d={detail} chips={metaChips(rail, "dense")} c={c} touch={false} dim={older} />}
       {chips && <ChipLine s={s} theme={theme} layout="dense" onChip={onChip!} anchor={anchor} top={4} above={18 + (via || s.word || s.line || s.lead ? 17 : 0)} hover={!touch} />}
     </View> : <View style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: why ? 4 : 0, ...(chips ? { paddingTop: 6, paddingBottom: 5 } : {}) }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       {/* The title keeps its width (up to 55 %) and the chips yield; beside Send now, which can't, it shrinks. It also
@@ -648,20 +648,25 @@ function RunningMark({ s, c, size, lineHeight, tight = false, reserve = 0 }: { s
 }
 
 /**
- * Paseo's detail line under a row: branch, project, the PR with its checks, labels (as Display › Show leaves them),
+ * Paseo's detail line under a row: branch, project, the row's chips (`metaChips`: on phones the rail's badges and the
+ * PR with its checks, in the rail's order; in the sidebar view the PR alone), labels (as Display › Show leaves them),
  * the same order and marks as a Paseo sidebar row's, so the two read alike.
  */
-function MetaLine({ s, d, c, touch, dim }: { s: Workstream; d: RowDetail; c: Colors; touch: boolean; dim: boolean }) {
+function MetaLine({ d: given, chips, c, touch, dim }: { d: RowDetail | undefined; chips: readonly RailChip[]; c: Colors; touch: boolean; dim: boolean }) {
   const size = touch ? 12 : 11, glyph = touch ? 12 : 11;
-  const checks = s.pr?.checks;
+  const d = given ?? { branch: null, project: null, labels: [] };
   const parts: ReactNode[] = [];
   if (d.branch) parts.push(<View key="b" style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1, minWidth: 0 }}><Icon name="GitBranch" size={glyph} color={c.foregroundMuted} /><Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: size }}>{d.branch}</Text></View>);
   if (d.project) parts.push(<View key="p" style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1, minWidth: 0 }}><Icon name="Folder" size={glyph} color={c.foregroundMuted} /><Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: size }}>{d.project}</Text></View>);
-  if (d.pr && s.pr) parts.push(<View key="r" style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>
-    <Icon name="GitPullRequest" size={glyph} color={toneColor(c, s.pr.tone)} />
-    <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: size, fontVariant: ["tabular-nums"] }}>{prLabelText(s.pr.label)}</Text>
-    {checks && <Text numberOfLines={1} style={{ color: checks.tone === "muted" ? c.foregroundMuted : badgeColor({ text: "", tone: checks.tone }, c), fontSize: size }}>{checks.text}</Text>}
-  </View>);
+  for (const ch of chips) {
+    if (ch.kind === "badge") { parts.push(<Text key={`c:${ch.badge.text}`} numberOfLines={1} style={{ flexShrink: 0, color: readable(badgeColor(ch.badge, c), c), fontSize: size, fontWeight: "500" }}>{ch.badge.text}</Text>); continue; }
+    const checks = ch.pr.checks;
+    parts.push(<View key="r" style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>
+      <Icon name="GitPullRequest" size={glyph} color={toneColor(c, ch.pr.tone)} />
+      <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: size, fontVariant: ["tabular-nums"] }}>{prLabelText(ch.pr.label)}</Text>
+      {checks && <Text numberOfLines={1} style={{ color: checks.tone === "muted" ? c.foregroundMuted : badgeColor({ text: "", tone: checks.tone }, c), fontSize: size }}>{checks.text}</Text>}
+    </View>);
+  }
   for (const l of d.labels) parts.push(<View key={`l:${l}`} style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0 }}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.foregroundMuted }} /><Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: size }}>{l}</Text></View>);
   return <View testID="follow-up-row-detail" style={{ flexDirection: "row", alignItems: "center", gap: 8, overflow: "hidden", marginTop: touch ? 2 : 1, ...(dim ? { opacity: 0.6 } : {}) }}>{parts}</View>;
 }
