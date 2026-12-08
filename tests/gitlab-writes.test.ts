@@ -20,9 +20,9 @@ import type { Pr, Snapshot } from "../shared/model";
 import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import { pr, snapshot, workspace } from "./fixtures";
 
-// gitlab-writes-go-through-glab (invariant 316): the developer's Merge, When ready, a stacked MR's retarget and Add
+// gitlab-writes-go-through-glab (invariant 336): the developer's Merge, When ready, a stacked MR's retarget and Add
 // reviewers act on a GitLab merge request through glab, routed by Github's one write funnel (the GitLab module still
-// loads on demand, invariant 315), with GitHub's readiness rules read from GitLab's own merge status. A fake glab only.
+// loads on demand, invariant 335), with GitHub's readiness rules read from GitLab's own merge status. A fake glab only.
 const ROOT = join(import.meta.dirname, "..");
 const FAKE = join(ROOT, "tests/fixtures/fake-glab.mjs");
 const FIXTURE = join(ROOT, "tests/fixtures/glab/acme-mrs.json");
@@ -247,7 +247,7 @@ test("the Summary reads a linked GitLab MR through glab, never GitHub REST", asy
 
 test("a refusal's words skip glab's own notices: a deprecation warning first, \"!\" warning lines", async () => {
   const stderr = "DEPRECATION WARNING: an invented env variable is deprecated\n! an invented glab notice\nglab: 405 Method Not Allowed: merge request is not mergeable (HTTP 405)\n";
-  const lab = new Gitlab(async () => ({}), Date.now, async () => { throw Object.assign(new Error("exit 1"), { stderr }); });
+  const lab = new Gitlab(async () => ({}), Date.now, undefined, async () => { throw Object.assign(new Error("exit 1"), { stderr }); });
   await assert.rejects(lab.merge(mr(19), { head: "sha-19" }), (e: unknown) => e instanceof GithubWriteError && !e.uncertain && e.message === "GitLab refused it: 405 Method Not Allowed: merge request is not mergeable (HTTP 405)");
 });
 

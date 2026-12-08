@@ -99,7 +99,7 @@ merge request on GitLab (never Graphite, `viaGraphite`). Tests use `tests/fixtur
 
 ### Acting on GitLab merge requests
 
-Invariant 316 (`gitlab-writes-go-through-glab`). A GitLab merge request ships the way GitHub mode does: the forge
+Invariant 336 (`gitlab-writes-go-through-glab`). A GitLab merge request ships the way GitHub mode does: the forge
 merges it, with no Graphite between (`forgeMerges` in `shared/pr-actions.ts`, true for `prWorkflow` github and
 gitlab; `forgeName` says which in every sentence). So merge readiness is GitLab's own verdict through the same
 `mergeBlockers` (a blocked `detailed_merge_status` with nothing else named reads "A GitLab merge check"), and Needs

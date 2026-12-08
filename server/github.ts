@@ -243,7 +243,7 @@ export class Github {
   }
   /**
    * The GitLab module for a write on a GitLab merge request (`glab mr merge`/`update`), loaded on demand like its reader
-   * (invariant 315): every write funnels through here, so pr-actions never imports GitLab code. Tests replace it.
+   * (invariant 335): every write funnels through here, so pr-actions never imports GitLab code. Tests replace it.
    */
   gitlabWriter: () => Promise<Pick<Gitlab, "merge" | "autoMerge" | "retarget" | "requestReviewers">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));
   /**

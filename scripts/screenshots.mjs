@@ -2212,7 +2212,7 @@ const WHO_MERGES_STATES = [
 ];
 
 /**
- * gitlab only (gitlab-writes-go-through-glab, invariant 316): GitLab merge requests on an invented host, read by the real
+ * gitlab only (gitlab-writes-go-through-glab, invariant 336): GitLab merge requests on an invented host, read by the real
  * worker through the fake glab (tests/fixtures/fake-glab.mjs over GL_FIXTURE): an approved, mergeable MR registered by
  * its URL, and a two-MR stack whose bottom has a failed job and an open discussion.
  */

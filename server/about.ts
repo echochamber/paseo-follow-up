@@ -72,7 +72,7 @@ export function parseSlackThread(text: string): SlackThread | null {
 
 /**
  * mcpproxy for Linear and Slack; the PR read goes through `api`, in process (worker-reads-github-in-process). A GitLab
- * merge request is one `glab api` read of the MR instead, the GitLab module loaded on demand (invariant 315).
+ * merge request is one `glab api` read of the MR instead, the GitLab module loaded on demand (invariant 335).
  */
 export function liveSources(run: Run = liveRun, api: Pick<GithubApi, "rest"> = githubApi(), lab: () => Promise<GlabApi> = () => import("./gitlab").then(m => m.glabApi())): AboutSources {
   // Whichever servers have Linear's and the chat source's tools (found by shape: nothing-built-in-about-a-workplace).
