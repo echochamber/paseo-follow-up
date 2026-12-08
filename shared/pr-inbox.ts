@@ -9,7 +9,7 @@
  */
 import { z } from "zod";
 import { PAGE } from "./paged";
-import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun } from "./forge";
+import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun, type Forge } from "./forge";
 
 export type ReviewState = "approved" | "changes" | "waiting" | "commented";
 export type Reviewer = { login: string; name?: string; team?: boolean; bot?: boolean; state: ReviewState };
@@ -104,8 +104,15 @@ export const prInboxViewSchema = z.object({
   outcomes: z.record(z.string(), z.object({ action: z.string(), state: z.enum(["running", "submitted", "failed", "uncertain"]), result: z.string(), at: z.number() })),
   /** A search is running: the page reads again shortly instead of waiting for it (the reply never waits on GitHub). */
   reading: z.boolean().optional(),
+  /**
+   * Whether this host has somewhere the page lists from (GitHub signed in; LISTED_FORGES). False: the page isn't
+   * offered (no sidebar row, no ⌘K item) and its route draws a plain empty state. Absent reads as listable (invariant 7).
+   */
+  listable: z.boolean().optional(),
 });
 export type PrInboxView = z.infer<typeof prInboxViewSchema>;
+/** Whether the page is offered for a read: only a host with nothing to list says no (unknown is listable). */
+export const pageOffered = (v: Pick<PrInboxView, "listable"> | null | undefined) => v?.listable !== false;
 export const prDetailSchema = z.object({ key: z.string(), body: z.string(), images: z.record(z.string(), z.string()) });
 export type PrDetail = z.infer<typeof prDetailSchema>;
 
@@ -114,15 +121,22 @@ export type Outcome = { action: Action; phase: "running" | "done" | "failed"; re
 
 export const prKey = (p: Pick<InboxPr, "repo" | "number">) => prKeyOf(p.repo, p.number);
 export const mineOf = (p: InboxPr, logins: readonly string[]) => logins.some(l => l.toLowerCase() === p.author.login.toLowerCase());
-/** "PRs", or "MRs" when every repository is on GitLab (changeNoun). */
-export const nounShort = (repos: readonly string[]) => changeNoun(repos).one === "merge request" ? "MRs" : "PRs";
 /**
- * Every word the page uses for a change and where it lives, from changeNoun: a GitLab-only setup reads "Merge requests",
- * "MRs", "this MR" and "Open on GitLab"; none or mixed reads GitHub's. No string on the page names a PR any other way.
+ * The forges the page lists changes from. GitHub only for now: GitLab's merge requests are a later PR, which widens
+ * this list and nothing else (the page's words already follow changeNoun).
+ */
+export const LISTED_FORGES: readonly Forge[] = ["github"];
+/** "PRs", or "MRs" when every repository the page lists is on GitLab (pageNoun). */
+export const nounShort = (repos: readonly string[]) => pageNoun(repos).short;
+/**
+ * Every word the page uses for a change and where it lives, from changeNoun over the repositories the page lists
+ * (`listed`, LISTED_FORGES): once GitLab is listed, a GitLab-only setup reads "Merge requests", "MRs", "this MR" and
+ * "Open on GitLab"; none or mixed reads GitHub's. A repository the page doesn't list never names the page, so a
+ * GitLab-only host never sees an empty "Merge requests" page. No string on the page names a PR any other way.
  */
 export type PageNoun = ChangeNoun & { long: string; short: string; abbr: string; site: string };
-export function pageNoun(repos: readonly string[]): PageNoun {
-  const n = changeNoun(repos); const gitlab = n.one === "merge request";
+export function pageNoun(repos: readonly string[], listed: readonly Forge[] = LISTED_FORGES): PageNoun {
+  const n = changeNoun(repos.filter(r => listed.includes(forgeOf(r)))); const gitlab = n.one === "merge request";
   return { ...n, long: n.Many, short: gitlab ? "MRs" : "PRs", abbr: gitlab ? "MR" : "PR", site: gitlab ? "GitLab" : "GitHub" };
 }
 /** One PR's own abbreviation, by its forge. */

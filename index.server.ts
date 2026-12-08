@@ -1513,6 +1513,8 @@ export default function contribute(server: PluginServerContext) {
   const prInboxFile = { flush: async () => { await (await prInboxMade)?.flush(); } };
   const prInbox = () => prInboxMade ??= import("./server/pr-inbox").then(({ PrInbox }) => new PrInbox({
     dir: directory, api: githubApi(), repoApi: githubApi(), on: () => gate("prs:read"),
+    // A host with nothing the page lists (GitHub not signed in; GitLab isn't listed yet) isn't offered the page.
+    listable: async () => (await githubSetup().current()).on,
     workspaceOf: async key => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.prs.some(p => p.key === key))?.id ?? null,
     // Invariant 327: a tracked PR's merge, auto-merge and reviewers go through its workspace, so its panel, Home and
     // Needs you move with it; anything else goes through the page's own inventory, read fresh first.

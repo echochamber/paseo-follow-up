@@ -72,6 +72,20 @@ test("the-pr-page-reads-only-when-asked: nothing is read before the page opens, 
   await inbox.close();
 });
 
+test("a host with nothing the page lists reads nothing and says so, so the page isn't offered", async t => {
+  const dir = await tempDir(t, "pr-inbox-");
+  const searches: number[] = [];
+  const none = trackPersistence(dir, new PrInbox(deps({ dir, searches, listable: () => false })));
+  const view = await none.read({ wait: true });
+  assert.equal(view.listable, false);
+  assert.equal((await none.badge()).listable, false);
+  assert.equal(searches.length, 0, "nothing to list: no search");
+  const some = trackPersistence(dir, new PrInbox(deps({ dir, searches, listable: () => true })));
+  assert.notEqual((await some.read({ wait: true })).listable, false);
+  assert.equal(searches.length, 1);
+  await none.close(); await some.close();
+});
+
 test("a tracked PR's action goes through its workspace, any other through the page's inventory, approve pinned to the row's head", async t => {
   const dir = await tempDir(t, "pr-inbox-");
   const d = deps({ dir });

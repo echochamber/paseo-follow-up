@@ -151,6 +151,8 @@ export type PrInboxDeps = {
   /** Runs one action on a chain (base first): the workspace's own path for a tracked PR, else PrActions.inboxAct. */
   act: (action: InboxAction, chain: Pr[], heads: Record<string, string>, workspace: string | null) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
   fetchImage?: typeof fetch;
+  /** Whether the host has somewhere the page lists from (GitHub signed in). False reads nothing and isn't offered. */
+  listable?: () => boolean | Promise<boolean>;
 };
 
 export class PrInbox {
@@ -187,8 +189,10 @@ export class PrInbox {
    * waits on GitHub (an-ack-never-waits-on-the-disk's rule for reads): a due search starts and the reply is the copy it
    * has, `reading` while one runs, and the page reads again shortly. `wait` (agents' pr_inbox) waits for the search.
    */
+  private async listable(): Promise<boolean> { try { return await (this.d.listable?.() ?? true); } catch { return true; } }
   async read(o: { fresh?: boolean; wait?: boolean } = {}): Promise<PrInboxView> {
     if (!await this.d.on()) return this.view(null);
+    if (!await this.listable()) return { ...await this.view(null), listable: false };
     this.opened = true;
     const c = this.cache;
     const due = !c || o.fresh || cacheAge(this.now(), c.at) >= OPEN_MS;
@@ -201,6 +205,7 @@ export class PrInbox {
   /** The badge's read: the cache only, refreshed every BADGE_MS once the page was opened since start-up. */
   async badge(): Promise<PrInboxView> {
     if (!await this.d.on()) return this.view(null);
+    if (!await this.listable()) return { ...await this.view(null), listable: false };
     const c = this.cache;
     // Never waits: a due search starts and the next badge read takes it.
     if (this.opened && (!c || cacheAge(this.now(), c.at) >= BADGE_MS)) this.search().catch(() => undefined);

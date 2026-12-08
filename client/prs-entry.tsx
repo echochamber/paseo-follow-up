@@ -9,7 +9,7 @@ import { subscribeDisplay } from "./display";
 import { FeatureBody, FeatureSwitch, featureOnNow, useFeatureOn } from "./features";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { prInboxBadgeRpc } from "../shared/contracts";
-import { buildInbox, pageNoun, reviewCount, type PageNoun, type PrInboxView } from "../shared/pr-inbox";
+import { buildInbox, pageNoun, pageOffered, reviewCount, type PageNoun, type PrInboxView } from "../shared/pr-inbox";
 import { useEffect } from "react";
 
 /** The Pull requests page's Paseo screen (`addScreen`), beside Home's. */
@@ -30,6 +30,17 @@ export const prsNoun = () => noun;
 export function subscribePrsNoun(f: () => void): () => void { nounListeners.add(f); return () => nounListeners.delete(f); }
 export function notePrsNoun(next: PageNoun) { if (next.Many === noun.Many) return; noun = next; nounListeners.forEach(f => f()); }
 
+// Whether the page is offered at all (pageOffered): a host with nothing the page lists (no GitHub sign-in; GitLab isn't
+// listed yet) gets no sidebar row and no ⌘K item. Unknown until the worker first answers, and the row and the item
+// wait for that answer, so a GitLab-only host never sees an empty page offered; a failed answer offers it (invariant 7).
+let offered: boolean | undefined;
+const offeredListeners = new Set<() => void>();
+export const prsOffered = () => offered;
+export function subscribePrsOffered(f: () => void): () => void { offeredListeners.add(f); return () => offeredListeners.delete(f); }
+export function notePrsOffered(next: boolean) { if (next === offered) return; offered = next; offeredListeners.forEach(f => f()); }
+/** ⌘K's item and the sidebar row show only while the feature is on and the host was found to have something to list. */
+export const prsEntryShown = (featureOn: boolean) => featureOn && offered === true;
+
 // Whether the page is on screen: its sidebar row wears the active state while it is (one rule with Follow-up's and
 // Dispatch's rows).
 let shown = 0;
@@ -49,6 +60,8 @@ export function usePrsSummary(): { name: string; review: number; overDay: boolea
   const now = Date.now();
   const inbox = on && v ? buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys }) : null;
   useEffect(() => { if (inbox) notePrsNoun(inbox.noun); }, [inbox?.noun.Many]);
+  const isOffered = v ? pageOffered(v) : badge.data ? pageOffered(badge.data) : undefined;
+  useEffect(() => { if (isOffered !== undefined) notePrsOffered(isOffered); }, [isOffered]);
   if (!inbox) return { name: prsNoun().Many, review: 0, overDay: false };
   const r = reviewCount(inbox, now);
   return { name: inbox.noun.Many, review: r.count, overDay: r.overDay };
@@ -71,11 +84,20 @@ export function PrsSidebarRow(enter: (openScreen: PluginSidebarItemProps["openSc
  * Optional like Dispatch's row: it shows while the Display switch `enable_prs_sidebar_row` (default on) and the page's
  * feature switch (`prs`, invariant 242) are both on, live on every device.
  */
-export function contributePrsRow(client: Pick<PluginClientContext, "addSidebarHeaderItem">, enter: (openScreen: PluginSidebarItemProps["openScreen"]) => void) {
+export function contributePrsRow(client: Pick<PluginClientContext, "addSidebarHeaderItem" | "rpc">, enter: (openScreen: PluginSidebarItemProps["openScreen"]) => void) {
   const row = sidebarVisibility(() => client.addSidebarHeaderItem({ id: "prs", title: PRS_NAME, Component: PrsSidebarRow(enter) }));
-  row.set(featureOnNow("prs"));
-  const off = subscribeDisplay(values => row.set((values as { enable_prs_sidebar_row?: boolean }).enable_prs_sidebar_row !== false && featureOnNow("prs")));
-  return () => { off(); row.dispose(); };
+  let rowOn = true;
+  const sync = () => row.set(rowOn && prsEntryShown(featureOnNow("prs")));
+  // Whether the host has anything to list comes from the badge's read (no GitHub read: the worker answers from its
+  // sign-in check). While the page isn't offered nothing else asks, so it asks again every BADGE_MS while visible.
+  const ask = () => client.rpc(prInboxBadgeRpc, {}).then(v => notePrsOffered(pageOffered(v)), () => { if (offered === undefined) notePrsOffered(true); });
+  if (offered === undefined) void ask();
+  const hidden = () => (globalThis as { document?: { hidden?: boolean } }).document?.hidden === true;
+  const timer = setInterval(() => { if (offered === false && !hidden()) void ask(); }, BADGE_MS);
+  const offOffered = subscribePrsOffered(sync);
+  sync();
+  const off = subscribeDisplay(values => { rowOn = (values as { enable_prs_sidebar_row?: boolean }).enable_prs_sidebar_row !== false; sync(); });
+  return () => { off(); offOffered(); clearInterval(timer); row.dispose(); };
 }
 
 /**
