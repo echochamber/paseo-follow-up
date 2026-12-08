@@ -5,7 +5,7 @@ import { join, relative } from "node:path";
 import {
   changeNoun, forgeOf, githubRepoOf, gitlabProjectId, isGithubRepo, isRepo, numberOfKey, parsePrKey, parsePrRef, prKeyOf, prKeyUrl, prOfUrl, prRef, prUrl, repoOfKey, repoOfRemote, repoSchema, repoUrl, shortenKeys,
 } from "../shared/forge";
-import { GitlabHosts, NO_RECHECK_MS } from "../server/gitlab-hosts";
+import { GitlabHosts, NO_RECHECK_MS, authStatus } from "../server/gitlab-hosts";
 
 // Fictional hosts and paths only (public-code-carries-no-host-identifiers).
 const GL = "gitlab.acme.dev/platform/tools/app";
@@ -96,6 +96,24 @@ test("changeNoun: merge request only when every repository is on GitLab", () => 
   assert.deepEqual(changeNoun([GL, "gitlab.com/acme/site"]), mr, "all GitLab");
   assert.deepEqual(changeNoun([GL, "example/app"]), pr, "mixed");
   assert.deepEqual(changeNoun([]), pr, "none");
+});
+
+test("glab's host check: no update check, a port goes in GITLAB_HOST, run outside any checkout", async () => {
+  const plain = authStatus("gitlab.acme.dev", { PATH: "/usr/bin", GITLAB_HOST: "gl.acme.dev" });
+  assert.deepEqual(plain.args, ["auth", "status", "--hostname", "gitlab.acme.dev"]);
+  assert.equal(plain.env.GLAB_CHECK_UPDATE, "false");
+  assert.equal(plain.env.PATH, "/usr/bin");
+  const port = authStatus("gitlab.acme.dev:8443", {});
+  assert.deepEqual(port.args, ["auth", "status"], "glab's --hostname refuses host:port");
+  assert.equal(port.env.GITLAB_HOST, "gitlab.acme.dev:8443");
+  assert.equal(port.env.GLAB_CHECK_UPDATE, "false");
+  const seen: NodeJS.ProcessEnv[] = [];
+  const hosts = new GitlabHosts({ env: {}, run: async (_bin, _args, env) => { seen.push(env); return true; } });
+  hosts.start(); hosts.is("gitlab.acme.dev:8443"); await hosts.settled();
+  assert.equal(seen[0]?.GITLAB_HOST, "gitlab.acme.dev:8443");
+  assert.equal(hosts.is("gitlab.acme.dev:8443"), true);
+  const { readFile } = await import("node:fs/promises");
+  assert.match(await readFile(join(import.meta.dirname, "../server/gitlab-hosts.ts"), "utf8"), /cwd: tmpdir\(\)/, "glab runs outside any git checkout");
 });
 
 // one-forge-module (invariant 314): repositories and PR keys are parsed and PR URLs built only in shared/forge.ts.
