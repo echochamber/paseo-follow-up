@@ -72,14 +72,16 @@ export function StatsPage({ theme, compact, params, deps, embedded = false }: { 
   const openPerson = (login: string) => compact ? deps.openStats({ repo: shown ?? undefined, period, person: login, sort }) : setSheet(login);
 
   const titled = !embedded || !!person;
-  const header = <View style={{ gap: 6 }}>
+  const refreshButton = out?.model ? <IconButton theme={theme} compact={compact} icon="RefreshCw" label="Read GitHub now" tooltip spinning={refreshing} disabled={refreshing} onPress={() => void refresh()} /> : null;
+  // Embedded with no person open, the page's header row is gone: Read GitHub now rides at the end of the picker row.
+  const header = embedded && !person ? null : <View style={{ gap: 6 }}>
     {!compact && !embedded && <Button theme={theme} kind="ghost" icon="House" title="Home" onPress={deps.onHome} />}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
       <View style={{ flex: 1, minWidth: 0 }}>
         {titled && <Text accessibilityRole="header" numberOfLines={1} style={t.headline}>{person ? person : "PR stats"}</Text>}
         {person && out?.repo && <Text style={t.meta}>{`${out.repo} · ${PERIOD_LABELS[period]}`}</Text>}
       </View>
-      {out?.model && <IconButton theme={theme} compact={compact} icon="RefreshCw" label="Read GitHub now" tooltip spinning={refreshing} disabled={refreshing} onPress={() => void refresh()} />}
+      {refreshButton}
       {!embedded && <IconButton theme={theme} compact={compact} icon="Settings" label="PR statistics settings" tooltip onPress={deps.openSettings} />}
     </View>
   </View>;
@@ -94,7 +96,7 @@ export function StatsPage({ theme, compact, params, deps, embedded = false }: { 
     if (out.empty || !out.model) return <NotOnYet theme={theme} compact={compact} />;
     if (person) return <PersonView theme={theme} compact={compact} out={out} login={person} />;
     return <Leaderboard theme={theme} compact={compact} out={out} now={now} period={period} sort={sort} onSort={setSort}
-      onPeriod={setPeriod} onRepo={setRepo} onPerson={openPerson} onSettings={deps.openSettings} />;
+      onPeriod={setPeriod} onRepo={setRepo} onPerson={openPerson} onSettings={deps.openSettings} trailing={embedded ? refreshButton : undefined} />;
   })();
 
   return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
@@ -115,8 +117,9 @@ function NotOnYet({ theme, compact }: { theme: Theme; compact: boolean }) {
   </View>;
 }
 
-export function Leaderboard({ theme, compact, out, now, period, sort, onSort, onPeriod, onRepo, onPerson, onSettings }: {
+export function Leaderboard({ theme, compact, out, now, period, sort, onSort, onPeriod, onRepo, onPerson, onSettings, trailing }: {
   theme: Theme; compact: boolean; out: PrStatsOutput; now: number; period: Period; sort: SortKey;
+  /** Drawn at the end of the picker row (the embedded page's Read GitHub now). */ trailing?: ReactNode;
   onSort: (k: SortKey) => void; onPeriod: (p: Period) => void; onRepo: (r: string) => void; onPerson: (login: string) => void; onSettings?: () => void;
 }) {
   const c = theme.colors; const t = text(c, compact);
@@ -129,8 +132,11 @@ export function Leaderboard({ theme, compact, out, now, period, sort, onSort, on
   const toneColor = sync?.tone === "danger" ? c.statusDanger : sync?.tone === "warning" ? c.statusWarning : c.foregroundMuted;
   return <View style={{ gap: 14 }}>
     <View style={{ flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center", gap: 10, flexWrap: "wrap" }}>
-      <RepoPicker theme={theme} compact={compact} out={out} onRepo={onRepo} />
+      {compact && trailing
+        ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><View style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}><RepoPicker theme={theme} compact={compact} out={out} onRepo={onRepo} /></View>{trailing}</View>
+        : <RepoPicker theme={theme} compact={compact} out={out} onRepo={onRepo} />}
       <Segmented theme={theme} compact={compact} label="Period" value={period} options={PERIODS.map(p => ({ value: p, text: PERIOD_LABELS[p] }))} onChange={onPeriod} />
+      {!compact && trailing && <><View style={{ flex: 1 }} />{trailing}</>}
     </View>
     <View style={{ gap: 4 }}>
       <Text style={t.meta}>{`${rangeWords(out)} · ${out.clock === "working" ? "working hours" : "calendar time"} · ${out.timeZone}`}</Text>
