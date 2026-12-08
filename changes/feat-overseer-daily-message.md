@@ -1,0 +1,1 @@
+- The Overseer has a message for your day: the date and what's new on its row, with a dot until you read it. It lists what changed since yesterday, your main tasks, and asks to you from chat, each with Open a workspace. Regenerate reads your sources again. The Morning brief row on Home is gone.

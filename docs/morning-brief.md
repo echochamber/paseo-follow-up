@@ -86,6 +86,12 @@ today). An agent's read (`linear_queue`) never moves it.
 
 Nothing reads Linear while the brief is closed except the morning sweep.
 
+**A morning is one read** (`a-morning-is-one-read`, invariant 317). The loop starts the morning round's parts together:
+the sweep, the sources check, Compass's read and the daily message's chat read. The sweep reads every queue state side by
+side (each state's first page at once, then its own cursor), so on the agent reader the round's calls land inside one
+gather window and run as one `source-read` turn; a usual queue (one page per state) is one wave. The day's message is
+built once they are all back (`DailyMessages.tick(round)`).
+
 ## The clock
 
 "07:00", "today" and "a workday" are in the developer's zone: Settings → Morning brief's zone when set, else the zone the developer's device reports (`follow.client-time-zone`), else the host's own. The workdays are the
@@ -140,6 +146,40 @@ The brief pane (Home with nothing selected, `client/home.tsx` `BriefPane`) draws
   Dismissing records the key and the raise's sweep time (`linear-queue.json` `dismissed`), so a later raise brings it
   back; a workspace for it, a raise taken back, or the issue leaving ends it without one. `linear_queue` returns them
   as `raised`.
+
+## The daily message
+
+Today's page of the Overseer (`shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx`;
+`daily-message.json`). One model for every surface that shows it (**`the-day-is-one-message`**, invariant 316): the
+Overseer row's line and dot, its chat card, the message on Home's Overseer pane (the Overseer panel from PR 3) and
+`daily_message`.
+
+| Part | What | Built by |
+| --- | --- | --- |
+| Title | The date and what's in it, in code: "Tue, Mar 3 · 2 asks from Slack, ACME-311 raised to Urgent"; nothing: "Nothing new since yesterday". Never a concept name | `messageHeadline` |
+| Since yesterday | The Since block's lines (the queue's changes, what Compass heard), PRs merged since the last workday ended, review requests, rows cleared | the worker's models, no read of its own |
+| Your main tasks | Home's Needs-you order (AI priority when it's on), then issues nobody's on; at most 3, never a workspace twice | `mainTasks` |
+| Action items | At most 5: asks to the developer from the round's chat read (one fast-model pick, each quote checked verbatim against what was read, the link the message's own: `validAsks`), then issues nobody's on. Each has Open a workspace (Dispatch's first action, the same toast and Undo) and ⋯ (the Dispatch dialog); an item with a workspace shows it instead | `askPrompt`, `validAsks`, `issueActions` |
+| The day | The day line, when the morning read kept today's meetings | `dayLine` |
+| Footer | Regenerate · "Read 09:02 · Linear, Slack, GitHub" · Connect more. No source on: "Connect Slack, Linear or your calendar to see asks and changes here." with Set up | `readWords` |
+
+**When.** Once each workday after the sweep time, from the worker's one loop, after the round's reads are back; a
+tight governor makes it wait, still due. And on Regenerate (the footer's button or `regenerate_day`): at most once per
+5 minutes (`REGENERATE_MIN_MS`), never two at once; it answers at once (`started`, `running` or `recent`) and builds in
+the background, reading the sweep and chat again; the pane reads every 3 s while a build runs. Zero sources on: no read
+and no model call, the message is built from GitHub and the workspaces (`nothing-runs-unset`).
+
+**The day never wakes the Overseer** (`the-day-never-wakes-the-overseer`, invariant 318). The build is a job
+(`day-asks`, `outside`, on the Summaries role's provider and model), never an Overseer turn. A new day's message (not a
+Regenerate of the same day) is offered to the Overseer's chat as a card (`daily-message`, id `day:<day>`), appended only
+while the Overseer is loaded (`DayTimeline`, the `BriefTimeline` rule); otherwise it waits for discovery's next update,
+never by a resume or a poll, and is dropped when the day changes or Cards in chats is off. Not started: no card.
+
+**The row.** The Overseer row (Home and the sidebar view) shows today's title while it is idle or not started, and the
+host accent dot (never amber: amber means needs you) until the developer opens the message on any device
+(`seenAt`, host-scoped, `follow.daily-message-seen`). The home feed carries the signal (`day`); on Paseo 0.15 the
+Overseer's 15 s poll reads it. With the dot on, the sidebar's Overseer row opens Home's Overseer pane, where the message
+is; the chat card does the same. Home's Morning brief row is gone; its pane stays until the Overseer panel replaces it.
 
 ## The daily brief
 
@@ -242,7 +282,7 @@ The servers come from one of two hosts behind `SourceDirectory` (`sources-need-n
 | Host | When | Servers and health | Tools | Reads |
 | --- | --- | --- | --- | --- |
 | mcpproxy | it is on PATH (it wins; installed but down is its error) | `mcpproxy upstream list -o json` | `mcpproxy tools list --risk read -o json` | `mcpproxy call tool-read` |
-| Agent reader (`server/source-hosts.ts`, `shared/source-hosts.ts`) | no mcpproxy | `claude mcp list` (the claude.ai connectors included) and `codex mcp list --json`, with the CLI's health; a Codex-only server is listed, not read | one guarded fast-model turn per new server (`source-list`): ToolSearch loads its tools by exact name and the reply describes them; only names ToolSearch itself returned are kept, write shapes dropped; kept in `source-tools.json` | one guarded turn per call (`source-read`): the result is the event stream's `tool_use_result` for the planned call with its exact arguments, never the model's words; a background read of the same call reuses it for 3 h |
+| Agent reader (`server/source-hosts.ts`, `shared/source-hosts.ts`) | no mcpproxy | `claude mcp list` (the claude.ai connectors included) and `codex mcp list --json`, with the CLI's health; a Codex-only server is listed, not read | one guarded fast-model turn per new server (`source-list`): ToolSearch loads its tools by exact name and the reply describes them; only names ToolSearch itself returned are kept, write shapes dropped; kept in `source-tools.json` | one guarded turn per round (`source-read`): reads asked within `ROUND_GATHER_MS` (300 ms) of each other gather into one turn (`a-morning-is-one-read`, invariant 317), each call's result the event stream's `tool_use_result` for that planned call with its exact arguments, never the model's words; a background read of the same call reuses it for 3 h |
 
 Both agent-reader turns run on the AI-jobs runner (`outside`, the hourly ceiling, the usage record), always Claude, on
 the Summaries role's model when it is Claude and Haiku otherwise, with `--setting-sources ""` (no hooks, settings,
@@ -338,6 +378,7 @@ the model does with them, a call still has to pass validation and a link still h
 | This week's plan | none of its own: it arrives with Compass's read | 0; a new link's title is the ranker's daily plan read |
 | Chat, calendar, mail (in the ranker's run) | 2 chat, 1 calendar, 1 mail (off by default) | 0 |
 | Discovery | 2 calls: on Settings open, Check sources again and once a workday morning | 0 |
+| The daily message | none of its own: the round's reads (on the agent reader, one turn for the round) | 1 fast call a day for the asks, only when the chat read found messages; one more per Regenerate |
 | An Ask source (each one turned on) | at most 3, once a workday morning | 1 (the items), plus 1 when its plan is made (weekly, or when its tools change); about 3 k tokens |
 
 Idle, the queue costs one file stat per 15 s tick. Tests: `tests/linear-queue.test.ts`, `tests/ranker.test.ts`, `tests/morning-brief.test.ts`, `tests/brief-sources.test.ts`, `tests/ask.test.ts`.
