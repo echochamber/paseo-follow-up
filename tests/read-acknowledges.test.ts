@@ -63,8 +63,9 @@ test("the client's store: Read takes the answer off the list before the reply, a
   const answer = { id: "q-kiln", workspaceId: "w-kiln", agentId: null, cardKey: null, card: "", target: "agent", ask: "Which sensor feeds the kiln alert?", askedOf: "a-kiln", state: "answered",
     answer: "The east one.", askedAt: "2026-11-12T11:00:00Z", deliveredAt: null, settledAt: "2026-11-12T11:30:00Z", error: null, by: "developer", via: "field", parentId: null, readAt: null, done: null, task: null };
   const host = fakeHost(false, { "follow.context-list": { requests: [answer] } });
-  const extras = stores.createHomeExtras(host.client as never);
-  const unread = () => (extras.context() as { id: string; readAt: string | null }[]).filter(r => !r.readAt).map(r => r.id);
+  type Extras = { context(): { id: string; readAt: string | null }[]; refreshContext(): Promise<void>; questionAction(i: { id: string; action: string }): Promise<unknown>; stop(): Promise<void> };
+  const extras = stores.createHomeExtras(host.client as never) as unknown as Extras;
+  const unread = () => extras.context().filter(r => !r.readAt).map(r => r.id);
   try {
     await extras.refreshContext(); await settle();
     assert.deepEqual(unread(), ["q-kiln"]);
