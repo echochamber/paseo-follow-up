@@ -295,7 +295,7 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine }: { 
   return <View style={{ flex: 1, minWidth: 0 }} onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}>
     {header}
     {counts && !empty && <View accessibilityLabel="Sections" style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 2, paddingHorizontal: 20, paddingBottom: 8 }}>
-      {countLine(inbox.sections).map((x, i) => <Text key={x.id} accessibilityLabel={`${x.name}, ${x.text.split(" ").pop()}`} style={{ color: i === 0 ? c.foreground : c.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>{i ? "· " : ""}{x.text}</Text>)}
+      {countLine(inbox.sections).map((x, i, all) => <Text key={x.id} accessibilityLabel={`${x.name}, ${x.text.split(" ").pop()}`} style={{ color: i === 0 ? c.foreground : c.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>{x.text}{i < all.length - 1 ? " ·" : ""}</Text>)}
     </View>}
     {focusLine}
     {bar && <View style={{ paddingHorizontal: 20, paddingBottom: 10 }}>{bar}</View>}
@@ -357,7 +357,7 @@ function SectionCard({ ctx, section, wide }: { ctx: RowCtx; section: Section; wi
 }
 
 // Wide columns (px). The title takes the free width; a column no row of the section fills is left out (columnsFor).
-const COL: Partial<Record<Column, number>> = { reviewers: 76, stack: 52, threads: 60, status: 70, changes: 78, updated: 64, action: 116 };
+const COL: Partial<Record<Column, number>> = { reviewers: 76, stack: 52, threads: 60, status: 70, changes: 78, updated: 64, action: 136 };
 const LEAD_W = 46;
 const HEADS: Partial<Record<Column, { label: string; align: "left" | "right" | "center" }>> = {
   reviewers: { label: "Reviewers", align: "left" }, stack: { label: "Stack", align: "left" }, threads: { label: "Threads", align: "left" },
@@ -499,7 +499,7 @@ function WideRow({ ctx, row, first, cols }: { ctx: RowCtx; row: Row; first: bool
         <Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text><Text style={{ color: c.foregroundMuted }}>{" "}</Text><Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text>
       </Text>;
       case "updated": return <Text key={k} style={{ width: COL.updated, textAlign: "right", color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{age(p, now)}</Text>;
-      case "action": return <View key={k} style={{ width: COL.action, alignItems: "flex-end" }}><ActionCell ctx={ctx} row={row} show={row.restful || hovered(state)} /></View>;
+      case "action": return <View key={k} style={{ width: COL.action, paddingLeft: 12, alignItems: "flex-end" }}><ActionCell ctx={ctx} row={row} show={row.restful || hovered(state)} /></View>;
       default: return null;
     }
   };
@@ -695,12 +695,11 @@ function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
   const p = row.pr; const o = ctx.outcomes[row.key];
   const b: PaneButton[] = [];
   const merge = () => b.push({ title: row.primary?.action === "merge" ? row.primary.label : "Merge", icon: "GitMerge", primary: true, run: () => ctx.act("merge", [row.key]) });
-  const auto = () => b.push({ title: p.autoMerge ? "Turn off auto-merge" : "Auto-merge", icon: "Clock", run: () => ctx.act(p.autoMerge ? "auto_merge_off" : "auto_merge", [row.key]) });
   if (p.state !== "OPEN") return b;
   if (row.section === "review") b.push({ title: "Approve", icon: "Check", primary: true, run: () => ctx.act("approve", [row.key]) });
-  if (row.section === "ready" && p.canMerge) { merge(); auto(); }
-  if (row.section === "noreviewers") { b.push({ title: "Add reviewers", icon: "UserPlus", primary: true, run: () => ctx.act("add_reviewers", [row.key]) }); if (p.canMerge) auto(); }
-  if (row.section === "waiting" && p.canMerge && !p.draft) auto();
+  // Auto-merge is the Status block's "Merge when ready" switch, never a second button here.
+  if (row.section === "ready" && row.primary?.action === "merge") merge();
+  if (row.section === "noreviewers") b.push({ title: "Add reviewers", icon: "UserPlus", primary: true, run: () => ctx.act("add_reviewers", [row.key]) });
   if (row.section === "drafts") b.push({ title: "Ready for review", primary: true, run: () => ctx.act("ready", [row.key]) });
   // Undo for Ready for review: back to draft, while the page still shows it done.
   if (o?.action === "ready" && o.phase === "done") b.push({ title: "Back to draft", icon: "Undo2", run: () => ctx.act("draft", [row.key]) });

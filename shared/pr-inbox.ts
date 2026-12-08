@@ -227,18 +227,33 @@ export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, n
   return { text: waiting.length ? `Waiting on ${waiting.slice(0, 2).join(", ")}` : p.blockedBy ?? "Waiting on review", tone: "muted" };
 }
 
-/** How many PRs a Merge on this row merges: every open one from the stack's base up to it. */
+/**
+ * A PR in a stack is ready to merge on its own terms: the developer can merge it, it isn't a draft, its checks don't
+ * fail or run, its review doesn't block, and it doesn't conflict. GitHub may still call it blocked while its base is
+ * another PR's branch; that is the stack's order, which Merge N handles base first.
+ */
+export function stackReady(p: InboxPr): boolean {
+  return p.state === "OPEN" && p.canMerge && !p.draft && p.mergeable !== "conflicts" && (p.decision === "approved" || p.decision === "none")
+    && p.checks.state !== "failed" && p.checks.state !== "running";
+}
+
+/**
+ * How many PRs a Merge on this row merges: every open one from the stack's base up to it. 0 when one of them (this
+ * one included) isn't ready on its own terms, so the row never offers a Merge the batch would refuse (invariant 8).
+ */
 export function mergeCount(p: InboxPr, stacks: Map<string, Stack>): number {
   const s = stacks.get(prKey(p)); if (!s) return 1;
   const open = s.prs.filter(x => x.state === "OPEN");
-  return Math.max(1, open.findIndex(x => prKey(x) === prKey(p)) + 1);
+  const i = open.findIndex(x => prKey(x) === prKey(p));
+  if (i < 0) return 1;
+  return open.slice(0, i + 1).every(stackReady) ? i + 1 : 0;
 }
 
 function primaryOf(section: SectionId, p: InboxPr, n: number): { action: Action; label: string } | null {
   switch (section) {
     case "review": return { action: "approve", label: "Approve" };
     case "returned": return { action: "open", label: "Open" };
-    case "ready": return { action: "merge", label: n > 1 ? `Merge ${n}` : "Merge" };
+    case "ready": return n === 0 ? null : { action: "merge", label: n > 1 ? `Merge ${n}` : "Merge" };
     case "noreviewers": return { action: "add_reviewers", label: "Add reviewers" };
     case "waiting": return p.draft ? null : { action: "auto_merge", label: p.autoMerge ? "Auto-merge on" : "Auto-merge" };
     case "drafts": return { action: "ready", label: "Ready for review" };
@@ -493,9 +508,9 @@ export function mergeState(r: Row): { text: string; tone: Tone } {
   const p = r.pr;
   if (p.state === "MERGED") return { text: "Merged", tone: "merged" };
   // Merge N's scope takes the PRs below it, so a ready row's word says what its button does, not that it's blocked.
-  if (r.parent) return r.section === "ready" && r.primary?.action === "merge"
-    ? { text: `Merges #${r.parent.number} first`, tone: "approved" }
-    : { text: `Waits on #${r.parent.number} below it`, tone: "muted" };
+  if (r.parent && r.section === "ready" && r.primary?.action === "merge") return { text: `Merges #${r.parent.number} first`, tone: "approved" };
+  // Its own blocker first (a review it still needs), then the PR below it.
+  if (r.parent && stackReady(p)) return { text: `Waits on #${r.parent.number} below it`, tone: "muted" };
   if (p.draft) return { text: "Draft", tone: "muted" };
   if (p.mergeable === "conflicts") return { text: "Conflicts with the base branch", tone: "danger" };
   if (p.checks.state === "failed") return { text: `${p.checks.failed} check${p.checks.failed === 1 ? "" : "s"} failed`, tone: "danger" };

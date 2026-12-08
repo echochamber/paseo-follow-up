@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  SECTION_IDS, SECTION_NAV, batchOf, bodyMarkdown, inboxForAgent, pageNoun, refuseWhy, batchPlan, buildInbox, checksGlyph, columnsFor, countLine, mergeGlyph, nounShort, paneFacts, reviewGlyph, rowLabel, sectionOf,
+  SECTION_IDS, SECTION_NAV, batchOf, bodyMarkdown, inboxForAgent, pageNoun, refuseWhy, batchPlan, buildInbox, checksGlyph, columnsFor, countLine, mergeGlyph, mergeState, nounShort, paneFacts, reviewGlyph, rowLabel, sectionOf,
   type InboxPr, type SectionId,
 } from "../shared/pr-inbox";
 
@@ -62,6 +62,17 @@ test("a stack sits whole in its lowest open PR's section, base first, and each r
   assert.equal(ready.rows[1]!.word.text, "Ready · after #2141");
   assert.deepEqual(ready.rows[2]!.stack, { at: 3, of: 3, id: "example/app#2141" });
   assert.equal(ready.rows[1]!.primary?.label, "Merge 2", "Merge names its scope");
+});
+
+test("a stacked PR that still needs review offers no Merge and says its own blocker (never Merge 2 beside Blocked)", () => {
+  const base = pr({ number: 2220, decision: "approved", headRef: "a" });
+  const top = pr({ number: 2221, decision: "required", mergeable: "blocked", blockedBy: "Needs review", baseRef: "a", headRef: "b", reviewers: [{ login: "rin-q", state: "waiting" }] });
+  const inbox = buildInbox({ prs: [base, top], logins: ME, now: NOW });
+  const row = inbox.rows.get("example/app#2221")!;
+  assert.equal(row.section, "ready", "it still sits with its stack");
+  assert.equal(row.primary, null, "no Merge the batch would refuse");
+  assert.equal(mergeState(row).text, "Needs review");
+  assert.equal(inbox.rows.get("example/app#2220")!.primary?.label, "Merge", "the base merges on its own");
 });
 
 test("a section's columns drop the ones no row fills (Needs your review has no Stack column)", () => {
