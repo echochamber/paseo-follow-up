@@ -1,6 +1,6 @@
 import { prTone, stackOrder, type NeedItem, type PrTone } from "./attention";
 import type { Pr, Workspace } from "./model";
-import type { InboxRow } from "./inbox";
+import { subagentsOf, type InboxRow, type SubagentCounts } from "./inbox";
 import { workspaceNow, type NowRow } from "./now";
 import { rowChips, type RowChips } from "./row-chips";
 import { needsYouBlock, type BlockBrief } from "./needs-block";
@@ -222,7 +222,9 @@ export function taskWord(status: string, waiting: boolean, answered: boolean): s
 }
 
 export function sectionSummary(s: IndexSection, w: Workspace, now: number, ctx: {
-  rows: readonly (Pick<InboxRow, "agentId" | "status" | "subagents"> & Partial<NowRow>)[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; resources?: number; resourcesAll?: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
+  rows: readonly (Pick<InboxRow, "agentId" | "status"> & Partial<NowRow>)[];
+  /** Every agent's subagent counts (follow.inbox-list `subagents`, invariant 316): never read off the rows. */
+  subagents?: SubagentCounts; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; resources?: number; resourcesAll?: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
   tasks?: readonly (TaskRef & { status: string })[];
 }): SectionSummary {
   void now;
@@ -252,8 +254,9 @@ export function sectionSummary(s: IndexSection, w: Workspace, now: number, ctx: 
       const lines = workspaceNow(w, rows as readonly NowRow[], now); // agentFacts reads every other field as optional
       const compacting = lines.filter(n => n.state.kind === "compacting").length;
       const working = lines.filter(n => n.state.kind === "working" || n.state.kind === "permission").length;
-      // Unsettled subagents only: the inbox row's count leaves closed ones out (invariant 271, descendants).
-      const subs = rows.reduce((n, r) => n + (r.subagents ?? 0), 0);
+      // Unsettled subagents only (invariant 271, descendants), from the list's counts, which hold every agent whatever its
+      // state: an idle main agent has no inbox row, and its subagents still count (invariant 316).
+      const subs = ids.reduce((n, id) => n + subagentsOf(ctx.subagents, id).live, 0);
       // Closed, not idle, when discovery saw the main agent closed (mainClosed, the reader line's source; invariant 291).
       const rest = mainClosed(w) ? ids.length > 1 ? "main agent closed" : "closed" : "idle";
       const state = [working || compacting ? [working ? `${working} working` : null, compacting ? `${compacting} compacting` : null].filter(Boolean).join(" · ") : rest, subs ? plural(subs, "subagent") : null].filter(Boolean).join(" · ");

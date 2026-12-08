@@ -1,6 +1,6 @@
 // The daily message (docs/morning-brief.md#the-daily-message): today's page of the Overseer. One component every host
 // draws (Home's Overseer pane now, the Overseer panel in PR 3), and the chat card the worker appends to the Overseer's
-// chat once a day. The model is shared/daily-message.ts (invariant 316, the-day-is-one-message): this draws the file
+// chat once a day. The model is shared/daily-message.ts (invariant 323, the-day-is-one-message): this draws the file
 // the worker wrote, the same one `daily_message` returns.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";

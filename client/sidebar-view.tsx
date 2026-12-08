@@ -80,7 +80,7 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
     // Home's pinned Overseer row, the same state (one-row-everywhere); a filter keeps it only when it's about it.
     const overseerStatus = useSyncExternalStore(sources.extras.subscribe, sources.extras.overseer, sources.extras.overseer);
     const overseerInbox = useInbox(sources.inbox, () => sources.inbox.overseer());
-    // Today's message on the row (invariant 316): its title while idle, the accent dot until it's opened anywhere.
+    // Today's message on the row (invariant 323): its title while idle, the ink dot until it's opened anywhere.
     const daySig = useSyncExternalStore(sources.extras.subscribe, sources.extras.day, sources.extras.day);
     const day = daySig?.line ? daySig : null;
     // "Filter workspaces": while it holds a query, Home's search results for it (sidebar-filter-uses-home-search). The

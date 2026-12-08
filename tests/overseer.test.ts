@@ -303,7 +303,7 @@ test("the pinned row: start once, then idle, working, or asking", () => {
   assert.equal(overseerRowState({ enabled: true, agentId: "ov", error: null }, row("ov"))?.state, "idle");
 });
 
-test("the-day-is-one-message: idle or not started, the row's line is today's title, with the accent dot until opened", () => {
+test("the-day-is-one-message: idle or not started, the row's line is today's title, with the ink dot until opened", () => {
   const day = { line: "Tue, Mar 3 · 2 asks from Slack", dot: true };
   assert.deepEqual(overseerRowState({ enabled: true, agentId: "ov", error: null }, row("ov"), day), { state: "idle", line: day.line, dot: true });
   assert.deepEqual(overseerRowState({ enabled: true, agentId: null, error: null }, null, { ...day, dot: false }), { state: "start", line: day.line, dot: false });

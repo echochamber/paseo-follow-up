@@ -87,7 +87,7 @@ today). An agent's read (`linear_queue`) never moves it.
 
 Nothing reads Linear while the brief is closed except the morning sweep.
 
-**A morning is one read** (`a-morning-is-one-read`, invariant 317). The loop starts the morning round's parts together:
+**A morning is one read** (`a-morning-is-one-read`, invariant 324). The loop starts the morning round's parts together:
 the sweep, the sources check, Compass's read and the daily message's chat read. The sweep reads every queue state side by
 side (each state's first page at once, then its own cursor), so on the agent reader the round's calls land inside one
 gather window and run as one `source-read` turn; a usual queue (one page per state) is one wave. The day's message is
@@ -151,7 +151,7 @@ The brief pane (Home with nothing selected, `client/home.tsx` `BriefPane`) draws
 ## The daily message
 
 Today's page of the Overseer (`shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx`;
-`daily-message.json`). One model for every surface that shows it (**`the-day-is-one-message`**, invariant 316): the
+`daily-message.json`). One model for every surface that shows it (**`the-day-is-one-message`**, invariant 323): the
 Overseer row's line and dot, its chat card, the message on Home's Overseer pane (the Overseer panel from PR 3) and
 `daily_message`.
 
@@ -175,7 +175,7 @@ tight governor makes it wait, still due. And on Regenerate (the footer's button 
 the background, reading the sweep and chat again; the pane reads every 3 s while a build runs. Zero sources on: no read
 and no model call, the message is built from GitHub and the workspaces (`nothing-runs-unset`).
 
-**The day never wakes the Overseer** (`the-day-never-wakes-the-overseer`, invariant 318). The build is a job
+**The day never wakes the Overseer** (`the-day-never-wakes-the-overseer`, invariant 325). The build is a job
 (`day-asks`, `outside`, on the Summaries role's provider and model), never an Overseer turn. A new day's message (not a
 Regenerate of the same day) is offered to the Overseer's chat as a card (`daily-message`, id `day:<day>`), appended only
 while the Overseer is loaded (`DayTimeline`, the `BriefTimeline` rule); otherwise it waits for discovery's next update,
@@ -284,18 +284,18 @@ the time zone (blank: automatic) and the workdays (the zone's usual week until c
 
 Every source the brief reads is found by the tools its server offers, never by a server's name
 (`nothing-built-in-about-a-workplace`; `shared/brief-sources.ts`, `server/source-tools.ts`, `server/brief-sources.ts`).
-The servers come from one of two hosts behind `SourceDirectory` (`sources-need-no-proxy`, invariant 314):
+The servers come from one of two hosts behind `SourceDirectory` (`sources-need-no-proxy`, invariant 321):
 
 | Host | When | Servers and health | Tools | Reads |
 | --- | --- | --- | --- | --- |
 | mcpproxy | it is on PATH (it wins; installed but down is its error) | `mcpproxy upstream list -o json` | `mcpproxy tools list --risk read -o json` | `mcpproxy call tool-read` |
-| Agent reader (`server/source-hosts.ts`, `shared/source-hosts.ts`) | no mcpproxy | `claude mcp list` (the claude.ai connectors included) and `codex mcp list --json`, with the CLI's health; a Codex-only server is listed, not read | one guarded fast-model turn per new server (`source-list`): ToolSearch loads its tools by exact name and the reply describes them; only names ToolSearch itself returned are kept, write shapes dropped; kept in `source-tools.json` | one guarded turn per round (`source-read`): reads asked within `ROUND_GATHER_MS` (300 ms) of each other gather into one turn (`a-morning-is-one-read`, invariant 317), each call's result the event stream's `tool_use_result` for that planned call with its exact arguments, never the model's words; a background read of the same call reuses it for 3 h |
+| Agent reader (`server/source-hosts.ts`, `shared/source-hosts.ts`) | no mcpproxy | `claude mcp list` (the claude.ai connectors included) and `codex mcp list --json`, with the CLI's health; a Codex-only server is listed, not read | one guarded fast-model turn per new server (`source-list`): ToolSearch loads its tools by exact name and the reply describes them; only names ToolSearch itself returned are kept, write shapes dropped; kept in `source-tools.json` | one guarded turn per round (`source-read`): reads asked within `ROUND_GATHER_MS` (300 ms) of each other gather into one turn (`a-morning-is-one-read`, invariant 324), each call's result the event stream's `tool_use_result` for that planned call with its exact arguments, never the model's words; a background read of the same call reuses it for 3 h |
 
 Both agent-reader turns run on the AI-jobs runner (`outside`, the hourly ceiling, the usage record), always Claude, on
 the Summaries role's model when it is Claude and Haiku otherwise, with `--setting-sources ""` (no hooks, settings,
 skills or CLAUDE.md; the claude.ai connectors still load), user-scoped servers passed with `--mcp-config` from Claude
 Code's own file, and the job guard granting exactly ToolSearch and the planned tool. Nothing runs unset
-(`nothing-runs-unset`, invariant 315): on the agent reader a recipe starts off, a read uses only servers the developer
+(`nothing-runs-unset`, invariant 322): on the agent reader a recipe starts off, a read uses only servers the developer
 turned on, and the morning's background check lists only those. Viewing never spends: Settings opening asks only the
 CLIs' lists, so a server no turn has looked at shows as found, with the CLI's health and a switch; turning it on lists
 it, and Check sources again lists the rest. Measured 2026-12-08 (Claude Code 2.1, Haiku): a listing turn of two servers (39 tools) ~40 s and ~2 cents; `claude

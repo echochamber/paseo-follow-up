@@ -48,7 +48,7 @@ test("both surfaces walk through HomeList's one hook, in the list's own order wi
   // The order is the rows as drawn: the Overseer, then every row of an open group.
   assert.match(list, /walkOrder\(data\)/);
   // The Overseer row is reachable by id, like workspace rows. The Morning brief row is gone (today's message is on the
-  // Overseer row since 2.8, invariant 316).
+  // Overseer row since 2.8, invariant 323).
   assert.doesNotMatch(list, /BriefRow|rowDomId\(BRIEF_KEY\)/);
   assert.match(list, /nativeID=\{rowDomId\(OVERSEER_KEY\)\}/);
   assert.match(await src("home.tsx"), /keys=\{\{ mode: "select"/);

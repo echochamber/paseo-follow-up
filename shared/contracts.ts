@@ -26,7 +26,7 @@ import { z } from "zod";
 import { HISTORY_KINDS, pageInput } from "./paged";
 import { batchGlanceSchema, prGlanceSchema, questionGlanceSchema, taskGlanceSchema, prActionGlanceSchema } from "./history";
 import { actionChangeSchema, dispatchActionSchema, dispatchInputSchema, dispatchRecordSchema, settingsChangeSchema } from "./dispatch";
-import { agentTreeNodeSchema, inboxRowSchema } from "./inbox";
+import { agentTreeNodeSchema, inboxRowSchema, subagentCountsSchema } from "./inbox";
 import { briefSchema } from "./brief";
 import { batchSchema, idSchema, prSchema, textSchema, workspaceSchema } from "./model";
 import { entryPatchSchema, listEntrySchema, readStampsSchema } from "./list";
@@ -290,7 +290,9 @@ export const inboxListRpc = defineRpc({ name: "follow.inbox-list", input: z.obje
   /** The Overseer's own row (1.4.0-beta.0), kept out of rows and every Needs-you count. */
   overseer: inboxRowSchema.nullable().optional(),
   /** PRs in No review repositories that hand their merge back (shared/pr-workflow.ts handsMergeBack). Usually empty. */
-  handedBack: z.array(z.string()).optional() }) });
+  handedBack: z.array(z.string()).optional(),
+  /** Every agent's subagent counts (invariant 316): apart from the rows, so an idle main agent keeps its "N subagents". */
+  subagents: subagentCountsSchema.optional() }) });
 export const inboxActRpc = defineRpc({ name: "follow.inbox-act", input: z.strictObject({
   action: z.enum(["sign_off", "undo", "snooze", "unsnooze", "mute_turn", "set_finish_flags", "unsorted_flag", "unsorted_sign_off", "batch_undo"]),
   agentIds: z.array(idSchema).max(500).optional(), seqs: z.record(z.string(), z.number().int()).optional(),
@@ -619,7 +621,7 @@ export const homeFeed = subscription("follow.home-feed", z.object({}), z.object(
   alerts: z.array(alertSchema).optional(),
   /** Each workspace's first live Compass note as one line (Home rows, Catch up); absent from an older worker. */
   compass: compassLinesSchema.optional(),
-  /** Today's message on the Overseer row (invariant 316): its title, the unread dot (host-scoped) and whether a build runs. */
+  /** Today's message on the Overseer row (invariant 323): its title, the unread dot (host-scoped) and whether a build runs. */
   day: daySignalSchema.nullable().optional(),
   /** The installed version, so a reconnected or reloaded app refetches what it read for the old one (invariant 198). */
   version: z.string().max(64).optional(),

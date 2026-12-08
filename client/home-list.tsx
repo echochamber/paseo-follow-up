@@ -77,7 +77,7 @@ export type HomeListProps = {
   onResult?: (item: OmniboxItem) => void;
   /** The status strip's filter: only this group, expanded. */
   filter?: HomeGroupId | null;
-  /** The pinned Overseer row (today's message on its line, invariant 316). Absent: the Overseer is off (or this surface has none). */
+  /** The pinned Overseer row (today's message on its line, invariant 323). Absent: the Overseer is off (or this surface has none). */
   overseer?: OverseerRowState | null;
   /** A narrow list (Paseo's sidebar view): the Overseer row stacks like every row there, title then its line. */
   stackOverseer?: boolean;
@@ -289,7 +289,7 @@ function BlockingBar({ color, inset }: { color: string; inset: number }) {
   return <View testID="follow-up-row-blocking" pointerEvents="none" style={{ position: "absolute", left: -2, top: inset, bottom: inset, width: 2, borderRadius: 1, backgroundColor: color }} />;
 }
 
-/** Today's message is unread (invariant 316): the host accent, never amber (amber means needs you). */
+/** Today's message is unread (invariant 323): ink, never the accent (green means running or finished) or amber (needs you). */
 function DayDot({ color }: { color: string }) {
   return <View testID="follow-up-day-dot" accessibilityElementsHidden importantForAccessibility="no" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color, flexShrink: 0 }} />;
 }

@@ -103,7 +103,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   // Catch up's deck; Your questions and More context (ask, read, act); the asked agent answers with context_reply
   { name: "catch_up_deck", rpc: "follow.catch-up-deck", kind: "read", input: none },
   { name: "daily_brief", rpc: "follow.daily-message", kind: "read", input: none }, // daily_message's old name (one minor)
-  // The daily message (invariant 316): daily_message reads the same file the row, the card and the message draw.
+  // The daily message (invariant 323): daily_message reads the same file the row, the card and the message draw.
   { name: "daily_message", rpc: "follow.daily-message", kind: "read", input: none },
   { name: "regenerate_day", rpc: "follow.regenerate-day", kind: "planned", before: { rpc: "follow.daily-message" }, input: z.strictObject({ ...confirm }), toRpc: () => ({}) },
   // Questions still asking in full; settled ones (answers up to 4000 characters, read or not) as the newest few and a count:

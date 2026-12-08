@@ -1,6 +1,6 @@
 // The daily message (docs/morning-brief.md#the-daily-message): the Overseer's page for today, one model for every
 // surface that shows it (the Overseer row's line and dot, its chat card, the message itself) and for `daily_message`
-// (invariant 316, the-day-is-one-message). Pure: the worker builds it from what it already holds plus one fast-model
+// (invariant 323, the-day-is-one-message). Pure: the worker builds it from what it already holds plus one fast-model
 // pick of the asks in what the morning round read; nothing here reads anything.
 //
 // Its title is the date and what's in it ("Tue, Dec 8 · 2 asks from Slack, ACME-311 raised to Urgent"), built in code,

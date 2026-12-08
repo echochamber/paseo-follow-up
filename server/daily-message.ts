@@ -12,7 +12,7 @@ import { JsonFileStore } from "./json-file-store";
  * at the morning read's time (the worker's one 15 s loop calls `tick`, the-brief-has-one-timer) and on Regenerate,
  * from what the worker already holds plus, only when the round read chat, one fast-model pick of the asks.
  *
- * The day never wakes the Overseer (invariant 318, the-day-never-wakes-the-overseer): building it is a job, never an
+ * The day never wakes the Overseer (invariant 325, the-day-never-wakes-the-overseer): building it is a job, never an
  * Overseer turn, and its chat card is appended only while the Overseer is loaded (DayTimeline). Regenerate is
  * rate-limited (regenerateGate) and answers at once; the build runs in the background.
  */

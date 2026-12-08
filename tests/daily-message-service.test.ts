@@ -1,4 +1,4 @@
-// The day's message as a job (invariant 318, the-day-never-wakes-the-overseer) and its chat card (invariant 316):
+// The day's message as a job (invariant 325, the-day-never-wakes-the-overseer) and its chat card (invariant 323):
 // built once a workday and on a rate-limited Regenerate, never an Overseer turn; the card only while the Overseer is
 // loaded. Every string and number here is invented.
 import test from "node:test";

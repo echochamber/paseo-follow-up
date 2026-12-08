@@ -1,4 +1,4 @@
-// The daily message (invariant 316, the-day-is-one-message): one model for the Overseer row, its chat card and
+// The daily message (invariant 323, the-day-is-one-message): one model for the Overseer row, its chat card and
 // `daily_message`. Every string and number here is invented.
 import test from "node:test";
 import assert from "node:assert/strict";

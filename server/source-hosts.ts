@@ -166,7 +166,7 @@ export class AgentReader {
    * One read: `tool` of `server` with exactly `args`, its result from the event stream. A background caller reuses
    * the same call's result for READ_REUSE_MS; `fresh` (a Retry, the developer's own read) never does.
    *
-   * A morning is one read (invariant 317, a-morning-is-one-read): reads asked within ROUND_GATHER_MS of each other
+   * A morning is one read (invariant 324, a-morning-is-one-read): reads asked within ROUND_GATHER_MS of each other
    * gather into ONE `source-read` turn (the morning round's Linear pages, chat, calendar and Compass reads together);
    * each caller still gets its own call's result. The same call asked twice in a round is made once.
    */

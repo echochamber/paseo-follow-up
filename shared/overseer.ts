@@ -464,9 +464,9 @@ export function approvesNewWorkspace(message: string | null | undefined, proposa
 export const OVERSEER_INVITE = "Ask about any workspace or agent";
 /** The pinned row's state and line, from the Overseer's status and its own inbox row. Null: the Overseer is off. */
 /**
- * The pinned Overseer row: its state, its line and the day's dot (invariant 316). While it's idle or not started yet
+ * The pinned Overseer row: its state, its line and the day's dot (invariant 323). While it's idle or not started yet
  * the line is today's message title (`daySignal`, shared/daily-message.ts); running, an ask and an error keep their own
- * lines. The dot (the host accent) shows until the developer opens today's message on any device.
+ * lines. The dot (ink) shows until the developer opens today's message on any device.
  */
 export function overseerRowState(status: { enabled: boolean; agentId: string | null; error: string | null } | null, row: Pick<InboxRow, "status" | "needs" | "snooze" | "brief"> | null, day: { line: string; dot: boolean } | null = null):
   { state: "start" | "idle" | "running" | "asks" | "error"; line: string; dot: boolean } | null {
