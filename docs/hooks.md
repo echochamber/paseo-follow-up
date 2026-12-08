@@ -150,7 +150,9 @@ and no due tasks. Invariant 179, a-hook-codex-doesnt-run-falls-back:
 - **Which Codex home.** The one Codex agents use: the `CODEX_HOME` in Paseo's provider settings for Codex
   (`agents.providers.codex.env`), else the worker's own (`codexHomeFor`, index.server.ts). Follow-up installs its hooks
   in that home too (`AgentHooks.addCodexHome`, removed on stop like the others), so there is something to review, and
-  asks Codex about that home; each home keeps its own answer.
+  asks Codex about that home; each home keeps its own answer. A `HOME` in the same provider env is the one the
+  command's `$HOME` expands to: when the script isn't under it, Follow-up's hooks count as not running there
+  (`CodexHooks.refresh`'s `userHome`), so the fallback below covers them.
 - **When it asks.** When a Codex session opens (at most `CODEX_OPEN_WAIT_MS`, so the session's instructions can follow
   the answer), when a Codex agent's turn starts, and when setup's checks run while Paseo has Codex on (so the row below
   shows before any Codex agent runs), and only when that home's `hooks.json` or `config.toml` changed

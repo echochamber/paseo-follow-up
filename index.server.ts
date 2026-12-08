@@ -266,8 +266,11 @@ export default function contribute(server: PluginServerContext) {
   const CODEX_OPEN_WAIT_MS = 5_000;
   // The Codex home Codex agents use: the CODEX_HOME in Paseo's provider settings for Codex, else the worker's own.
   let codexHomeNow = codexHooks.codexHome;
+  /** The HOME Codex agents get, which the hook command's `$HOME` expands to (undefined: the worker's own). */
+  let codexUserHome: string | undefined;
   const codexHomeFor = async () => {
     const config = await paseoConfig() as { agents?: { providers?: Record<string, { env?: Record<string, string> } | null> } } | null;
+    codexUserHome = config?.agents?.providers?.codex?.env?.HOME || undefined;
     return codexHomeNow = config?.agents?.providers?.codex?.env?.CODEX_HOME || codexHooks.codexHome;
   };
   const historyCache = HistoryCache.at(directory);
@@ -2671,7 +2674,7 @@ export default function contribute(server: PluginServerContext) {
   const askCodex = async () => {
     const home = await codexHomeFor();
     if (home !== codexHooks.codexHome && hooksStarted) await agentHooks.addCodexHome(home).catch(() => undefined);
-    await Promise.race([codexHooks.refresh(home), new Promise(resolve => setTimeout(resolve, CODEX_OPEN_WAIT_MS).unref())]);
+    await Promise.race([codexHooks.refresh(home, codexUserHome), new Promise(resolve => setTimeout(resolve, CODEX_OPEN_WAIT_MS).unref())]);
     return home;
   };
   const readiness = new ReadinessChecks({
@@ -2759,7 +2762,7 @@ export default function contribute(server: PluginServerContext) {
     // The shared directory learns from events instead of polling Paseo (see DaemonDirectory). Registered first so the
     // handlers below read the patched rows.
     server.on("agent.turn_started", async event => gateway.directory.turnStarted(event.agent, event.turnId)),
-    server.on("agent.turn_started", async event => { turnEnd.turnStarted(event.agent.id, event.agent.provider); if (event.agent.provider === "codex") void codexHomeFor().then(home => codexHooks.refresh(home)).catch(() => undefined); }),
+    server.on("agent.turn_started", async event => { turnEnd.turnStarted(event.agent.id, event.agent.provider); if (event.agent.provider === "codex") void codexHomeFor().then(home => codexHooks.refresh(home, codexUserHome)).catch(() => undefined); }),
     server.on("agent.turn_ended", async event => gateway.directory.turnEnded(event.agent, event.outcome)),
     // A report workspace whose report ended is archived once its agent's turn ends (server/report-send.ts).
     // The sweep (in memory) also catches one a worker start couldn't archive before Paseo's handle was known.

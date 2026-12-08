@@ -213,3 +213,12 @@ test("a-hook-codex-doesnt-run-falls-back: Follow-up's hooks in a Codex home of t
   assert.deepEqual(hooks.notRunning(), ["stop"]);
   t.diagnostic("per-home answers");
 });
+
+test("a-hook-codex-doesnt-run-falls-back: a HOME of Codex's own, where the $HOME-spelled script isn't, counts as not running", async () => {
+  const hooks = new CodexHooks({ codexHome: "/srv/codex-home", script: SCRIPT, home: USER_HOME, list: async () => listed({}) });
+  await hooks.refresh("/srv/codex-home", "/srv/sandbox-home");
+  assert.equal(hooks.hooksRun("/srv/codex-home"), false, "the hook would look under /srv/sandbox-home and run nothing: the turn-end event covers it");
+  assert.deepEqual(hooks.notRunning(), [...FOLLOW_UP_CODEX_EVENTS]);
+  await hooks.refresh("/srv/codex-home", USER_HOME);
+  assert.equal(hooks.hooksRun("/srv/codex-home"), true, "the same files, asked again once that HOME changes back");
+});

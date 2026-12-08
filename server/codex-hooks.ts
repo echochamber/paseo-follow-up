@@ -120,19 +120,23 @@ export class CodexHooks {
   /** Follow-up's hook events Codex won't run in any home asked about, for the checks step; empty until Codex has said. */
   notRunning(): string[] { return [...new Set([...this.homes.values()].flatMap(h => h.check?.notRunning ?? []))]; }
 
-  refresh(home = this.codexHome): Promise<void> {
+  /**
+   * `userHome`: the HOME Codex agents get (a HOME in Paseo's provider env for Codex), which the hook command's `$HOME`
+   * expands to. Where the script isn't under it, Follow-up's hooks count as not running, so the turn-end event covers them.
+   */
+  refresh(home = this.codexHome, userHome?: string): Promise<void> {
     const h = this.home(home);
-    h.running ??= this.ask(home, h).finally(() => { h.running = null; });
+    h.running ??= this.ask(home, h, userHome ?? this.d.home).finally(() => { h.running = null; });
     return h.running;
   }
 
-  private async ask(home: string, h: HomeCheck): Promise<void> {
-    const print = await fingerprint(home);
+  private async ask(home: string, h: HomeCheck, userHome: string | undefined): Promise<void> {
+    const print = `${await fingerprint(home)}|${userHome ?? ""}`;
     const now = (this.d.now ?? Date.now)();
     if (print === h.seen && (h.check || now - h.failedAt < CODEX_HOOKS_RETRY_MS)) return;
     try {
       const hooks = await (this.d.list ?? (codexHome => listCodexHooks({ codexHome })))(home);
-      h.check = hooks === null ? { stopRuns: true, notRunning: [] } : readCodexHooks(hooks, this.d.script, this.d.home);
+      h.check = hooks === null ? { stopRuns: true, notRunning: [] } : readCodexHooks(hooks, this.d.script, userHome);
       h.failedAt = 0;
     } catch {
       // Codex didn't answer: keep what it said last (or nothing: the hook is assumed to run) and ask again later.
