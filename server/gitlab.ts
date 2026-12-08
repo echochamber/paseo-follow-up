@@ -16,11 +16,11 @@ import type { Observation } from "./github";
  * or GITLAB_TOKEN with GITLAB_HOST); `FOLLOW_UP_GLAB_BIN` names another glab (the tests' fake).
  *
  * Cost (`gitlab-hot-reads-cost-two-calls`): the backoff is GitHub's (shared/poll.ts `dueForRead`). A due MR, hot or
- * not, is read alone first (one call). Its head pipeline's jobs are read again only while it runs or when it moved
- * (`pipelinePrint`: head, id, status), so a hot MR with nothing else changed costs two calls a tick. Approvals and
- * discussions are read again only when what tells of them on the MR moved (`notesPrint`: updated_at, head,
- * user_notes_count, merge status, blocking_discussions_resolved, state, target), on a fresh read (Refresh), or when the
- * last full read is FULL_READ_MS (10 min) old.
+ * not, costs the MR and its approvals (two calls: gitlab.com moves no MR field on an approval, checked live). Its head
+ * pipeline's jobs are read again only while it runs or when it moved (`pipelinePrint`: head, id, status); its
+ * discussions only while the last read had an unresolved one (a resolve moves no MR field either), when what tells of a
+ * new one moved (`notesPrint`: user_notes_count, updated_at, head, merge status, state, target), on a fresh read
+ * (Refresh), or when the last full read is FULL_READ_MS (10 min) old.
  *
  * Rate limits (HTTP 429, `gitlab-rate-limit-pauses-the-host`): like GitHub's out-of-budget, nothing more is read on that
  * host until the pause ends; each MR keeps its last snapshot and its last error (no new error, nothing blanked), and an
@@ -256,14 +256,21 @@ export class Gitlab {
       const jobsMoved = !keep || before!.pipe !== pipe || pipelineRunning(mr);
       const jobs = !jobsMoved ? { items: before!.jobs, whole: before!.jobsWhole }
         : pipelineId ? await this.pages(p.repo, gitlabProjectApi(p.repo, `/pipelines/${pipelineId}/jobs`)) : { items: [], whole: true };
+      // gitlab.com moves no MR field on an approval or a resolved thread (checked live, 12-08): approvals are read every
+      // time, discussions whenever the last read had an unresolved one (only then can a resolve change anything; a new
+      // thread moves user_notes_count).
+      const approvalsRead = this.call(p.repo, gitlabMrApi(p.repo, p.number, "/approvals")) as Promise<Node>;
       if (keep) {
-        if (!jobsMoved) this.stats.reused++;
-        this.full.set(p.key, { ...before!, pipe, jobs: jobs.items, jobsWhole: jobs.whole });
-        return { snapshot: parseMr(mr, { trunk: last!.snapshot!.trunk, approvals: before!.approvals, threads: before!.threads, jobs: jobs.items, whole: before!.whole && jobs.whole, observedAt: askedAt }), error: null };
+        const reread = before!.threads.length > 0;
+        const [approvals, discussions] = await Promise.all([approvalsRead, reread ? this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions")) : Promise.resolve(null)]);
+        const threads = discussions ? threadsOf(discussions.items, askedAt) : before!.threads;
+        const whole = discussions ? discussions.whole : before!.whole;
+        if (!jobsMoved && !reread) this.stats.reused++;
+        this.full.set(p.key, { ...before!, pipe, approvals, threads, whole, jobs: jobs.items, jobsWhole: jobs.whole });
+        return { snapshot: parseMr(mr, { trunk: last!.snapshot!.trunk, approvals, threads, jobs: jobs.items, whole: whole && jobs.whole, observedAt: askedAt }), error: null };
       }
       const [trunk, approvals, discussions] = await Promise.all([
-        this.trunk(p.repo), this.call(p.repo, gitlabMrApi(p.repo, p.number, "/approvals")) as Promise<Node>,
-        this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions")),
+        this.trunk(p.repo), approvalsRead, this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions")),
       ]);
       const threads = threadsOf(discussions.items, askedAt);
       this.full.set(p.key, { notes, pipe, at: this.now(), approvals, threads, whole: discussions.whole, jobs: jobs.items, jobsWhole: jobs.whole });

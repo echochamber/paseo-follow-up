@@ -3889,8 +3889,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    dynamic `import()` only when one is observed: nothing imports it statically, so a GitHub-only host never loads it and
    its cold start is unchanged. GitHub's off state, budget, Graphite and deploy check never apply to a GitLab PR, and
    none ships through Graphite (`viaGraphite`). Its reads back off like GitHub's (`dueForRead`; a hot MR with nothing
-   changed costs two calls a tick, the MR and its running pipeline's jobs, and approvals and discussions are read again
-   only when the MR's notesPrint moves, on Refresh, or every 10 min: `gitlab-hot-reads-cost-two-calls`) and a failed read never blanks a known MR. A 429 pauses that host like GitHub's out-of-budget
+   changed costs two calls a tick, the MR and its approvals; jobs only while the pipeline runs or moved; discussions while
+   one is unresolved, when notesPrint moves, on Refresh or every 10 min, so an approval or a resolve, which move no MR
+   field on gitlab.com, shows the next tick: `gitlab-hot-reads-cost-two-calls`) and a failed read never blanks a known MR. A 429 pauses that host like GitHub's out-of-budget
    (`gitlab-rate-limit-pauses-the-host`): last snapshot and last error kept, no read there until the pause ends (one
    minute, doubling to 15, no Retry-After from glab). Writes answer "isn't on GitLab yet" until they land.
    Guarded by `tests/gitlab.test.ts` (a fake glab, `FOLLOW_UP_GLAB_BIN`, over `tests/fixtures/glab/`).

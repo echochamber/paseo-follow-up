@@ -59,11 +59,10 @@ test("a settled merge request is read alone; only a change reads approvals, disc
   assert.equal(first, 5, "MR, project, approvals, discussions, jobs");
   now += 5 * 60_000; // inside FULL_READ_MS
   const again = await lab.observe([mr(18)], { background: true });
-  assert.equal(lab.stats.calls - first, 1, "the MR alone");
-  assert.equal(lab.stats.reused, 1);
+  assert.equal(lab.stats.calls - first, 3, "the MR, its approvals, and its discussions (it has an unresolved thread)");
   assert.equal(again.get(`${REPO}#18`)!.snapshot!.observedAt, new Date(now).toISOString());
   await lab.observe([mr(18)], { fresh: new Set([`${REPO}#18`]) });
-  assert.equal(lab.stats.calls - first, 1 + 4, "a fresh read reads everything (the project's branch is cached)");
+  assert.equal(lab.stats.calls - first, 3 + 4, "a fresh read reads everything (the project's branch is cached)");
   assert.match(await readFile(log, "utf8"), /^api --hostname gitlab\.acme\.dev projects\/platform%2Fweb%2Fapp\/merge_requests\/18$/m);
 });
 
@@ -83,46 +82,46 @@ test("a final merged MR isn't read again; a failure never blanks a known one; a 
   assert.match((await missing.observe([mr(18)])).get(`${REPO}#18`)!.error!, /glab isn't installed/);
 });
 
-test("gitlab-hot-reads-cost-two-calls: a hot MR with nothing changed costs the MR and its running pipeline's jobs", async t => {
+test("gitlab-hot-reads-cost-two-calls: a hot MR with nothing changed costs the MR and its approvals; approvals and resolves show the next tick", async t => {
   let now = clock;
   const dir = await tempDir(t, "fake-glab-");
   const log = join(dir, "calls.log"), fixture = join(dir, "mrs.json");
   const data = JSON.parse(await readFile(FIXTURE, "utf8"));
   const MR = "gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/18";
   const sha = data[MR].sha;
-  const save = (patch: Record<string, unknown> = {}, approvals?: Record<string, unknown>) => { Object.assign(data[MR], patch); if (approvals) data[`${MR}/approvals`] = approvals; return writeFile(fixture, JSON.stringify(data)); };
-  await save({ head_pipeline: { id: 701, sha, status: "running" }, detailed_merge_status: "not_approved", updated_at: "2026-01-02T10:00:00Z", user_notes_count: 2, blocking_discussions_resolved: false });
+  // gitlab.com moves no MR field on an approval or a resolve (checked live): the fixture moves none either.
+  const save = (patch: Record<string, unknown> = {}, parts: Record<string, unknown> = {}) => { Object.assign(data[MR], patch); for (const [k, v] of Object.entries(parts)) data[`${MR}/${k}`] = v; return writeFile(fixture, JSON.stringify(data)); };
+  await save({ head_pipeline: { id: 701, sha, status: "running" }, updated_at: "2026-01-02T10:00:00Z", user_notes_count: 2 }, { discussions: [] });
   const lab = new Gitlab(fake({ FAKE_GLAB_LOG: log, FAKE_GLAB_FIXTURE: fixture }), () => now);
-  const calls = async () => (await readFile(log, "utf8")).trim().split("\n").length;
+  const lines = async () => (await readFile(log, "utf8")).trim().split("\n");
   const key = `${REPO}#18`, hot = { background: true, hot: new Set([key]) };
+  const tick = async () => { const n = (await lines()).length; now += 15_000; const o = (await lab.observe([mr(18)], hot)).get(key)!; return { o, read: (await lines()).slice(n) }; };
   await lab.observe([mr(18)]);
-  let before = await calls();
-  for (let tick = 0; tick < 3; tick++) {
-    now += 15_000;
-    await lab.observe([mr(18)], hot);
-    assert.equal(await calls() - before, 2, "MR + jobs: approvals and discussions are kept"); before = await calls();
+  for (let i = 0; i < 3; i++) {
+    const { read } = await tick();
+    assert.equal(read.length, 3, "while the pipeline runs: MR, approvals, jobs");
+    assert.ok(!read.some(l => /discussions/.test(l)), "no unresolved thread: discussions are kept");
   }
-  assert.ok(!(await readFile(log, "utf8")).split("\n").slice(-6).some(l => /approvals|discussions/.test(l)));
-  // The pipeline ends: its jobs once more, then the MR alone.
   await save({ head_pipeline: { id: 701, sha, status: "failed" } });
-  now += 15_000; await lab.observe([mr(18)], hot);
-  assert.equal(await calls() - before, 2); before = await calls();
-  now += 15_000; const settled = await lab.observe([mr(18)], hot);
-  assert.equal(await calls() - before, 1, "nothing moved: the MR alone"); before = await calls();
-  assert.equal(settled.get(key)!.snapshot!.checksRunning, false);
-  // An approval that moves only the merge status: read in that same tick.
-  await save({ detailed_merge_status: "mergeable" }, { approved: true, approvals_required: 1, approvals_left: 0, approved_by: [{ user: { username: "invented-reviewer" } }] });
-  now += 15_000; const approved = await lab.observe([mr(18)], hot);
-  assert.equal(approved.get(key)!.snapshot!.reviewDecision, "APPROVED");
-  // A resolved thread that moves only blocking_discussions_resolved: also read in that tick.
-  data[`${MR}/discussions`] = []; await save({ blocking_discussions_resolved: true });
-  before = await calls(); now += 15_000; const resolved = await lab.observe([mr(18)], hot);
-  assert.deepEqual(resolved.get(key)!.snapshot!.threads, []);
-  assert.ok(await calls() - before >= 3, "approvals and discussions read again");
-  // The backstop: a full read at least every FULL_READ_MS, whatever the MR shows.
-  now += 15_000; await lab.observe([mr(18)], hot); before = await calls();
-  now += FULL_READ_MS; await lab.observe([mr(18)], hot);
-  assert.ok(await calls() - before >= 3, "the 10-minute full read");
+  assert.equal((await tick()).read.length, 3, "the pipeline ended: its jobs once more");
+  const settled = await tick();
+  assert.equal(settled.read.length, 2, "hot, nothing changed: the MR and its approvals");
+  assert.equal(settled.o.snapshot!.checksRunning, false);
+  // An approval that moves no MR field shows the next tick.
+  await save({}, { approvals: { approved: true, approvals_required: 1, approvals_left: 0, approved_by: [{ user: { username: "invented-reviewer" } }] } });
+  assert.equal((await tick()).o.snapshot!.reviewDecision, "APPROVED");
+  // A new thread moves user_notes_count: read the next tick.
+  const open = [{ id: "d-new", notes: [{ resolvable: true, resolved: false, created_at: "2026-01-02T11:00:00Z", updated_at: "2026-01-02T11:00:00Z", id: 950, body: "An invented note." }] }];
+  await save({ user_notes_count: 3 }, { discussions: open });
+  assert.equal((await tick()).o.snapshot!.threads.length, 1);
+  // While a thread is open its discussions are read each tick, so a resolve that moves no MR field shows the next one.
+  assert.ok((await tick()).read.some(l => /discussions/.test(l)));
+  await save({}, { discussions: [{ ...open[0], notes: [{ ...open[0].notes[0], resolved: true }] }] });
+  assert.deepEqual((await tick()).o.snapshot!.threads, []);
+  assert.equal((await tick()).read.length, 2, "resolved: back to two calls");
+  // The backstop: a full read at least every FULL_READ_MS.
+  now += FULL_READ_MS;
+  assert.ok((await tick()).read.some(l => /discussions/.test(l)), "the 10-minute full read");
 });
 
 test("gitlab-rate-limit-pauses-the-host: a 429 keeps every snapshot, pauses the host and backs off", async t => {

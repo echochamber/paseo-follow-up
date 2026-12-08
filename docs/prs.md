@@ -65,13 +65,14 @@ prints each page as its own array) and fills the same Snapshot GitHub's reader d
 | `failedChecks`, `otherFailedChecks`, `checksPending`, `checksRunning`, `checksSeen`, `checksHead` | the head pipeline's jobs: every failed or canceled job counts, an `allow_failure` one as optional; manual and skipped jobs are nothing reported; a pipeline on another commit is nothing reported on the head yet |
 | `mergeWhenReady` | `merge_when_pipeline_succeeds` / `auto_merge_enabled` |
 
-It backs off like GitHub's reader (`dueForRead`, merged and closed MRs aren't read again). A due MR, hot or not, is
-read alone first (`gitlab-hot-reads-cost-two-calls`): its head pipeline's jobs are read again only while the pipeline
-runs or when it moved (`pipelinePrint`: head, id, status), so a hot MR with nothing else changed costs two calls a tick
-(MR and jobs), not five. Approvals and discussions are read again only when what tells of them on the MR moved
-(`notesPrint`: updated_at, head, user_notes_count, `detailed_merge_status`, `blocking_discussions_resolved`, state,
-target; an approval or a resolved thread can move only the merge status or blocking_discussions_resolved, since system
-notes aren't user notes), on Refresh (a fresh read), or when the last full read is `FULL_READ_MS` (10 min) old.
+It backs off like GitHub's reader (`dueForRead`, merged and closed MRs aren't read again). A due MR, hot or not,
+costs the MR and its approvals (`gitlab-hot-reads-cost-two-calls`): two calls a tick when nothing else changed, not
+five. Approvals are read every time because gitlab.com moves no MR field on an approval (checked live; nor on a
+resolved thread). The head pipeline's jobs are read again only while the pipeline runs or when it moved
+(`pipelinePrint`: head, id, status). Discussions are read again while the last read had an unresolved one (only then can
+a resolve change anything), when what tells of a new one moved (`notesPrint`: user_notes_count, updated_at, head, merge
+status, state, target), on Refresh (a fresh read), or when the last full read is `FULL_READ_MS` (10 min) old. So an
+approval or a resolve shows at the next tick.
 A failed read keeps what is known; a 404 says the merge request is
 unavailable; no glab says so. A rate limit (HTTP 429, `gitlab-rate-limit-pauses-the-host`) pauses reads on that host,
 like GitHub's out-of-budget: each MR keeps its last snapshot and its last error (no new error), one never read
