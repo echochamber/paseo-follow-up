@@ -12,6 +12,7 @@ import { ResizableSplit } from "./split";
 import { RichText } from "./rich-text";
 import { useOpenLink } from "./open-link";
 import { PagedRows } from "./paged-list";
+import { useHoverWithin } from "./hover-within";
 import { numberOfKey } from "../shared/forge";
 import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prSeenRpc, setPrSectionsRpc } from "../shared/contracts";
 import {
@@ -472,6 +473,9 @@ function FailLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
 }
 
 function WideRow({ ctx, row, first, cols }: { ctx: RowCtx; row: Row; first: boolean; cols: Column[] }) {
+  // Invariant 287: the checkbox and the hover-only action are drawn while the pointer is anywhere in the row, its own
+  // controls included (a nested Pressable would end the row's own hover).
+  const hw = useHoverWithin();
   const { theme, now, inbox, selected, open } = ctx; const c = theme.colors;
   const p = row.pr; const on = selected.includes(row.key);
   const word = rowWord(ctx, row);
@@ -499,15 +503,15 @@ function WideRow({ ctx, row, first, cols }: { ctx: RowCtx; row: Row; first: bool
         <Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text><Text style={{ color: c.foregroundMuted }}>{" "}</Text><Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text>
       </Text>;
       case "updated": return <Text key={k} style={{ width: COL.updated, textAlign: "right", color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{age(p, now)}</Text>;
-      case "action": return <View key={k} style={{ width: COL.action, paddingLeft: 12, alignItems: "flex-end" }}><ActionCell ctx={ctx} row={row} show={row.restful || hovered(state)} /></View>;
+      case "action": return <View key={k} style={{ width: COL.action, paddingLeft: 12, alignItems: "flex-end" }}><ActionCell ctx={ctx} row={row} show={row.restful || hw.shown} /></View>;
       default: return null;
     }
   };
-  return <Pressable accessibilityRole="button" accessibilityLabel={rowLabel(row, now)} aria-selected={open === row.key} onPress={() => ctx.openRow(row.key)}
+  return <View {...hw.props}><Pressable accessibilityRole="button" accessibilityLabel={rowLabel(row, now)} aria-selected={open === row.key} onPress={() => ctx.openRow(row.key)}
     style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, minHeight: 48, paddingVertical: 6,
-      borderTopWidth: first ? 0 : 1, borderTopColor: withAlpha(c.border, 0.7), backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hovered(state) ? c.surface1 : "transparent" })}>
+      borderTopWidth: first ? 0 : 1, borderTopColor: withAlpha(c.border, 0.7), backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
     {state => <>
-      <View style={{ width: LEAD_W }}><Lead ctx={{ ...ctx, selecting: ctx.selecting || hovered(state) }} row={row} size={22} /></View>
+      <View style={{ width: LEAD_W }}><Lead ctx={{ ...ctx, selecting: ctx.selecting || hw.shown }} row={row} size={22} /></View>
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
         <Text numberOfLines={1} style={{ color: merged ? c.foregroundMuted : c.foreground, fontSize: 13, lineHeight: 18, fontWeight: row.unread ? "600" : "500" }}>{p.title}</Text>
         <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>
@@ -518,7 +522,7 @@ function WideRow({ ctx, row, first, cols }: { ctx: RowCtx; row: Row; first: bool
       </View>
       {cols.map(k => cell(k, state))}
     </>}
-  </Pressable>;
+  </Pressable></View>;
 }
 
 /**
@@ -550,21 +554,22 @@ function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
 
 function NarrowRow({ ctx, row, first }: { ctx: RowCtx; row: Row; first: boolean }) {
   const { theme, compact, open, selected } = ctx; const c = theme.colors;
+  const hw = useHoverWithin(!compact);
   const p = row.pr; const on = selected.includes(row.key);
   const merged = p.state === "MERGED";
-  return <Pressable accessibilityRole="button" accessibilityLabel={rowLabel(row, ctx.now)} aria-selected={open === row.key} onPress={() => ctx.openRow(row.key)}
+  return <View {...hw.props}><Pressable accessibilityRole="button" accessibilityLabel={rowLabel(row, ctx.now)} aria-selected={open === row.key} onPress={() => ctx.openRow(row.key)}
     style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: compact ? 12 : 10, paddingRight: compact ? 8 : 10, minHeight: compact ? 60 : 50, paddingVertical: compact ? 8 : 6,
-      borderTopWidth: first ? 0 : 1, borderTopColor: withAlpha(c.border, 0.7), backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hovered(state) ? c.surface1 : "transparent" })}>
+      borderTopWidth: first ? 0 : 1, borderTopColor: withAlpha(c.border, 0.7), backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
     {state => <>
-      <Lead ctx={{ ...ctx, selecting: ctx.selecting || (!compact && hovered(state)) }} row={row} size={compact ? 24 : 22} />
+      <Lead ctx={{ ...ctx, selecting: ctx.selecting || (!compact && hw.shown) }} row={row} size={compact ? 24 : 22} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text numberOfLines={1} style={{ color: merged ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: row.unread ? "600" : "500" }}>{p.title}</Text>
         <MetaLine ctx={ctx} row={row} />
         {ctx.outcomes[row.key]?.phase === "failed" && <FailLine ctx={ctx} row={row} />}
       </View>
-      <ActionCell ctx={ctx} row={row} show={row.restful || hovered(state) || compact} />
+      <ActionCell ctx={ctx} row={row} show={row.restful || hw.shown || compact} />
     </>}
-  </Pressable>;
+  </Pressable></View>;
 }
 
 function PhoneSection({ ctx, section }: { ctx: RowCtx; section: Section }) {
