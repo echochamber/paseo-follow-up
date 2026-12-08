@@ -91,3 +91,62 @@ test("no client module writes a whole map to one fixed browser-storage key", asy
   }
   assert.deepEqual(offenders, []);
 });
+
+test("the one-key map stays until every answer in it has its own key (a failed write loses nothing)", async () => {
+  const at = Date.now();
+  const legacy = { "wks_delta01/q-1": { choice: "A", at, error: "Offline" }, "wks_delta01/q-2": { choice: "B", at, error: "Offline" }, "wks_delta01/q-3": { choice: "C", at, error: "Offline" } };
+  const data: Mem = new Map([["follow-up:pending-answers", JSON.stringify(legacy)]]);
+  const store = fakeStorage(data);
+  // The second answer's write fails (a full storage).
+  (globalThis as { localStorage?: unknown }).localStorage = { ...store, get length() { return data.size; }, setItem: (k: string, v: string) => { if (k.endsWith("q-2")) throw new Error("full"); store.setItem(k, v); } };
+  try {
+    const copy = await loadCopy<Pending>("client/pending-answers.ts");
+    for (const q of ["q-1", "q-2", "q-3"]) assert.ok(copy.pendingAnswer("wks_delta01", q), `${q} is restored`);
+    assert.equal(data.has("follow-up:pending-answers"), true, "the old map is kept for the next load");
+  } finally { delete (globalThis as { localStorage?: unknown }).localStorage; }
+});
+
+test("a reload removes the kept answers it drops (expired, confirmed, unreadable) and keeps the rest", async () => {
+  const now = Date.now();
+  const data: Mem = new Map([
+    ["follow-up:pending-answer:wks_eps01/q-old", JSON.stringify({ choice: "A", at: now - 2 * 24 * 3_600_000, error: "Offline" })],
+    ["follow-up:pending-answer:wks_eps01/q-done", JSON.stringify({ choice: "B", at: now, confirmed: true })],
+    ["follow-up:pending-answer:wks_eps01/q-bad", "{not json"],
+    ["follow-up:pending-answer:wks_eps01/q-live", JSON.stringify({ choice: "C", at: now })],
+  ]);
+  (globalThis as { localStorage?: unknown }).localStorage = fakeStorage(data);
+  try {
+    const copy = await loadCopy<Pending>("client/pending-answers.ts");
+    assert.deepEqual([...data.keys()], ["follow-up:pending-answer:wks_eps01/q-live"]);
+    assert.equal(copy.pendingAnswer("wks_eps01", "q-live")?.choice, "C");
+  } finally { delete (globalThis as { localStorage?: unknown }).localStorage; }
+});
+
+test("a refused seed is rechecked: another copy's migration wins over the stale cache, a user write still lands", async () => {
+  type ViewStore = typeof import("../client/view-store");
+  const { documentSync } = await loadCopy<ViewStore>("client/view-store.ts");
+  let doc = { values: { migrated: false, entries: {} as Record<string, string> }, revision: "r1" };
+  let n = 1;
+  const settings = () => ({
+    status: "ready", values: doc.values, revision: doc.revision,
+    async save(values: typeof doc.values, revision: string) { if (revision !== doc.revision) return false; doc = { values, revision: `r${++n}` }; return true; },
+    async reload() { /* the fake's `current()` always reads the latest */ },
+  });
+  // Host A read the unmigrated document; before its seed lands, host B migrates it and the user picks a category there.
+  const hostA = documentSync(settings);
+  doc = { values: { migrated: true, entries: { "follow-up.settings.category": "reviewers" } }, revision: "r2" }; n = 2;
+  hostA.seed({ migrated: true, entries: { "follow-up.settings.category": "general", "follow-up.fold.quiet": "open" } });
+  await hostA.settled();
+  assert.deepEqual(doc.values.entries, { "follow-up.settings.category": "reviewers" }, "the stale seed doesn't undo host B's newer value");
+  assert.equal(hostA.backend.get("follow-up.settings.category"), "reviewers", "and host A reads the document's value");
+  hostA.backend.set("follow-up.settings.category", "sounds");
+  await hostA.settled();
+  assert.equal(doc.values.entries["follow-up.settings.category"], "sounds", "a user write overrides the document");
+
+  // Still unmigrated when the seed lands: the document's entries win over the cache, the cache fills the rest.
+  doc = { values: { migrated: false, entries: { "follow-up.fold.done": "closed" } }, revision: "r9" }; n = 9;
+  const hostC = documentSync(settings);
+  hostC.seed({ migrated: true, entries: { "follow-up.fold.done": "open", "follow-up.fold.quiet": "open" } });
+  await hostC.settled();
+  assert.deepEqual(doc.values, { migrated: true, entries: { "follow-up.fold.done": "closed", "follow-up.fold.quiet": "open" } });
+});

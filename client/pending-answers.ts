@@ -48,22 +48,35 @@ const storage = (): Store | null => { try { const s = (globalThis as { localStor
 function readKept(s: Store): Record<string, PendingAnswer> {
   const kept: Record<string, PendingAnswer> = {};
   const legacy = s.getItem(LEGACY_KEY);
+  let moved: Record<string, PendingAnswer> = {};
   if (legacy) {
-    try { for (const [k, p] of Object.entries(JSON.parse(legacy) as Record<string, PendingAnswer>)) { kept[k] = p; s.setItem(PREFIX + k, JSON.stringify(p)); } } catch { /* unreadable: nothing to move */ }
-    s.removeItem?.(LEGACY_KEY);
+    // The old map goes only once every answer in it is in its own key: a failed write keeps it for the next load.
+    let copied = true;
+    try { moved = JSON.parse(legacy) as Record<string, PendingAnswer>; } catch { moved = {}; }
+    for (const [k, p] of Object.entries(moved)) { try { s.setItem(PREFIX + k, JSON.stringify(p)); } catch { copied = false; } }
+    if (copied) s.removeItem?.(LEGACY_KEY);
   }
   for (let i = 0; i < (s.length ?? 0); i++) {
     const k = s.key?.(i); if (!k?.startsWith(PREFIX)) continue;
-    try { kept[k.slice(PREFIX.length)] = JSON.parse(s.getItem(k) ?? "") as PendingAnswer; } catch { /* unreadable: skipped */ }
+    try { kept[k.slice(PREFIX.length)] = JSON.parse(s.getItem(k) ?? "") as PendingAnswer; } catch { kept[k.slice(PREFIX.length)] = null as unknown as PendingAnswer; }
   }
+  // An answer the old map held but no key does (its write failed) is still restored from the map.
+  for (const [k, p] of Object.entries(moved)) if (!(k in kept)) kept[k] = p;
   return kept;
+}
+
+/** Removes the kept records `restore` dropped (expired, confirmed or unreadable), and only those. */
+function dropRejected(s: Store, kept: Record<string, PendingAnswer>, restored: Record<string, PendingAnswer>) {
+  for (const k of Object.keys(kept)) if (!(k in restored)) { try { s.removeItem?.(PREFIX + k); } catch { /* stays until the next load */ } }
 }
 
 let entries: Record<string, PendingAnswer> = (() => {
   try {
     const s = storage(); if (!s) return {};
     // A reload mid-send: an entry without a reply stays in flight for RELOAD_GRACE_MS (expireReloaded), then not sent.
-    return restore(readKept(s), Date.now());
+    const kept = readKept(s); const restored = restore(kept, Date.now());
+    dropRejected(s, kept, restored);
+    return restored;
   } catch { return {}; }
 })();
 

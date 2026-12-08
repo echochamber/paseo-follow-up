@@ -53,7 +53,7 @@ export function documentBackend(initial: ViewValues, persist: (values: ViewValue
  */
 export function documentSync(current: () => State) {
   /** Writes not yet seen in the document: the value, and the revision it was saved on once the save went through. */
-  const unsaved = new Map<string, { value: string; savedOn?: string }>();
+  const unsaved = new Map<string, { value: string; savedOn?: string; seed?: boolean }>();
   let saving: Promise<void> = Promise.resolve();
   const base = (): ViewValues => current().values ?? { migrated: false, entries: {} };
   const view = (): ViewValues => {
@@ -64,12 +64,19 @@ export function documentSync(current: () => State) {
     const b = base();
     return { ...b, entries: { ...b.entries, ...Object.fromEntries([...unsaved].map(([k, u]) => [k, u.value])) } };
   };
-  const save = (patch: { migrated?: boolean; entries: Record<string, string> }) => {
+  /** Drops a seeded value from the overlay once the document decides that key (a user write since stays). */
+  const unseed = (key: string) => { if (unsaved.get(key)?.seed) unsaved.delete(key); };
+  const save = (patch: { migrated?: boolean; entries: Record<string, string>; seed?: boolean }) => {
     saving = saving.then(async () => {
       for (let attempt = 0; attempt < 3; attempt++) {
         const s = current(); if (!s.save || s.revision == null) return;
         const b = s.values ?? { migrated: false, entries: {} };
-        const next = { ...b, ...(patch.migrated ? { migrated: true } : {}), entries: { ...b.entries, ...patch.entries } };
+        // A seed is rechecked on every attempt: once another copy migrated the document it is dropped, and the
+        // document's own entries win over the cache's (it may be newer). User writes are patches over the document.
+        if (patch.seed && b.migrated) { for (const k of Object.keys(patch.entries)) unseed(k); viewChanged(); return; }
+        const entries = patch.seed ? { ...patch.entries, ...b.entries } : { ...b.entries, ...patch.entries };
+        if (patch.seed) for (const k of Object.keys(b.entries)) unseed(k);
+        const next = { ...b, ...(patch.migrated ? { migrated: true } : {}), entries };
         if (await s.save(next, s.revision)) {
           for (const [k, v] of Object.entries(patch.entries)) { const u = unsaved.get(k); if (u?.value === v) u.savedOn = s.revision; }
           return;
@@ -86,7 +93,7 @@ export function documentSync(current: () => State) {
   return {
     backend,
     /** Seeding: the cache's keys and the migrated mark, saved over whatever the document holds by then. */
-    seed(values: ViewValues) { for (const [k, v] of Object.entries(values.entries)) unsaved.set(k, { value: v }); save({ migrated: values.migrated, entries: values.entries }); },
+    seed(values: ViewValues) { for (const [k, v] of Object.entries(values.entries)) if (!unsaved.has(k)) unsaved.set(k, { value: v, seed: true }); save({ migrated: values.migrated, entries: values.entries, seed: true }); },
     /** The document changed (a save, a reload, the other host's write): readers re-render. */
     refresh: () => viewChanged(),
     /** Resolves when every save so far has landed (tests). */
