@@ -244,6 +244,30 @@ test("What's new on a phone and on desktop: every version in one scroll, nothing
   }
   const { r } = await render(createElement(WhatsNewSheet, { open: true, name: "Follow-up", feed, releases: null, theme, compact: true, onClose: () => {} }));
   assert.equal(r!.root.findAll(n => n.props.accessibilityLabel === "Release notes on GitHub").length, 0, "no release pages known: no link");
+  assert.equal(r!.root.findAll(n => /full changelog on GitHub$/.test(String(n.props.accessibilityLabel))).length, 0, "nor a version's");
+});
+
+// every-version-links-its-full-changelog (invariant 313) and release-notes-show-their-bold (invariant 120): each
+// version ends in a link to its own GitHub release, and a link written in the notes opens where it points.
+test("What's new on a phone and on desktop: every version links its full changelog, and a written link opens", async () => {
+  const { WhatsNewSheet } = await import("../client/release-notes");
+  const { notesFeed, parseChangelog } = await import("../shared/changelog");
+  const log = parseChangelog("## 3.2.0 (2026-04-02)\n\nIntro, with the [guide](https://example.com/guide).\n\n- **New:** a thing.\n\n## 3.1.0 (2026-03-01)\n\n- See [the demo](https://example.com/demo).\n");
+  for (const compact of [true, false]) {
+    const opened: string[] = [];
+    const { r, error } = await render(createElement(WhatsNewSheet, { open: true, name: "Follow-up", feed: notesFeed(log, "3.2.0-rc.1"), releases: "https://github.com/example/app/releases", theme, compact, onClose: () => {}, openUrl: (u: string) => { opened.push(u); } }));
+    assert.equal(error, null, `crashed (${compact ? "phone" : "desktop"}): ${(error as Error)?.message}`);
+    // One node per control: the renderer lists a Pressable and the host views it renders under the same props.
+    const links = r!.root.findAll(n => /full changelog on GitHub$/.test(String(n.props.accessibilityLabel)) && typeof n.props.onPress === "function")
+      .filter((n, i, all) => all.findIndex(m => m.props.accessibilityLabel === n.props.accessibilityLabel) === i);
+    assert.deepEqual(links.map(n => n.props.accessibilityLabel), ["3.2.0-rc.1 full changelog on GitHub", "3.1.0 full changelog on GitHub"], "one per version, the running rc's own");
+    for (const l of links) await act(async () => { (l.props.onPress as () => void)(); });
+    const written = r!.root.findAll(n => n.type === "Text" && n.props.accessibilityRole === "link" && typeof n.props.onPress === "function")
+      .filter((n, i, all) => all.findIndex(m => m.props.children === n.props.children) === i);
+    assert.deepEqual(written.map(n => n.props.children), ["guide", "the demo"], "a link in an intro and in a bullet is a link");
+    for (const l of written) await act(async () => { (l.props.onPress as () => void)(); });
+    assert.deepEqual(opened, ["https://github.com/example/app/releases/tag/v3.2.0-rc.1", "https://github.com/example/app/releases/tag/v3.1.0", "https://example.com/guide", "https://example.com/demo"]);
+  }
 });
 
 // What an agent shows (docs/cards.md) on a phone: every block type at once, folded and open, its ⋯ menu, and the

@@ -7,7 +7,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { releaseNotesRpc, whatsNewSeenRpc } from "../shared/contracts";
-import { LAST_SEEN_KEY, deviceSeenFrom, inlineRuns, notesFeed, plainInline, whatsNew, type FeedNote, type InlineRun, type NoteBlock, type ReleaseNote, type ReleaseNotesView } from "../shared/changelog";
+import { LAST_SEEN_KEY, deviceSeenFrom, inlineRuns, notesFeed, plainInline, richRuns, versionReleaseUrl, whatsNew, type FeedNote, type InlineRun, type NoteBlock, type ReleaseNote, type ReleaseNotesView } from "../shared/changelog";
 import { deviceStorage, viewStatus } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
 import { Button, text, type Theme } from "./kit";
@@ -34,16 +34,26 @@ export function useReleaseNotes() {
 const fmtDate = (iso: string | null) => iso ? new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : null;
 
 
-/** A line's text with its bold runs semibold (the weight headings use), or the plain text when nothing is bold. */
-const inline = (line: string, runs?: InlineRun[]): ReactNode =>
-  runs ? runs.map((r, i) => r.bold ? <Text key={i} style={{ fontWeight: "600" }}>{r.text}</Text> : r.text) : line;
+/** The release pages and every link in the notes open through here: Follow-up's one link opener. */
+const openReleases = (url: string) => openLinkQuietly(url);
+
+/**
+ * A line's text with its bold runs semibold (the weight headings use) and its links live: underlined, read as links,
+ * opened in the browser on a tap (invariant 120: a link the notes are written with is a link on screen). The plain text
+ * when nothing is bold or linked.
+ */
+const inline = (line: string, runs: InlineRun[] | undefined, theme: Theme, openUrl: (url: string) => void): ReactNode =>
+  runs ? runs.map((r, i) => r.url
+    ? <Text key={i} accessibilityRole="link" accessibilityHint="Opens in your browser" onPress={() => openUrl(r.url!)}
+      style={{ color: theme.colors.foreground, textDecorationLine: "underline", ...(r.bold ? { fontWeight: "600" } : {}) }}>{r.text}</Text>
+    : r.bold ? <Text key={i} style={{ fontWeight: "600" }}>{r.text}</Text> : r.text) : line;
 
 /** One bullet: a small dot and its text. */
-function Bullet({ text: line, runs, theme, compact }: { text: string; runs?: InlineRun[]; theme: Theme; compact: boolean }) {
+function Bullet({ text: line, runs, theme, compact, openUrl }: { text: string; runs?: InlineRun[]; theme: Theme; compact: boolean; openUrl: (url: string) => void }) {
   const c = theme.colors; const t = text(c, compact);
   return <View style={{ flexDirection: "row", gap: 8 }}>
     <View style={{ width: 4, height: 4, borderRadius: 2, marginTop: compact ? 8 : 7, backgroundColor: c.foregroundMuted }} />
-    <Text style={[t.body, { flex: 1 }]}>{inline(line, runs)}</Text>
+    <Text style={[t.body, { flex: 1 }]}>{inline(line, runs, theme, openUrl)}</Text>
   </View>;
 }
 
@@ -81,7 +91,7 @@ function NoteImage({ block, theme, compact }: { block: Extract<NoteBlock, { kind
  * `---` rule (the credits) reads as a quiet footnote. Every bullet shows: only a caller that previews a version
  * (Settings' "What's in X", `max`) folds a long list behind "Show all N".
  */
-export function VersionNotes({ note, theme, compact = false, max = Infinity }: { note: ReleaseNote; theme: Theme; compact?: boolean; max?: number }) {
+export function VersionNotes({ note, theme, compact = false, max = Infinity, openUrl = openReleases }: { note: ReleaseNote; theme: Theme; compact?: boolean; max?: number; openUrl?: (url: string) => void }) {
   const c = theme.colors; const t = text(c, compact);
   const [all, setAll] = useState(false);
   // A preview (`max`) folds behind "Show all N", which opens pages, never every bullet (client/paged-list.tsx).
@@ -97,13 +107,13 @@ export function VersionNotes({ note, theme, compact = false, max = Infinity }: {
         // Section headings: body size, semibold (the label role), so in the feed the version number stays the strongest
         // line and a curated section's headings read as its parts, never as versions of their own.
         if (b.kind === "heading") return <Text key={i} accessibilityRole="header" style={[quiet ? [t.meta, { fontWeight: "600" }] : [t.label, { marginTop: i ? 12 : 0 }]]}>{b.text}</Text>;
-        if (b.kind === "text") return <Text key={i} style={[quiet ? t.meta : t.body]}>{inline(b.text, b.runs)}</Text>;
-        return <Bullet key={i} text={b.text} runs={b.runs} theme={theme} compact={compact} />;
+        if (b.kind === "text") return <Text key={i} style={[quiet ? t.meta : t.body]}>{inline(b.text, b.runs, theme, openUrl)}</Text>;
+        return <Bullet key={i} text={b.text} runs={b.runs} theme={theme} compact={compact} openUrl={openUrl} />;
       })}
     </View>;
   }
   return <View style={{ gap: 8 }}>
-    {page.shown.map((item, i) => { const runs = inlineRuns(item); return <Bullet key={i} text={plainInline(item)} runs={runs.some(r => r.bold) ? runs : undefined} theme={theme} compact={compact} />; })}
+    {page.shown.map((item, i) => { const runs = inlineRuns(item); return <Bullet key={i} text={plainInline(item)} runs={richRuns(runs) ? runs : undefined} theme={theme} compact={compact} openUrl={openUrl} />; })}
     {page.footer}
   </View>;
 }
@@ -127,15 +137,37 @@ function VersionHeader({ note, theme, compact }: { note: FeedNote; theme: Theme;
   </View>;
 }
 
+/** The words of every version's last line, the link to its GitHub release page. */
+export const FULL_CHANGELOG = "Full changelog";
+/**
+ * A version's last line: its full changelog on its GitHub release page (`versionReleaseUrl`), added for every version
+ * by the code, never written into CHANGELOG.md by hand (invariant 313, `every-version-links-its-full-changelog`).
+ * A quiet link in the notes' meta style with the open-in-browser glyph, so it reads as a way out, not as a change.
+ */
+function FullChangelogLink({ note, url, theme, compact, openUrl }: { note: FeedNote; url: string; theme: Theme; compact: boolean; openUrl: (url: string) => void }) {
+  const c = theme.colors; const t = text(c, compact);
+  return <Pressable accessibilityRole="link" accessibilityLabel={`${note.tag} full changelog on GitHub`} accessibilityHint="Opens in your browser"
+    hitSlop={compact ? 10 : 4} onPress={() => openUrl(url)} style={{ alignSelf: "flex-start", marginTop: 2 }}>
+    {state => <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <Text style={[t.meta, { color: state.pressed || (state as { hovered?: boolean }).hovered ? c.foreground : c.foregroundMuted, textDecorationLine: "underline" }]}>{FULL_CHANGELOG}</Text>
+      <Icon name="ExternalLink" size={12} color={c.foregroundMuted} />
+    </View>}
+  </Pressable>;
+}
+
 /** A version can carry tens of blocks and screenshots: a page of the feed holds a few versions. */
 export const VERSIONS_PER_PAGE = 5;
-/** Every version, newest first: each one's header and its notes, nothing folded, `VERSIONS_PER_PAGE` versions a page. */
-export function NotesFeed({ feed, theme, compact }: { feed: readonly FeedNote[]; theme: Theme; compact: boolean }) {
+/**
+ * Every version, newest first: each one's header, its notes and the link to its full changelog, nothing folded,
+ * `VERSIONS_PER_PAGE` versions a page.
+ */
+export function NotesFeed({ feed, theme, compact, releases = null, openUrl = openReleases }: { feed: readonly FeedNote[]; theme: Theme; compact: boolean; releases?: string | null; openUrl?: (url: string) => void }) {
   return <View style={{ gap: compact ? 32 : 36 }}>
-    <PagedRows items={feed} size={VERSIONS_PER_PAGE} theme={theme} compact={compact} noun="versions" row={n => <View key={n.version} style={{ gap: compact ? 14 : 16 }}>
+    <PagedRows items={feed} size={VERSIONS_PER_PAGE} theme={theme} compact={compact} noun="versions" row={n => { const url = versionReleaseUrl(releases, n.tag); return <View key={n.version} style={{ gap: compact ? 14 : 16 }}>
       <VersionHeader note={n} theme={theme} compact={compact} />
-      <VersionNotes note={n} theme={theme} compact={compact} />
-    </View>} />
+      <VersionNotes note={n} theme={theme} compact={compact} openUrl={openUrl} />
+      {url && <FullChangelogLink note={n} url={url} theme={theme} compact={compact} openUrl={openUrl} />}
+    </View>; }} />
   </View>;
 }
 
@@ -165,8 +197,6 @@ function NotesScroll({ theme, style, contentContainerStyle, children }: { theme:
  * `name`): "What's new in Follow-up". Exported for the tests.
  */
 export const notesTitle = (name: string) => `What's new in ${name}`;
-/** The release pages, from the header's open-in-browser icon: the one URL the notes open (a screenshot never does). */
-const openReleases = (url: string) => openLinkQuietly(url);
 
 /** The host sheet's own inset on the phone, so our body lines up with its title. */
 const SHEET_INSET = 24;
@@ -229,7 +259,7 @@ export function WhatsNewSheet({ open, name, feed, releases, theme, compact, onCl
   const dismiss = () => { if (viewing) closeViewer(); else onClose(); };
   const viewer = viewing && <ImageViewer image={viewing.image} onClose={closeViewer} />;
   const body = <ImageViewerContext.Provider value={(image, from) => setViewing({ image, from })}>
-    <NotesFeed feed={feed} theme={theme} compact={compact} />
+    <NotesFeed feed={feed} theme={theme} compact={compact} releases={releases} openUrl={openUrl} />
   </ImageViewerContext.Provider>;
   const title = notesTitle(name);
   // The viewer is a Modal of its own over the notes (FullWindow), so Esc and the dim close it first.
@@ -247,9 +277,14 @@ export function WhatsNewSheet({ open, name, feed, releases, theme, compact, onCl
   </Modal>;
 }
 
-/** Notes for versions out but not installed, from the updater's view when it has been read (never fetched for this). */
-function usePendingNotes(): readonly ReleaseNote[] {
-  return useQueryClient().getQueryData<{ pendingNotes?: ReleaseNote[] }>(updatesKey)?.pendingNotes ?? [];
+/**
+ * Notes for versions out but not installed, and the version on offer (its tag names an rc's release page), from the
+ * updater's view when it has been read (never fetched for this).
+ */
+function usePendingNotes(): { pending: readonly ReleaseNote[]; offered: string | null } {
+  const view = useQueryClient().getQueryData<{ pendingNotes?: ReleaseNote[]; phase?: { version?: string } }>(updatesKey);
+  const pending = view?.pendingNotes ?? [];
+  return { pending, offered: pending.length && typeof view?.phase?.version === "string" ? view.phase.version : null };
 }
 
 /**
@@ -280,7 +315,7 @@ export function WhatsNewGate({ surface, theme, compact }: { surface: string; the
   const onboarding = ob.isPending || !!ob.data?.show;
   const owner = useSyncExternalStore(subscribeClaim, claimVersion, claimVersion);
   const seen = useRpc(whatsNewSeenRpc); const cache = useQueryClient();
-  const pending = usePendingNotes();
+  const { pending, offered } = usePendingNotes();
   // Closed for one version: after a live update the new version's notes open again (invariant 198).
   const [closedFor, setClosedFor] = useState<string | null>(null);
   const view = query.data;
@@ -300,13 +335,13 @@ export function WhatsNewGate({ surface, theme, compact }: { surface: string; the
     deviceStorage.set(LAST_SEEN_KEY, view.version); setClosedFor(view.version);
     void seen({ version: view.version }).then(v => cache.setQueryData(releaseNotesKey, v), () => undefined);
   };
-  return <WhatsNewSheet open name={view.name} feed={notesFeed(view.notes, view.version, pending)} releases={view.releases} theme={theme} compact={compact} onClose={close} />;
+  return <WhatsNewSheet open name={view.name} feed={notesFeed(view.notes, view.version, pending, offered)} releases={view.releases} theme={theme} compact={compact} onClose={close} />;
 }
 
 /** What's new opened by hand (Home's version line, Settings → General): the same scroll, opened at the newest version. */
 export function ReleaseNotesSheet({ theme, compact, onClose }: { theme: Theme; compact: boolean; onClose: () => void }) {
   const view = useReleaseNotes().data;
-  const pending = usePendingNotes();
+  const { pending, offered } = usePendingNotes();
   if (!view) return null;
-  return <WhatsNewSheet open name={view.name} feed={notesFeed(view.notes, view.version, pending)} releases={view.releases} theme={theme} compact={compact} onClose={onClose} />;
+  return <WhatsNewSheet open name={view.name} feed={notesFeed(view.notes, view.version, pending, offered)} releases={view.releases} theme={theme} compact={compact} onClose={onClose} />;
 }
