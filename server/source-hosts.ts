@@ -10,6 +10,7 @@ import {
 import { childEnv, parseJsonReply, spawnJob, type AiJobs, type Runner } from "./ai-jobs";
 import { guardFor, refusedCalls, type ToolGrant } from "./job-guard";
 import { JsonFileStore } from "./json-file-store";
+import { cacheAge } from "../shared/cache-age";
 import type { UsageTrigger } from "../shared/usage-record";
 
 /**
@@ -97,7 +98,7 @@ export class AgentReader {
 
   /** The servers both CLIs list (Claude Code's first). Neither installed: none, not an error. */
   servers(fresh = false): Promise<FoundServer[]> {
-    if (this.found && !fresh && this.now() - this.found.at < SERVERS_TTL_MS) return Promise.resolve(this.found.servers);
+    if (this.found && !fresh && cacheAge(this.now(), this.found.at) < SERVERS_TTL_MS) return Promise.resolve(this.found.servers);
     return this.pendingServers ??= (async () => {
       const ask = async (command: string, args: string[], parse: (t: string) => FoundServer[]) => {
         try { return parse(await this.d.run(command, args, 30_000)); } catch (e) { if (missing(e)) return null; throw e; }
@@ -128,7 +129,7 @@ export class AgentReader {
     const servers = (await this.servers(opts.fresh)).filter(s => s.host === "claude" && s.state === "connected");
     const file = await this.d.store.read();
     const wanted = opts.list === "wanted" ? await this.d.wanted() : null;
-    const stale = (name: string) => { const l = file.servers[name]; return !l || (opts.list === "all" && opts.fresh && this.now() - Date.parse(l.at) > LIST_MAX_AGE_MS); };
+    const stale = (name: string) => { const l = file.servers[name]; return !l || (opts.list === "all" && opts.fresh && cacheAge(this.now(), Date.parse(l.at)) > LIST_MAX_AGE_MS); };
     const due = servers.filter(s => stale(s.name) && (!wanted || wanted.has(s.name)));
     if (due.length) await (this.listing ??= this.list(due.map(s => s.name), opts.trigger ?? (opts.list === "all" ? "developer" : "background")).finally(() => { this.listing = null; }));
     const now = await this.d.store.read();
@@ -162,7 +163,7 @@ export class AgentReader {
     const name = toolPrefix(server) + tool;
     const key = JSON.stringify([name, args]);
     const kept = this.reads.get(key);
-    if (kept && !opts.fresh && this.now() - kept.at < READ_REUSE_MS) return kept.text;
+    if (kept && !opts.fresh && cacheAge(this.now(), kept.at) < READ_REUSE_MS) return kept.text;
     const planned = [{ name, args }];
     const r = await this.turn({ name: "source-read", prompt: readPrompt(planned), system: READ_SYSTEM, grant: { ToolSearch: {}, [name]: {} }, servers: [server], maxTurns: 4,
       // The read's own bound plus the CLI's start and the tool search.
@@ -170,7 +171,7 @@ export class AgentReader {
     const [result] = plannedResults(r, planned);
     if (!result.ok) throw new Error(result.error);
     this.reads.set(key, { at: this.now(), text: result.text });
-    for (const [k, v] of this.reads) if (this.now() - v.at >= READ_REUSE_MS) this.reads.delete(k);
+    for (const [k, v] of this.reads) if (cacheAge(this.now(), v.at) >= READ_REUSE_MS) this.reads.delete(k);
     return result.text;
   }
 

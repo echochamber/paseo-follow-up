@@ -78,12 +78,15 @@ export function listingPrompt(servers: readonly string[]): string {
   ].join("\n");
 }
 
+/** A listing turn's reply: tools per turn (LIST_BATCH servers) and inputs per tool. Not a workspace's size: an MCP server's own. */
+export const LISTED_TOOLS_MAX = 600;
+export const LISTED_INPUTS_MAX = 80;
 export const listingReplySchema = z.object({
   tools: z.array(z.object({
     name: z.string().min(1).max(200),
     description: z.string().max(2000).catch(""),
-    inputs: z.array(z.object({ name: z.string().min(1).max(100), type: z.string().nullable().catch(null), required: z.boolean().catch(false) })).max(80).catch([]),
-  })).max(600),
+    inputs: z.array(z.object({ name: z.string().min(1).max(100), type: z.string().nullable().catch(null), required: z.boolean().catch(false) })).max(LISTED_INPUTS_MAX).catch([]),
+  })).max(LISTED_TOOLS_MAX),
 });
 export type ListingReply = z.infer<typeof listingReplySchema>;
 
