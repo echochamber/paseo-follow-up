@@ -187,10 +187,16 @@ try {
     const present = await view.isVisible().catch(() => false);
     return { sidebarView: present, listed: present ? await listedIn(view) : null };
   };
+  // Opens a workspace by its title in whatever sidebar shows; when that sidebar doesn't list it (the sidebar view lists
+  // only one host's Follow-up workspaces), it goes to the workspace's route and says so.
   const openSidebarTitle = async title => {
     const view = page.getByTestId("plugin-sidebar-view").first();
     const scope = (await view.isVisible().catch(() => false)) ? view : page;
-    await scope.getByText(title).first().click({ timeout: 15_000 }); await settle(5000);
+    const row = scope.getByText(title).first();
+    if (await row.isVisible().catch(() => false)) { await row.click({ timeout: 15_000 }); await settle(5000); return { via: "sidebar" }; }
+    const ws = Object.values(hosts).flatMap(h => h.workspaces.map(w => ({ ...w, serverId: h.serverId }))).find(w => w.title === title);
+    await page.goto(`${ORIGIN}/h/${ws.serverId}/workspace/${ws.workspaceId}`); await settle(6000);
+    return { via: "route (not in the sidebar)" };
   };
   const openSidePanel = async () => {
     await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
@@ -215,7 +221,7 @@ try {
     // 2. The "Follow-up: Needs you" sidebar view.
     await step("2-sidebar-view", "Sidebar view picker → Follow-up: Needs you, on Home (host A)", async () => { const picked = await pickSidebarView(); await goHome(hosts.a.serverId); return { ...picked, ...(await viewList()) }; });
     // 3. A host-B workspace from the sidebar view, then its Follow-up side panel.
-    await step("3a-host-b-workspace", `Host B's "${bTitle}" opened from the sidebar view`, async () => { await openSidebarTitle(bTitle); return { onHostB: page.url().includes(hosts.b.serverId) }; });
+    await step("3a-host-b-workspace", `Host B's "${bTitle}" opened from the sidebar view`, async () => ({ ...(await openSidebarTitle(bTitle)), onHostB: page.url().includes(hosts.b.serverId) }));
     await step("3b-host-b-panel", `Follow-up side panel on host B's "${bTitle}"`, async () => { const r = await openSidePanel(); const panelText = (await page.locator("text=/Needs you|Default for new accounts|Only mentions/").allInnerTexts().catch(() => [])).slice(0, 6); return { ...r, onHostB: page.url().includes(hosts.b.serverId), panelText }; });
     // 4. Answer B's question from where it shows; read back from both hosts' plugin-data.
     await step("4-answer-host-b", "Answer host B's Q1 (Only mentions) from the UI", async () => {
@@ -249,7 +255,7 @@ try {
     await step("6a-home", `Follow-up Home on host ${fu.name}'s route (the only host with Follow-up)`, async () => { await goHome(fu.serverId); return await homeList(); });
     if (mode === "b") await step("6a2-home-host-a-route", "Follow-up Home on host A's route (A has no Follow-up)", async () => { await goHome(hosts.a.serverId); return await homeList(); });
     await step("6b-sidebar-view", "Sidebar view picker → Follow-up: Needs you", async () => { const picked = await pickSidebarView(); await goHome(fu.serverId); return { ...picked, ...(await viewList()) }; });
-    await step("6c-host-b-workspace", `Host B's "${bTitle}" workspace`, async () => { await openSidebarTitle(bTitle); return { onHostB: page.url().includes(hosts.b.serverId) }; });
+    await step("6c-host-b-workspace", `Host B's "${bTitle}" workspace`, async () => ({ ...(await openSidebarTitle(bTitle)), onHostB: page.url().includes(hosts.b.serverId) }));
     await step("6d-host-b-panel", `Follow-up side panel on host B's "${bTitle}"`, async () => ({ ...(await openSidePanel()), onHostB: page.url().includes(hosts.b.serverId) }));
   }
   summary.consoleErrorCount = consoleErrors.length;
