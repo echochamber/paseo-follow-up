@@ -12,7 +12,10 @@ import { View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
-import { answerQuestionRpc, questionActionRpc } from "../shared/contracts";
+import { answerQuestionRpc } from "../shared/contracts";
+import { READ_FAILED, READ_WORD } from "../shared/read";
+import { useReadAnswer } from "./your-questions";
+import { pushToast } from "./toast-store";
 import { CHIP_HEIGHT, CHIP_LABEL_MAX, CHIP_ROW_GAP, CHIP_SLOP_DOWN, chipLineTop, chipSpoken, chipsSig, fitChips, type RowChip, type RowChips } from "../shared/row-chips";
 import { questionPeekId } from "../shared/peek";
 import { usePeekClose, usePeekOpen, type PeekQuestion } from "./turn-view";
@@ -66,7 +69,7 @@ const pickWords = (c: Extract<RowChip, { kind: "pick" }>) => `${c.letter} · ${c
 export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) => void) {
   const toast = useToast();
   const answer = useRpc(answerQuestionRpc);
-  const questionAction = useRpc(questionActionRpc);
+  const readAnswer = useReadAnswer();
   const self = useRef<(s: ChipRow, chip: RowChip) => void>(() => undefined);
   const act = useCallback((s: ChipRow, chip: RowChip) => {
     const r = s.chips; if (!r) return;
@@ -77,18 +80,16 @@ export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) =
     const undone = () => setHeld(k, null);
     const sent = (what: string) => { setHeld(k, { what, state: "sent", undo: undone }); setTimeout(() => { if (held.get(k)?.state === "sent") undone(); }, SENT_HOLD_MS); };
     let id: number | null = null;
-    // Every chip that changes something is held the same way: the row says what goes and offers Undo where the chips
-    // were, and nothing leaves until the toast's window ends. Read too, so its row doesn't slide away under the pointer.
+    // Read (invariant 281, a-read-only-item-has-one-read): the row leaves on the click, never held. An agent's update
+    // is its sign-off (the inbox store's own patch); an unread answer is read in the context store before the request.
+    // A refusal brings the row back with a toast. 2026-12-08, the developer: "instantly disappear when clicked on".
     if (chip.kind === "signoff") {
-      // Read (invariant 281): an agent's update is its sign-off; an unread answer is its Done (read, kept in history).
-      const run = r.target.kind === "agent" && inbox ? (agentId => () => inbox.signOff([agentId]))(r.target.agentId)
-        : r.target.kind === "answer" ? (id => async () => { await questionAction({ id, action: "done" }); })(r.target.requestId) : null;
-      if (!run) return;
-      id = runUndoable("Marking read", { label: "Read", toast, run, success: null, failure: "Couldn't mark it read", inPlace: true,
-        onSuccess: () => sent("Marked read"), onError: e => setHeld(k, { what: "Read", state: "failed", reason: errorText(e), undo: undone, retry: () => { undone(); self.current(s, chip); } }) }, undone, `chip:${s.key}`);
-      setHeld(k, { what: "Read", state: "holding", undo: () => { if (id !== null) dismissToast(id); undone(); } });
+      if (r.target.kind === "agent" && inbox) void inbox.signOff([r.target.agentId]).catch(e => pushToast("error", `${READ_FAILED}: ${errorText(e)}`));
+      else if (r.target.kind === "answer") readAnswer(r.target.requestId);
       return;
     }
+    // Every other chip that changes something is held: the row says what goes and offers Undo where the chips were,
+    // and nothing leaves until the toast's window ends.
     if (r.target.kind !== "question") { open(s); return; }
     const t = r.target;
     const choice = chip.kind === "pick" ? chip.letter : TASK_DONE.letter;
@@ -105,7 +106,7 @@ export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) =
       reconcile: () => { setHeld(k, null); toast.show(`${t.questionId} was already answered elsewhere. Nothing was sent.`, { variant: "info" }); },
     }, undone, `chip:${s.key}`);
     setHeld(k, { what, state: "holding", undo: () => { if (id !== null) dismissToast(id); undone(); } });
-  }, [inbox, open, toast, answer, questionAction]);
+  }, [inbox, open, toast, answer, readAnswer]);
   self.current = act;
   return act;
 }
@@ -257,7 +258,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
           </>
           : <>
             <Icon name={chip.kind === "done" ? "Check" : chip.kind === "signoff" ? "CheckCheck" : "ExternalLink"} size={size} color={action ? c.foreground : c.foregroundMuted} />
-            <Text numberOfLines={1} style={{ color: link ? c.foregroundMuted : c.foreground, fontSize: size, fontWeight: action ? "500" : "400" }}>{chip.kind === "done" ? "Done" : chip.kind === "signoff" ? "Read" : chip.label}</Text>
+            <Text numberOfLines={1} style={{ color: link ? c.foregroundMuted : c.foreground, fontSize: size, fontWeight: action ? "500" : "400" }}>{chip.kind === "done" ? "Done" : chip.kind === "signoff" ? READ_WORD : chip.label}</Text>
           </>}
       </Pressable>;
       // A wrapped line starts where the fit says (the last option keeps Read company), not where flex happens to break.
