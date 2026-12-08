@@ -1,0 +1,146 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  SECTION_IDS, SECTION_NAV, batchOf, batchPlan, buildInbox, checksGlyph, columnsFor, countLine, mergeGlyph, nounShort, paneFacts, reviewGlyph, rowLabel, sectionOf,
+  type InboxPr, type SectionId,
+} from "../shared/pr-inbox";
+
+// Invented data only: people, repositories, numbers and titles are made up.
+const NOW = Date.parse("2026-03-10T12:00:00Z");
+const H = 3_600_000;
+const ME = ["kai-dev"];
+
+function pr(o: Partial<InboxPr> & { number: number }): InboxPr {
+  return {
+    repo: "example/app", title: `Change ${o.number}`, url: `https://github.com/example/app/pull/${o.number}`,
+    author: { login: "kai-dev", name: "Kai Doe" }, state: "OPEN", draft: false,
+    baseRef: "main", headRef: `branch-${o.number}`, headSha: `sha${o.number}`,
+    pushedAt: NOW - 5 * H, updatedAt: NOW - 3 * H, additions: 10, deletions: 2, files: 1,
+    threads: { resolved: 0, total: 0, fromOthers: false }, reviewers: [], requested: null, yourReview: null,
+    decision: "required", checks: { state: "passed", passed: 3, failed: 0, running: 0, failedNames: [] },
+    mergeable: "clean", canMerge: true, autoMerge: false, inQueue: false,
+    ...o,
+  };
+}
+
+const someone = { login: "rin-q", name: "Rin Quill" };
+const grid: InboxPr[] = [];
+for (const mine of [true, false]) for (const draft of [false, true]) for (const decision of ["approved", "changes", "required", "none"] as const)
+  for (const checks of ["passed", "failed", "running", "none"] as const) for (const mergeable of ["clean", "conflicts", "behind", "blocked"] as const)
+    for (const requested of [null, "you", "@example/web"]) for (const reviewed of [false, true]) {
+      const n = 100 + grid.length;
+      grid.push(pr({ number: n, author: mine ? { login: "kai-dev", name: "Kai Doe" } : someone, draft, decision, mergeable, requested,
+        checks: { state: checks, passed: 1, failed: checks === "failed" ? 1 : 0, running: checks === "running" ? 1 : 0, failedNames: checks === "failed" ? ["unit"] : [] },
+        reviewers: requested ? [{ login: "kai-dev", state: "waiting" }] : [], yourReview: reviewed ? { state: "commented", at: NOW - H } : null,
+        threads: { resolved: n % 3, total: n % 4, fromOthers: n % 2 === 0 } }));
+    }
+
+test("a-pr-sits-in-one-section: every open PR is in at most one built-in section, and All lists each once", () => {
+  const inbox = buildInbox({ prs: grid, logins: ME, now: NOW });
+  const seen = new Map<string, SectionId>();
+  for (const s of inbox.sections) {
+    if (!SECTION_IDS.includes(s.id as SectionId)) continue;
+    for (const r of s.rows) {
+      assert.ok(!seen.has(r.key), `${r.key} is in ${seen.get(r.key)} and ${s.id}`);
+      seen.set(r.key, s.id as SectionId);
+    }
+  }
+  // Every PR of the developer's own is somewhere; someone else's only when it asks for the developer.
+  for (const p of grid.filter(p => p.author.login === "kai-dev")) assert.ok(seen.has(`${p.repo}#${p.number}`), `#${p.number} of the developer's own is in no section`);
+  const all = inbox.sections.find(s => s.id === "all")!;
+  assert.equal(new Set(all.rows.map(r => r.key)).size, all.rows.length, "All lists each open PR once");
+  assert.equal(all.count, [...seen.keys()].filter(k => inbox.rows.get(k)!.pr.state === "OPEN").length);
+});
+
+test("a stack sits whole in its lowest open PR's section, base first, and each row keeps its own word", () => {
+  const base = pr({ number: 2141, decision: "approved", headRef: "a" });
+  const mid = pr({ number: 2142, decision: "approved", baseRef: "a", headRef: "b" });
+  const top = pr({ number: 2143, decision: "required", baseRef: "b", headRef: "c" });
+  const inbox = buildInbox({ prs: [top, base, mid], logins: ME, now: NOW });
+  const ready = inbox.sections.find(s => s.id === "ready")!;
+  assert.deepEqual(ready.rows.map(r => r.pr.number), [2141, 2142, 2143]);
+  assert.equal(ready.rows[1]!.word.text, "Ready · after #2141");
+  assert.deepEqual(ready.rows[2]!.stack, { at: 3, of: 3, id: "example/app#2141" });
+  assert.equal(ready.rows[1]!.primary?.label, "Merge 2", "Merge names its scope");
+});
+
+test("a section's columns drop the ones no row fills (Needs your review has no Stack column)", () => {
+  const inbox = buildInbox({ prs: [pr({ number: 7, author: someone, requested: "you", reviewers: [{ login: "kai-dev", state: "waiting" }] }), pr({ number: 8, author: someone, requested: "you" })], logins: ME, now: NOW });
+  const review = inbox.sections.find(s => s.id === "review")!;
+  const cols = columnsFor(review.rows);
+  assert.ok(!cols.includes("stack"), "no PR in the section is stacked");
+  assert.ok(!cols.includes("threads"), "no PR in the section has threads");
+  assert.ok(cols.includes("reviewers"));
+  assert.ok(cols.includes("title") && cols.includes("status") && cols.includes("updated"), "title, status and updated always show");
+  const stacked = buildInbox({ prs: [pr({ number: 1, headRef: "x" }), pr({ number: 2, baseRef: "x", headRef: "y" })], logins: ME, now: NOW });
+  assert.ok(columnsFor(stacked.all).includes("stack"));
+});
+
+test("each status glyph has its words, and the row label and the pane use the same words", () => {
+  const p = pr({ number: 9, decision: "approved", mergeable: "conflicts", checks: { state: "failed", passed: 2, failed: 1, running: 0, failedNames: ["lint"] } });
+  const inbox = buildInbox({ prs: [p], logins: ME, now: NOW });
+  const row = inbox.rows.get("example/app#9")!;
+  const glyphs = [checksGlyph(p), reviewGlyph(p), mergeGlyph(p)];
+  for (const g of glyphs) assert.ok(g.words.length > 3, `${g.kind} has words`);
+  const label = rowLabel(row, NOW);
+  for (const g of glyphs) assert.ok(label.includes(g.words), `row label says "${g.words}"`);
+  const facts = paneFacts(p);
+  assert.deepEqual(facts.map(f => f.words), glyphs.map(g => g.words), "the pane reads the glyphs' own words");
+});
+
+test("the section nav never needs to cut a name", () => {
+  for (const id of [...SECTION_IDS, "all"] as const) assert.ok(SECTION_NAV[id].length <= 18, `${id}: "${SECTION_NAV[id]}" is too long for the 200 px column`);
+  const line = countLine(buildInbox({ prs: grid, logins: ME, now: NOW }).sections);
+  assert.ok(line.every(l => !l.text.includes("…")));
+});
+
+test("the batch bar counts what each action applies to and names what it refuses", () => {
+  const base = pr({ number: 31, decision: "approved", headRef: "a" });
+  const top = pr({ number: 32, decision: "approved", baseRef: "a", headRef: "b" });
+  const theirs = pr({ number: 33, author: someone, requested: "you" });
+  const failing = pr({ number: 34, checks: { state: "failed", passed: 0, failed: 1, running: 0, failedNames: ["unit"] } });
+  const inbox = buildInbox({ prs: [base, top, theirs, failing], logins: ME, now: NOW });
+  const bar = batchOf(["example/app#32", "example/app#33", "example/app#34"], inbox);
+  const merge = bar.find(b => b.action === "merge")!;
+  assert.deepEqual(merge.keys, ["example/app#32"]);
+  assert.deepEqual(merge.first, ["example/app#31"], "a selected PR's unselected parent merges first");
+  assert.equal(merge.label, "Merge 2");
+  assert.ok(merge.refused.some(r => r.key === "example/app#33" && /someone else/.test(r.why)), "no Merge on someone else's PR");
+  assert.ok(merge.refused.some(r => r.key === "example/app#34" && /checks failed/.test(r.why)));
+  assert.deepEqual(bar.find(b => b.action === "approve")?.keys, ["example/app#33"]);
+});
+
+test("a batch plan pins each approval to the head the row showed and orders merges base first", () => {
+  const base = pr({ number: 41, decision: "approved", headRef: "a", headSha: "aaa111" });
+  const top = pr({ number: 42, decision: "approved", baseRef: "a", headRef: "b", headSha: "bbb222" });
+  const theirs = pr({ number: 43, author: someone, requested: "you", headSha: "ccc333" });
+  const inbox = buildInbox({ prs: [top, base, theirs], logins: ME, now: NOW });
+  const approve = batchPlan("approve", ["example/app#43"], inbox);
+  assert.deepEqual(approve.runs, [{ key: "example/app#43", head: "ccc333" }]);
+  const merge = batchPlan("merge", ["example/app#42"], inbox);
+  assert.deepEqual(merge.runs.map(r => r.key), ["example/app#41", "example/app#42"]);
+  const refused = batchPlan("approve", ["example/app#41", "example/app#99"], inbox);
+  assert.deepEqual(refused.runs, []);
+  assert.deepEqual(refused.refused.map(r => r.key), ["example/app#41", "example/app#99"]);
+});
+
+test("sections follow the design's order of what a PR needs", () => {
+  const S = (o: Partial<InboxPr>) => sectionOf(pr({ number: 1, ...o }), ME, NOW);
+  assert.equal(S({ author: someone, requested: "you" }), "review");
+  assert.equal(S({ author: someone, requested: "you", yourReview: { state: "approved", at: NOW } }), "author", "reviewed since the push: waits on its author");
+  assert.equal(S({ decision: "changes" }), "returned");
+  assert.equal(S({ decision: "approved" }), "ready");
+  assert.equal(S({ decision: "approved", canMerge: false, reviewers: [{ login: "rin-q", state: "approved" }] }), "waiting", "a PR the developer can't merge never reads Ready");
+  assert.equal(S({}), "noreviewers");
+  assert.equal(S({ reviewers: [{ login: "rin-q", state: "waiting" }] }), "waiting");
+  assert.equal(S({ draft: true }), "drafts");
+  assert.equal(S({ autoMerge: true }), "merging");
+  assert.equal(S({ state: "MERGED", mergedAt: NOW - H }), "merging");
+  assert.equal(S({ state: "MERGED", mergedAt: NOW - 30 * H }), null);
+});
+
+test("the short noun follows changeNoun", () => {
+  assert.equal(nounShort(["example/app"]), "PRs");
+  assert.equal(nounShort(["gitlab.acme.dev/team/app"]), "MRs");
+  assert.equal(nounShort([]), "PRs");
+});
