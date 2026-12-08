@@ -203,6 +203,8 @@ test("daemon-clients: the local credential is read at each connect, in Paseo's s
     await writeFile(join(dir, "local-credential"), `${TOKEN}\n`);
     assert.equal(localCredential(), undefined, "another port");
     await writeFile(join(dir, "paseo.pid"), JSON.stringify({ listen: "6767" }));
+    assert.equal(localCredential(), undefined, "Paseo writes TCP as host:port, so a bare number is a relative socket's name");
+    await writeFile(join(dir, "paseo.pid"), JSON.stringify({ listen: "127.0.0.1:6767" }));
     assert.equal(localCredential(), TOKEN);
     await writeFile(join(dir, "local-credential"), "not-a-token\n");
     assert.equal(localCredential(), undefined, "malformed token");

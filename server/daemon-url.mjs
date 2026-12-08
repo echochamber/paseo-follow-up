@@ -70,6 +70,8 @@ function boundSocket(listen) {
 function covers(listen, dialled) {
   const socket = boundSocket(listen);
   if (socket || dialled.socketPath) return Boolean(socket && dialled.socketPath && dialledSocket(dialled) === socket);
+  // Paseo's lock writes TCP as host:port; a bare listen there is a relative socket's name, never a port.
+  if (!listen.includes(":")) return false;
   const b = tcpTarget(endpointFromListen(listen, homedir())), d = tcpTarget(dialled);
   return Boolean(b && d && b.port === d.port && (b.host === d.host || COVERS[b.host]?.includes(d.host)));
 }

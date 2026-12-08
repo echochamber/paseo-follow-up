@@ -3774,8 +3774,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    numeric host in the same family: itself, or `0.0.0.0` for `127.0.0.1` and `::` for `::1` (no hostname, no
    cross-family); ports compare by value (ws's default is 80; `wss` never matches). A socket matches only the absolute
    path the lock records, taken literally, and only when the path `ws` dials (it re-parses the URL, the dialled `~`
-   expanded to the user's home) is that path. A changed `daemon.listen`, a blank, relative or missing lock, or a
-   `PASEO_DAEMON_URL` elsewhere gets no token. Paseo rewrites the token at every start and deletes it at stop, and
+   expanded to the user's home) is that path. A changed `daemon.listen`, a blank, relative or missing lock, a bare
+   number (Paseo writes TCP as host:port, so that's a relative socket's name) or a `PASEO_DAEMON_URL` elsewhere gets
+   no token. Paseo rewrites the token at every start and deletes it at stop, and
    each connect re-reads it, so the next connection picks up a rotated token; a token that is stale while Paseo runs
    (an old file restored) shadows the legacy file until the file changes or Paseo restarts. The watchdog's job carries
    the home and passwords (`auth`), never the token. Guarded by `tests/daemon-clients.test.ts` (the hello the worker,

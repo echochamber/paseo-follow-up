@@ -1,1 +1,1 @@
-- Follow-up connects to a Paseo that has a password set, with nothing extra to configure, when Paseo listens on a numeric address or a socket path. For a host name such as localhost, set the password in PASEO_PASSWORD or PASEO_PASSWORD_FILE.
+- Follow-up connects to a Paseo that has a password set, with nothing to configure, when Paseo listens on a numeric address or a socket path. For a host name such as localhost, set PASEO_PASSWORD or PASEO_PASSWORD_FILE.
