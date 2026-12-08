@@ -1,24 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pageOffered } from "../shared/pr-inbox";
+import { bundleStores, settle } from "./client-stores";
 
 // A host with nothing the page lists (no GitHub sign-in; GitLab isn't listed yet) is never offered the page: no sidebar
 // row and no ⌘K item, and both wait for the worker's answer, so a GitLab-only host never sees an empty page offered.
-test("the Pull requests page is offered only once the host is found to have something to list", async () => {
+test("the Pull requests page is offered only once the host is found to have something to list", { timeout: 60_000 }, async () => {
   assert.equal(pageOffered({ listable: false }), false);
   assert.equal(pageOffered({}), true, "unknown is listable (invariant 7)");
   assert.equal(pageOffered(null), true);
 
-  const entry = await import("../client/prs-entry");
+  const entry = await bundleStores();
   let answer: { listable?: boolean } = { listable: false };
   const added: string[] = [];
   const client = {
     addSidebarHeaderItem: (item: { id: string }) => { added.push(item.id); return () => { added.splice(added.indexOf(item.id), 1); }; },
     rpc: async () => answer,
-  } as unknown as Parameters<typeof entry.contributePrsRow>[0];
+  };
   assert.equal(entry.prsEntryShown(true), false, "before the worker answers, nothing is offered");
-  const stop = entry.contributePrsRow(client, () => undefined);
-  await new Promise(r => setTimeout(r, 0));
+  const stop = entry.contributePrsRow(client as never, (() => undefined) as never);
+  await settle();
   assert.equal(entry.prsOffered(), false);
   assert.deepEqual(added, [], "no sidebar row on a host with nothing to list");
   assert.equal(entry.prsEntryShown(true), false, "no ⌘K item either");
