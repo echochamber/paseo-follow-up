@@ -29,7 +29,7 @@ import { ValueFeed, WorkspacesFeed } from "./server/feeds";
 import { ContextRequests, contextRecipient, questionRecipient } from "./server/context-requests";
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, needsSource, type ContextVia } from "./shared/catch-up";
-import { briefPane, buildHome, raisedLeads } from "./shared/home";
+import { briefPane, buildHome, lastWorkdayEnd, raisedLeads } from "./shared/home";
 import { dailyBrief } from "./shared/daily-brief";
 import { workspaceNow } from "./shared/now";
 import { needsYou } from "./shared/attention";
@@ -96,6 +96,10 @@ import { ourSendCanceled } from "./shared/status";
 import { updateObligation } from "./server/obligations";
 import { Inbox, INBOX_WRITE_MS, type GuardPause } from "./server/inbox";
 import { BriefTimeline } from "./server/brief-timeline";
+import { DailyMessages, DailyMessageStore, DayTimeline, type MessageGround } from "./server/daily-message";
+import { ASK_CANDIDATES_MAX, DAY_CARD_KIND, DAY_CARD_VERSION, askReplySchema, chatLabel, daySignal } from "./shared/daily-message";
+import { sinceBlock } from "./shared/brief-since";
+import { zoned } from "./shared/linear-queue";
 import { daemonDirectory, guardPath } from "./server/inbox-directory";
 import { fileSources } from "./server/inbox-classifier";
 import { daemonReopenGap, onBeforeSend, onDaemonReconnect, REOPEN_GAP_MS } from "./server/daemon";
@@ -145,7 +149,7 @@ import { jobAgentRunner, type JobPaseo } from "./server/job-agent";
 import { AiJobs } from "./server/ai-jobs";
 import { USAGE_FILE } from "./server/usage-record";
 import { turnCause, turnRow } from "./server/turn-usage";
-import { liveRankSources, Ranker, RANKER_ROLE_DEFAULT } from "./server/ranker";
+import { liveRankSources, Ranker, RANKER_ROLE_DEFAULT, SourceOffError } from "./server/ranker";
 import { MorningBrief, MorningBriefStore, mcpproxyChat } from "./server/morning-brief";
 import { matchPlan } from "./shared/morning-brief";
 import { askSource } from "./server/ask";
@@ -156,7 +160,7 @@ import type { SourcesChange } from "./shared/brief-sources";
 import { featureOffMessage } from "./shared/features.mjs";
 import { heardWords, nobodyNeeds } from "./shared/nobody";
 import { COMPASS } from "./shared/compass";
-import { liveRun, sourceDirectory } from "./server/source-tools";
+import { liveRun, NoSourceError, sourceDirectory } from "./server/source-tools";
 import { AgentReader, SourceToolsStore } from "./server/source-hosts";
 import { AboutService, AboutStore, liveSources, rootHistory, type AboutContext } from "./server/about";
 import { LinkedService, LinkedStore, liveLinkedSources, type LinkResult } from "./server/linked";
@@ -402,14 +406,29 @@ export default function contribute(server: PluginServerContext) {
   });
   // Discovery already reads agent metadata. Its updates are the retry signal, including idle agents reloaded
   // without a turn. No per-agent observer, poll or timeline read is added.
-  gateway.directory.onAgentsChanged = () => { void briefTimeline.changed(); };
+  // The day's chat card in the Overseer's chat (server/daily-message.ts DayTimeline): the same rule, its own pending card.
+  const dailyMessageStore = new DailyMessageStore(directory);
+  let dailyMessages: DailyMessages | null = null;
+  const dayTimeline = new DayTimeline({
+    overseer: async () => (await overseer?.state())?.agentId ?? null,
+    loaded: id => isLoaded(gateway.directory.cached(id))
+      ? withDaemon(async client => (await client.fetchAgent(id))?.agent ?? null)
+      : Promise.resolve(null),
+    append: async (agentId, card) => {
+      if (!api) throw new Error("The plugin session isn't ready");
+      await api.agents.ref(agentId).timeline.append({ type: "plugin", id: `day:${card.day}`, kind: DAY_CARD_KIND, version: DAY_CARD_VERSION, data: card });
+    },
+    today: async () => zoned(Date.now(), (await briefClock()).timeZone).day,
+    enabled: async () => (await inboxSettings()).enable_chat_cards !== false,
+  });
+  gateway.directory.onAgentsChanged = () => { void briefTimeline.changed(); void dayTimeline.changed(); };
   let catalogKicked = false;
   const seen = (paseo: PaseoApi) => {
     api = paseo;
     // The first Paseo handle: read the provider catalog once in the background, so a helper left on its default runs
     // on a provider Paseo has from its first job (runnableRole), without any RPC waiting on it.
     if (!catalogKicked) { catalogKicked = true; queueMicrotask(() => void providerCatalog.read().catch(() => undefined)); }
-    void briefTimeline.changed();
+    void briefTimeline.changed(); void dayTimeline.changed();
   };
   const needsYouPath = (agentId: string) => join(directory, "hook-state", `needs-you-${agentId}.json`);
   const trackedMain = async (agentId: string) => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.mainAgentId === agentId) ?? null;
@@ -630,13 +649,18 @@ export default function contribute(server: PluginServerContext) {
     if (ranker) void ranker.tick().catch(() => undefined);
     // The Morning brief's sweep, once a workday at its time (the-brief-has-one-timer: this loop, no timer of its own).
     // Compass off (invariant 242): none of the three runs, so nothing is read and no model is called.
+    // The morning round (a-morning-is-one-read): the sweep, the sources check, Compass's read and the daily message's
+    // chat read start together, so the agent reader gathers them into one turn; the message is built once they're back.
+    const round: Promise<unknown>[] = [];
     if (await gate("compass:read")) {
-      if (linearQueue) void linearQueue.tick().catch(() => undefined);
+      if (linearQueue) round.push(linearQueue.tick().catch(() => undefined));
       // The brief's sources: the host is asked again once a workday after the sweep time (same loop, same rule).
-      if (briefSources) void briefSources.tick().catch(() => undefined);
+      if (briefSources) round.push(briefSources.tick().catch(() => undefined));
       // Compass's morning read: once a workday after the sweep time (same loop, same rule). It brings this week's plan too.
-      if (compass) void compass.tick().catch(() => undefined);
+      if (compass) round.push(compass.tick().catch(() => undefined));
     }
+    // The day's message: once a workday after the same time, with or without sources (zero sources: no reads, no model).
+    if (dailyMessages) void dailyMessages.tick(round).catch(() => undefined);
     // Wake-ups, the Overseer's status and the directory's titles move with this tick; the feeds diff, so a quiet tick
     // pushes nothing.
     feeds.inbox(); feeds.home();
@@ -1647,6 +1671,14 @@ export default function contribute(server: PluginServerContext) {
     return { meetings, meetingsAt: kept?.at ?? null, timeZone: clock.timeZone,
       brief: dailyBrief({ model, pane: briefPane({ model, rows: list.rows, tracked, now, raised }), alerts: home, nobody: queue?.needs ?? [], meetings, now, timeZone: clock.timeZone }) };
   });
+  // The daily message (invariant 316): the file the row, the card and daily_message read; opened marks it host-wide.
+  handle(rpc.dailyMessageRpc, async () => {
+    await requireReady();
+    const [file, clock] = await Promise.all([dailyMessageStore.read(), briefClock()]);
+    return { message: file.message, signal: daySignal(file.message, file.seenAt, Date.now(), clock.timeZone), seenAt: file.seenAt, timeZone: clock.timeZone, running: !!dailyMessages?.isRunning(), lastRegenAt: file.lastRegenAt };
+  });
+  handle(rpc.dailyMessageSeenRpc, async () => { await requireReady(); return dailyMessages!.seen(); });
+  handle(rpc.regenerateDayRpc, async (_input, context) => { await requireReady(); return dailyMessages!.regenerate(actorOf(context).kind === "agent" ? "agent" : "developer"); });
   handle(rpc.contextListRpc, async ({ workspaceId, state, query }) => {
     const all = await contextRequests.list(workspaceId ? { workspaceId } : {});
     return { requests: state || query ? questionHistory(all, { filter: state, query }).reverse() : all };
@@ -2130,6 +2162,61 @@ export default function contribute(server: PluginServerContext) {
     // Plans come from Compass on arrival: this week's plan, its title read at once.
     onPlan: found => morningBrief!.recordPlan(found),
     onChange: () => { ranker?.markDue(); feeds.home(); }, log: line => console.warn(line),
+  });
+  // The daily message (server/daily-message.ts, docs/morning-brief.md#the-daily-message): the Overseer's page for today,
+  // built from what the worker already holds; the chat read and its one fast-model call only when chat is on. A job,
+  // never an Overseer turn (the-day-never-wakes-the-overseer); the card reaches its chat only while it is loaded.
+  const dayGround = async (now: number): Promise<MessageGround> => {
+    const [state, list, paseoList, priorities, settings, context, queue, kept, clock] = await Promise.all([store.snapshot(), inbox.list(), paseoWorkspaces(), priorityStore.read(), inboxSettings(),
+      contextRequests.list(), nobodyOnIt().catch(() => undefined), ranker?.calendarToday(now).catch(() => null) ?? Promise.resolve(null), briefClock()]);
+    const tracked = state.workspaces.filter(w => w.enable_tracking);
+    const home = await homeAlerts().catch(() => []);
+    const raised = raisedLeads(home, queue?.needs ?? []);
+    const model = buildHome({ rows: list.rows, tracked, paseo: paseoList, now, sort: (settings as { home_sort?: SortMode }).home_sort, priorities, questions: context, raised: raised.length });
+    const since = lastWorkdayEnd(now);
+    const merged = tracked.flatMap(w => w.prs.flatMap(p => p.snapshot?.state === "MERGED" && p.snapshot.mergedAt && Date.parse(p.snapshot.mergedAt) >= since
+      ? [{ title: p.snapshot.title, number: p.number, repo: p.repo, url: p.snapshot.url, at: p.snapshot.mergedAt }] : []));
+    const signed = list.rows.filter(r => r.signedOffAt && Date.parse(r.signedOffAt) >= since);
+    const sources: string[] = []; const errors: string[] = [];
+    // Since yesterday's Linear lines: the brief's own Since block (the queue's changes, what Compass heard).
+    let linear: MessageGround["linear"] = [];
+    if (linearQueue && await gate("compass:show")) {
+      const view = await linearQueue.view({});
+      if (view.status.sweptAt) {
+        const heard = compass ? await compass.since(view.since).catch(() => null) : null;
+        linear = sinceBlock({ since: view.since, changes: view.changes, counts: view.counts, compass: heard }, now, clock.timeZone, new Set((queue?.needs ?? []).map(n => n.key))).lines;
+        if (view.status.last?.ok && zoned(Date.parse(view.status.sweptAt), clock.timeZone).day === zoned(now, clock.timeZone).day) sources.push("Linear");
+      }
+    }
+    // Review requests: Follow-up's in-process GitHub reads (no model), gated like the ranker's.
+    const reviews = await rankSources.github().then(r => { sources.push("GitHub"); return r; }, e => { if (!(e instanceof SourceOffError)) errors.push(`GitHub: ${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 120)}`); return []; });
+    if (kept) sources.push("Calendar");
+    return { linear, merged, reviews, cleared: { line: signed.length ? `${signed.length} cleared on their own` : null, titles: signed.map(r => r.title).filter(Boolean).slice(0, 3) as string[] },
+      needs: model.groups.find(g => g.id === "needs")?.items ?? [], nobody: queue?.needs ?? [], meetings: kept?.events ?? null, sources, readAt: sources.length ? new Date(now).toISOString() : null, errors };
+  };
+  dailyMessages = new DailyMessages({
+    store: dailyMessageStore, clock: briefClock, sweepAt: async () => (await morningBrief!.settings()).sweepAt, ground: dayGround,
+    chat: async since => {
+      // Chat off or unset (nothing-runs-unset): no read, so no model call either.
+      if (!await gate("compass:inputs")) return null;
+      const tool = await sourceDirectory().tool("chat", "messages").catch(() => null);
+      if (!tool) return null;
+      try {
+        const messages = await rankSources.slack(since);
+        return { label: chatLabel(tool.slice(0, tool.indexOf(":"))), candidates: messages.slice(0, ASK_CANDIDATES_MAX).map((m, i) => ({ id: `c${i + 1}`, where: m.where, who: m.who, text: m.text, at: m.at, url: null })) };
+      } catch (e) { if (e instanceof SourceOffError || e instanceof NoSourceError) return null; throw e; }
+    },
+    pick: async (prompt, system, trigger) => {
+      const r = await agentSettings.role("about");
+      const out = await aiJobs.run({ name: "day-asks", outside: true, provider: r.provider, model: r.model ?? undefined, thinking: null, prompt, system, schema: askReplySchema, maxPromptChars: 30_000, maxOutputChars: 8_000, timeoutMs: 90_000, trigger: trigger === "morning" ? "background" : trigger });
+      if (!out.ok) throw new Error(out.error);
+      return out.value;
+    },
+    // Regenerate reads the sources again: the sweep goes out beside the chat read (one reader turn).
+    again: () => [(async () => { if (linearQueue && await gate("compass:read")) await linearQueue.sweep("manual"); })().catch(() => undefined)],
+    tight: () => !governor.allowsBackground(),
+    onNewDay: m => { void briefClock().then(c => dayTimeline.sink(m, c.timeZone)).catch(() => undefined); },
+    onChange: () => feeds.home(), log: line => console.warn(line),
   });
   // Settings → Compass and `compass`: every priority input in one view (one-place-for-priority-inputs): the Compass
   // sources, the built-in and mcpproxy inputs, this week's plan, and the brief's clock.

@@ -103,6 +103,9 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   // Catch up's deck; Your questions and More context (ask, read, act); the asked agent answers with context_reply
   { name: "catch_up_deck", rpc: "follow.catch-up-deck", kind: "read", input: none },
   { name: "daily_brief", rpc: "follow.daily-brief", kind: "read", input: none },
+  // The daily message (invariant 316): daily_message reads the same file the row, the card and the message draw.
+  { name: "daily_message", rpc: "follow.daily-message", kind: "read", input: none },
+  { name: "regenerate_day", rpc: "follow.regenerate-day", kind: "planned", before: { rpc: "follow.daily-message" }, input: z.strictObject({ ...confirm }), toRpc: () => ({}) },
   // Questions still asking in full; settled ones (answers up to 4000 characters, read or not) as the newest few and a count:
   // 30 days of unread answers would run past TOOL_BUDGET. state=open narrows to the unread ones, and offset/limit pages them.
   { name: "context_requests", rpc: "follow.context-list", kind: "read", input: z.strictObject({ workspaceId: id.optional(), state: z.enum(["all", "open", "tasks"]).optional(), query: z.string().max(200).optional(), ...pageInput }), toRpc: ({ offset: _o, limit: _l, ...a }) => a,
@@ -341,7 +344,11 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.dispatch-actions": { tools: ["dispatch_actions"], note: "Settings → New work's Actions list: every action in New's order, shown or hidden; the Morning brief's Since lines show the first two." },
   "follow.set-dispatch-actions": { tools: ["set_dispatch_actions"], note: "Settings → New work's move, show/hide, reset, delete and reset-all, the same changes set_dispatch_actions makes." },
   "follow.linear-queue": { tools: ["linear_queue"], note: "The brief's Since block, the queue screen and its raised Needs-you items. Only the developer's brief pane passes open (it marks the read \"since\" stands on), so linear_queue never moves it." },
-  "follow.sweep-queue": { tools: ["sweep_queue"], note: "The queue screen's Sweep now." },
+  "follow.sweep-queue": { tools: ["sweep_queue", "regenerate_day"], note: "The queue screen's Sweep now; Regenerate reads the queue again too." },
+  // The daily message: read it, Regenerate it (each action item's Open a workspace is dispatch).
+  "follow.daily-message": { tools: ["daily_message", "dispatch"] },
+  "follow.regenerate-day": { tools: ["regenerate_day"] },
+  "follow.daily-message-seen": { exempt: "Marks that the developer opened today's message (the Overseer row's dot). It is their view state: an agent reading daily_message hasn't seen it for them." },
   // The peek (client/turn-view.tsx): read-only, draws what an agent's chat already shows.
   "follow.agent-commands": { exempt: "The reply box's `/` list reads an agent's own slash commands; it changes nothing. An agent has its own commands in its session." },
   "follow.agent-tree": { exempt: "The new workspace view's Agents tree: an agent's subagents by Paseo's parentAgentId, read from the directory snapshot; it changes nothing. Agents read the same parent links with Paseo's list_agents tool." },

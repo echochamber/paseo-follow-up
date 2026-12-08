@@ -259,7 +259,9 @@ test("Dispatch off: nothing starts, nothing is read, a queued dispatch waits; on
 
 test("Compass off: the worker's loop, inputs, notes and Nobody's-on-it rows all ask the switch", async () => {
   const server = await src("index.server.ts");
-  assert.match(server, /if \(await gate\("compass:read"\)\) \{\n\s+if \(linearQueue\) void linearQueue\.tick\(\)/, "the 15 s loop starts no read");
+  assert.match(server, /if \(await gate\("compass:read"\)\) \{\n\s+if \(linearQueue\) round\.push\(linearQueue\.tick\(\)/, "the 15 s loop starts no read");
+  // The day's message builds without sources; its chat read (and so its model call) asks the switch first.
+  assert.match(server, /chat: async since => \{\n(.*\n)?\s+if \(!await gate\("compass:inputs"\)\) return null;/, "the daily message reads no chat");
   assert.match(server, /gate: async id => await gate\("compass:inputs"\) \? briefSources!\.gate\(id\) : \{ on: false \}/, "AI priority reads no input");
   assert.match(server, /if \(!await gate\("compass:show"\)\) return undefined;\n\s+const q = await linearQueue\?\.needs\(\)/, "no Nobody's-on-it row");
   assert.match(server, /check: !!check && await gate\("compass:read"\)/, "opening Settings asks mcpproxy nothing");

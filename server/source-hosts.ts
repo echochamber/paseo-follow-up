@@ -32,6 +32,10 @@ export type CliRun = (command: string, args: string[], timeoutMs: number) => Pro
 
 /** A background read of the same call within this reuses its result (the ranker's hourly run reads the morning's). */
 export const READ_REUSE_MS = 3 * 60 * 60_000;
+/** Reads asked within this of the first one gather into one reader turn (a-morning-is-one-read). */
+export const ROUND_GATHER_MS = 300;
+type GatheredRead = { key: string; server: string; name: string; args: Record<string, unknown>; timeoutMs: number; trigger: UsageTrigger; result: Promise<string>;
+  resolve: (text: string) => void; reject: (e: Error) => void };
 /** Which servers not listed yet get a listing turn: none (viewing), the ones turned on, or all (Check sources again). */
 export type ListScope = "none" | "wanted" | "all";
 /** A server the CLI lists whose tools no turn has looked at yet: its health is the CLI's, and turning it on lists it. */
@@ -81,6 +85,8 @@ export type AgentReaderDeps = {
   /** Claude Code's config folder (tool results it keeps on disk are removed after each turn). */
   claudeConfigDir?: string;
   now?: () => number;
+  /** The gather window (tests: 0 or a few ms). Default ROUND_GATHER_MS. */
+  gatherMs?: number;
 };
 
 const missing = (e: unknown) => (e as { code?: unknown })?.code === "ENOENT";
@@ -159,6 +165,10 @@ export class AgentReader {
   /**
    * One read: `tool` of `server` with exactly `args`, its result from the event stream. A background caller reuses
    * the same call's result for READ_REUSE_MS; `fresh` (a Retry, the developer's own read) never does.
+   *
+   * A morning is one read (invariant 317, a-morning-is-one-read): reads asked within ROUND_GATHER_MS of each other
+   * gather into ONE `source-read` turn (the morning round's Linear pages, chat, calendar and Compass reads together);
+   * each caller still gets its own call's result. The same call asked twice in a round is made once.
    */
   async read(server: string, tool: string, args: Record<string, unknown>, opts: { reason: string; timeoutMs: number; fresh?: boolean; trigger?: UsageTrigger }): Promise<string> {
     if (isWriteShaped(tool)) throw new Error(`${tool} changes things, so Follow-up never calls it.`);
@@ -169,15 +179,44 @@ export class AgentReader {
     const key = JSON.stringify([name, args]);
     const kept = this.reads.get(key);
     if (kept && !opts.fresh && cacheAge(this.now(), kept.at) < READ_REUSE_MS) return kept.text;
-    const planned = [{ name, args }];
-    const r = await this.turn({ name: "source-read", prompt: readPrompt(planned), system: READ_SYSTEM, grant: { ToolSearch: {}, [name]: {} }, servers: [server], maxTurns: 4,
-      // The read's own bound plus the CLI's start and the tool search.
-      timeoutMs: opts.timeoutMs + 60_000, trigger: opts.trigger ?? "background", maxOutputChars: 8 * 1024 * 1024 });
-    const [result] = plannedResults(r, planned);
-    if (!result.ok) throw new Error(result.error);
-    this.reads.set(key, { at: this.now(), text: result.text });
-    for (const [k, v] of this.reads) if (cacheAge(this.now(), v.at) >= READ_REUSE_MS) this.reads.delete(k);
-    return result.text;
+    const joined = this.round?.calls.find(c => c.key === key);
+    // A call already in this round (not run yet) is the same read, fresh or not.
+    if (joined) return joined.result;
+    const round = this.round ??= this.openRound();
+    let settle!: { resolve: (t: string) => void; reject: (e: Error) => void };
+    const result = new Promise<string>((resolve, reject) => { settle = { resolve, reject }; });
+    round.calls.push({ key, server, name, args, timeoutMs: opts.timeoutMs, trigger: opts.trigger ?? "background", result, ...settle });
+    return result;
+  }
+
+  private round: { calls: GatheredRead[] } | null = null;
+  private openRound(): { calls: GatheredRead[] } {
+    const round = { calls: [] as GatheredRead[] };
+    setTimeout(() => { if (this.round === round) this.round = null; void this.runRound(round.calls); }, this.d.gatherMs ?? ROUND_GATHER_MS);
+    return round;
+  }
+  private async runRound(calls: GatheredRead[]): Promise<void> {
+    const planned = calls.map(c => ({ name: c.name, args: c.args }));
+    // The developer's own read in the round makes the turn theirs in the usage record.
+    const trigger = calls.find(c => c.trigger !== "background")?.trigger ?? "background";
+    try {
+      const r = await this.turn({ name: "source-read", prompt: readPrompt(planned), system: READ_SYSTEM, grant: Object.fromEntries([["ToolSearch", {}], ...calls.map(c => [c.name, {}])]),
+        servers: [...new Set(calls.map(c => c.server))], maxTurns: calls.length + 3,
+        // The longest read's own bound plus the CLI's start and the tool search; each further call adds a little.
+        timeoutMs: Math.max(...calls.map(c => c.timeoutMs)) + 60_000 + (calls.length - 1) * 10_000, trigger, maxOutputChars: Math.min(32, 8 * calls.length) * 1024 * 1024 });
+      const results = plannedResults(r, planned);
+      const at = this.now();
+      calls.forEach((c, i) => {
+        const res = results[i];
+        if (!res.ok) return c.reject(new Error(res.error));
+        this.reads.set(c.key, { at, text: res.text });
+        c.resolve(res.text);
+      });
+      for (const [k, v] of this.reads) if (cacheAge(this.now(), v.at) >= READ_REUSE_MS) this.reads.delete(k);
+    } catch (e) {
+      const error = e instanceof Error ? e : new Error(String(e));
+      for (const c of calls) c.reject(error);
+    }
   }
 
   /** User-scoped servers' entries from Claude Code's own file, passed with --mcp-config (claude.ai connectors need none). */

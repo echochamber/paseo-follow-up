@@ -13,6 +13,8 @@ import { AiJobs } from "../server/ai-jobs";
 import { BriefSources } from "../server/brief-sources";
 import { MorningBriefStore } from "../server/morning-brief";
 import { GRANT_ENV } from "../server/job-guard";
+import { LinearQueue, LinearQueueStore } from "../server/linear-queue";
+import { BRIEF_SETTINGS_DEFAULT, clockFor } from "../shared/linear-queue";
 
 // sources-need-no-proxy: a host without mcpproxy reads through the developer's own agent CLI. Every server name, tool
 // and reply below is invented; the stream's shape is Claude Code 2.1's `--output-format stream-json --verbose`.
@@ -119,9 +121,11 @@ const CHAT_TOOLS = [
 ];
 
 /** Writes a fake `claude` that answers listing and read turns, and records each run's argv, env grant and cwd. */
-async function fakeClaude(dir: string): Promise<{ command: string; runs: () => Promise<{ argv: string[]; grant: string; cwd: string }[]> }> {
+const CAL = "claude.ai Ovenbird Calendar";
+const CAL_TOOLS = [{ name: "list_events", inputs: ["timeMin", "timeMax", "timeZone"] }];
+async function fakeClaude(dir: string, calendar = false): Promise<{ command: string; runs: () => Promise<{ argv: string[]; grant: string; cwd: string }[]> }> {
   const log = join(dir, "runs.jsonl");
-  const tools = { [ISSUES]: ISSUE_TOOLS, [CHAT]: CHAT_TOOLS };
+  const tools = { [ISSUES]: ISSUE_TOOLS, [CHAT]: CHAT_TOOLS, ...(calendar ? { [CAL]: CAL_TOOLS } : {}) };
   const script = `#!${process.execPath}
 const fs = require("node:fs");
 const argv = process.argv.slice(2);
@@ -157,22 +161,22 @@ let input = ""; process.stdin.on("data", d => input += d); process.stdin.on("end
   return { command, runs: async () => (await readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean).map(l => JSON.parse(l)) };
 }
 
-async function agentHost(t: test.TestContext, o: { on?: string[]; mcpproxy?: boolean; codexOnly?: boolean; wanted?: () => Promise<ReadonlySet<string>> } = {}) {
+async function agentHost(t: test.TestContext, o: { on?: string[]; mcpproxy?: boolean; codexOnly?: boolean; calendar?: boolean; wanted?: () => Promise<ReadonlySet<string>> } = {}) {
   const dir = await tempDir(t, "source-hosts-");
-  const fake = await fakeClaude(dir);
+  const fake = await fakeClaude(dir, o.calendar);
   const enoent = () => Object.assign(new Error("spawn ENOENT"), { code: "ENOENT" });
   const cli: string[][] = [];
   const run = async (command: string, args: string[]) => {
     cli.push([command, ...args]);
     if (command === "mcpproxy") { if (o.mcpproxy) return args[0] === "tools" ? "[]" : "[]"; throw enoent(); }
-    if (command === fake.command && args[0] === "mcp" && !o.codexOnly) return LIST;
+    if (command === fake.command && args[0] === "mcp" && !o.codexOnly) return o.calendar ? `${LIST}\n${CAL}: https://mcp.example.com/cal - ✔ Connected` : LIST;
     if (command === "codex") { if (o.codexOnly) return JSON.stringify([{ name: "acme-cx", enabled: true }]); throw enoent(); }
     throw enoent();
   };
   const on = new Set(o.on ?? []);
   const store = testStore(SourceToolsStore, dir);
   const reader = new AgentReader({ jobs: new AiJobs(), store, run, claude: fake.command, claudeConfigDir: join(dir, "claude-config"), claudeJson: join(dir, "none.json"),
-    role: async () => ({ provider: "codex", model: "gpt-x" }), wanted: o.wanted ?? (async () => on) });
+    role: async () => ({ provider: "codex", model: "gpt-x" }), wanted: o.wanted ?? (async () => on), gatherMs: 5 });
   const tools = new SourceDirectory(run);
   tools.useAgent(reader);
   return { dir, fake, reader, tools, on, cli, store };
@@ -297,4 +301,46 @@ test("no UI string says mcpproxy except a row it serves (\"via mcpproxy\") or wh
     const allowed = ["via mcpproxy", "Asking mcpproxy…", "mcpproxy"];
     for (const s of strings) assert.ok(allowed.includes(s), `${f}: "${s}"`);
   }
+});
+
+test("a-morning-is-one-read: the morning round's reads (the Linear queue's 3 states, chat, calendar) are one reader turn", async t => {
+  const h = await agentHost(t, { calendar: true, on: [ISSUES, CHAT, CAL] });
+  await h.tools.discover("always", { list: "all" });
+  const listed = h.reader.turns;
+  // The sweep over the real directory: each state's first page goes out at once; one page each.
+  const asked: string[] = [];
+  const linear = {
+    async queuePage(state: string, cursor: string | null) { asked.push(state); await h.tools.call("linear", "list_issues", { assignee: "me", state, ...(cursor ? { cursor } : {}) }, { reason: "test", timeoutMs: 5000 }); return { issues: [], next: null, readable: true, whole: true }; },
+    async leftIssue() { return null; }, async viewerId() { return null; },
+  };
+  const queue = new LinearQueue({ store: testStore(LinearQueueStore, h.dir), linear, clock: async () => clockFor({ timeZone: "UTC" } as never, null), settings: async () => ({ ...BRIEF_SETTINGS_DEFAULT, states: ["triage", "unstarted", "started"] }) });
+  const [sweep, chat, cal] = await Promise.all([
+    queue.sweep("morning"),
+    h.tools.call("chat", "messages", { keywords: "to:me", limit: 20 }, { reason: "test", timeoutMs: 5000 }),
+    h.tools.call("calendar", "events", { timeMin: "2026-03-03T00:00:00Z" }, { reason: "test", timeoutMs: 5000 }),
+  ]);
+  assert.equal(sweep.ok, true);
+  assert.deepEqual(asked.sort(), ["started", "triage", "unstarted"]);
+  assert.equal(h.reader.turns - listed, 1, "the round was more than one reader turn");
+  // Each caller got its own call's result, from the stream.
+  assert.match(chat, /^READ mcp__claude_ai_Ovenbird_Chat__search_public_and_private /);
+  assert.match(cal, /^READ mcp__claude_ai_Ovenbird_Calendar__list_events /);
+  const read = (await h.fake.runs()).at(-1)!;
+  assert.deepEqual(Object.keys(JSON.parse(read.grant)).sort(), ["ToolSearch", "mcp__claude_ai_Ovenbird_Calendar__list_events", "mcp__claude_ai_Ovenbird_Chat__search_public_and_private", "mcp__claude_ai_Ovenbird_Tracker__list_issues"],
+    "the turn's grant is exactly the round's tools");
+  // The reuse cache is filled per call: the ranker's later background read of the same call runs no turn.
+  await h.tools.call("chat", "messages", { keywords: "to:me", limit: 20 }, { reason: "test", timeoutMs: 5000 });
+  assert.equal(h.reader.turns - listed, 1);
+});
+
+test("a-morning-is-one-read: the same call twice in a round is made once; a failed call fails only its caller", async t => {
+  const h = await agentHost(t, { on: [ISSUES] });
+  await h.tools.discover("always", { list: "all" });
+  const listed = h.reader.turns;
+  const args = { assignee: "me", limit: 3 };
+  const [a, b] = await Promise.all([h.tools.call("linear", "list_issues", args, { reason: "test", timeoutMs: 5000 }), h.tools.call("linear", "list_issues", args, { reason: "test", timeoutMs: 5000 })]);
+  assert.equal(a, b);
+  assert.equal(h.reader.turns - listed, 1);
+  const read = (await h.fake.runs()).at(-1)!;
+  assert.equal(read.argv[read.argv.indexOf("--max-turns") + 1], "4", "one planned call");
 });

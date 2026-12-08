@@ -529,6 +529,13 @@ export const linearQueueInputSchema = z.strictObject({
 });
 export const linearQueueRpc = defineRpc({ name: "follow.linear-queue", input: linearQueueInputSchema, output: z.unknown() });
 // `wait: false` (the queue screen's Sweep now): reply at once with `{ running: true }` and poll the view; agents wait.
+// The daily message (shared/daily-message.ts, server/daily-message.ts): today's message and the row's signal, opened
+// (host-scoped), Regenerate (answers at once: started, running or recent).
+export const dailyMessageRpc = defineRpc({ name: "follow.daily-message", input: z.strictObject({}), output: z.object({
+  message: z.unknown().nullable(), signal: z.object({ line: z.string(), dot: z.boolean() }).nullable(), seenAt: z.string().nullable(), timeZone: z.string(),
+  running: z.boolean(), lastRegenAt: z.string().nullable() }) });
+export const dailyMessageSeenRpc = defineRpc({ name: "follow.daily-message-seen", input: z.strictObject({}), output: z.object({ seenAt: z.string() }) });
+export const regenerateDayRpc = defineRpc({ name: "follow.regenerate-day", input: z.strictObject({}), output: z.object({ state: z.enum(["started", "running", "recent"]), at: z.string().nullable() }) });
 export const sweepQueueRpc = defineRpc({ name: "follow.sweep-queue", input: z.strictObject({ wait: z.boolean().optional() }), output: z.unknown() });
 // Settings → Morning brief (shared/morning-brief.ts, server/morning-brief.ts): the queue's settings, the plan link and
 // its finder, and the pickers' chat search.

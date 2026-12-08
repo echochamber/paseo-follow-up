@@ -60,7 +60,7 @@ export const QUOTE_MAX = 200;
 export const TITLE_MAX = 90;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const words = (n: number, one: string, many = `${one}s`) => n === 1 ? `a ${one}` : `${n} ${many}`;
+const words = (n: number, one: string, many = `${one}s`) => n === 1 ? `${/^[aeiou]/i.test(one) ? "an" : "a"} ${one}` : `${n} ${many}`;
 
 /** "Tue, Dec 8" in the developer's zone. */
 export function dateWords(now: number, timeZone: string): string {
@@ -200,6 +200,13 @@ export function validAsks(candidates: readonly AskCandidate[], reply: AskReply):
   }
   const order = new Map(candidates.map((c, i) => [`chat:${c.id}`, i]));
   return out.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+}
+
+/** A chat server's label in the title and footer: the claude.ai prefix dropped, a known product named, else "chat". */
+export function chatLabel(server: string): string {
+  const name = server.replace(/^claude\.ai\s+/i, "");
+  for (const [re, label] of [[/slack/i, "Slack"], [/teams/i, "Teams"], [/discord/i, "Discord"], [/mattermost/i, "Mattermost"]] as const) if (re.test(name)) return label;
+  return "chat";
 }
 
 // ---- the Overseer row and the chat card ----
