@@ -12856,6 +12856,7 @@ async function dayMessageShots({ shoot, call, home }) {
   const { buildDailyMessage, validAsks } = await tsImport("../shared/daily-message.ts", import.meta.url);
   const list = await call("follow.list", {});
   const ws = (list.workspaces ?? list).filter(w => w.id).slice(0, 3);
+  const working = w => w.title === "Audit log export";
   const now = Date.parse(zero.createdAt) + 60_000;
   const cand = (id, who, text) => ({ id, where: "DM", who, text, at: null, url: null });
   const cands = [cand("c1", "Dana", "can you take the retry bug before Thursday?"), cand("c2", "Omar", "need a yes on the onboarding copy today")];
@@ -12868,9 +12869,10 @@ async function dayMessageShots({ shoot, call, home }) {
     merged: [{ title: "Saved views", number: 205, repo: "example/app", url: "https://github.com/example/app/pull/205", at: new Date(now - 14 * 3600_000).toISOString() }, { title: "Retry jitter", number: 211, repo: "example/app", url: null, at: new Date(now - 12 * 3600_000).toISOString() }],
     reviews: [{ title: "Webhook signing", number: 219, repo: "example/api", author: "Lee", url: "https://github.com/example/api/pull/219" }],
     cleared: { line: "2 cleared on their own", titles: ["Invoice PDFs", "Push settings"] },
-    // The first workspace has a Needs-you row (Catch up covers it, so it is no main task); the others are working.
-    needs: ws.slice(0, 1).map(w => ({ key: `ws:${w.id}`, agentId: w.mainAgentId ?? w.id, workspaceId: w.id, title: w.title, group: "needs", line: "Waiting on your answer to Q1", word: "Question", pr: null, project: null })),
-    others: ws.slice(1).map((w, i) => ({ key: `ws:${w.id}`, agentId: w.mainAgentId ?? w.id, workspaceId: w.id, title: w.title, group: "running", line: ["Fixing the flaky export test", "Waiting on CI for #231"][i] ?? "Working", word: null, pr: null, project: null })),
+    // Home's groups, as seeded: Audit log export is working, the other two have Needs-you rows (Catch up covers them,
+    // so they are no main tasks). Splitting by position once put a Needs-you workspace in Your main tasks.
+    needs: ws.filter(w => !working(w)).map(w => ({ key: `ws:${w.id}`, agentId: w.mainAgentId ?? w.id, workspaceId: w.id, title: w.title, group: "needs", line: "Waiting on your answer to Q1", word: "Question", pr: null, project: null })),
+    others: ws.filter(working).map((w, i) => ({ key: `ws:${w.id}`, agentId: w.mainAgentId ?? w.id, workspaceId: w.id, title: w.title, group: "running", line: ["Fixing the flaky export test"][i] ?? "Working", word: null, pr: null, project: null })),
     nobody: [{ key: "ACME-431", title: "Webhook retries drop events", url: "https://linear.example/ACME-431", due: null, raisedTo: 1, at: new Date(now - 3 * 3600_000).toISOString(), reasons: [] }],
     meetings: [{ title: "Standup", start: new Date(now + 3600_000).toISOString(), end: new Date(now + 5400_000).toISOString(), url: null }, { title: "Design review", start: new Date(now + 5 * 3600_000).toISOString(), end: new Date(now + 6 * 3600_000).toISOString(), url: null }],
     asks: validAsks(cands, { asks: [{ id: "c1", title: "Take the retry bug before Thursday", quote: "take the retry bug" }, { id: "c2", title: "Approve the onboarding copy", quote: "need a yes" }] }),
