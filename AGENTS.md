@@ -2452,9 +2452,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    spec or Later sheet and every draft on the workspace surfaces live in `useKept` (`client/kept.ts`), keyed by place
    and thing, never in a component's `useState`. Back to its initial value (a sheet closed, a draft sent) an entry is
    forgotten; memory only, so a reload starts clean. The reply box's draft keeps its own store (invariant 173).
+   **A clear before a close is kept** (`a-clear-before-close-is-kept`): `useKept`'s setter writes the store when it is
+   called, never inside React's state updater, which runs only on a next render that an unmounting component never
+   gets. 2026-12-07, the developer: Dispatch opened on the last dispatch's words; it clears them and closes in one go.
    2026-11-29 polish audit: a probe showed the view node replaced at 1440→390 and portrait→landscape, and the open PR
-   sheet gone with it. Guarded by `tests/kept-state.test.ts` (a remount reads the value back; any `useState` named like
-   a sheet or a draft fails unless exempt with why).
+   sheet gone with it. Guarded by `tests/kept-state.test.ts` (a remount reads the value back, a value set just before
+   an unmount included; any `useState` named like a sheet or a draft fails unless exempt with why).
 185. **An image in text is never its link** (`an-image-in-text-is-never-its-link`). A `![alt](src)` in text Follow-up
    shows (a message with an attached image, a tool's image, an agent's Markdown) is drawn by every RichText, Markdown
    mode or not: a small thumbnail that opens the image viewer when the source loads here, else a quiet "Image" chip

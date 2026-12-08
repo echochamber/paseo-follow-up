@@ -119,7 +119,9 @@ screen (a chat in front, or only a Home Paseo keeps mounted behind) the request 
 (`client/host-slot.tsx`, invariant 96 `new-opens-where-you-are`): the one showing it keeps it, else the newest host on
 screen, never a hidden one; Report an issue and Rename title with AI use the same slot.
 
-- **Quick:** picking an action closes Dispatch at once. One toast follows the dispatch, updated in place
+- **Quick:** picking an action closes Dispatch at once, and the next Dispatch opens empty: once an action is
+  accepted the task field forgets its words (`a-clear-before-close-is-kept`). Closing without starting anything keeps
+  them for next time. One toast follows the dispatch, updated in place
   (`followDispatch`, `client/dispatch-toast.ts`): "Starting <short title>…" (the source's key, else its title cut at a word
   within 40 characters), then "Started" with **Open workspace** and **Undo** for its window, or "<short title> didn't start:
   <why>" with the failure's remedy. There is no result screen and no Start another; reopening Dispatch is the same.

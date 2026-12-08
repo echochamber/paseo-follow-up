@@ -59,6 +59,19 @@ test("open-work-survives-a-view-rebuild: a draft comes back, and a send that cle
   assert.equal((await mount("ask:w1", "")).out.value, "");
 });
 
+test("a-clear-before-close-is-kept: a value set just before the component unmounts is what a remount reads", async () => {
+  // Dispatch clears its words and closes in one go after a send. React runs a queued update only on the next render,
+  // and an unmounted component has none, so a write made inside the updater never happened and the sent words came back.
+  forgetKept();
+  const a = await mount("dispatch:query:", "");
+  await act(() => a.out.set("Investigate the flaky login test"));
+  await act(() => { a.out.set("Investigate the flaky login test, again"); a.out.set(""); a.unmount(); });
+  assert.equal((await mount("dispatch:query:", "")).out.value, "", "the cleared field stays cleared");
+  const b = await mount("dispatch:query:", "");
+  await act(() => { b.out.set("half typed"); b.out.set((v: unknown) => `${v as string}, then closed`); b.unmount(); });
+  assert.equal((await mount("dispatch:query:", "")).out.value, "half typed, then closed", "words not sent still come back");
+});
+
 /**
  * Every open sheet and every draft on the workspace surfaces lives in useKept, never in a component's useState. A
  * state named like one (below) declared with useState fails here; a new one that must stay local goes in EXEMPT with why.
