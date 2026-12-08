@@ -165,7 +165,9 @@ export function buildDailyMessage(input: MessageInput): DailyMessage {
 /** A chat message the round read: a candidate ask. */
 export type AskCandidate = { id: string; where: string; who: string | null; text: string; at: string | null; url: string | null };
 export const ASK_CANDIDATES_MAX = 40;
-export const askReplySchema = z.object({ asks: z.array(z.object({ id: z.string().max(20), title: z.string().max(200), quote: z.string().max(600) })).max(20) });
+/** The model's reply holds at most this many asks (more than the message shows, ACTIONS_MAX); never grows with a workspace. */
+export const ASK_REPLY_MAX = 20;
+export const askReplySchema = z.object({ asks: z.array(z.object({ id: z.string().max(20), title: z.string().max(200), quote: z.string().max(600) })).max(ASK_REPLY_MAX) });
 export type AskReply = z.infer<typeof askReplySchema>;
 export const ASK_SYSTEM = "You pick, from messages the developer received, the ones that ask the developer to do something. Reply with the JSON object only: no prose, no code fence. Quote only words that are in the message, exactly.";
 

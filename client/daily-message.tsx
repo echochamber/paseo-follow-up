@@ -13,6 +13,7 @@ import { errorText } from "../shared/errors";
 import { Button, IconButton, text, type Theme } from "./kit";
 import { Pressable, Text } from "./text";
 import { withAlpha } from "./theme";
+import { RichText } from "./rich-text";
 import { DayLineView } from "./daily-brief";
 import { openNew } from "./new";
 import { followDispatch } from "./dispatch-toast";
@@ -200,7 +201,7 @@ export function DayCardView({ card, theme, compact, onOpen }: { card: DayCard; t
     </View>
     <View style={{ flex: 1, minWidth: 0 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Text numberOfLines={compact ? 2 : 1} style={{ flex: 1, color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, fontWeight: "600" }}>{card.title}</Text>
+        <RichText plain numberOfLines={compact ? 2 : 1} style={{ flex: 1, color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, fontWeight: "600" }}>{card.title}</RichText>
         <Icon name="ChevronRight" size={14} color={c.foregroundMuted} />
       </View>
       <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17, marginTop: 1 }}>{card.line}</Text>

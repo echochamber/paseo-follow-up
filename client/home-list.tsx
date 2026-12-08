@@ -302,7 +302,7 @@ function OverseerRow({ theme, o, selected, touch, stacked = false, pinned = fals
   // One line on wide Home and phones; stacked (the sidebar view), the whole line, wrapping to two. The words are the
   // state's own (overseerRowState), never a per-surface variant.
   const line = marks(o.line, o.ranges, c);
-  return <Pressable nativeID={rowDomId(OVERSEER_KEY)} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Overseer. ${o.dot ? "New today. " : ""}${o.line}`} onPress={() => onSelect(OVERSEER_KEY)}
+  return <Pressable nativeID={rowDomId(OVERSEER_KEY)} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Overseer. ${o.dot ? "Unread today. " : ""}${o.line}`} onPress={() => onSelect(OVERSEER_KEY)}
     style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: stacked ? "flex-start" : "center", gap: stacked && !touch ? 8 : 10, minHeight: touch ? 52 : 40, paddingLeft: stacked && !touch ? 8 : 14, paddingRight: stacked && !touch ? 8 : 16, paddingVertical: stacked ? (touch ? 12 : 6) : 0,
       // In Pinned it is the section's first row, so no rule splits it from the pinned workspaces under it.
       borderBottomWidth: pinned ? 0 : 1, borderBottomColor: c.border,

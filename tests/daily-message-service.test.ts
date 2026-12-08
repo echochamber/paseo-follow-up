@@ -3,6 +3,7 @@
 // loaded. Every string and number here is invented.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { until } from "./support/until";
 import { tempDir, testStore } from "./support/store-temp-dir";
 import { DailyMessageStore, DailyMessages, DayTimeline, type ChatRead, type MessageGround } from "../server/daily-message";
 import { REGENERATE_MIN_MS, type DailyMessage, type DayCard } from "../shared/daily-message";
@@ -26,7 +27,7 @@ async function setup(t: test.TestContext, o: { chat?: ChatRead; pick?: () => Pro
   });
   return { svc, store, time, calls };
 }
-const settle = async (svc: DailyMessages) => { for (let i = 0; i < 50 && svc.isRunning(); i++) await new Promise(r => setTimeout(r, 5)); };
+const settle = (svc: DailyMessages) => until(() => !svc.isRunning(), "the build");
 
 test("the-day-never-wakes-the-overseer: once a workday after the read's time; zero sources build with no model call", async t => {
   const h = await setup(t);
