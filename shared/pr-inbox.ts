@@ -9,7 +9,7 @@
  */
 import { z } from "zod";
 import { PAGE } from "./paged";
-import { changeNoun, forgeOf, prKeyOf, numberOfKey } from "./forge";
+import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun } from "./forge";
 
 export type ReviewState = "approved" | "changes" | "waiting" | "commented";
 export type Reviewer = { login: string; name?: string; team?: boolean; bot?: boolean; state: ReviewState };
@@ -112,6 +112,17 @@ export const prKey = (p: Pick<InboxPr, "repo" | "number">) => prKeyOf(p.repo, p.
 export const mineOf = (p: InboxPr, logins: readonly string[]) => logins.some(l => l.toLowerCase() === p.author.login.toLowerCase());
 /** "PRs", or "MRs" when every repository is on GitLab (changeNoun). */
 export const nounShort = (repos: readonly string[]) => changeNoun(repos).one === "merge request" ? "MRs" : "PRs";
+/**
+ * Every word the page uses for a change and where it lives, from changeNoun: a GitLab-only setup reads "Merge requests",
+ * "MRs", "this MR" and "Open on GitLab"; none or mixed reads GitHub's. No string on the page names a PR any other way.
+ */
+export type PageNoun = ChangeNoun & { long: string; short: string; abbr: string; site: string };
+export function pageNoun(repos: readonly string[]): PageNoun {
+  const n = changeNoun(repos); const gitlab = n.one === "merge request";
+  return { ...n, long: n.Many, short: gitlab ? "MRs" : "PRs", abbr: gitlab ? "MR" : "PR", site: gitlab ? "GitLab" : "GitHub" };
+}
+/** One PR's own abbreviation, by its forge. */
+const abbrOf = (repo: string) => forgeOf(repo) === "gitlab" ? "MR" : "PR";
 export const allGithub = (repos: readonly string[]) => repos.every(r => forgeOf(r) === "github");
 
 /** Each PR's stack: base→head chains inside the result (a PR whose base is another PR's head in the same repo). */
@@ -241,7 +252,7 @@ export type InboxInput = {
   /** Each custom section's PR keys, from its own search alias. */
   customKeys?: Record<string, readonly string[]>;
 };
-export type Inbox = { sections: Section[]; rows: Map<string, Row>; stacks: Map<string, Stack>; repos: string[]; oneRepo: boolean; all: Row[]; noun: { long: string; short: string } };
+export type Inbox = { sections: Section[]; rows: Map<string, Row>; stacks: Map<string, Stack>; repos: string[]; oneRepo: boolean; all: Row[]; noun: PageNoun };
 
 /** Every section with its rows. A stack sits whole in the section of its lowest open PR, base first. */
 export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections: prefs = EMPTY_SECTIONS, customKeys = {} }: InboxInput): Inbox {
@@ -282,8 +293,7 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     const keys = new Set(customKeys[c.id] ?? []);
     sections.push(make(`custom:${c.id}`, c.name, c.name.length > 18 ? `${c.name.slice(0, 17)}…` : c.name, all.filter(r => keys.has(r.key)), c));
   }
-  const noun = changeNoun(repos);
-  return { sections, rows, stacks, repos, oneRepo: repos.length <= 1 || !!repo, all: sortRows(all, "updated", stacks, "all"), noun: { long: noun.Many, short: nounShort(repos) } };
+  return { sections, rows, stacks, repos, oneRepo: repos.length <= 1 || !!repo, all: sortRows(all, "updated", stacks, "all"), noun: pageNoun(repos) };
 }
 
 /**
@@ -400,28 +410,29 @@ export function refuseWhy(action: BatchKind, r: Row): string | null {
   const p = r.pr;
   if (p.state !== "OPEN") return "already merged";
   if (forgeOf(p.repo) !== "github") return "not on GitHub";
+  const theirs = `someone else's ${abbrOf(p.repo)}`;
   switch (action) {
     case "merge":
-      if (!r.mine) return "someone else's PR";
+      if (!r.mine) return theirs;
       if (r.section === "ready") return null;
       return p.draft ? "draft" : p.checks.state === "failed" ? "checks failed" : p.mergeable === "conflicts" ? "conflicts" : p.checks.state === "running" ? "checks running" : !p.canMerge ? "waits on maintainers" : p.decision === "changes" ? "changes requested" : p.decision === "required" ? "needs review" : "not ready";
     case "approve":
-      if (r.mine) return "your own PR";
+      if (r.mine) return `your own ${abbrOf(p.repo)}`;
       return r.section === "review" ? null : "already reviewed";
     case "auto_merge":
-      if (!r.mine) return "someone else's PR";
+      if (!r.mine) return theirs;
       return p.autoMerge ? "already on" : p.draft ? "draft" : r.section === "ready" ? "ready now" : null;
     case "ready":
-      if (!r.mine) return "someone else's PR";
+      if (!r.mine) return theirs;
       return p.draft ? null : "not a draft";
     case "add_reviewers":
-      if (!r.mine) return "someone else's PR";
+      if (!r.mine) return theirs;
       return p.draft ? "draft" : p.reviewers.length ? "has reviewers" : null;
     case "draft":
-      if (!r.mine) return "someone else's PR";
+      if (!r.mine) return theirs;
       return p.draft ? "already a draft" : null;
     case "auto_merge_off":
-      if (!r.mine) return "someone else's PR";
+      if (!r.mine) return theirs;
       return p.autoMerge ? null : "auto-merge is off";
   }
 }
@@ -520,7 +531,7 @@ export function inboxForAgent(v: PrInboxView, now: number) {
   const inbox = buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys });
   return {
     noun: inbox.noun.long, logins: v.logins, readAt: v.at ? new Date(v.at).toISOString() : null, error: v.error,
-    ...(v.waitUntil ? { githubWait: `GitHub limit low · updates again at ${new Date(v.waitUntil).toISOString()}` } : {}),
+    ...(v.waitUntil ? { githubWait: `${inbox.noun.site} limit low · updates again at ${new Date(v.waitUntil).toISOString()}` } : {}),
     sections: inbox.sections.filter(s => s.count && s.id !== "all").map(s => ({
       id: s.id, name: s.name, count: s.count,
       prs: s.rows.slice(0, AGENT_ROWS).map(r => ({

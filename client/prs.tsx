@@ -3,7 +3,7 @@ import { Platform, View, type LayoutChangeEvent } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { markPrsShown, PRS_KEY } from "./prs-entry";
+import { markPrsShown, notePrsNoun, PRS_KEY } from "./prs-entry";
 import { useFeatureOn } from "./features";
 import { Pressable, Text } from "./text";
 import { Button, errorText, IconButton, Switch, bottomInset, text, focusRing, useNow, type Theme } from "./kit";
@@ -15,7 +15,7 @@ import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prSeenRpc, setPrSectio
 import {
   ago, age, batchOf, bodyMarkdown, buildInbox, columnsFor, countLine, initials, mergeState, outcomeWord, paneFacts, prKey, PREVIEW, railPill, refusedLine,
   rowLabel, SORT_KEYS, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
-  type Outcome, type PrDetail, type PrInboxView, type PrSections, type Reviewer, type Row, type Section, type SectionPref, type Tone,
+  type Outcome, type PageNoun, type PrDetail, type PrInboxView, type PrSections, type Reviewer, type Row, type Section, type SectionPref, type Tone,
 } from "../shared/pr-inbox";
 
 /**
@@ -94,6 +94,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const [refreshing, setRefreshing] = useState(false);
   const v = query.data;
   const inbox = useMemo(() => buildInbox({ prs: v?.prs ?? [], logins: v?.logins ?? [], now, seen: v?.seen, repo, sections: v?.sections, customKeys: v?.customKeys }), [v, now, repo]);
+  useEffect(() => { if (v) notePrsNoun(inbox.noun); }, [v === undefined, inbox.noun.Many]);
   const outcomes = useMemo(() => {
     const out: Record<string, Outcome> = {};
     for (const [k, o] of Object.entries(v?.outcomes ?? {})) { const x = toOutcome(o); if (x) out[k] = x; }
@@ -139,19 +140,19 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   // The phone's PR screen (params.item): the host's ← returns to the list.
   useEffect(() => { if (compact && params.item) markSeen(params.item); }, [compact, params.item, v === undefined]);
 
-  const header = <PageHeader ctx={ctx} view={view} meta={metaLine(v, now)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps}
+  const header = <PageHeader ctx={ctx} view={view} meta={metaLine(v, now, inbox.noun)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps}
     selecting={selecting} onSelecting={() => { setSelecting(s => !s); setSelected([]); }} refreshing={refreshing} onRefresh={refresh} />;
   if (view === "stats") return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<View style={{ flex: 1 }}>{stats}</View></View>;
-  if (!on) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<OffPage theme={theme} compact={compact} onSettings={deps.openSettings} /></View>;
+  if (!on) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<OffPage theme={theme} compact={compact} noun={inbox.noun} onSettings={deps.openSettings} /></View>;
   if (!v) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}
-    {query.error ? <Text style={[text(c, compact).body, { color: c.statusDanger, padding: 20 }]}>{`Couldn't read your pull requests: ${errorText(query.error)}`}</Text>
-      : <Text style={[text(c, compact).meta, { padding: 20 }]}>Reading your pull requests from GitHub…</Text>}
+    {query.error ? <Text style={[text(c, compact).body, { color: c.statusDanger, padding: 20 }]}>{`Couldn't read your ${inbox.noun.many}: ${errorText(query.error)}`}</Text>
+      : <Text style={[text(c, compact).meta, { padding: 20 }]}>{`Reading your ${inbox.noun.many} from ${inbox.noun.site}…`}</Text>}
   </View>;
 
   if (compact && params.item) {
     const row = inbox.rows.get(params.item);
     return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
-      {row ? <PrPane ctx={ctx} row={row} width={390} phone onSwitch={k => deps.openPr?.(k)} /> : <Text style={[text(c, true).body, { padding: 16 }]}>This PR isn't in your list any more.</Text>}
+      {row ? <PrPane ctx={ctx} row={row} width={390} phone onSwitch={k => deps.openPr?.(k)} /> : <Text style={[text(c, true).body, { padding: 16 }]}>{`This ${inbox.noun.abbr} isn't in your list any more.`}</Text>}
     </View>;
   }
 
@@ -164,7 +165,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   if (compact) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bar ? 168 : 48 }}>
       {header}
-      {empty ? <EmptyPage theme={theme} compact repos={inbox.repos} /> : shownSections.map(s => <PhoneSection key={s.id} ctx={ctx} section={s} />)}
+      {empty ? <EmptyPage theme={theme} compact repos={inbox.repos} noun={inbox.noun} /> : shownSections.map(s => <PhoneSection key={s.id} ctx={ctx} section={s} />)}
     </ScrollView>
     {bar && <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface0, paddingHorizontal: 16, paddingTop: 10, ...bottomInset(true) }}>{bar}</View>}
   </View>;
@@ -173,7 +174,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   return <View style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
     {paneRow
       ? <ResizableSplit theme={theme} main={list(true)} side={<PrPane ctx={ctx} row={paneRow} width={Math.round(width * paneFraction(width))} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)} />}
-        fraction={undefined} defaultFraction={paneFraction(width)} minSide={360} minMain={380} range={[0.3, 0.75]} onCommit={() => undefined} label="Resize the pull request pane" testID="follow-up-prs-split" />
+        fraction={undefined} defaultFraction={paneFraction(width)} minSide={360} minMain={380} range={[0.3, 0.75]} onCommit={() => undefined} label={`Resize the ${inbox.noun.one} pane`} testID="follow-up-prs-split" />
       : <View style={{ flex: 1, flexDirection: "row" }}>
         {!empty && <SectionsColumn ctx={ctx} focus={focus} onFocus={setFocus} />}
         {list(false)}
@@ -184,10 +185,10 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
 const builtIn = (s: Section) => s.id !== "all" && !s.custom;
 
 /** When the list last read GitHub, or why it can't. */
-function metaLine(v: PrInboxView | undefined, now: number): string {
-  if (!v) return "Reads your open PRs from GitHub";
-  if (v.waitUntil && v.waitUntil > now) return `GitHub limit low · updates again at ${new Date(v.waitUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
-  if (v.error) return `Couldn't read GitHub: ${v.error}`;
+function metaLine(v: PrInboxView | undefined, now: number, noun: PageNoun): string {
+  if (!v) return `Reads your open ${noun.short} from ${noun.site}`;
+  if (v.waitUntil && v.waitUntil > now) return `${noun.site} limit low · updates again at ${new Date(v.waitUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  if (v.error) return `Couldn't read ${noun.site}: ${v.error}`;
   return v.at ? `Updated ${ago(Math.max(0, now - v.at))} ago` : "Not read yet";
 }
 
@@ -240,7 +241,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSe
   return <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
       <Text accessibilityRole="header" numberOfLines={1} style={[t.headline, { flex: 1, minWidth: 0 }]}>{view === "stats" ? `${noun} · Stats` : noun}</Text>
-      {view === "list" && <IconButton theme={theme} icon="RefreshCw" label="Read GitHub now" tooltip spinning={refreshing} disabled={refreshing} onPress={onRefresh} />}
+      {view === "list" && <IconButton theme={theme} icon="RefreshCw" label={`Read ${inbox.noun.site} now`} tooltip spinning={refreshing} disabled={refreshing} onPress={onRefresh} />}
       <IconButton theme={theme} icon="Settings" label={`${noun} settings`} tooltip onPress={() => deps.openSettings?.()} />
     </View>
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 12, rowGap: 6 }}>
@@ -294,28 +295,28 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine }: { 
     {focusLine}
     {bar && <View style={{ paddingHorizontal: 20, paddingBottom: 10 }}>{bar}</View>}
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 48, gap: 12 }}>
-      {empty ? <EmptyPage theme={theme} compact={false} repos={inbox.repos} /> : sections.map(s => <SectionCard key={s.id} ctx={ctx} section={s} wide={wide} />)}
+      {empty ? <EmptyPage theme={theme} compact={false} repos={inbox.repos} noun={inbox.noun} /> : sections.map(s => <SectionCard key={s.id} ctx={ctx} section={s} wide={wide} />)}
     </ScrollView>
   </View>;
 }
 
-function EmptyPage({ theme, compact, repos }: { theme: Theme; compact: boolean; repos: string[] }) {
+function EmptyPage({ theme, compact, repos, noun }: { theme: Theme; compact: boolean; repos: string[]; noun: PageNoun }) {
   const c = theme.colors; const t = text(c, compact);
   return <View style={{ alignItems: compact ? "stretch" : "center", paddingTop: compact ? 32 : 96, paddingHorizontal: compact ? 16 : 0, gap: 10 }}>
     <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: withAlpha(c.statusSuccess, 0.14), alignSelf: compact ? "flex-start" : "center" }}>
       <Icon name="CheckCheck" size={20} color={c.statusSuccess} />
     </View>
-    <Text style={[t.title, { textAlign: compact ? "left" : "center" }]}>No open pull requests need you</Text>
-    <Text style={[t.body, { color: c.foregroundMuted, maxWidth: 440, textAlign: compact ? "left" : "center" }]}>Nothing to review, merge or answer. PRs you open, review or are asked to review show here, sorted by what each one needs from you.</Text>
+    <Text style={[t.title, { textAlign: compact ? "left" : "center" }]}>{`No open ${noun.many} need you`}</Text>
+    <Text style={[t.body, { color: c.foregroundMuted, maxWidth: 440, textAlign: compact ? "left" : "center" }]}>{`Nothing to review, merge or answer. ${noun.short} you open, review or are asked to review show here, sorted by what each one needs from you.`}</Text>
     {repos.length > 0 && <Text style={[t.meta, { textAlign: compact ? "left" : "center" }]}>{`Checked ${repos.slice(0, 2).join(" and ")}${repos.length > 2 ? ` and ${repos.length - 2} more` : ""}`}</Text>}
   </View>;
 }
 
-function OffPage({ theme, compact, onSettings }: { theme: Theme; compact: boolean; onSettings?: () => void }) {
+function OffPage({ theme, compact, noun, onSettings }: { theme: Theme; compact: boolean; noun: PageNoun; onSettings?: () => void }) {
   const c = theme.colors; const t = text(c, compact);
   return <View style={{ padding: compact ? 16 : 20, gap: 10, alignItems: "flex-start" }}>
-    <Text style={t.title}>Pull requests is off</Text>
-    <Text style={[t.body, { color: c.foregroundMuted, maxWidth: 440 }]}>Turn it on in Settings → Following to see every open PR you're on here. While it's off Follow-up reads nothing for it.</Text>
+    <Text style={t.title}>{`${noun.Many} is off`}</Text>
+    <Text style={[t.body, { color: c.foregroundMuted, maxWidth: 440 }]}>{`Turn it on in Settings → Following to see every open ${noun.abbr} you're on here. While it's off Follow-up reads nothing for it.`}</Text>
     {onSettings && <Button theme={theme} compact={compact} kind="secondary" icon="Settings" title="Open settings" onPress={onSettings} />}
   </View>;
 }
@@ -653,7 +654,7 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Icon name="GitPullRequest" size={13} color={c.foregroundMuted} />
       <Text style={[t.meta, { flex: 1 }]}>{`${p.repo} #${p.number}`}</Text>
-      <IconButton theme={theme} compact={compact} icon="ExternalLink" label="Open on GitHub" tooltip onPress={() => ctx.openLink(p.url)} />
+      <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${inbox.noun.site}`} tooltip onPress={() => ctx.openLink(p.url)} />
       {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" tooltip onPress={onClose} />}
     </View>
     <Text accessibilityRole="header" style={compact ? t.title : t.headline}>{p.title}</Text>
@@ -814,7 +815,7 @@ function Facts({ ctx, row, state, compact, folded }: { ctx: RowCtx; row: Row; st
     <Block theme={theme} label="Status">
       <Text style={{ color: toneInk(c, state.tone), fontSize: 13, fontWeight: "600" }}>{state.text}</Text>
       {statusLines}
-      {canAuto && <Switch theme={theme} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} hint="GitHub merges it once checks and reviews pass." />}
+      {canAuto && <Switch theme={theme} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} hint={`${ctx.inbox.noun.site} merges it once checks and reviews pass.`} />}
     </Block>
     {ck.state !== "none" && <Block theme={theme} label="Checks">
       <View style={{ flexDirection: "row", height: 4, borderRadius: 2, overflow: "hidden", backgroundColor: withAlpha(c.foregroundMuted, 0.18) }}>

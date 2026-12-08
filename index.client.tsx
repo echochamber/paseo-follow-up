@@ -7,7 +7,7 @@ import { newViewOn } from "./shared/display";
 import { createNewKey, createSearchKey, installSearchShortcut } from "./client/search-key";
 import { requestSearch } from "./client/search-focus";
 import { contributeNewRow } from "./client/new-entry";
-import { contributePrsRow, PRS_NAME, PRS_SCREEN } from "./client/prs-entry";
+import { contributePrsRow, prsNoun, PRS_SCREEN, subscribePrsNoun } from "./client/prs-entry";
 import { PrsPage } from "./client/prs";
 import { NEW_NAME, OLD_NAMES } from "./shared/new-name";
 import { closeNew, newShowing, openNew, setNewFallback, type NewRequest } from "./client/new";
@@ -193,7 +193,7 @@ export default function contribute(host: PluginClientContext) {
   bindOpenLarge((workspaceId, card) => client.openScreen({ screenId: CARD_SCREEN, params: { workspaceId, card } }));
   const removers: (() => unknown)[] = [
     client.addScreen({ id: OVERVIEW, title: "Follow-up", Component: Overview }),
-    client.addScreen({ id: PRS_SCREEN, title: PRS_NAME, Component: Prs }),
+    client.addScreen({ id: PRS_SCREEN, title: () => prsNoun().Many, Component: Prs }),
     client.addScreen({ id: LARGE_SCREEN, title: params => store.get(params.workspaceId ?? "")?.title ?? "Follow-up", Component: Large }),
     client.addScreen({ id: CARD_SCREEN, title: params => { const w = store.get(params.workspaceId ?? ""); return (w && "shownCards" in w ? w.shownCards?.find(x => x.id === params.card)?.title : null) ?? "Follow-up"; }, Component: CardLarge }),
     () => bindOpenLarge(null),
@@ -288,10 +288,10 @@ export default function contribute(host: PluginClientContext) {
   const syncPrsItem = (on: boolean) => {
     removePrsItem?.();
     removePrsItem = on
-      ? client.addCommandCenterItem({ id: "follow-up-prs", title: `Follow-up: ${PRS_NAME}`, icon: "GitPullRequest", keywords: ["PR", "PRs", "pull requests", "review", "reviews", "merge", "approve", "inbox", "PR stats", "statistics", "stats"], context: "global", onSelect() { openPrs(); } })
+      ? client.addCommandCenterItem({ id: "follow-up-prs", title: `Follow-up: ${prsNoun().Many}`, icon: "GitPullRequest", keywords: ["PR", "PRs", "pull requests", "MR", "MRs", "merge requests", "review", "reviews", "merge", "approve", "inbox", "PR stats", "statistics", "stats"], context: "global", onSelect() { openPrs(); } })
       : client.addCommandCenterItem({ id: "follow-up-pr-stats", title: "Follow-up: PR stats", icon: "ChartNoAxesColumn", keywords: ["statistics", "stats", "review time", "team", "leaderboard", "who", "PRs opened", "wait"], context: "global", onSelect() { openStats(); } });
   };
-  removers.push(followFeature("prs", syncPrsItem), () => removePrsItem?.());
+  removers.push(followFeature("prs", syncPrsItem), subscribePrsNoun(() => syncPrsItem(featureOnNow("prs"))), () => removePrsItem?.());
   // The sidebar's Pull requests row, optional (its Display switch and the page's feature switch).
   removers.push(contributePrsRow(client, openScreen => openScreen({ screenId: PRS_SCREEN })));
   removers.push(searchKey.subscribe(syncSearch), () => removeSearch?.(), installSearchShortcut(client, searchKey, { screenId: OVERVIEW, focus: extras.searchFocus, filter: extras.filterStep }, { key: newKey, open: openNewAnywhere }));

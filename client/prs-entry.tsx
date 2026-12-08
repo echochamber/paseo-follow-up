@@ -9,7 +9,8 @@ import { subscribeDisplay } from "./display";
 import { FeatureBody, FeatureSwitch, featureOnNow, useFeatureOn } from "./features";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { prInboxBadgeRpc } from "../shared/contracts";
-import { buildInbox, reviewCount, type PrInboxView } from "../shared/pr-inbox";
+import { buildInbox, pageNoun, reviewCount, type PageNoun, type PrInboxView } from "../shared/pr-inbox";
+import { useEffect } from "react";
 
 /** The Pull requests page's Paseo screen (`addScreen`), beside Home's. */
 export const PRS_SCREEN = "prs";
@@ -18,7 +19,16 @@ export const PRS_KEY = ["follow-up", "prs"];
 const BADGE_KEY = ["follow-up", "prs-badge"];
 /** The badge reads the worker's copy at most this often (the worker reads GitHub for it only after the page was opened). */
 const BADGE_MS = 10 * 60_000;
+/** The page's name before any read, and in Settings (the feature's own name; the settings index reads static labels). */
 export const PRS_NAME = "Pull requests";
+
+// The page's noun from its newest read (pageNoun): the screen's title and ⌘K's item follow it, so a GitLab-only
+// setup reads "Merge requests" there too. Before any read it is GitHub's.
+let noun: PageNoun = pageNoun([]);
+const nounListeners = new Set<() => void>();
+export const prsNoun = () => noun;
+export function subscribePrsNoun(f: () => void): () => void { nounListeners.add(f); return () => nounListeners.delete(f); }
+export function notePrsNoun(next: PageNoun) { if (next.Many === noun.Many) return; noun = next; nounListeners.forEach(f => f()); }
 
 // Whether the page is on screen: its sidebar row wears the active state while it is (one rule with Follow-up's and
 // Dispatch's rows).
@@ -36,11 +46,12 @@ export function usePrsSummary(): { name: string; review: number; overDay: boolea
   const badge = useQuery({ queryKey: BADGE_KEY, queryFn: () => read({}), enabled: on, refetchInterval: BADGE_MS, refetchIntervalInBackground: false, staleTime: BADGE_MS });
   const page = cache.getQueryData<PrInboxView>(PRS_KEY);
   const v = [page, badge.data].filter((x): x is PrInboxView => !!x?.at).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0];
-  if (!on || !v) return { name: PRS_NAME, review: 0, overDay: false };
   const now = Date.now();
-  const inbox = buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys });
+  const inbox = on && v ? buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys }) : null;
+  useEffect(() => { if (inbox) notePrsNoun(inbox.noun); }, [inbox?.noun.Many]);
+  if (!inbox) return { name: prsNoun().Many, review: 0, overDay: false };
   const r = reviewCount(inbox, now);
-  return { name: inbox.noun.long, review: r.count, overDay: r.overDay };
+  return { name: inbox.noun.Many, review: r.count, overDay: r.overDay };
 }
 
 /**
@@ -83,7 +94,7 @@ export function PrsSettings() {
     <FeatureSwitch id="prs" />
     <FeatureBody id="prs">
       <SettingsCard>
-        <SettingsSwitch label="Pull requests in the sidebar" hint="A row under Follow-up that opens the page, with how many PRs wait for your review." value={row} disabled={!ready || display.saving} onValueChange={setRow} />
+        <SettingsSwitch label="Pull requests in the sidebar" hint="A row under Follow-up that opens the page, with how many wait for your review." value={row} disabled={!ready || display.saving} onValueChange={setRow} />
       </SettingsCard>
     </FeatureBody>
   </SettingsSection>;

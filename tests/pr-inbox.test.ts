@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  SECTION_IDS, SECTION_NAV, batchOf, bodyMarkdown, batchPlan, buildInbox, checksGlyph, columnsFor, countLine, mergeGlyph, nounShort, paneFacts, reviewGlyph, rowLabel, sectionOf,
+  SECTION_IDS, SECTION_NAV, batchOf, bodyMarkdown, inboxForAgent, pageNoun, refuseWhy, batchPlan, buildInbox, checksGlyph, columnsFor, countLine, mergeGlyph, nounShort, paneFacts, reviewGlyph, rowLabel, sectionOf,
   type InboxPr, type SectionId,
 } from "../shared/pr-inbox";
 
@@ -149,4 +149,30 @@ test("a PR body's HTML reads as Markdown: images become images, other tags keep 
   const body = 'Fixes the retry.<!-- template -->\n<img width="400" alt="the new screen" src="https://github.com/user-attachments/assets/1234">\n<details><summary>Logs</summary>line one<br>line two</details>';
   assert.equal(bodyMarkdown(body), "Fixes the retry.\n![the new screen](https://github.com/user-attachments/assets/1234)\nLogsline one\nline two");
   assert.equal(bodyMarkdown("<img src='x.png'>"), "![Image](x.png)");
+});
+
+test("a GitLab-only setup reads merge requests everywhere the page names a change; none or mixed reads pull requests", async () => {
+  const GL = "gitlab.acme.dev/team/app";
+  const mrs = [pr({ number: 41, repo: GL, url: `https://gitlab.acme.dev/team/app/-/merge_requests/41`, author: someone, requested: "you", reviewers: [{ login: "kai-dev", state: "waiting" }] })];
+  const inbox = buildInbox({ prs: mrs, logins: ME, now: NOW });
+  assert.deepEqual({ long: inbox.noun.long, Many: inbox.noun.Many, many: inbox.noun.many, one: inbox.noun.one, short: inbox.noun.short, abbr: inbox.noun.abbr, site: inbox.noun.site },
+    { long: "Merge requests", Many: "Merge requests", many: "merge requests", one: "merge request", short: "MRs", abbr: "MR", site: "GitLab" });
+  assert.equal(pageNoun([]).Many, "Pull requests", "before any read: GitHub's words");
+  assert.equal(pageNoun(["example/app", GL]).Many, "Pull requests", "mixed: GitHub's words");
+  const agent = inboxForAgent({ prs: mrs, logins: ME, seen: {}, sections: { custom: [], prefs: {} }, customKeys: {}, at: NOW, error: null, waitUntil: NOW + H, outcomes: {} }, NOW);
+  assert.equal(agent.noun, "Merge requests");
+  assert.match(agent.githubWait!, /^GitLab limit low/);
+  // A refusal names the change by its own forge.
+  const row = buildInbox({ prs: [pr({ number: 42, author: someone, requested: "you", reviewers: [{ login: "kai-dev", state: "waiting" }] })], logins: ME, now: NOW }).rows.get("example/app#42")!;
+  assert.equal(refuseWhy("merge", row), "someone else's PR");
+  // The page's own copy carries no fixed noun: every one comes from the page's noun (pageNoun).
+  const { readFile } = await import("node:fs/promises");
+  for (const file of ["client/prs.tsx", "client/prs-entry.tsx"]) {
+    const src = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
+    const fixed = src.split("\n").map((l, i) => [i + 1, l] as const)
+      .filter(([, l]) => !/^\s*(\/\/|\*|\/\*)/.test(l) && /(["`>])[^"`<]*\b(PRs?|MRs?|[Pp]ull requests?|[Mm]erge requests?|GitLab)\b/.test(l))
+      // Settings name the feature (the settings index reads static labels); actions only run on GitHub PRs.
+      .filter(([, l]) => !/PRS_NAME = "Pull requests"|SettingsSection title="Pull requests"|label="Pull requests in the sidebar"/.test(l));
+    assert.deepEqual(fixed, [], `${file} names a change without the page's noun`);
+  }
 });
