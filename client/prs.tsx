@@ -748,15 +748,17 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
   const { theme, now, inbox } = ctx; const c = theme.colors;
   const top = [...prs].reverse(); // head at the top, base at the bottom by the trunk
   const open = prs.filter(p => p.state === "OPEN");
-  const readyKeys = open.map(prKey).filter(k => inbox.rows.get(k)?.section === "ready" && inbox.rows.get(k)?.pr.canMerge);
   const merged = prs.filter(p => p.state === "MERGED").length;
-  // Merging the highest ready PR merges the ones under it first (batchPlan).
-  const highest = readyKeys[readyKeys.length - 1];
+  // Merging the highest PR whose row offers Merge merges the ones under it first (batchPlan); its Merge N is the run
+  // from the base that is ready on its own terms (mergeCount), so the rail never offers to merge past a PR that isn't.
+  const highestRow = open.map(p => inbox.rows.get(prKey(p))).filter(r => r?.primary?.action === "merge").pop();
+  const highest = highestRow?.key;
+  const count = highestRow ? open.findIndex(p => prKey(p) === highestRow.key) + 1 : 0;
   return <View accessibilityLabel="Stack" style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingVertical: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingBottom: 4 }}>
       <Icon name="Layers" size={13} color={c.foregroundMuted} />
       <Text style={{ flex: 1, color: c.foreground, fontSize: 13, fontWeight: "600" }}>{`Stack · ${open.length} open${merged ? `, ${merged} merged` : ""}`}</Text>
-      {highest && <SmallButton theme={theme} compact={compact} title={`Merge stack · ${readyKeys.length}`} icon="GitMerge" kind="secondary" onPress={() => ctx.act("merge", [highest])} />}
+      {highest && <SmallButton theme={theme} compact={compact} title={count === open.length ? `Merge stack · ${count}` : `Merge ${count} of ${open.length}`} icon="GitMerge" kind="secondary" onPress={() => ctx.act("merge", [highest])} />}
     </View>
     {top.map((p, i) => {
       const key = prKey(p); const cur = key === row.key;
