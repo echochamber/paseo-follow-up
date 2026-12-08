@@ -3867,13 +3867,19 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await openHome(page); if (device === "phone") await page.setViewportSize(PHONE);
       await openCatchUp(page);
       const card = page.locator("[data-catch-up-card]");
-      const shown = async () => (await card.filter({ visible: true }).first().innerText().catch(() => "")).includes(target);
+      // Catch up's own pattern (dictation): the title anywhere in a visible card, not an exact node.
+      const shown = async () => {
+        // The title is the card's header, above its body ([data-catch-up-card] holds the body only).
+        const on = await page.getByRole("heading").filter({ hasText: target }).filter({ visible: true }).first().isVisible().catch(() => false);
+        if (!on) log(`important catch-up: skipping ${JSON.stringify((await card.allInnerTexts().catch(() => [])).map(x => x.slice(0, 60)))}`);
+        return on;
+      };
       for (let i = 0; !(await shown()); i++) {
         if (i > 30) throw new Error(`important: no Catch up card for ${target}`);
         await page.getByRole("button", { name: /^Skip this (?!workspace)/ }).filter({ visible: true }).first().click();
         await page.waitForTimeout(250);
       }
-      await card.getByText(/Important/).filter({ visible: true }).first().waitFor({ timeout: 10000 });
+      await page.getByTestId("follow-up-important").filter({ visible: true }).first().waitFor({ timeout: 10000 });
       await page.waitForTimeout(400);
     });
   }
