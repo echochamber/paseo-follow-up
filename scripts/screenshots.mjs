@@ -4925,13 +4925,21 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await openChat(page, spec.title, spec.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      const index = page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
-      await index.waitFor({ timeout: 60_000 });
-      const taskRow = index.getByRole("button", { name: new RegExp(TASK) }).first();
-      // The index folds Tasks at some widths: unfold it first.
-      if (!(await taskRow.isVisible())) await index.getByRole("button", { name: /^Tasks(,|$)/ }).first().click();
-      await taskRow.click();
-      if (size) await page.setViewportSize(size);
+      if (size) {
+        // A phone draws tiles, not the index: open at desktop width, narrow, then Tasks, then the task.
+        await page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+        await page.setViewportSize(size);
+        await page.getByRole("button", { name: /^Tasks/ }).filter({ visible: true }).first().click({ timeout: 60_000 });
+        await page.getByRole("button", { name: new RegExp(TASK) }).filter({ visible: true }).first().click({ timeout: 30_000 });
+      } else {
+        const index = page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
+        await index.waitFor({ timeout: 60_000 });
+        const taskRow = index.getByRole("button", { name: new RegExp(TASK) }).filter({ visible: true }).first();
+        // The index keeps Tasks folded (a device setting): unfold it first.
+        const tasksHead = index.locator('[aria-expanded]').filter({ visible: true }).filter({ hasText: /^Tasks/i }).first();
+        if ((await tasksHead.getAttribute("aria-expanded")) !== "true") await tasksHead.click();
+        await taskRow.click();
+      }
       const button = page.getByRole("button", { name: `Mark ${TASK} not needed` }).filter({ visible: true }).first();
       await button.waitFor({ timeout: 30_000 }); await button.scrollIntoViewIfNeeded();
       return button;
