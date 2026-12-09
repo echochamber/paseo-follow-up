@@ -163,8 +163,9 @@ export GITLAB_TOKEN=<a token with the api scope> GITLAB_HOST=gitlab.example.com
 A host with a port (`gitlab.example.com:8443`) goes in `GITLAB_HOST`. Follow-up treats gitlab.com, the host in
 `GITLAB_HOST` and any host glab is signed in to as GitLab. It asks glab about a new host once, a little after start,
 and again about an hour later if glab didn't know it yet, so signing in later needs no restart. Reads are paced per
-GitLab host and slow down when it rate-limits; your Refresh and actions never wait. GitHub repositories work as
-before, and no GitLab code loads until a GitLab project or merge request shows up.
+GitLab host and slow down when it rate-limits; your Refresh and actions never wait, and a Refresh within 30 seconds
+of a read reuses it. GitHub repositories work as before, and no GitLab code loads until a GitLab project or merge
+request shows up.
 
 ## On the pull request, too
 
