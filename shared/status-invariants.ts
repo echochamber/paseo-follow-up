@@ -802,7 +802,7 @@ export const INVARIANTS: Invariant[] = [
       const after = action && briefStep(action, { type: "message", text: "Unrelated: bump the banner copy" }, at).brief;
       if (after?.state !== "open") return `a message turned an Action card into ${after?.state} "${after?.outcome}"`;
       // The row goes with the card: a developer message keeps an open Action card's Needs-you flag (cardHoldsRow).
-      const flagged = { ...newEntry("agent"), brief: after, needs: { reasons: [{ reason: "finished" as const, at, detail: "No ask stated", dedupeKey: "finished" }], since: at } };
+      const flagged = { ...newEntry("agent"), brief: after, needs: { reasons: [{ reason: "finished" as const, at, detail: "Exports stream now", dedupeKey: "finished" }], since: at } };
       if (!reduce(flagged as never, { type: "message", from: "tom" }, at).needs) return "a developer message cleared the Needs-you row of an open Action card";
       const q = { id: "Q9", question: "Which bucket?", options: [{ letter: "A", label: "Cold" }, { letter: "B", label: "Shared" }], answer: null, closed: null };
       const stored: Brief = { ...open, state: "answered", outcome: "You replied", outcomeAt: at };
