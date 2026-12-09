@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tempDir } from "./support/store-temp-dir";
+import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { checkedApi } from "./support/checked-graphql";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 import { glabApi, listMine, mineQueries, parseMrRow } from "../server/gitlab";
 import { FORGE_ACTIONS, LISTED_FORGES, buildInbox, forgeActs, paneFacts, refuseWhy, type InboxPr } from "../shared/pr-inbox";
@@ -86,8 +87,8 @@ test("listMine reads the merge requests the developer is on, once each, through 
 function deps(o: Partial<PrInboxDeps> = {}): PrInboxDeps {
   return {
     dir: "", now: () => NOW, on: () => true, workspaceOf: async () => null,
-    repoApi: { graphql: async () => { throw new Error("no GitHub read expected"); } },
-    api: { accounts: async () => [], graphqlAs: async () => ({ data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [] }, merged: { nodes: [] }, requested: { nodes: [] } } }) },
+    repoApi: checkedApi({ graphql: async () => { throw new Error("no GitHub read expected"); } }),
+    api: checkedApi({ accounts: async () => [], graphqlAs: async () => ({ data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [] }, merged: { nodes: [] }, requested: { nodes: [] } } }) }),
     act: async () => ({ state: "submitted", result: "ok" }),
     ...o,
   };
@@ -97,11 +98,11 @@ test("a GitLab-only host gets the page, titled Merge requests, with refs that re
   const dir = await tempDir(t, "gl-inbox-");
   const file = fixture(dir);
   let ghReads = 0;
-  const inbox = new PrInbox(deps({
+  const inbox = trackPersistence(dir, new PrInbox(deps({
     dir, listable: () => false,
     api: { accounts: async () => { ghReads++; return []; } },
     gitlab: { hosts: () => [HOST], list: (host, since) => listMine(glabApi(env(file)), host, since) },
-  }));
+  })));
   const v = await inbox.read({ wait: true });
   assert.notEqual(v.listable, false, "GitLab alone is somewhere to list from");
   assert.equal(ghReads, 0, "GitHub isn't signed in: nothing asks it");
@@ -127,13 +128,13 @@ test("a GitLab-only host gets the page, titled Merge requests, with refs that re
 test("mixed hosts read Pull requests, and a GitHub-only host never asks GitLab", async t => {
   const dir = await tempDir(t, "gl-inbox-");
   const file = fixture(dir);
-  const gh = { accounts: async () => ["kai-dev"], graphqlAs: async () => ({ data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [{ number: 7, title: "One", url: "https://github.com/example/app/pull/7", state: "OPEN", isDraft: false, updatedAt: "2026-03-10T09:00:00Z", additions: 1, deletions: 1, changedFiles: 1, baseRefName: "main", headRefName: "x", headRefOid: "h7", author: { login: "kai-dev" }, repository: { nameWithOwner: "example/app", viewerPermission: "WRITE" }, reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED", commits: { nodes: [] }, reviewRequests: { nodes: [] }, latestReviews: { nodes: [] }, reviewThreads: { totalCount: 0, nodes: [] }, labels: { nodes: [] } }] }, merged: { nodes: [] }, requested: { nodes: [] } } }) };
-  const mixed = new PrInbox(deps({ dir, api: gh, gitlab: { hosts: () => [HOST], list: (host, since) => listMine(glabApi(env(file)), host, since) } }));
+  const gh = checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async () => ({ data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [{ number: 7, title: "One", url: "https://github.com/example/app/pull/7", state: "OPEN", isDraft: false, updatedAt: "2026-03-10T09:00:00Z", additions: 1, deletions: 1, changedFiles: 1, baseRefName: "main", headRefName: "x", headRefOid: "h7", author: { login: "kai-dev" }, repository: { nameWithOwner: "example/app", viewerPermission: "WRITE" }, reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED", commits: { nodes: [] }, reviewRequests: { nodes: [] }, latestReviews: { nodes: [] }, reviewThreads: { totalCount: 0, nodes: [] }, labels: { nodes: [] } }] }, merged: { nodes: [] }, requested: { nodes: [] } } }) });
+  const mixed = trackPersistence(dir, new PrInbox(deps({ dir, api: gh, gitlab: { hosts: () => [HOST], list: (host, since) => listMine(glabApi(env(file)), host, since) } })));
   const v = await mixed.read({ wait: true });
   assert.equal(v.prs.length, 5);
   assert.equal(buildInbox({ prs: v.prs, logins: v.logins, now: NOW }).noun.long, "Pull requests");
   let listed = 0;
-  const githubOnly = new PrInbox(deps({ dir, api: gh, gitlab: { hosts: () => [], list: async () => { listed++; return { login: null, prs: [], bodies: {} }; } } }));
+  const githubOnly = trackPersistence(dir, new PrInbox(deps({ dir, api: gh, gitlab: { hosts: () => [], list: async () => { listed++; return { login: null, prs: [], bodies: {} }; } } })));
   await githubOnly.read({ wait: true });
   assert.equal(listed, 0, "no GitLab host: the GitLab reader is never called (nor loaded: the worker imports it on the first call)");
 });
@@ -142,7 +143,7 @@ test("a GitLab host that fails keeps its last rows and says GitLab", async t => 
   const dir = await tempDir(t, "gl-inbox-");
   let fail = false; let at = NOW;
   const row = (n: number): InboxPr => parseMrRow(mrNode(n), HOST, ME, new Set(), new Map())!;
-  const inbox = new PrInbox(deps({ dir, listable: () => false, now: () => at, gitlab: { hosts: () => [HOST], list: async () => { if (fail) throw new Error("glab: HTTP 429"); return { login: ME, prs: [row(41)], bodies: {} }; } } }));
+  const inbox = trackPersistence(dir, new PrInbox(deps({ dir, listable: () => false, now: () => at, gitlab: { hosts: () => [HOST], list: async () => { if (fail) throw new Error("glab: HTTP 429"); return { login: ME, prs: [row(41)], bodies: {} }; } } })));
   assert.equal((await inbox.read({ wait: true })).prs.length, 1);
   fail = true; at += 120_000;
   const v = await inbox.read({ wait: true });
