@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseSource, projectsNamed, resolveWhere, type WhereInput, type WhereProject } from "../shared/dispatch";
+import { GENERIC_ALIASES, parseSource, projectAliases, projectsNamed, resolveWhere, type WhereInput, type WhereProject } from "../shared/dispatch";
 import { ambiguousNote } from "../shared/new-view";
 
 // the-words-name-the-project (#634): a plain-text task that names a project (its name, folder or repository, as a
@@ -50,7 +50,7 @@ test("with The project you used last: one named project is an editable guess Fro
 });
 
 test("several named projects ask which one, matches first, the whole picker still there", () => {
-  const w = where("Move the retry helper from app into api-gateway");
+  const w = where("Move the retry helper from example/app into api-gateway");
   assert.equal(w.projectId, null);
   assert.equal(w.how, "ambiguous");
   assert.deepEqual(w.candidates.slice(0, 2).map(c => c.id).sort(), ["api", "app"]);
@@ -85,4 +85,31 @@ test("the guess changes only when the words do", () => {
   const b = where("The api-gateway times out on long uploads");
   assert.deepEqual(a, b);
   assert.equal(where("The api-gateway times out on long uploads, again", { lastProjectId: "app" }).projectId, "api", "the last used project doesn't move it");
+});
+
+test("a generic single word never drives the guess: under 4 letters or a common tech word", () => {
+  const ids = (s: string) => projectsNamed(s, projects).map(m => m.id);
+  assert.deepEqual(ids("the app crashes on launch"), [], "app is the app project's name, folder and repo name, all generic");
+  assert.deepEqual(ids("Ops asked for a new dashboard"), [], "Ops is under 4 letters");
+  assert.deepEqual(ids("fix the crash in example/app"), ["app"], "a generic project is still named by its owner/repo");
+  assert.ok(!projectAliases({ name: "app", repo: "example/app", path: "/home/user/code/app" }).includes("app"));
+  const generic = [P("w", "web", "example/web", "/home/user/web"), P("s", "Server", "example/server", "/home/user/server")];
+  for (const word of ["web", "Server", "server"]) assert.deepEqual(projectsNamed(`the ${word} is slow`, generic), [], word);
+  assert.deepEqual(projectsNamed("see example/web for it", generic).map(m => m.id), ["w"]);
+  for (const word of ["app", "web", "api", "server", "client", "core", "docs", "site", "ui", "backend", "frontend", "mobile", "infra", "tools", "utils", "common", "shared", "main"])
+    assert.ok(GENERIC_ALIASES.has(word), word);
+});
+
+test("hyphenated, multi-word and distinctive single-word aliases still match", () => {
+  const ids = (s: string) => projectsNamed(s, projects).map(m => m.id);
+  assert.deepEqual(ids("storefront: the cart total is off"), ["web"], "a distinctive single word");
+  assert.deepEqual(ids("api-gateway returns 502"), ["api"], "hyphenated, though api alone is generic");
+  assert.deepEqual(ids("the acme web banner"), ["web"], "multi-word, though web alone is generic");
+  const mw = [P("m", "web app", null, "/home/user/x")];
+  assert.deepEqual(projectsNamed("the web app login", mw).map(m => m.id), ["m"], "a multi-word alias of generic words");
+});
+
+test("with The project you used last: a generic word keeps the last used guess", () => {
+  const w = where("the app crashes on launch", { lastProjectId: "web" });
+  assert.equal(w.how, "last"); assert.equal(w.projectId, "web");
 });

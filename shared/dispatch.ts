@@ -453,14 +453,30 @@ export function resolveWhere(input: WhereInput): Where {
 
 /** Aliases shorter than this never match: two letters name too many things in a sentence. */
 export const ALIAS_MIN = 3;
+/** A single-word alias shorter than this is too common to drive the guess ("ops", "api"). */
+export const WORD_ALIAS_MIN = 4;
+/**
+ * Single words that name too many things in a task's sentence to drive the guess ("the app crashes"): a project named
+ * one of them is still named by its owner/repo, a hyphenated alias or a multi-word name.
+ */
+export const GENERIC_ALIASES: ReadonlySet<string> = new Set([
+  "app", "web", "api", "server", "client", "core", "docs", "site", "ui", "backend", "frontend", "mobile", "infra",
+  "tools", "utils", "common", "shared", "main",
+]);
+/** A one-word alias (no space, hyphen, underscore or slash) that is short or a common tech word. */
+const genericAlias = (a: string) => /^[\p{L}\p{N}]+$/u.test(a) && (a.length < WORD_ALIAS_MIN || GENERIC_ALIASES.has(a.toLowerCase()));
 const WORDISH = "[\\p{L}\\p{N}_\\-/]";
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const listNames = (names: readonly string[]) => names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-/** A project's names typed words can use: its name, its folder's basename, its repository's name and owner/repo. */
+/**
+ * A project's names typed words can use: its name, its folder's basename, its repository's name and owner/repo, less
+ * generic single words (`genericAlias`), so "the app crashes" never guesses a project called app.
+ */
 export function projectAliases(p: Pick<WhereProject, "name" | "repo" | "path">): string[] {
   const base = p.path?.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
   const repoName = p.repo?.split("/").pop() ?? "";
-  const all = [p.name, base, repoName, p.repo ?? ""].map(a => a.trim().replace(/\s+/g, " ")).filter(a => a.length >= ALIAS_MIN);
+  const all = [p.name, base, repoName, p.repo ?? ""].map(a => a.trim().replace(/\s+/g, " "))
+    .filter(a => a.length >= ALIAS_MIN && !genericAlias(a));
   return [...new Map(all.map(a => [a.toLowerCase(), a])).values()];
 }
 /**

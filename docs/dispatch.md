@@ -65,7 +65,10 @@ link or sentence is written once and then reads "it". Branch names end on a word
    `learnedTeams`), so it counts from the start, not once the linked loop has confirmed the key with Linear.
 6. Your words (`the-words-name-the-project`, #634): a plain-text task that names a project gets it. A project's
    names are its name, its folder's basename, its repository's name and `owner/repo` (`projectAliases`, at least
-   `ALIAS_MIN` characters); `projectsNamed` matches each whole, in any case, never inside a longer word, a hyphenated
+   `ALIAS_MIN` characters). A generic single word never counts: one under `WORD_ALIAS_MIN` (4) characters or in
+   `GENERIC_ALIASES` (app, web, api, server, client, core, docs, site, ui, backend, frontend, mobile, infra, tools,
+   utils, common, shared, main), so "the app crashes" leaves the guess alone; such a project is still named by its
+   `owner/repo`, and hyphenated and multi-word names always count. `projectsNamed` matches each whole, in any case, never inside a longer word, a hyphenated
    word or a path, and counts each project once however many of its names appear. One project named, with the no-team
    rule on the last used project: it is the guess, drawn dashed with "From your words: <the name that matched>".
    Several named: Dispatch asks, those projects first and tagged "in your words", every other project still pickable.
