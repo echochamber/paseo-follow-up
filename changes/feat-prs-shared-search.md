@@ -1,0 +1,1 @@
+- Improved: AI priority and the daily message now reuse the Pull requests page's GitHub search for your review requests instead of running their own, so Follow-up makes fewer GitHub calls.

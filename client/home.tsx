@@ -277,7 +277,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // It never navigates again: the request already brought Home here (new-opens-where-you-are).
   // Dispatch off (invariant 242): no + Dispatch, no empty-state button, no host for the dialog.
   const dispatchOn = useFeatureOn("dispatch");
-  useEffect(() => { if (params.new && dispatchOn) openNew(params.source ? { source: params.source } : {}, { navigate: null }); }, [params.new]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (params.new && dispatchOn) openNew({ ...(params.source ? { source: params.source } : {}), ...(params.note ? { note: params.note } : {}) }, { navigate: null }); }, [params.new]); // eslint-disable-line react-hooks/exhaustive-deps
   const keyLabel = useSyncExternalStore(deps.newKey?.subscribe ?? noSubscribe, deps.newKey?.label ?? noLabel, deps.newKey?.label ?? noLabel);
   // Paseo 0.20: Paseo's badge names New's key (keys-are-paseo-actions-on-0-20), which follows Settings → Shortcuts.
   const newBadge = useKeyBadge(NEW_ACTION);

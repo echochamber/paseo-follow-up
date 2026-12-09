@@ -297,8 +297,8 @@ reviewers) still run `gh`. `FOLLOW_UP_GITHUB_API` points the client at a fake fo
 
 Every worker read shares that one client (`githubApi()`): PR polling, the deploy probe's ancestry compare
 (`server/deployments.ts`), Summary's PR read (`server/about.ts`), reviewer suggestions (`server/reviewer-config.ts`)
-and the ranker's review-requested search (`server/ranker.ts`, `restAs` once per logged-in account; the account list
-comes from `gh auth status` once an hour). 2026-11-12: the rc.3 live check still saw ~50 `gh api …/compare/…`
+and the Pull requests page's search, which the ranker's review requests share (`server/pr-inbox.ts`, `graphqlAs` once
+per logged-in account, invariant 373; the account list comes from `gh auth status` once an hour). 2026-11-12: the rc.3 live check still saw ~50 `gh api …/compare/…`
 spawns after a start or a deploy; `tests/worker-reads-github-in-process.test.ts` (invariant
 `worker-reads-github-in-process`) runs every read path with its default wiring and fails if one spawns gh, and scans
 `server/` for new gh spawns that aren't writes or token lookups. The setup flow's readiness check still runs
@@ -444,8 +444,16 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **Actions** (invariant 327): a row's primary (Approve, Merge, Add reviewers, Auto-merge, Ready for review; Open opens
   it on GitHub), the pane's buttons, the stack's Merge stack and the batch bar for selected rows all run
   `follow.pr-batch`, which `pr_batch` runs too. A tracked PR goes through its workspace's PR actions; any other through
-  `PrActions.inboxAct`, pinned to the head the row showed. Auto-merge's Undo is turning it off, Ready for review's is
-  Back to draft.
+  `PrActions.inboxAct`, pinned to the head the row showed.
+- **Undo** (invariant 372; `shared/pr-undo.ts`): after Auto-merge, Turn off auto-merge, Ready for review, Mark as draft,
+  Add reviewers or Pick reviewers…, one toast for the whole batch ("Auto-merge on for #12", "Reviewers asked on 3 PRs")
+  offers Undo for 8 s (`UNDO_MS`, Follow-up's own ToastHost: Paseo's toast carries no button). Undo runs the inverse
+  through `follow.pr-batch` (`UNDO_OF`): auto_merge ↔ auto_merge_off, ready ↔ draft, add_reviewers → remove_reviewers,
+  which takes back exactly who each PR was asked (the batch answers `reviewers` per PR; GitHub `DELETE
+  …/requested_reviewers`, GitLab `glab mr update --reviewer -login`). An agent undoes the same way: each inverse is a
+  `pr_batch` action with the same plan → confirm. Merge and Approve have no Undo. A batch's plan reads the page's own
+  writes for `WRITE_KEEP_MS` (`afterWrite`), since GitHub's search lags a write and a row read as before would refuse
+  the Undo ("auto-merge is off"); the rows stay as read, so none jumps section under the developer.
 - **The pane** opens beside the list (a resizable split; on a phone, its own screen): the title, branch and changes, the
   actions, the stack, and the description (`follow.pr-detail`). GitHub bodies mix in HTML, which the page never renders
   as HTML: `bodyMarkdown` turns `<img>` into Markdown images and drops other tags, keeping their words. Images GitHub
@@ -480,11 +488,35 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   dialog, only while focus is on the page. S (or the header's keyboard icon) shows the keys sheet, which lists only
   the keys that work right now, from `PRS_KEYS`. Every key is plain; none is a combo Paseo binds (`PASEO_BOUND`) and
   none means something else on Home. On Home, P opens this page while it is on (`homeKey`, `HOME_KEYS`).
+- **Row menu** (invariant 371; `shared/pr-menu.ts`): a row's ⋯ (beside its action on desktop, drawn while the pointer
+  or focus is on the row), right-click, the menu key or ⇧F10, and a long-press on a phone open one list
+  (`prRowMenu`), drawn by Home's row menu (`RowMenu`, invariant 13). Every row has Open on GitHub (or GitLab), Copy link
+  and Send to an agent, or Open workspace instead when a tracked workspace owns the PR. Each section adds its others
+  from the design's table, never its own primary: Pick reviewers… on No reviewers yet, Auto-merge on No reviewers yet
+  (Turn off auto-merge while it is on, Ready to merge too; a ready PR merges instead, as `pr_batch` refuses), Mark as draft on Waiting on others. An action the forge can't
+  take (`FORGE_ACTIONS`) or Dispatch off leaves its item out. Auto-merge and Mark as draft run `follow.pr-batch`; Pick
+  reviewers… opens the pane with the reviewer picker (`ReviewerPicker`, Remember saves the list) and asks the picked
+  logins through `follow.pr-batch` `reviewers` (`pr_batch` takes the same). Each item's `ROW_ACTIONS` entry names its
+  tool (`runPrAction`, `client/row-actions.ts`).
+- **Send to an agent** (the menu and the pane's actions row, where a tracked PR shows Open workspace instead): opens
+  Dispatch's form with the PR's link as the source and "Fix review comments" (the developer's own) or "Review this PR"
+  (someone else's; "MR" on GitLab) in its note (`sendWords`, `NewRequest.note`). It starts nothing; the developer picks
+  the action there (docs/dispatch.md). Agents do the same with `pr_send_to_agent`: dispatch's dry run and confirm,
+  with the PR as the source and the same words unless they give a note.
+- **Copy stack** (the stack rail's copy icon): the stack as one `#N title` line per PR, head first as the rail draws
+  it (`stackLines`, `refOf`, so GitLab reads `!N`). It only copies text; agents read the stack from `pr_inbox`.
 - **Stats** is the page's header switch: PR statistics ([pr-stats.md](pr-stats.md)) under the same header
   (`?view=stats`). Every way to PR stats opens it there while the page is on, including Home's older `?view=stats`.
 - **Reads** (invariant 328): nothing before the page is first opened, every 60 s while it is on screen, never while it
   is hidden or off. The sidebar row's count reads the worker's copy every 10 minutes (`follow.pr-inbox-badge`). Under
   GitHub's reserve it waits and says until when.
+- **One review-requested search** (invariant 373): the ranker, the daily message and Settings → Sources' Retry read
+  the page's search (`PrInbox.reviewRequests`), never one of their own: its copy while under 10 minutes old
+  (`BADGE_MS`), else that same search once, joined with one in flight; Retry reads fresh. Before the page was opened,
+  or with the feature off, that read is GitHub only and never wakes the page or its badge (the copy is marked partial,
+  so the page reads again before it shows it). An account whose search fails leaves the others' rows. Measured with
+  a fake GitHub over an hour, two accounts: page open 124 calls before, 120 after; page closed 16 before, 12 after;
+  feature off 4 before, 4 after (the ranker's two reads, now through the same search).
 
 ## Reviewers
 
