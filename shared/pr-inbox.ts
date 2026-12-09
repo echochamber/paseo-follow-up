@@ -74,10 +74,10 @@ export const RECENT_MS = 24 * 3600_000;
 export const CUSTOM_MAX = 6;
 
 export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready";
-/** pr_batch's actions; `draft` and `auto_merge_off` are the Undo of Ready for review and Auto-merge. */
+/** pr_batch's actions; `draft`, `auto_merge_off` and `remove_reviewers` are also the Undo of Ready for review, Auto-merge and Add reviewers (shared/pr-undo.ts). */
 /** PRs one pr_batch call takes: a screen of selected rows, never every PR the developer is on (the bar sends what is selected). */
 export const BATCH_KEYS_MAX = 100;
-export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off"] as const;
+export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off", "remove_reviewers"] as const;
 export type BatchKind = typeof BATCH_ACTIONS[number];
 export type Tone = "danger" | "warning" | "approved" | "merged" | "muted";
 export const SORT_KEYS = ["updated", "waiting", "title", "changes"] as const;
@@ -179,7 +179,7 @@ export const LISTED_FORGES: readonly Forge[] = ["github", "gitlab"];
  */
 export const FORGE_ACTIONS: Record<Forge, readonly BatchKind[]> = {
   github: BATCH_ACTIONS,
-  gitlab: ["merge", "auto_merge", "auto_merge_off", "add_reviewers"],
+  gitlab: ["merge", "auto_merge", "auto_merge_off", "add_reviewers", "remove_reviewers"],
 };
 /** Whether the page can take this action on a change in `repo`. */
 export const forgeActs = (repo: string, action: BatchKind) => FORGE_ACTIONS[forgeOf(repo)].includes(action);
@@ -575,6 +575,9 @@ export function refuseWhy(action: BatchKind, r: Row): string | null {
     case "auto_merge_off":
       if (!r.mine) return theirs;
       return p.autoMerge ? null : "auto-merge is off";
+    case "remove_reviewers":
+      if (!r.mine) return theirs;
+      return p.reviewers.some(x => x.state === "waiting") ? null : "no review requests";
   }
 }
 

@@ -178,7 +178,8 @@ export class PrActions {
       result = error instanceof Error ? error.message : `${forgeName(pr.snapshot)} could not confirm the review request. Check state before retrying.`;
     }
     await this.store.mutate(saved => { const action = findWorkspace(saved, workspaceId).prActions.find(a => a.id === id)!; action.state = state; action.result = result; });
-    return { state, result };
+    // Who was asked, so the page's Undo takes back exactly them (invariant 372).
+    return { state, result, ...(state === "submitted" ? { asked: reviewers.map(r => r.login) } : {}) };
   }
   /**
    * The Pull requests page's actions (docs/prs.md#actions-without-a-workspace, invariant 327). Where the PRs come from
@@ -188,7 +189,7 @@ export class PrActions {
    * mergeBlockers, the maintainers' refusal, the stack's bases, githubExecute's bottom-up merge, Graphite for Graphite
    * repositories. Approve is pinned to the head the row showed (`heads`), so a push since is refused, never approved.
    */
-  inboxAct(action: InboxAction, chain: Pr[], heads: Record<string, string>, logins?: string[]): Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; merge?: MergeStage }> {
+  inboxAct(action: InboxAction, chain: Pr[], heads: Record<string, string>, logins?: string[]): Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; merge?: MergeStage; asked?: string[] }> {
     const work = this.executeInbox(action, chain, heads, logins); this.running.add(work);
     void work.finally(() => this.running.delete(work)).catch(() => undefined);
     return work;
@@ -231,7 +232,14 @@ export class PrActions {
           const reviewers = s.reviewers ? withoutAuthor(chosen, s.reviewers.author) : chosen;
           if (!reviewers.length) throw new Error("Only the PR author was picked. Pick someone else to review.");
           await gh.requestReviewers(target, reviewers.map(r => r.login));
-          return { state: "submitted" as const, result: `Requested ${names(reviewers.map(reviewerLabel))}.` };
+          return { state: "submitted" as const, result: `Requested ${names(reviewers.map(reviewerLabel))}.`, asked: reviewers.map(r => r.login) };
+        }
+        case "remove_reviewers": {
+          // Add reviewers' Undo (invariant 372): takes back exactly these review requests, nothing else.
+          if (!gh.removeReviewers) throw new Error("Taking back review requests isn't available here.");
+          if (!logins?.length) throw new Error("Name the reviewers whose request to take back.");
+          await gh.removeReviewers(target, logins);
+          return { state: "submitted" as const, result: `Took back the review request${logins.length > 1 ? "s" : ""} on ${refOf(target.repo, target.number)}.` };
         }
         case "auto_merge":
           if (s.draft) throw new Error("Draft");
@@ -430,8 +438,8 @@ export class PrActions {
 }
 
 /** What the Pull requests page can do to a PR in no workspace (`inboxAct`). */
-export type InboxAction = "merge" | "approve" | "auto_merge" | "auto_merge_off" | "ready" | "draft" | "add_reviewers";
-const INBOX_WORDS: Record<InboxAction, string> = { merge: "Merging", approve: "Approving", auto_merge: "Auto-merge", auto_merge_off: "Turning auto-merge off", ready: "Marking ready", draft: "Marking as draft", add_reviewers: "Adding reviewers" };
+export type InboxAction = "merge" | "approve" | "auto_merge" | "auto_merge_off" | "ready" | "draft" | "add_reviewers" | "remove_reviewers";
+const INBOX_WORDS: Record<InboxAction, string> = { merge: "Merging", approve: "Approving", auto_merge: "Auto-merge", auto_merge_off: "Turning auto-merge off", ready: "Marking ready", draft: "Marking as draft", add_reviewers: "Adding reviewers", remove_reviewers: "Taking back review requests" };
 /**
  * Where an action's PRs come from (invariant 327): a tracked workspace (today's path, keyed by its id) or the Pull
  * requests page's search (PRs in no workspace).
