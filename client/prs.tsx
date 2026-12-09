@@ -13,7 +13,7 @@ import { RichText } from "./rich-text";
 import { useOpenLink } from "./open-link";
 import { PagedRows } from "./paged-list";
 import { useHoverWithin } from "./hover-within";
-import { changeNoun, numberOfKey, refOf, prRef } from "../shared/forge";
+import { changeNoun, numberOfKey, parsePrKey, refOf, prRef } from "../shared/forge";
 import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prPatchRpc, prSeenRpc, prThreadRpc, setPrSectionsRpc } from "../shared/contracts";
 import { Field } from "./field";
 import { useKept } from "./kept";
@@ -56,12 +56,12 @@ const focused = (s: unknown) => (s as { focused?: boolean }).focused;
 
 /** The page's outcome words take the actions a row shows; Undo's two (draft, auto_merge_off) read as their opposite's. */
 const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready" };
-function toOutcome(o: PrInboxView["outcomes"][string]): Outcome | null {
+function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outcome | null {
   const action = OUTCOME_ACTION[o.action];
   if (!action) return null;
   if (o.state === "running") return { action, phase: "running" };
   if (o.state === "submitted") return { action, phase: "done" };
-  return { action, phase: "failed", reason: o.result || (o.state === "uncertain" ? "GitHub didn't confirm it" : undefined) };
+  return { action, phase: "failed", reason: o.result || (o.state === "uncertain" ? `${changeNoun([parsePrKey(key)?.repo ?? ""]).site} didn't confirm it` : undefined) };
 }
 
 /** The page's read, shared with the sidebar row's badge (one key). */
@@ -106,7 +106,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   useEffect(() => { if (v) notePrsNoun(inbox.noun); }, [v === undefined, inbox.noun.Many]);
   const outcomes = useMemo(() => {
     const out: Record<string, Outcome> = {};
-    for (const [k, o] of Object.entries(v?.outcomes ?? {})) { const x = toOutcome(o); if (x) out[k] = x; }
+    for (const [k, o] of Object.entries(v?.outcomes ?? {})) { const x = toOutcome(k, o); if (x) out[k] = x; }
     return { ...out, ...pending };
   }, [v, pending]);
 
