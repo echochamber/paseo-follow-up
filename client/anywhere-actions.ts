@@ -73,3 +73,28 @@ export function installAnywhereActions(host: ActionsHost, o: {
   const offNew = o.new.follow(syncNew);
   return () => { offNew(); stopNew?.(); stopNew = null; stopSearch(); };
 }
+
+/**
+ * keys-are-paseo-actions-on-0-20, for screen readers: Paseo 0.20's `<Shortcut action>` badge is hidden from
+ * accessibility, and Paseo gives plugins no way to read an action's current key. The badge's own rendered text is
+ * that key (it follows a change in Settings → Shortcuts), so a button with a badge reads it and names the key in its
+ * accessible name, as older Paseo's "Dispatch (Ctrl+Shift+O)" does.
+ */
+type TextNode = { textContent: string | null };
+type Observer = { observe(target: unknown, options: { subtree: boolean; childList: boolean; characterData: boolean }): void; disconnect(): void };
+/** The badge's key as drawn ("Ctrl+Shift+O", "⇧⌘O"), or null when it draws nothing (no key, or no hardware keyboard). */
+export const badgeText = (el: TextNode | null | undefined): string | null => el?.textContent?.trim() || null;
+/** Reads the badge's key now and on every change to what it draws (a key changed in Paseo's Settings → Shortcuts). */
+export function watchBadgeText(el: TextNode | null | undefined, onChange: (key: string | null) => void,
+  Observe: (new (callback: () => void) => Observer) | undefined = (globalThis as { MutationObserver?: new (callback: () => void) => Observer }).MutationObserver): () => void {
+  if (!el) { onChange(null); return () => {}; }
+  let last: string | null | undefined;
+  const read = () => { const now = badgeText(el); if (now !== last) { last = now; onChange(now); } };
+  read();
+  if (!Observe) return () => {};
+  const observer = new Observe(read);
+  observer.observe(el, { subtree: true, childList: true, characterData: true });
+  return () => observer.disconnect();
+}
+/** "Dispatch (Ctrl+Shift+O)": the button's accessible name with the key its badge shows, or the name alone. */
+export const labelWithKey = (label: string, key: string | null | undefined): string => key ? `${label} (${key})` : label;

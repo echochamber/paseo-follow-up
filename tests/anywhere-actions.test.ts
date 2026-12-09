@@ -115,3 +115,32 @@ test("keys-are-paseo-actions-on-0-20: the entry installs actions on 0.20 and the
   const badges = await readFile(join(root, "client/anywhere-actions.ts"), "utf8");
   assert.doesNotMatch(badges, /from "react-native"/, "kept free of react-native so this test can load it");
 });
+
+// Paseo 0.20's key badge is hidden from accessibility and Paseo has no API for an action's current key, so a button
+// with a badge names the key the badge draws ("Dispatch (Ctrl+Shift+O)"), and follows a key changed in Paseo.
+test("anywhere: a badge's drawn key goes into the button's accessible name and follows a rebind", async () => {
+  const { badgeText, labelWithKey, watchBadgeText } = await import("../client/anywhere-actions");
+  assert.equal(labelWithKey("Dispatch", "Ctrl+Shift+O"), "Dispatch (Ctrl+Shift+O)");
+  assert.equal(labelWithKey("Dispatch", null), "Dispatch");
+  assert.equal(badgeText({ textContent: "  " }), null, "a badge with no key (or no keyboard) names nothing");
+  const el = { textContent: "Ctrl+Shift+O" };
+  let fire: (() => void) | null = null; let disconnected = false;
+  class FakeObserver { constructor(cb: () => void) { fire = cb; } observe() {} disconnect() { disconnected = true; } }
+  const seen: (string | null)[] = [];
+  const stop = watchBadgeText(el, k => seen.push(k), FakeObserver);
+  el.textContent = "Ctrl+Alt+D"; fire!();
+  fire!(); // no change, no repeat
+  el.textContent = ""; fire!();
+  stop();
+  assert.deepEqual(seen, ["Ctrl+Shift+O", "Ctrl+Alt+D", null]);
+  assert.ok(disconnected, "stops watching when the badge goes");
+  const none: (string | null)[] = [];
+  watchBadgeText(null, k => none.push(k), FakeObserver);
+  assert.deepEqual(none, [null]);
+});
+
+test("anywhere: the Button wires the badge's key into its accessible name (source)", async () => {
+  const kit = await readFile(join(root, "client/kit.tsx"), "utf8");
+  assert.match(kit, /accessibilityLabel=\{labelWithKey\(accessibilityLabel \?\? title, showBadge \? badgeKey : null\)\}/);
+  assert.match(kit, /<View ref=\{badgeRef\} accessibilityElementsHidden/);
+});

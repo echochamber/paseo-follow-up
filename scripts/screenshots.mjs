@@ -6963,6 +6963,8 @@ async function shortcutShots({ shoot, seeded, call, out, billing }) {
       // key" (client/home-chrome.tsx ANY_KEY) and the chip is Paseo's own badge. Older Paseo names the key itself.
       const title = `${PASEO_ACTIONS ? "The search key" : label} from anywhere · / on Home`;
       check(`${suffix}: Home hover title names both keys`, await page.getByTitle(title, { exact: true }).count() > 0);
+      // Paseo 0.20's badge is hidden from accessibility: the Dispatch button names the key it draws.
+      if (PASEO_ACTIONS) check(`${suffix}: Dispatch's accessible name names its key`, await page.getByRole("button", { name: new RegExp(`^${NEW_NAME} \\((Ctrl\\+Shift\\+O|⇧⌘O)\\)$`) }).count() > 0);
       await page.getByTitle(title, { exact: true }).first().hover(); page.keepPointer = true;
       return { x: 320, y: 0, width: 840, height: 220 }; }, options);
     await shoot(`shortcut-cmdk-${suffix}`, DESKTOP, theme, async page => {

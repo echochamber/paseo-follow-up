@@ -9,6 +9,7 @@ import { disabledPrimary, raised, tint, withAlpha, type Colors, type Theme } fro
 import { FoldButton, PANEL_FOLDS, useFold, type PanelFold } from "./fold";
 import { HintBubble, HintIcon, useHint } from "./hint";
 import { messageEnter, readSendShortcut } from "../shared/send-shortcut";
+import { labelWithKey, watchBadgeText } from "./anywhere-actions";
 
 export type { Theme } from "./theme";
 
@@ -147,7 +148,12 @@ export function Button({ title, onPress, theme, kind = "secondary", disabled = f
   const off = kind === "primary" && disabled && !loading ? disabledPrimary(c) : null;
   const fg = off ? off.text : kind === "primary" ? c.accentForeground : kind === "danger" ? c.statusDanger : c.foreground;
   const inactive = disabled || loading;
-  return <PressScale nativeID={nativeID} testID={testID} onFocus={() => onInteract?.("focus")} onBlur={() => onInteract?.("blur")} onHoverIn={() => onInteract?.("hoverIn")} onHoverOut={() => onInteract?.("hoverOut")} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title} accessibilityHint={accessibilityHint} accessibilityState={{ disabled: inactive, busy: loading }}
+  // Paseo 0.20's key badge is hidden from accessibility: read the key it draws into the button's name instead.
+  const showBadge = !!keyBadge && !shortcut && !inactive && !compact && Platform.OS === "web";
+  const badgeRef = useRef<View>(null);
+  const [badgeKey, setBadgeKey] = useState<string | null>(null);
+  useEffect(() => showBadge ? watchBadgeText(badgeRef.current as unknown as { textContent: string | null } | null, setBadgeKey) : (setBadgeKey(null), undefined), [showBadge, keyBadge]);
+  return <PressScale nativeID={nativeID} testID={testID} onFocus={() => onInteract?.("focus")} onBlur={() => onInteract?.("blur")} onHoverIn={() => onInteract?.("hoverIn")} onHoverOut={() => onInteract?.("hoverOut")} accessibilityRole="button" accessibilityLabel={labelWithKey(accessibilityLabel ?? title, showBadge ? badgeKey : null)} accessibilityHint={accessibilityHint} accessibilityState={{ disabled: inactive, busy: loading }}
     disabled={inactive} onPress={onPress} hitSlop={compact ? 0 : 4} outerStyle={grow ? { flexGrow: 1 } : { alignSelf: "flex-start" }}
     style={({ pressed, hovered }) => ({
       minHeight: compact ? 44 : 32, paddingHorizontal: compact ? 14 : 11, borderRadius: compact ? 8 : 6, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
@@ -158,7 +164,7 @@ export function Button({ title, onPress, theme, kind = "secondary", disabled = f
     })}>
     {loading ? <Spinner color={fg} size={12} /> : icon ? <Icon name={icon} size={compact ? 16 : 14} color={fg} /> : null}
     <Text numberOfLines={1} style={{ color: fg, fontSize: compact ? 14 : 12, lineHeight: compact ? 19 : 16, fontWeight: "600" }}>{title}</Text>
-    {keyBadge && !shortcut && !inactive && !compact && Platform.OS === "web" && <View accessibilityElementsHidden importantForAccessibility="no" style={{ marginLeft: 2 }}>{keyBadge}</View>}
+    {showBadge && <View ref={badgeRef} accessibilityElementsHidden importantForAccessibility="no" style={{ marginLeft: 2 }}>{keyBadge}</View>}
     {(shortcut || keyHint) && !inactive && !(keyBadge && !shortcut) && !compact && Platform.OS === "web" && <Text accessibilityElementsHidden importantForAccessibility="no" style={{ color: fg, opacity: 0.6, fontSize: 11, lineHeight: 16, fontWeight: "500", marginLeft: 2 }}>{shortcut ? submitHint() : keyHint}</Text>}
   </PressScale>;
 }
