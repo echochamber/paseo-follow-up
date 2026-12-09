@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { classifyUrl } from "./about";
+import { classifyUrl, keysFromBranch } from "./about";
 import { githubIssueOfUrl, githubIssueUrl, prKeyOf } from "./forge";
 
 /**
@@ -353,4 +353,41 @@ export function linkedSearchIndex(file: LinkedFile): Record<string, { key: strin
     if (ws.items.length) out[workspaceId] = ws.items.map(i => ({ key: i.key, kind: i.kind, title: i.title }));
   }
   return out;
+}
+
+// ---------- a PR's issues (the Pull requests page's pane, invariant 376) ----------
+
+/** The pane's Linked: at most this many issues. */
+export const PR_ISSUES_MAX = 3;
+export type PrIssueLink = { kind: "issue" | "linear"; key: string; title: string | null; url: string | null; status: string | null; tone: LinkedItem["statusTone"] };
+const asIssue = (i: LinkedItem): PrIssueLink => ({ kind: i.kind as "issue" | "linear", key: i.key, title: i.title, url: i.url, status: i.status, tone: i.statusTone });
+/** The Linear workspace's address from any Linear item Follow-up already knows ("https://linear.app/acme"). */
+function linearBase(file: LinkedFile | null): string | null {
+  for (const ws of Object.values(file?.workspaces ?? {})) for (const i of ws.items) {
+    const m = i.kind === "linear" && i.url ? /^(https:\/\/linear\.app\/[^/]+)\/issue\//.exec(i.url) : null;
+    if (m) return m[1]!;
+  }
+  return null;
+}
+/**
+ * What a PR is about, from what Follow-up already has (never a read of its own): the GitHub issues the PR closes (they
+ * ride the pane's one request), the Linear keys in its branch, and the issues its workspace linked. A branch key reads
+ * its title, state and URL from any workspace's linked item with that key; one nobody linked still opens, at the
+ * Linear workspace's address another item gives, or shows as plain words when none does. Each key once, closing
+ * issues first, at most PR_ISSUES_MAX.
+ */
+export function prIssueLinks(o: { file: LinkedFile | null; workspace: string | null; branch: string; closing?: readonly PrIssueLink[] }): PrIssueLink[] {
+  const out = new Map<string, PrIssueLink>();
+  const add = (i: PrIssueLink) => { if (!out.has(i.key) && out.size < PR_ISSUES_MAX) out.set(i.key, i); };
+  for (const i of o.closing ?? []) add(i);
+  const all = Object.entries(o.file?.workspaces ?? {});
+  const known = (key: string) => (o.workspace ? o.file?.workspaces[o.workspace]?.items.find(i => i.key === key) : undefined) ?? all.flatMap(([, ws]) => ws.items).find(i => i.key === key);
+  const base = linearBase(o.file);
+  for (const key of keysFromBranch(o.branch)) {
+    const item = known(key);
+    add(item ? asIssue(item) : { kind: "linear", key, title: null, url: base ? `${base}/issue/${key}` : null, status: null, tone: null });
+  }
+  const own = o.workspace ? o.file?.workspaces[o.workspace]?.items ?? [] : [];
+  for (const i of own) if (i.kind === "linear" || i.kind === "issue") add(asIssue(i));
+  return [...out.values()];
 }

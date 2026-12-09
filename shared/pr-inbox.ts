@@ -134,8 +134,24 @@ export const FILE_CHANGES = ["added", "modified", "removed", "renamed", "copied"
 /** One changed file as the pane lists it and an agent reads it (pr_detail): its path, what changed and its +/−. */
 export const prFileSchema = z.object({ path: z.string(), change: z.enum(FILE_CHANGES), additions: z.number(), deletions: z.number() });
 export type PrFile = z.infer<typeof prFileSchema>;
+/** One check run or status on the PR's head, as the pane's View all lists it (invariant 376). */
+export const CHECK_STATES = ["failed", "running", "passed", "skipped"] as const;
+export const prCheckSchema = z.object({ name: z.string(), state: z.enum(CHECK_STATES), url: z.string().nullable() });
+export type PrCheck = z.infer<typeof prCheckSchema>;
+/**
+ * An issue the PR is about (invariant 376): a GitHub issue it closes, a Linear key in its branch, or an issue its
+ * workspace has linked (shared/linked.ts `prIssueLinks`). `url` null: nothing says where it lives, so it isn't a link.
+ */
+export const prIssueSchema = z.object({ kind: z.enum(["issue", "linear"]), key: z.string(), title: z.string().nullable(), url: z.string().nullable(), status: z.string().nullable(), tone: z.enum(["done", "active", "todo", "cancelled"]).nullable() });
+export type PrIssue = z.infer<typeof prIssueSchema>;
+export const prPersonSchema = z.object({ login: z.string(), name: z.string().optional() });
 export const prDetailSchema = z.object({
   key: z.string(), body: z.string(), images: z.record(z.string(), z.string()),
+  // Invariant 376 (`pr-facts-ride-the-pane-read`): assignees, the issues it closes and every check on its head ride the
+  // pane's one request; `linked` adds the branch's Linear keys and the workspace's linked issues from linked.json.
+  assignees: z.array(prPersonSchema).default([]),
+  linked: z.array(prIssueSchema).default([]),
+  checks: z.array(prCheckSchema).default([]), checksTotal: z.number().default(0),
   threads: z.array(reviewThreadSchema).default([]), threadsTotal: z.number().default(0), threadsCursor: z.string().nullable().default(null),
   // Invariant 331 (`pr-files-ride-the-description-read`): the first FILES_PAGE changed files ride the same request.
   files: z.array(prFileSchema).default([]), filesTotal: z.number().default(0), filesCursor: z.string().nullable().default(null),
@@ -547,7 +563,7 @@ export type Refusal = { key: string; why: string };
 /** What one action does with some PRs: the runs in order (merges base first, each pinned to the head shown), and what it refuses and why. */
 export type BatchPlan = { action: BatchKind; runs: { key: string; head: string }[]; refused: Refusal[]; first: string[] };
 
-export function refuseWhy(action: BatchKind, r: Row): string | null {
+export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[]): string | null {
   const p = r.pr;
   if (p.state !== "OPEN") return "already merged";
   if (!forgeActs(p.repo, action)) return `not on ${forgeOf(p.repo) === "gitlab" ? "GitLab" : "GitHub"} yet`;
@@ -568,7 +584,10 @@ export function refuseWhy(action: BatchKind, r: Row): string | null {
       return p.draft ? null : "not a draft";
     case "add_reviewers":
       if (!r.mine) return theirs;
-      return p.draft ? "draft" : p.reviewers.length ? "has reviewers" : null;
+      if (p.draft) return "draft";
+      // The pane's Add (invariant 376) asks the people picked beside those already there; only a pick of nobody new is refused.
+      if (picked?.length) return picked.every(l => p.reviewers.some(x => x.login.toLowerCase() === l.toLowerCase())) ? "already asked" : null;
+      return p.reviewers.length ? "has reviewers" : null;
     case "draft":
       if (!r.mine) return theirs;
       return p.draft ? "already a draft" : null;
@@ -582,12 +601,12 @@ export function refuseWhy(action: BatchKind, r: Row): string | null {
 }
 
 /** The plan for one batch action on these keys (unknown keys are refused). */
-export function batchPlan(action: BatchKind, keys: readonly string[], inbox: Pick<Inbox, "rows" | "stacks">): BatchPlan {
+export function batchPlan(action: BatchKind, keys: readonly string[], inbox: Pick<Inbox, "rows" | "stacks">, picked?: readonly string[]): BatchPlan {
   const refused: Refusal[] = []; const take: Row[] = []; const first: string[] = [];
   for (const key of [...new Set(keys)]) {
     const r = inbox.rows.get(key);
     if (!r) { refused.push({ key, why: "not on the page" }); continue; }
-    const why = refuseWhy(action, r);
+    const why = refuseWhy(action, r, action === "add_reviewers" ? picked : undefined);
     if (why) refused.push({ key, why }); else take.push(r);
   }
   if (action === "merge") {
@@ -820,6 +839,56 @@ export function hangingIndent(text: string, tab = 4, cap = Infinity): { columns:
 /** The longest patch an agent reads whole (every-tool-reply-is-bounded); past it, `clipped`. */
 export const AGENT_PATCH_CHARS = 20_000;
 /** pr_detail's files: each changed file with its +/−, and how to page the rest. */
+// ---------- the pane's facts column (invariant 376) ----------
+
+const CHECK_ORDER: Record<PrCheck["state"], number> = { failed: 0, running: 1, passed: 2, skipped: 3 };
+/** View all's list: failed first, then running, passed and skipped, each in GitHub's order. */
+export const checksInOrder = (checks: readonly PrCheck[]) => checks.map((c, i) => [c, i] as const).sort((a, b) => CHECK_ORDER[a[0].state] - CHECK_ORDER[b[0].state] || a[1] - b[1]).map(([c]) => c);
+/** Where View all opens when the pane hasn't every check: GitHub's Checks tab, GitLab's pipelines. */
+export const checksUrl = (p: Pick<InboxPr, "repo" | "url">) => `${p.url}/${forgeOf(p.repo) === "gitlab" ? "pipelines" : "checks"}`;
+/** The Checks line: "5 passed · 1 failed: lint · 2 running", or "No checks". */
+export function checksWords(ck: InboxPr["checks"]): string {
+  if (ck.state === "none") return "No checks";
+  return [ck.passed && `${ck.passed} passed`, ck.failed && `${ck.failed} failed${ck.failedNames.length ? `: ${ck.failedNames.join(", ")}` : ""}`, ck.running && `${ck.running} running`].filter(Boolean).join(" · ");
+}
+export const reviewerWord = (s: ReviewState) => s === "approved" ? "approved" : s === "changes" ? "asked for changes" : s === "commented" ? "commented" : "requested";
+/**
+ * Edit on the developer's own open PR's description: the forge's editor, as a link (DESIGN.md phase 2a; editing in
+ * place comes later). GitHub has no address for the editor itself, so it opens the PR, whose description has Edit;
+ * GitLab's merge request has its edit page.
+ */
+export function editLink(r: Pick<Row, "mine" | "pr">): { label: string; url: string } | null {
+  if (!r.mine || r.pr.state !== "OPEN" || !r.pr.url) return null;
+  const site = changeNoun([r.pr.repo]).site;
+  return { label: `Edit on ${site}`, url: forgeOf(r.pr.repo) === "gitlab" ? `${r.pr.url}/edit` : r.pr.url };
+}
+/** The Reviewers block's Add: the developer's own open, ready PR, on a forge that can ask reviewers. */
+export const canAddReviewers = (r: Pick<Row, "mine" | "pr">) => r.mine && r.pr.state === "OPEN" && !r.pr.draft && forgeActs(r.pr.repo, "add_reviewers");
+export type FoldedFact = { id: "checks" | "reviewers" | "linked"; label: string; text: string };
+/**
+ * The facts column folded into lines under the head (narrow pane and phone): Checks · Reviewers · Linked, each one
+ * line that opens its block in place. A line that would say nothing (no checks, nothing linked) is left out; Reviewers
+ * always shows, since Add lives there.
+ */
+export function foldedFacts(p: InboxPr, d: Pick<PrDetail, "linked"> | undefined): FoldedFact[] {
+  const out: FoldedFact[] = [];
+  if (p.checks.state !== "none") out.push({ id: "checks", label: "Checks", text: checksWords(p.checks) });
+  const who = p.reviewers.map(r => `${(r.name ?? r.login).split(" ")[0]} ${reviewerWord(r.state)}`);
+  out.push({ id: "reviewers", label: "Reviewers", text: who.join(" · ") || "Nobody asked yet" });
+  const linked = d?.linked ?? [];
+  if (linked.length) out.push({ id: "linked", label: "Linked", text: `${linked[0]!.key}${linked[0]!.title ? ` ${linked[0]!.title}` : ""}${linked.length > 1 ? ` · +${linked.length - 1}` : ""}` });
+  return out;
+}
+/** pr_detail's facts: who is assigned, the issues it is about and every check on its head (the pane's facts column). */
+export function factsForAgent(d: PrDetail) {
+  return {
+    assignees: d.assignees.map(a => a.login),
+    linked: d.linked.map(i => ({ key: i.key, kind: i.kind, title: i.title, url: i.url, status: i.status })),
+    checks: checksInOrder(d.checks).map(c => ({ name: c.name, state: c.state, ...(c.url ? { url: c.url } : {}) })),
+    ...(d.checksTotal > d.checks.length ? { moreChecks: d.checksTotal - d.checks.length } : {}),
+  };
+}
+
 export function filesForAgent(d: PrDetail) {
   return { files: d.files, ...(d.filesCursor ? { more: d.filesTotal - d.files.length, filesAfter: d.filesCursor } : {}) };
 }

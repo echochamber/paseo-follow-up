@@ -35,6 +35,7 @@ import type { Workstream } from "../shared/home";
 import { useKept } from "./kept";
 import {
   ago, age, batchOf, bodyMarkdown, forgeActs, pageNoun, buildInbox, conversation, conversationCount, countLine, initials, mergeState, outcomeWord, pageColumns, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine,
+  canAddReviewers, checksInOrder, checksUrl, checksWords, editLink, foldedFacts, type PrCheck, type PrIssue,
   reviewersBesideWords, threadRefusal, threadWhere, type ReviewThread, type ThreadAction, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES, type PrFile, type PatchLine,
   rowLabel, SORT_KEYS, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrDetail, type PrInboxView, type PrSections, type Reviewer, type Row, type Section, type SectionPref, type Tone,
@@ -203,6 +204,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     dispatchOn, menuKey: menu?.key ?? null,
     openMenu: (key, anchor, returnTo, keyboard) => setMenu({ key, anchor: compact ? null : anchor, returnTo, keyboard }),
     picking, setPicking,
+    refresh: () => { refresh(); void cache.invalidateQueries({ queryKey: ["follow-up", "pr-detail"] }); }, refreshing: refreshing || !!v?.reading,
     pickReviewers: (key, reviewers, remember) => {
       setPicking(null);
       const repo = parsePrKey(key)?.repo;
@@ -358,6 +360,8 @@ type RowCtx = {
   pickReviewers: (key: string, reviewers: { login: string; name: string | null }[], remember: boolean) => void;
   /** A failed outcome's Retry: the same action, and for Add reviewers the logins Pick reviewers… asked. */
   retry: (row: Row, action: Action) => void;
+  /** The pane's Refresh: the page's own fresh read (pr_inbox fresh), and the open PR's pane read again. */
+  refresh: () => void; refreshing: boolean;
 };
 
 /** A press with Shift held (react-native-web hands the DOM event over; native has none). */
@@ -924,13 +928,12 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
     <Text accessibilityRole="header" style={compact ? t.title : t.headline}>{p.title}</Text>
     <Text numberOfLines={2} style={t.meta}>{`${p.author.name} · ${p.headRef} → ${p.baseRef} · `}{p.files + p.additions + p.deletions > 0 && <>{`${p.files} files · `}<Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text>{" "}<Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text>{" · "}</>}{age(p, now)}</Text>
     {!phone && <ActionsRow ctx={ctx} row={row} state={state} />}
-    {ctx.picking === row.key && <ReviewerPicker key={row.key} repo={p.repo} author={p.author.login} theme={theme} compact={compact} busy={ctx.outcomes[row.key]?.phase === "running"}
-      onCancel={() => ctx.setPicking(null)} onRequest={(picked, remember) => ctx.pickReviewers(row.key, picked, remember)} />}
   </View>;
   const rail = stack && stack.prs.length > 1 ? <StackRail ctx={ctx} row={row} prs={stack.prs} compact={compact} onSwitch={onSwitch} /> : null;
-  const facts = <Facts ctx={ctx} row={row} state={state} compact={compact} folded={!wide} />;
+  const facts = <Facts ctx={ctx} row={row} state={state} compact={compact} folded={!wide} detail={description.detail} />;
+  const edit = editLink(row);
   const reading = <View style={{ flex: 1, minWidth: 0, maxWidth: 760, gap: 18 }}>
-    <View ref={anchors.description} collapsable={false}><Block theme={theme} label="Description">
+    <View ref={anchors.description} collapsable={false}><Block theme={theme} label="Description" action={edit ? <SmallButton theme={theme} compact={compact} title={edit.label} icon="Pencil" kind="secondary" onPress={() => ctx.openLink(edit.url)} /> : undefined}>
       {description.body ? <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
         : description.loading ? <Text style={[t.body, { color: c.foregroundMuted }]}>Reading the description…</Text>
         : description.error ? <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
@@ -1257,10 +1260,11 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
   </View>;
 }
 
-function Block({ theme, label, children }: { theme: Theme; label: string; children: ReactNode }) {
+function Block({ theme, label, children, action }: { theme: Theme; label: string; children: ReactNode; action?: ReactNode }) {
   const c = theme.colors;
+  const head = <Text accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>{label}</Text>;
   return <View style={{ gap: 8 }}>
-    <Text accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>{label}</Text>
+    {action ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 22 }}><View style={{ flex: 1 }}>{head}</View>{action}</View> : head}
     {children}
   </View>;
 }
@@ -1316,14 +1320,14 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
 }
 
 /** The pane's facts. Status reads the row's three glyphs in the same words as their hover tips (paneFacts). */
-function Facts({ ctx, row, state, compact, folded }: { ctx: RowCtx; row: Row; state: { text: string; tone: Tone }; compact: boolean; folded: boolean }) {
+function Facts({ ctx, row, state, compact, folded, detail }: { ctx: RowCtx; row: Row; state: { text: string; tone: Tone }; compact: boolean; folded: boolean; detail: PrDetail | undefined }) {
   const { theme } = ctx; const c = theme.colors; const t = text(c, compact);
   const p = row.pr; const ck = p.checks;
-  const total = Math.max(1, ck.passed + ck.failed + ck.running);
   const glyphs = paneFacts(row);
-  // The review line names who decided (reviewWords), so this line lists only the rest.
-  const reviewersLine = reviewersBesideWords(p).map(r => `${(r.name ?? r.login).split(" ")[0]} ${r.state === "approved" ? "approved" : r.state === "changes" ? "asked for changes" : r.state === "commented" ? "commented" : "requested"}`).join(" · ") || (p.reviewers.length ? "" : "Nobody asked yet");
-  const checksLine = ck.state === "none" ? "No checks" : [ck.passed && `${ck.passed} passed`, ck.failed && `${ck.failed} failed${ck.failedNames.length ? `: ${ck.failedNames.join(", ")}` : ""}`, ck.running && `${ck.running} running`].filter(Boolean).join(" · ");
+  // Narrow pane and phone: the column folds into lines (invariant 376), each opening its block in place. Pick
+  // reviewers… from the row menu opens Reviewers, where the picker is.
+  const [opened, setOpened] = useKept<string | null>(`prs:${row.key}:fact`, null);
+  const showing = (id: string) => opened === id || (id === "reviewers" && ctx.picking === row.key);
   const canAuto = p.state === "OPEN" && !p.draft && p.canMerge;
   const statusLines = <View style={{ gap: compact ? 4 : 2 }}>
     {glyphs.map(g => <View key={g.what} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 32 : 24 }}>
@@ -1331,12 +1335,28 @@ function Facts({ ctx, row, state, compact, folded }: { ctx: RowCtx; row: Row; st
       <Text numberOfLines={2} style={[t.meta, { flex: 1, color: g.tone === "muted" ? c.foregroundMuted : toneInk(c, g.tone) }]}>{g.words}</Text>
     </View>)}
   </View>;
+  const blocks: Record<"checks" | "reviewers" | "linked", ReactNode> = {
+    checks: ck.state !== "none" ? <ChecksFacts ctx={ctx} row={row} detail={detail} compact={compact} /> : null,
+    reviewers: <ReviewersFacts ctx={ctx} row={row} detail={detail} compact={compact} folded={folded} />,
+    linked: <LinkedFacts ctx={ctx} detail={detail} compact={compact} />,
+  };
   if (folded) return <View style={{ gap: 6 }}>
     {statusLines}
-    {!!reviewersLine && <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 32 : 24 }}>
-      <Icon name="Users" size={13} color={c.foregroundMuted} />
-      <Text numberOfLines={2} style={[t.meta, { flex: 1 }]}>{reviewersLine}</Text>
-    </View>}
+    <View style={{ borderTopWidth: 1, borderTopColor: c.border }}>
+      {foldedFacts(p, detail).map(f => {
+        const on = showing(f.id);
+        return <View key={f.id} style={{ borderBottomWidth: 1, borderBottomColor: c.border }}>
+          <Pressable accessibilityRole="button" aria-expanded={on} accessibilityState={{ expanded: on }} accessibilityLabel={`${f.label}: ${f.text}`}
+            onPress={() => { if (on && ctx.picking === row.key && f.id === "reviewers") ctx.setPicking(null); setOpened(on ? null : f.id); }}
+            style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 32, paddingHorizontal: 2, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
+            <Icon name={on ? "ChevronDown" : "ChevronRight"} size={13} color={c.foregroundMuted} />
+            <Text style={{ width: compact ? 82 : 76, color: c.foregroundMuted, fontSize: 11, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>{f.label}</Text>
+            <Text numberOfLines={1} style={[t.meta, { flex: 1, color: f.id === "checks" && ck.failed ? c.statusDanger : c.foreground }]}>{f.text}</Text>
+          </Pressable>
+          {on && <View style={{ paddingLeft: 23, paddingRight: 2, paddingBottom: 10, paddingTop: 2 }}>{blocks[f.id]}</View>}
+        </View>;
+      })}
+    </View>
     {canAuto && <View style={{ alignSelf: "flex-start" }}><Switch theme={theme} compact={compact} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} /></View>}
   </View>;
   return <View style={{ gap: 18 }}>
@@ -1344,21 +1364,95 @@ function Facts({ ctx, row, state, compact, folded }: { ctx: RowCtx; row: Row; st
       {statusLines}
       {canAuto && <View style={{ alignSelf: "flex-start" }}><Switch theme={theme} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} hint={`${changeNoun([p.repo]).site} merges it once checks and reviews pass.`} /></View>}
     </Block>
-    {ck.state !== "none" && <Block theme={theme} label="Checks">
-      <View style={{ flexDirection: "row", height: 4, borderRadius: 2, overflow: "hidden", backgroundColor: withAlpha(c.foregroundMuted, 0.18) }}>
-        <View style={{ flex: ck.passed / total, backgroundColor: c.statusSuccess }} /><View style={{ flex: ck.failed / total, backgroundColor: c.statusDanger }} /><View style={{ flex: ck.running / total, backgroundColor: withAlpha(c.foregroundMuted, 0.5) }} />
-      </View>
-      <Text style={t.meta}>{checksLine}</Text>
-    </Block>}
-    <Block theme={theme} label="Reviewers">
-      {p.reviewers.length ? p.reviewers.map(r => <View key={r.login} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Disc theme={theme} name={r.name ?? r.login} size={20} mark={r.state} team={r.team} />
-        <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>{r.name ?? r.login}</Text>
-        <Text style={{ color: r.state === "approved" ? c.statusSuccess : r.state === "changes" ? warnInk(c) : c.foregroundMuted, fontSize: 12 }}>{r.state === "approved" ? "Approved" : r.state === "changes" ? "Changes" : r.state === "commented" ? "Commented" : "Requested"}</Text>
-      </View>) : <Text style={t.meta}>Nobody asked yet</Text>}
-    </Block>
+    {blocks.checks && <Block theme={theme} label="Checks">{blocks.checks}</Block>}
+    <Block theme={theme} label="Reviewers" action={<IconButton theme={theme} icon="RefreshCw" label={`Read ${changeNoun([p.repo]).site} again`} tooltip spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}>{blocks.reviewers}</Block>
+    {!!detail?.linked.length && <Block theme={theme} label="Linked">{blocks.linked}</Block>}
+    {!!detail?.assignees.length && <Block theme={theme} label="Assignees"><People theme={theme} people={detail.assignees} t={t} /></Block>}
     {!!p.labels?.length && <Block theme={theme} label="Labels">
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{p.labels.map(l => <View key={l} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: c.border }}><Text style={{ color: c.foreground, fontSize: 12 }}>{l}</Text></View>)}</View>
     </Block>}
   </View>;
+}
+
+function People({ theme, people, t }: { theme: Theme; people: { login: string; name?: string }[]; t: ReturnType<typeof text> }) {
+  return <View style={{ gap: 6 }}>{people.map(a => <View key={a.login} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+    <Disc theme={theme} name={a.name ?? a.login} size={20} />
+    <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>{a.name ?? a.login}</Text>
+  </View>)}</View>;
+}
+
+/** Checks: the bar, the failed ones by name, and View all (every check in place from the pane's read, else the forge's tab). */
+function ChecksFacts({ ctx, row, detail, compact }: { ctx: RowCtx; row: Row; detail: PrDetail | undefined; compact: boolean }) {
+  const { theme } = ctx; const c = theme.colors; const t = text(c, compact);
+  const p = row.pr; const ck = p.checks;
+  const total = Math.max(1, ck.passed + ck.failed + ck.running);
+  const [all, setAll] = useKept(`prs:${row.key}:checks-all`, false);
+  const listed = detail?.checks.length ? checksInOrder(detail.checks) : null;
+  const more = detail ? detail.checksTotal - detail.checks.length : 0;
+  const site = changeNoun([p.repo]).site;
+  const ink = (s: PrCheck["state"]) => s === "failed" ? c.statusDanger : s === "passed" ? c.statusSuccess : c.foregroundMuted;
+  const icon = (s: PrCheck["state"]) => s === "failed" ? "CircleX" : s === "passed" ? "CircleCheck" : s === "running" ? "LoaderCircle" : "CircleMinus";
+  return <View style={{ gap: 8 }}>
+    <View style={{ flexDirection: "row", height: 4, borderRadius: 2, overflow: "hidden", backgroundColor: withAlpha(c.foregroundMuted, 0.18) }}>
+      <View style={{ flex: ck.passed / total, backgroundColor: c.statusSuccess }} /><View style={{ flex: ck.failed / total, backgroundColor: c.statusDanger }} /><View style={{ flex: ck.running / total, backgroundColor: withAlpha(c.foregroundMuted, 0.5) }} />
+    </View>
+    <Text style={t.meta}>{checksWords(ck)}</Text>
+    {all && listed && <View accessibilityLabel="Every check" style={{ gap: 2 }}>
+      {listed.map((k, i) => <Pressable key={`${k.name}-${i}`} accessibilityRole={k.url ? "link" : undefined} disabled={!k.url} onPress={() => k.url && ctx.openLink(k.url)}
+        accessibilityLabel={`${k.name}, ${k.state}`}
+        style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 40 : 24, borderRadius: 4, backgroundColor: hovered(state) && k.url ? c.surface1 : "transparent" })}>
+        <Icon name={icon(k.state) as never} size={13} color={ink(k.state)} />
+        <Text numberOfLines={1} style={[t.meta, { flex: 1, color: k.state === "failed" ? c.statusDanger : c.foreground }]}>{k.name}</Text>
+        {k.url && <Icon name="ExternalLink" size={11} color={c.foregroundMuted} />}
+      </Pressable>)}
+      {more > 0 && <Text style={t.meta}>{`${more} more on ${site}`}</Text>}
+    </View>}
+    <Pressable accessibilityRole={listed ? "button" : "link"} aria-expanded={listed ? all : undefined}
+      onPress={() => listed ? setAll(!all) : ctx.openLink(checksUrl(p))}
+      style={state => ({ ...focusRing(focused(state), c, true), alignSelf: "flex-start", minHeight: compact ? 44 : 22, justifyContent: "center" })}>
+      <Text style={{ color: c.accent, fontSize: 12.5 }}>{listed ? all ? "Show fewer" : `View all ${detail!.checksTotal}` : `View all on ${site}`}</Text>
+    </Pressable>
+  </View>;
+}
+
+/** Reviewers: people and bots with their state, Add (the picker in place) on the developer's own PR. */
+function ReviewersFacts({ ctx, row, detail, compact, folded }: { ctx: RowCtx; row: Row; detail: PrDetail | undefined; compact: boolean; folded: boolean }) {
+  const { theme } = ctx; const c = theme.colors; const t = text(c, compact);
+  const p = row.pr;
+  const picking = ctx.picking === row.key;
+  return <View style={{ gap: 6 }}>
+    {p.reviewers.length ? p.reviewers.map(r => <View key={r.login} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <Disc theme={theme} name={r.name ?? r.login} size={20} mark={r.state} team={r.team} />
+      <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>{r.name ?? r.login}{r.bot ? <Text style={{ color: c.foregroundMuted }}> · bot</Text> : null}</Text>
+      <Text style={{ color: r.state === "approved" ? c.statusSuccess : r.state === "changes" ? warnInk(c) : c.foregroundMuted, fontSize: 12 }}>{r.state === "approved" ? "Approved" : r.state === "changes" ? "Changes" : r.state === "commented" ? "Commented" : "Requested"}</Text>
+    </View>) : <Text style={t.meta}>Nobody asked yet</Text>}
+    {picking && <ReviewerPicker key={row.key} repo={p.repo} author={p.author.login} theme={theme} compact={compact} busy={ctx.outcomes[row.key]?.phase === "running"}
+      onCancel={() => ctx.setPicking(null)} onRequest={(picked, remember) => ctx.pickReviewers(row.key, picked, remember)} />}
+    {!picking && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      {canAddReviewers(row) && <SmallButton theme={theme} compact={compact} title="Add" icon="UserPlus" kind="secondary" disabled={ctx.outcomes[row.key]?.phase === "running"} onPress={() => ctx.setPicking(row.key)} />}
+      {folded && <SmallButton theme={theme} compact={compact} title="Refresh" icon="RefreshCw" kind="secondary" spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}
+    </View>}
+    {/* Narrow and phone: Assignees ride the Reviewers line (people on the PR); wide has its own block. */}
+    {folded && !!detail?.assignees.length && <View style={{ gap: 4, paddingTop: 4 }}>
+      <Text style={{ color: c.foregroundMuted, fontSize: 11, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>Assignees</Text>
+      <People theme={theme} people={detail.assignees} t={t} />
+    </View>}
+  </View>;
+}
+
+/** Linked: the issues the PR is about (invariant 376), each opening where it lives; one nobody located is plain words. */
+function LinkedFacts({ ctx, detail, compact }: { ctx: RowCtx; detail: PrDetail | undefined; compact: boolean }) {
+  const { theme } = ctx; const c = theme.colors; const t = text(c, compact);
+  const items = detail?.linked ?? [];
+  if (!items.length) return <Text style={t.meta}>Nothing linked</Text>;
+  const tone = (x: PrIssue["tone"]) => x === "done" ? mergedColor(c) : x === "active" ? c.accent : x === "cancelled" ? c.foregroundMuted : c.foregroundMuted;
+  return <View style={{ gap: 4 }}>{items.map(i => <Pressable key={i.key} accessibilityRole={i.url ? "link" : undefined} disabled={!i.url} onPress={() => i.url && ctx.openLink(i.url)}
+    accessibilityLabel={[i.key, i.title, i.status].filter(Boolean).join(", ")}
+    style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 26, borderRadius: 4, backgroundColor: hovered(state) && i.url ? c.surface1 : "transparent" })}>
+    <Icon name={i.kind === "issue" ? "CircleDot" : "SquareKanban"} size={13} color={tone(i.tone)} />
+    <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>
+      <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{i.kind === "issue" ? prRef(i.key) : i.key}</Text>{i.title ? ` ${i.title}` : ""}
+    </Text>
+    {i.status && <Text style={{ color: tone(i.tone), fontSize: 12 }}>{i.status}</Text>}
+  </Pressable>)}</View>;
 }
