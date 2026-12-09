@@ -185,7 +185,7 @@ function tipFor(f: Feature, ctx: TipContext, line: { models: string[]; workspace
     }
     case "overseer": return line.models[0] === "Opus" || line.models[0] === "Fable"
       ? { text: `Runs on ${line.models[0]}, the largest model, and reads every workspace each turn. Sonnet answers most questions for about a fifth of the tokens.`,
-        action: roleChange(ctx, "overseer", { provider: "claude", model: "sonnet" }, "Use Sonnet", "The Overseer uses Sonnet from its next start") }
+        action: roleChange(ctx, "overseer", { provider: "claude", model: "sonnet" }, "Use Sonnet", "The Assistant uses Sonnet from its next start") }
       : { text: "Reads every workspace each turn it answers.", action: null };
     case "priority": {
       const every = ctx.rankerCadence ?? 60;

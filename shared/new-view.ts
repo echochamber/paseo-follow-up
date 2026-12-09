@@ -78,7 +78,7 @@ function withSuggestions(rows: NewRow[], picks: readonly CompassPick[], routes: 
     if (routes[p.key]?.existing) continue;
     const listed = byKey.get(k);
     first.push(listed && listed.kind === "issue" ? { ...listed, reason: p.reason }
-      : { kind: "issue", id: p.key, key: p.key, title: p.title, icon: "Compass", state: "", age: "", route: routeText(routes[p.key]), tag: null, taken: false, reason: p.reason });
+      : { kind: "issue", id: p.key, key: p.key, title: p.title, icon: "MessagesSquare", state: "", age: "", route: routeText(routes[p.key]), tag: null, taken: false, reason: p.reason });
   }
   const moved = new Set(first.map(r => r.id));
   return [...first, ...rows.filter(r => !moved.has(r.id))];

@@ -8,7 +8,7 @@ import { decodeLastKnown, encodeLastKnown, lastKnownAllowed, LAST_KNOWN_MAX_AGE_
 
 /**
  * a-client-restart-never-blanks-follow-up (invariant 213). Paseo stops and starts a plugin's client on a plugin reload
- * and, on Paseo 0.19's web app, on every popstate navigation. The new client's stores draw what the last one kept on
+ * and, on Paseo 0.19.0 to 0.20.2's web app, on every popstate navigation (0.20.3 keeps the client through those). The new client's stores draw what the last one kept on
  * their first read, before any feed answers. The harness covers it end to end (`scripts/screenshots.mjs --only restart`).
  */
 

@@ -1,0 +1,2 @@
+- The Pull requests page lists your GitLab merge requests too, beside your GitHub pull requests; with GitLab alone it reads "Merge requests".
+- Merge, auto-merge and adding reviewers work on GitLab merge requests from the page.

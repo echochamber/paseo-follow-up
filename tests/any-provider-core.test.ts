@@ -22,7 +22,7 @@ import { rm } from "./support/store-temp-dir";
 
 type Before = (input: { request: Record<string, unknown> }, context: { paseo: unknown }) => Promise<Record<string, unknown> | void>;
 
-test("an-agent-on-any-provider-gets-follow-up: the worker with only OpenCode: tools, needs_you, the Overseer and the helpers all work", { timeout: 120_000 }, async t => {
+test("an-agent-on-any-provider-gets-follow-up: the worker with only OpenCode: tools, needs_you, the Assistant and the helpers all work", { timeout: 120_000 }, async t => {
   const host = await hangingHost();
   t.after(() => host.close());
   // No Claude and no Codex: each command exists only to record that something tried it, and fails like a missing one.
@@ -76,7 +76,7 @@ test("an-agent-on-any-provider-gets-follow-up: the worker with only OpenCode: to
 
   // The Overseer on OpenCode gets its routing tools.
   const overseer = await open({ request: request("overseer-agent", { [OVERSEER_LABEL]: "1" }) }, { paseo }) as { tools: { name: string }[] };
-  assert.ok(overseer.tools.some(tool => tool.name === "follow_send_to_agent"), "the Overseer on OpenCode routes");
+  assert.ok(overseer.tools.some(tool => tool.name === "follow_send_to_agent"), "the Assistant on OpenCode routes");
 
   assert.equal(await readFile(tried, "utf8").catch(() => ""), "", "nothing tried Claude or Codex");
   await rm(tried, { force: true });
@@ -92,7 +92,7 @@ test("providerNotes: only what a provider the developer has can't do, at most tw
   const acp = providerNotes([p("claude", "Claude", false, "Turned off in Paseo"), p("codex", "Codex", false, "Turned off in Paseo"), p("pi", "Pi", false, "Not installed"), { ...p("acme-acp", "Acme ACP"), acp: true }], "acme-acp");
   assert.deepEqual(acp, [
     "Acme ACP reads Follow-up's instructions from a tool at the start of each session. Nothing to set up.",
-    "Compass, Ask and Summaries' linked issues read other people's messages, so they need Summaries on an agent Follow-up can keep read-only. Turn on Claude or Codex in Paseo's Providers settings for Summaries; until then Compass and Ask stay off and Summaries leave out linked issues.",
+    "Sources, Ask and Summaries' linked issues read other people's messages, so they need Summaries on an agent Follow-up can keep read-only. Turn on Claude or Codex in Paseo's Providers settings for Summaries; until then Sources and Ask stay off and Summaries leave out linked issues.",
   ]);
   assert.doesNotMatch(acp.join(" "), /Pick Claude|hooks/, "no dead end, no mechanism words");
   assert.equal(guardAction([p("copilot", "Copilot")]), "Install Claude Code, Codex, OpenCode or Pi");

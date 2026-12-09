@@ -73,7 +73,7 @@ function Body({ theme, compact, s, deps }: { theme: Theme; compact: boolean; s: 
       </View>
       <Timeline theme={theme} compact={compact} s={s} />
     </>}
-    <Text style={[t.small, { maxWidth: 620 }]}>Counts every model call Follow-up causes: its own jobs, and the turns it starts in your agents (Auto-send repairs, the Overseer, recovery). Work you ask your agents for yourself isn't here. Agents read the same numbers with usage_stats.</Text>
+    <Text style={[t.small, { maxWidth: 620 }]}>Counts every model call Follow-up causes: its own jobs, and the turns it starts in your agents (Auto-send repairs, the Assistant, recovery). Work you ask your agents for yourself isn't here. Agents read the same numbers with usage_stats.</Text>
   </>;
 }
 

@@ -52,7 +52,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "usage-stats"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-gitlab", "day-message", "overseer-panel", "overseer-setup", "usage-stats"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -148,7 +148,7 @@ if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own
 const needs016 = [
   "sidebar", "own-sort", "sidebar-setup", "restart", "notes-after-update", "cards", "instant-remove",
   "feature-switches", "switches", "side-panel", "agent-card", "view-r", "question-answers", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs",
-  "working-filter", "phone-sidebar", "config-options", "needs-you-rows", "updates", "tasks-waiting", "question-number", "question-layout", "phone-answer",
+  "working-filter", "phone-sidebar", "subagents-idle", "config-options", "needs-you-rows", "updates", "tasks-waiting", "question-number", "question-layout", "phone-answer",
   "sidebar-search", "sidebar-filter-key", "question-hover", "attention", "approvals", "done-check", "stale-rows", "activity-filter"
 ];
 const needs017 = ["badges", "spinner-phase", "one-row", "read-pill"];
@@ -284,7 +284,7 @@ function pulls() {
     // view-r only (the new workspace view, ported from proto/view-v3-r's view-v3 seed): two stacks. Checkout retries:
     // merged, approved (Merge waits), failing required check (the repair), draft. Guest receipts: in review, and a
     // conflict. And one PR outside a stack whose only failure is an optional check (e2e (visual)), for Add to repairs.
-    ...(only.includes("view-r") || only.includes("view-r-resources") || only.includes("needs-you-rows") ? {
+    ...(only.includes("view-r") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("overview-v4") ? {
       2141: { repo: "acme/storefront", title: "Retry policy for declined card payments", state: "MERGED", author: "dana", checks: [ok("test"), ok("lint")] },
       2142: { repo: "acme/storefront", title: "Idempotency keys for payment retries", state: "OPEN", author: "dana", base: "branch-2141", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
       2143: { repo: "acme/storefront", title: "Show retry progress on the order page", state: "OPEN", author: "dana", base: "branch-2142", reviewers: ["ravi"], checks: [failed("unit (checkout)"), ok("lint")] },
@@ -296,6 +296,8 @@ function pulls() {
     ...(only.includes("view-r-panel") ? rpPrs() : {}),
     // view-r's ov-* shots (invariant 295): OV_STATES' release workspace.
     ...(only.includes("view-r") ? ovPulls() : {}),
+    // overview-v4 (invariant 320): one invented workspace per shape the live survey found.
+    ...(only.includes("overview-v4") ? v4Pulls() : {}),
     // question-links only (checks-say-what-they-are-doing): an upstream fork PR whose required checks never start.
     // one-row only (one-row-per-workspace): a conflict whose repair Auto-send queues behind the main agent's turn.
     ...(only.includes("one-row") ? {
@@ -1353,10 +1355,10 @@ async function progressShots({ shoot: shootAll, call, seeded, progress, cli }) {
   };
   await refresh();
 
-  // The first time: Home's notice line, then Got it (once per host).
+  // The first time: Home's notice line, then Read (once per host).
   await each("notice", async (page, phone) => { await home(page, phone); await vis(page, /^Progress runs show here now/).waitFor({ timeout: 60_000 }); });
-  // Got it always runs (even under --progress-from), so later Home shots never carry the notice.
-  await shootAll("progress-gotit-scratch", DESKTOP, "light", async page => { await openHome(page); await vis(page, "Got it").click(); await vis(page, /^Progress runs show here now/).waitFor({ state: "hidden" }); });
+  // Read always runs (even under --progress-from), so later Home shots never carry the notice.
+  await shootAll("progress-gotit-scratch", DESKTOP, "light", async page => { await openHome(page); await vis(page, "Read").click(); await vis(page, /^Progress runs show here now/).waitFor({ state: "hidden" }); });
 
   // Home: every workspace's run on its agent line, Progress Q1 in Needs you.
   await each("home", async (page, phone) => { await home(page, phone); await page.getByText(/Ticket 02: Receipt template/).first().waitFor({ state: "attached", timeout: 60_000 }); });
@@ -1858,6 +1860,22 @@ const R_EARLIER = [
   ["Alerts?", [msg("#2144 adds `checkout.retry.rate` and an alert when retries pass 4% of payments for 10 minutes. The threshold is a guess until we see a week of data; Q3 asks you for it.")]],
   ["Guest checkout too, please.", [msg("Started a second stack for guest receipts: #2151 sends the receipt after the retry settles, #2152 adds the retry line to it. #2152 conflicts with the receipt template change that merged this morning; I'll rebase after #2151's review.")]],
 ];
+/**
+ * subagents-idle only (invariant 316, a-subagent-count-is-the-tree-s): one invented workspace whose main agent ended its
+ * turn and was signed off, with three subagents: one still running, one idle and one nested under the idle one. The shots step the clock past a day so the main agent has no inbox row, as an idle main agent the developer
+ * signed off yesterday has none. Every name, number and title is invented.
+ */
+const SI_STATES = [
+  { key: "si-idle", title: "Speed up the nightly invoice export", minute: 210, after: "signoff", prompt: "Split the invoice export into batches and tell me when it's done.",
+    steps: [rpc("follow.enroll", { goal: "Nightly invoice export under 10 minutes" }), think("Three subagents can each take a batch range."),
+      rpc("follow.needs-you", { kind: "done", ask: "Nothing needed: the batches are split and the subagents are running them." }),
+      msg("Split the export into three batch ranges; the subagents are running them.")],
+    subagents: [
+      { title: "Batch 1 export", prompt: "Export invoices 1-40,000.", waitFor: "running", steps: [bash("pnpm export:invoices --from 1 --to 40000", "18,204 written"), { hold: true }] },
+      { title: "Batch 2 export", prompt: "Export invoices 40,001-80,000.", steps: [msg("Exported 39,996 invoices in 6 min.")] },
+      { title: "Checksum check", parent: 1, prompt: "Check batch 2's checksums.", steps: [msg("All 39,996 checksums match.")] },
+    ] },
+];
 const R_STATES = [
   { key: "r-packed", title: "Retry failed card payments at checkout", minute: 196, prompt: "Keep going: the scheduler next, and tell me what you need from me.", waitFor: "running",
     // Each earlier turn ends the way the turn-end check asks (follow_needs_you, kind done). Without it the check queued
@@ -1968,6 +1986,135 @@ const OV_HELD = { key: "ov-held", title: "Move rates to the new table", minute: 
     rpc("follow.sync", { summary: "The rate table stack is up; #6320 reads from the new table.", milestone: { now: "moving the rate lookups to the new table", done: ["Rate table schema"], next: ["Drop the old store"] } }),
     msg("The rate table stack is up: #6319 backfills, #6320 reads from the new table."),
     rpc("follow.needs-you", { kind: "done", ask: "Nothing needed: the stack is in review." })] };
+/**
+ * overview-v4 (fu-280, invariant 320): one invented workspace per shape the live survey found (numbers only, never a
+ * real workspace): quiet (a goal and one agent, most workspaces), a few PRs, one big ask, busy (asks, stacks, helpers
+ * and subagents), huge (60 PRs, 12 open), research (cards, no PRs); and R_STATES[0], the packed one every round used.
+ * Every name, number and string is invented.
+ */
+const V4_HUGE_SERVICES = ["cart", "search", "checkout", "accounts", "catalog", "pricing", "orders", "shipping", "reviews", "wishlist", "gift-cards", "returns"];
+function v4Pulls() {
+  const out = {};
+  // few: one stack of two on acme/ledger-ui.
+  out[7101] = { repo: "acme/invoices", title: "CSV export endpoint for invoices", state: "OPEN", author: "dana", approved: true, reviewed: ["mira"], checks: [ok("test"), ok("lint")] };
+  out[7102] = { repo: "acme/invoices", title: "Export button on the invoices page", state: "OPEN", author: "dana", base: "branch-7101", reviewers: ["mira"], checks: [running("test"), ok("lint")] };
+  // big ask: one draft.
+  out[7201] = { repo: "acme/help", title: "Search index for help articles (spike)", state: "OPEN", author: "dana", draft: true, checks: [ok("test")] };
+  // busy: 17 PRs in 5 stacks on acme/billing.
+  const busy = [
+    ["Invoices", ["Move invoice models into billing/", "Invoice service behind an interface", "Invoice reads through the new service", "Drop invoice tables from the monolith"]],
+    ["Payments", ["Payment adapter interface", "Card payments through the adapter", "Bank transfers through the adapter", "Remove the old payment helpers"]],
+    ["Tax", ["Tax rules as data", "Tax rule loader with caching", "Tax tests against last year's invoices"]],
+    ["Webhooks", ["Webhook signatures in billing", "Replay failed webhooks", "Webhook dashboard panel"]],
+    ["Cleanup", ["Delete dead billing flags", "Rename billing env vars", "Billing README"]],
+  ];
+  let n = 7300;
+  for (const [, titles] of busy) titles.forEach((title, i) => {
+    n++;
+    const state = i === 0 && n < 7310 ? "MERGED" : "OPEN";
+    out[n] = { repo: "acme/billing", title, state, ...(state === "MERGED" ? { mergedAt: new Date(Date.now() - (2 + i) * 3_600_000).toISOString() } : {}), author: "dana", ...(i ? { base: `branch-${n - 1}` } : {}),
+      ...(n === 7303 ? { checks: [failed("unit (invoices)"), ok("lint")] } : n === 7307 ? { conflict: true, checks: [ok("test"), ok("lint")] } : n === 7310 ? { approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] } : n >= 7315 ? { draft: true, checks: [running("test"), ok("lint")] } : { reviewers: ["ravi"], checks: [ok("test"), ok("lint")] }) };
+  });
+  // huge: 60 PRs, a stack of five per service; the first four of each merged, the last open (12 open).
+  let h = 7400;
+  for (const svc of V4_HUGE_SERVICES) for (let i = 0; i < 5; i++) {
+    h++;
+    const open = i === 4;
+    out[h] = { repo: `acme/${svc}`, title: ["Add the logger package", "Route request logs through it", "Structured error logs", "Drop the old log helper", "Log sampling for hot paths"][i] + ` (${svc})`, state: open ? "OPEN" : "MERGED",
+      ...(open ? {} : { mergedAt: new Date(Date.now() - (30 - i) * 3_600_000).toISOString() }), author: "dana", ...(i ? { base: `branch-${h - 1}` } : {}),
+      ...(open && svc === "checkout" ? { checks: [failed("integration"), ok("lint")], reviewers: ["kofi"] } : open && svc === "orders" ? { conflict: true, reviewers: ["kofi"], checks: [ok("test")] } : open && ["cart", "search", "catalog"].includes(svc) ? { approved: true, reviewed: ["kofi"], checks: [ok("test"), ok("lint")] } : open ? { reviewers: ["kofi"], checks: [running("test"), ok("lint")] } : { checks: [ok("test"), ok("lint")] }) };
+  }
+  return out;
+}
+const V4_BIG_ASK = [
+  "The help center's search runs a `LIKE` query over 2,300 articles and misses anything phrased differently: last month 38% of searches ended with no click and 1,140 became tickets that an article already answered.",
+  "",
+  "Three ways to fix it, measured on a copy of the articles with last month's 9,800 queries replayed:",
+  "",
+  "1. **Postgres full-text search** (`tsvector` with a GIN index): finds 71% of the answered tickets' articles in the top 3. No new service; no typo tolerance and no synonyms unless we keep a list by hand.",
+  "2. **A hosted search service**: 88% in the top 3, typo tolerance and synonyms built in. About $140 a month at our volume, a new vendor review, and articles sync through a webhook.",
+  "3. **Embeddings in Postgres** (`pgvector`, one embedding per article section): 91% in the top 3 and it matches meaning, not words. Indexing costs about $3 a month; each query adds 120 ms for the embedding call, and we need a fallback when that call fails.",
+  "",
+  "The support team wants it before the March launch, when ticket volume doubles. The spike in #7201 has all three behind a flag.",
+].join("\n");
+const V4_STATES = [
+  { key: "v4-quiet", title: "Tidy the onboarding email copy", minute: 30, flag: false, prompt: "Tighten the onboarding emails' copy and fix the broken links.", waitFor: "running",
+    steps: [rpc("follow.enroll", { goal: "Tighten the three onboarding emails and fix their broken links." }),
+      rpc("follow.sync", { summary: "Reading the three templates.", milestone: { now: "Reading the email templates" } }),
+      tool("Read", { type: "read", filePath: "emails/onboarding/welcome.mjml" }), think("The second email links to a docs page that moved."), { hold: true }] },
+  { key: "v4-few", title: "Add a CSV export to invoices", minute: 120, flag: false, prompt: "Add a CSV export to the invoices page, as a small stack.",
+    steps: [rpc("follow.enroll", { goal: "Let finance export any month's invoices as CSV from the invoices page, with the same columns as the PDF." }),
+      ...[7101, 7102].map((number, i, all) => rpc("follow.register-pr", { repo: "acme/invoices", number, stack: "CSV export", ...(i ? { parentNumber: all[i - 1] } : {}) })),
+      rpc("follow.link-item", { ref: "https://example.com/acme/issues/ACME-77", title: "ACME-77 · Finance wants invoices as CSV", why: "The ask" }),
+      rpc("follow.link-item", { ref: "https://docs.acme.dev/finance/invoice-columns", title: "Invoice columns", why: "What the CSV holds" }),
+      rpc("follow.obligation", { title: "Tell finance once the export ships", new: true, status: "waiting", afterPrs: ["acme/invoices#7102"] }),
+      rpc("follow.ask-question", { title: "Dates in the CSV as ISO or as the PDF shows them?", question: "The PDF prints `12 Mar 2026`; spreadsheets sort ISO (`2026-03-12`) correctly.", options: [{ letter: "A", label: "ISO dates" }, { letter: "B", label: "As the PDF shows them" }], recommend: "A" }),
+      rpc("follow.sync", { summary: "Endpoint approved; the button is in checks.", milestone: { now: "Waiting on the button's checks", done: ["Export endpoint"] } }),
+      msg("The endpoint is approved and the button is in checks. One call for you: date format.")] },
+  { key: "v4-big-ask", title: "Pick the search for the help center", minute: 90, flag: false, prompt: "Find out why help center search misses and propose a fix.",
+    steps: [rpc("follow.enroll", { goal: "Make help center search find the right article, so fewer tickets ask what an article already answers." }),
+      rpc("follow.register-pr", { repo: "acme/help", number: 7201, stack: "Search spike" }),
+      rpc("follow.link-item", { ref: "https://example.com/acme/issues/ACME-204", title: "ACME-204 · Help search misses rephrased questions", why: "The report" }),
+      rpc("follow.link-item", { ref: "https://example.slack.com/archives/C0SUPPORT/p1772600000000100", title: "#support: search can't find the refund article", why: "Where support raised it" }),
+      rpc("follow.link-item", { ref: "https://claude.ai/artifact/acme-search-replay", title: "Search replay results", why: "The three options, measured" }),
+      rpc("follow.obligation", { title: "Replay last month's queries on the pick", new: true, status: "pending" }),
+      rpc("follow.obligation", { title: "Vendor review if we pick the hosted service", new: true, status: "pending" }),
+      rpc("follow.ask-question", { title: "Which search should the help center use?", question: V4_BIG_ASK, background: "Support's March launch doubles ticket volume.",
+        links: [{ label: "Search replay results", url: "https://claude.ai/artifact/acme-search-replay" }], pr: "acme/help#7201",
+        options: [
+          { letter: "A", label: "Postgres full-text search", consequence: "No new service; 71% in the top 3. Synonyms by hand." },
+          { letter: "B", label: "A hosted search service", consequence: "88% in the top 3; $140 a month and a vendor review." },
+          { letter: "C", label: "Embeddings in Postgres", consequence: "91% in the top 3; 120 ms more a query and a fallback to build." },
+          { letter: "D", label: "Full-text now, embeddings after the launch", consequence: "Ships this week at 71%; the embedding work moves to April." }],
+        recommend: "C" }),
+      rpc("follow.sync", { summary: "Three options measured; waiting on the pick.", milestone: { now: "Waiting on your pick", done: ["Replay harness", "Three spikes"] } }),
+      msg("All three spikes are behind a flag in #7201 and measured on last month's queries. I need your pick before I build it properly.")] },
+  { key: "v4-busy", title: "Split billing out of the monolith", minute: 240, flag: false, prompt: "Move billing out of the monolith into its own module, stack by stack.", waitFor: "running",
+    steps: [rpc("follow.enroll", { goal: "Move billing (invoices, payments, tax, webhooks) out of the monolith into billing/, behind interfaces, with no change shoppers can see." }),
+      ...[["Invoices", 7301, 4], ["Payments", 7305, 4], ["Tax", 7309, 3], ["Webhooks", 7312, 3], ["Cleanup", 7315, 3]].flatMap(([stack, first, len]) => Array.from({ length: len }, (_, i) => rpc("follow.register-pr", { repo: "acme/billing", number: first + i, stack, ...(i ? { parentNumber: first + i - 1 } : {}) }))),
+      ...[["ACME-310", "Billing module plan"], ["ACME-311", "Payment adapter"], ["ACME-312", "Tax rules as data"]].map(([k, t]) => rpc("follow.link-item", { ref: `https://example.com/acme/issues/${k}`, title: `${k} · ${t}`, why: "Part of the split" })),
+      rpc("follow.link-item", { ref: "https://docs.acme.dev/billing/module-boundaries", title: "Billing module boundaries", why: "What moves where" }),
+      rpc("follow.link-item", { ref: "https://example.slack.com/archives/C0BILLING/p1772610000000100", title: "#billing: freeze dates for the split", why: "When we can merge" }),
+      rpc("follow.link-item", { ref: "https://claude.ai/artifact/acme-billing-deps", title: "Billing dependency graph", why: "What still calls the monolith" }),
+      ...["Run the invoice backfill on staging", "Check tax totals against last year", "Switch webhooks to the new signer", "Remove the old billing cron", "Update the on-call runbook", "Announce the split in #engineering"].map((title, i) => rpc("follow.obligation", { title, new: true, status: i < 2 ? "pending" : "waiting", ...(i >= 2 ? { afterPrs: [`acme/billing#${7312 + (i % 3)}`] } : {}) })),
+      rpc("follow.ask-question", { title: "Keep the old invoice tables for a release?", question: "Dropping them in #7304 frees 40 GB; keeping them one release lets us roll back without a restore.", options: [{ letter: "A", label: "Keep them one release" }, { letter: "B", label: "Drop them now" }], recommend: "A" }),
+      rpc("follow.ask-question", { title: "Who reviews the tax stack?", question: "Ravi has the payments stack; tax touches the finance reports.", options: [{ letter: "A", label: "Mira (finance reports)" }, { letter: "B", label: "Ravi, after payments" }, { letter: "C", label: "Kofi" }], recommend: "A" }),
+      rpc("follow.ask-question", { title: "Merge webhooks before the freeze?", question: "The freeze starts Thursday; webhooks are in review and nothing else depends on them.", options: [{ letter: "A", label: "Yes, merge before it" }, { letter: "B", label: "After the freeze" }], recommend: "A" }),
+      rpc("follow.sync", { summary: "Invoices and payments in review; tax next.", milestone: { now: "Moving tax rules into data", done: ["Invoice models", "Payment adapter"], next: ["Webhooks", "Cleanup"] } }),
+      msg("Invoices and payments are up. #7303 fails a unit test and #7307 conflicts; both repairs are queued. Three calls for you."),
+      bash("pnpm test billing/tax", "pass 112"), { hold: true }],
+    helpers: [
+      { title: "Tax tests", prompt: "Write tests that compare tax totals with last year's invoices.", waitFor: "running", steps: [bash("pnpm test billing/tax --update", "pass 40"), { hold: true }] },
+      { title: "Webhook replay", prompt: "Build the failed-webhook replay.", steps: [msg("Replay is in #7313; it reads the dead-letter queue.")] },
+    ],
+    subagents: [
+      { title: "Find monolith callers", prompt: "List every call into billing from the monolith.", waitFor: "running", steps: [bash("rg -l 'billing\\.' app/", "212 files"), { hold: true }] },
+      { title: "Invoice backfill timing", prompt: "Time the invoice backfill on the staging copy.", steps: [msg("The backfill takes 18 min on staging.")] },
+      { title: "Tax fixtures", prompt: "Export last year's invoices as fixtures.", steps: [msg("Exported 4,100 invoices.")] },
+      { title: "Flag audit", parent: 0, prompt: "List billing flags nobody reads.", steps: [msg("Nine flags are dead.")] },
+    ] },
+  { key: "v4-huge", title: "Move every service to the new logger", minute: 300, flag: false, prompt: "Move all twelve services to the new logger package, one stack per service.",
+    steps: [rpc("follow.enroll", { goal: "Every service logs through the new logger package: structured, sampled on hot paths, the old helper gone." }),
+      ...V4_HUGE_SERVICES.flatMap((svc, s) => Array.from({ length: 5 }, (_, i) => rpc("follow.register-pr", { repo: `acme/${svc}`, number: 7401 + s * 5 + i, stack: `Logger · ${svc}`, ...(i ? { parentNumber: 7400 + s * 5 + i } : {}) }))),
+      ...V4_HUGE_SERVICES.slice(0, 10).map(svc => rpc("follow.link-item", { ref: `https://docs.acme.dev/services/${svc}/logging`, title: `${svc} logging notes`, why: "Where its logs go" })),
+      rpc("follow.link-item", { ref: "https://example.com/acme/issues/ACME-500", title: "ACME-500 · One logger everywhere", why: "The plan" }),
+      ...["Turn sampling on in production", "Delete the old log helper package", "Update the logging guide", "Dashboards read the new fields", "Alert rules read the new fields", "Tell on-call about the new fields", "Remove the log shim", "Close ACME-500"].map((title, i) => rpc("follow.obligation", { title, new: true, status: i < 3 ? "waiting" : "pending", ...(i < 3 ? { afterPrs: ["acme/orders#7435"] } : {}) })),
+      rpc("follow.ask-question", { title: "Sample hot paths at 1% or 10%?", question: "At 1% the log bill drops 60%; at 10%, 35%. Incidents last quarter needed about 5% to see the pattern.", options: [{ letter: "A", label: "1%" }, { letter: "B", label: "10%" }, { letter: "C", label: "5%" }], recommend: "C" }),
+      rpc("follow.show", { id: "logger-progress", title: "Services on the new logger", blocks: [{ type: "table", columns: ["Service", "Merged", "Open"], rows: V4_HUGE_SERVICES.map(s => [s, "4 of 5", "sampling"]) }] }),
+      rpc("follow.sync", { summary: "48 of 60 merged; sampling PRs open.", milestone: { now: "Sampling PRs for the last services", done: ["Logger package", "Request logs", "Error logs", "Old helper"], next: ["Sampling"] } }),
+      msg("48 of 60 merged. #7415 fails integration and #7435 conflicts. One call for you: the sampling rate.")],
+    helpers: [{ title: "Dashboards", prompt: "Point the dashboards at the new log fields.", steps: [msg("Six dashboards updated.")] }] },
+  { key: "v4-research", title: "Compare vector databases for search", minute: 60, flag: false, prompt: "Compare three vector databases for product search and show me.",
+    steps: [rpc("follow.enroll", { goal: "Pick a vector database for product search: measure recall, latency and cost on our catalog." }),
+      rpc("follow.link-item", { ref: "https://docs.acme.dev/search/vector-requirements", title: "Vector search requirements", why: "What we need" }),
+      rpc("follow.link-item", { ref: "https://example.com/acme/issues/ACME-640", title: "ACME-640 · Semantic product search", why: "The project" }),
+      rpc("follow.show", { id: "vdb-recall", title: "Recall and latency on 1.2 M products", blocks: [{ type: "text", md: "Each run indexed the same 1.2 M product embeddings and replayed 5,000 real queries." }, { type: "table", columns: ["", "Recall@10", "p95 ms", "$/month"], rows: [["Engine A", "0.94", "38", "410"], ["Engine B", "0.91", "22", "260"], ["pgvector", "0.89", "61", "90"]], recommend: "Engine B" }] }),
+      rpc("follow.show", { id: "vdb-latency", title: "Query latency by hour", blocks: [{ type: "chart", kind: "bars", labels: ["00", "04", "08", "12", "16", "20"], series: [{ name: "Engine A", values: [31, 29, 36, 41, 39, 33] }, { name: "Engine B", values: [19, 18, 22, 26, 24, 20] }] }] }),
+      rpc("follow.show", { id: "vdb-next", title: "What's left before a pick", blocks: [{ type: "list", items: [{ state: "done", text: "Index the catalog in all three" }, { state: "done", text: "Replay 5,000 queries" }, { state: "running", text: "Filtered queries (brand + price)" }, { state: "todo", text: "Cost at 3x traffic" }] }] }),
+      rpc("follow.ask-question", { title: "Weigh latency or recall more?", question: "Engine A finds more; Engine B answers in half the time for less.", options: [{ letter: "A", label: "Recall" }, { letter: "B", label: "Latency and cost" }], recommend: "B" }),
+      rpc("follow.sync", { summary: "Three engines measured; filtered queries next.", milestone: { now: "Running filtered queries" } }),
+      msg("All three are measured on the full catalog; the cards have the numbers.")] },
+];
 const OV_STATES = [
   { key: "ov-release", title: "Release acme/shop 2.8.0", minute: 199, flag: false, prompt: "Get 2.8.0 out: the engine PRs, the registry listings and the notes.",
     steps: [rpc("follow.enroll", { goal: OV_GOAL }),
@@ -2195,6 +2342,47 @@ const WHO_MERGES_STATES = [
       msg("Opened example/app#291; it's approved and green.")] },
 ];
 
+/**
+ * gitlab only (gitlab-writes-go-through-glab, invariant 336): GitLab merge requests on an invented host, read by the real
+ * worker through the fake glab (tests/fixtures/fake-glab.mjs over GL_FIXTURE): an approved, mergeable MR registered by
+ * its URL, and a two-MR stack whose bottom has a failed job and an open discussion.
+ */
+const GL_REPO = "gitlab.acme.dev/platform/web/app";
+const GL_URL = `https://${GL_REPO}`;
+const GL_STATES = [
+  { key: "gl-ready", title: "Export retries", minute: 186, prompt: "Retry failed invoice exports, on the GitLab project.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "Retry failed invoice exports" }), rpc("follow.register-pr", { url: `${GL_URL}/-/merge_requests/41`, stack: "Export retries" }),
+      msg("Opened !41 with glab mr create; it's approved and its pipeline passed.")] },
+  { key: "gl-stack", title: "Payload signatures", minute: 188, prompt: "Sign outgoing webhooks, split into two merge requests.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "Sign outgoing webhooks" }), rpc("follow.register-pr", { url: `${GL_URL}/-/merge_requests/57`, stack: "Payload signatures" }),
+      rpc("follow.register-pr", { url: `${GL_URL}/-/merge_requests/58`, stack: "Payload signatures", parentNumber: 57 }),
+      msg("Opened !57 and !58; the unit job failed on !57.")] },
+];
+/** The fake glab's answers for GL_STATES: every string and number invented. */
+function glFixture() {
+  const id = "projects/platform%2Fweb%2Fapp";
+  const at = new Date(BASE - 40 * 60_000).toISOString();
+  const mr = (iid, o) => ({ iid, title: o.title, web_url: `${GL_URL}/-/merge_requests/${iid}`, state: "opened", sha: o.sha, source_branch: o.branch, target_branch: o.target ?? "main", draft: false, has_conflicts: false,
+    detailed_merge_status: o.status, merge_status: "can_be_merged", merge_when_pipeline_succeeds: false, updated_at: at, merged_at: null, closed_at: null, merge_commit_sha: null,
+    head_pipeline: { id: o.pipeline, sha: o.sha, status: o.pipelineStatus }, author: { username: "dana.dev" }, reviewers: (o.reviewers ?? []).map(username => ({ username })) });
+  const job = (n, name, status) => ({ id: n, name, status, allow_failure: false, stage: "test" });
+  return {
+    [`gitlab.acme.dev ${id}`]: { id: 4242, default_branch: "main", path_with_namespace: "platform/web/app" },
+    [`gitlab.acme.dev ${id}/merge_requests/41`]: mr(41, { title: "Retry failed invoice exports", sha: "4a1c9e0", branch: "feat/export-retries", status: "mergeable", pipeline: 9101, pipelineStatus: "success", reviewers: ["jane.doe"] }),
+    [`gitlab.acme.dev ${id}/merge_requests/41/approvals`]: { approved: true, approvals_left: 0, approved_by: [{ user: { username: "jane.doe" } }] },
+    [`gitlab.acme.dev ${id}/merge_requests/41/discussions`]: [],
+    [`gitlab.acme.dev ${id}/pipelines/9101/jobs`]: [job(1, "lint", "success"), job(2, "unit", "success"), job(3, "build", "success")],
+    [`gitlab.acme.dev ${id}/merge_requests/57`]: mr(57, { title: "Sign webhook payloads", sha: "57b2d11", branch: "feat/webhook-sign", status: "ci_must_pass", pipeline: 9201, pipelineStatus: "failed", reviewers: ["jane.doe"] }),
+    [`gitlab.acme.dev ${id}/merge_requests/57/approvals`]: { approved: false, approvals_left: 1, approved_by: [] },
+    [`gitlab.acme.dev ${id}/merge_requests/57/discussions`]: [{ id: "d-57", notes: [{ id: 1, resolvable: true, resolved: false, created_at: at, updated_at: at, body: "An invented review note." }] }],
+    [`gitlab.acme.dev ${id}/pipelines/9201/jobs`]: [job(1, "lint", "success"), job(2, "unit", "failed")],
+    [`gitlab.acme.dev ${id}/merge_requests/58`]: mr(58, { title: "Verify signatures in the receiver", sha: "58c3e22", branch: "feat/webhook-verify", target: "feat/webhook-sign", status: "ci_still_running", pipeline: 9202, pipelineStatus: "running" }),
+    [`gitlab.acme.dev ${id}/merge_requests/58/approvals`]: { approved: false, approvals_left: 1, approved_by: [] },
+    [`gitlab.acme.dev ${id}/merge_requests/58/discussions`]: [],
+    [`gitlab.acme.dev ${id}/pipelines/9202/jobs`]: [job(1, "lint", "success"), job(2, "unit", "running")],
+  };
+}
+
 /** reviewers-click only (a-click-on-add-reviewers-asks): four workspaces of five PRs without reviewers, one per theme and size. */
 const REVIEWERS_CLICK_STATES = [
   ["rc-panel-light", "Invoice exports", 280], ["rc-panel-dark", "Webhook retries", 285], ["rc-phone-light", "Admin search", 290], ["rc-phone-dark", "Usage alerts", 295],
@@ -2325,12 +2513,18 @@ async function seed({ call, home }) {
       if (only.includes("pr-now")) await git("remote", "add", "origin", `https://github.com/example/${name}.git`); await fs.writeFile(join(repos[name], "README.md"), `# example/${name}\n`);
       await git("add", "."); await git("-c", "user.name=Dana", "-c", "user.email=dana@example.com", "commit", "-q", "-m", "init");
     }
+    // New's projects name their repository (example/<name>), as a real checkout does, so words can name a project by
+    // owner/repo (the-words-name-the-project: "app" and "web" alone are too generic to drive the guess).
+    if (only.includes("new")) {
+      const git = (...a) => exec("git", ["-C", repos[name], ...a], { timeout: 30000 });
+      await git("remote", "get-url", "origin").catch(() => git("remote", "add", "origin", `https://github.com/example/${name}.git`));
+    }
   }
   // review-mode: someone reviews example/app, so its PR without reviewers asks for them.
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("chip-clip") ? CC_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("split-scroll") ? SPLIT_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("approvals") ? APPROVAL_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("not-needed") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("chip-clip") ? CC_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("split-scroll") ? SPLIT_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? GL_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("overview-v4") ? [...V4_STATES, R_STATES[0]] : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("subagents-idle") ? SI_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("approvals") ? APPROVAL_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
   // running-needs draws its five rows alone.
   if ((only.includes("running-needs") || only.includes("working-filter"))) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   if (only.includes("one-row")) specs.splice(0, specs.length, ...specs.filter(w => ONE_ROW_STATES.includes(w)));
@@ -2341,6 +2535,8 @@ async function seed({ call, home }) {
   // attention too: its own workspaces only.
   if (only.includes("attention")) specs.splice(0, specs.length, ...specs.filter(w => ATTENTION_STATES.includes(w)));
   if (only.includes("approvals")) specs.splice(0, specs.length, ...specs.filter(w => APPROVAL_STATES.includes(w)));
+  // prs-gitlab only: a GitLab-only host (no gh), so only the GitLab workspaces; a GitHub PR would never read.
+  if (only.includes("prs-gitlab") && PRS_GL === "only") specs.splice(0, specs.length, ...specs.filter(w => GL_STATES.includes(w)));
   // activity-filter: its own aged workspaces only, oldest first.
   if (only.includes("activity-filter")) specs.splice(0, specs.length, ...AF_STATES);
   if (only.includes("stale-rows")) specs.splice(0, specs.length, ...specs.filter(w => STALE_ROWS_STATES.includes(w)));
@@ -2352,6 +2548,7 @@ async function seed({ call, home }) {
   if ((only.includes("keyboard-room") || only.includes("enter-send"))) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
   if (only.includes("needs-you-chips")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key) || NYC_STATES.includes(w)));
   if (only.includes("overseer-pane")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key)));
+  if (only.includes("day-message") || only.includes("overseer-panel") || only.includes("overseer-setup")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "email"].includes(w.key)));
   // Geometry checks need one question, one repair and one permission row, not the full README inventory.
   // optimistic-answers needs one lone question and one chat card; the clock only moves forward (pn-one sits before the last needs-you states).
   if (only.includes("optimistic-answers")) specs.splice(0, specs.length, ...specs.filter(w => !NEEDS_YOU_STATES.includes(w) && !PICK_NOTES.includes(w) || ["ny-lone", "pn-one"].includes(w.key)));
@@ -3096,7 +3293,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await shoot(`layout-search-${device}-${theme}`, viewport, theme, async page => {
         await openHome(page);
         await page.setViewportSize(viewport);
-        const field = page.getByRole("textbox", { name: /^(Search workspaces, branches, PRs|Search, or ask the Overseer|Search or ask the Overseer)$/ }).first();
+        const field = page.getByRole("textbox", { name: /^(Search workspaces, branches, PRs|Search, or ask the Assistant|Search or ask the Assistant)$/ }).first();
         await field.fill("דצשרא דקדדןםמ");
         await page.getByText(/Showing results for.*smart session/).waitFor();
         if (await field.inputValue() !== "דצשרא דקדדןםמ") throw new Error("search rewrote the query");
@@ -3106,7 +3303,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     }
     await shoot("layout-search-physical-desktop-dark", DESKTOP, "dark", async page => {
       await openHome(page);
-      const field = page.getByRole("textbox", { name: /^(Search workspaces, branches, PRs|Search, or ask the Overseer|Search or ask the Overseer)$/ }).first();
+      const field = page.getByRole("textbox", { name: /^(Search workspaces, branches, PRs|Search, or ask the Assistant|Search or ask the Assistant)$/ }).first();
       await field.fill(""); await field.focus();
       const latin = "smart session", greek = "σμαρτ σεσσιον";
       for (const [i, key] of [...greek].entries()) {
@@ -3665,8 +3862,8 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await shoot("sidebar-search-overseer-light", DESKTOP, "light", async page => {
         const view = await pickView(page);
         await view.getByPlaceholder("Filter workspaces").fill("overseer");
-        await view.getByRole("button", { name: /^Overseer\./ }).first().waitFor({ timeout: 15000 });
-        log(`sidebar-search: "overseer" draws ${(await view.getByRole("button", { name: /^(Overseer|Staging|Search|SSO)/ }).evaluateAll(els => els.map(e => (e.getAttribute("aria-label") ?? "").split(/[.,]/)[0]))).join(" · ")}`);
+        await view.getByRole("button", { name: /^Assistant\./ }).first().waitFor({ timeout: 15000 });
+        log(`sidebar-search: "overseer" draws ${(await view.getByRole("button", { name: /^(Assistant|Staging|Search|SSO)/ }).evaluateAll(els => els.map(e => (e.getAttribute("aria-label") ?? "").split(/[.,]/)[0]))).join(" · ")}`);
       });
       await shoot("sidebar-search-none-dark", DESKTOP, "dark", async page => {
         const view = await pickView(page);
@@ -3764,7 +3961,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         await row.click({ button: "right", position: { x: 60, y: 12 } });
         await menuOpen(page);
         // Ask the Overseer needs Home's omnibox, so it isn't in this menu at all.
-        if (await page.getByRole("menuitem", { name: /Ask the Overseer/ }).count()) throw new Error("Ask the Overseer shown in the sidebar view");
+        if (await page.getByRole("menuitem", { name: /Ask the Assistant/ }).count()) throw new Error("Ask the Assistant shown in the sidebar view");
       });
       await pickShot(`sidebar-menu-key-${scheme}`, DESKTOP, scheme, async page => {
         const { row } = await sidebarRow(page);
@@ -4129,7 +4326,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         await page.mouse.click(34, 36);
       }
       const view = page.getByTestId("plugin-sidebar-view");
-      await view.getByRole("button", { name: new RegExp(`^Overseer\\. ${line}`) }).first().waitFor({ timeout: 60000 });
+      await view.getByRole("button", { name: new RegExp(`^Assistant\\. ${line}`) }).first().waitFor({ timeout: 60000 });
       return view;
     };
     await shoot("sidebar-overseer-start-light", SIDEBAR, "light", async page => { await sidebarView(page, "Ask about any workspace or agent", false); });
@@ -4143,7 +4340,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     // The ask lands in the Overseer's inbox entry when its turn ends. Then step the crawling clock past the inbox list's
     // freshness window (LIST_FRESH_MS, 3 s), so the list re-reads Paseo's agents and carries the new Overseer agent.
     const inboxFile = join(home, "plugin-data", "follow-up", "inbox.json");
-    for (let i = 0; !(await fs.readFile(inboxFile, "utf8").catch(() => "")).includes(ask); i++) { if (i > 120) throw new Error("the Overseer's ask never reached the inbox"); await new Promise(r => setTimeout(r, 250)); }
+    for (let i = 0; !(await fs.readFile(inboxFile, "utf8").catch(() => "")).includes(ask); i++) { if (i > 120) throw new Error("the Assistant's ask never reached the inbox"); await new Promise(r => setTimeout(r, 250)); }
     await setDaemonClock(BASE + VIEW + 10_000);
     for (const scheme of ["light", "dark"]) await shoot(`sidebar-overseer-asks-${scheme}`, SIDEBAR, scheme, async page => { await sidebarView(page, "Asks you", false); });
     await shoot("sidebar-overseer-asks-touch-light", DESKTOP, "light", async page => { await sidebarView(page, "Asks you", true); });
@@ -4152,7 +4349,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       const view = await sidebarView(page, "Asks you", false);
       await view.getByPlaceholder("Filter workspaces").fill("billing");
       await view.getByRole("button", { name: /^Billing retries/ }).first().waitFor();
-      await view.getByRole("button", { name: /^Overseer\. / }).first().waitFor();
+      await view.getByRole("button", { name: /^Assistant\. / }).first().waitFor();
     });
     const file = join(home, "plugin-data", "follow-up", "overseer.json");
     await fs.writeFile(file, JSON.stringify({ ...JSON.parse(await fs.readFile(file, "utf8")), error: "the agent was archived" }));
@@ -4514,6 +4711,9 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("review-mode")) await reviewModeShots({ shoot, call });
   if (only.includes("own-repos")) await ownReposShots({ shoot, call });
   if (only.includes("who-merges")) await whoMergesShots({ shoot });
+  if (only.includes("gitlab")) await gitlabShots({ shoot, call, seeded });
+  if (only.includes("prs")) await prsShots({ shoot, call });
+  if (only.includes("prs-gitlab")) await prsGitlabShots({ shoot, call });
   if (only.includes("running-needs")) await runningNeedsShots({ shoot, call, seeded, home });
   if (only.includes("working-filter")) await workingFilterShots({ shoot, seeded });
   if (only.includes("one-row")) await oneRowShots({ shoot, call, seeded });
@@ -4540,7 +4740,6 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("settings-tabs")) await settingsTabsShots({ shoot, out });
   if (only.includes("settings-search")) await settingsSearchShots({ shoot, out });
   if (only.includes("morning-brief")) await morningBriefShots({ shoot, call, home });
-  if (only.includes("daily-brief")) await dailyBriefShots({ shoot, home, call, seeded });
   if (only.includes("compass")) await compassShots({ shoot, call, home, seeded });
   if (only.includes("compass-suggest")) await compassSuggestShots({ shoot, call, home, seeded });
   if (only.includes("compass-readers")) await compassReadersShots({ shoot, call, home });
@@ -4716,6 +4915,118 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       });
     }
   }
+  if (only.includes("not-needed")) {
+    // a-developer-can-retire-one-task (#633): a task row's Not needed… (beside Send on a schedule…), its sheet with a
+    // reason, then Activity's "Not needed · <task>" with the reason, the other tasks still open. Light and dark, desktop
+    // and phone.
+    const usage = seeded.workspaces.find(w => w.key === "ny-tasks");
+    const spec = NEEDS_YOU_STATES.find(w => w.key === "ny-tasks");
+    const TALL = { width: DESKTOP.width, height: 1300 };
+    const TASK = "Watch the next nightly usage roll-up";
+    const REASON = "The roll-up job moved to the reporting service.";
+    const fold = page => page.getByRole("button", { name: /^Agent's tasks, / }).filter({ visible: true }).last();
+    const panel = async (page, size = TALL) => {
+      await page.setViewportSize(TALL);
+      await openChat(page, spec.title, spec.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await fold(page).waitFor({ timeout: 60_000 });
+      if (size !== TALL) await page.setViewportSize(size);
+      const f = fold(page); if ((await f.getAttribute("aria-expanded")) !== "true") await f.click();
+    };
+    const openRow = async page => {
+      const row = page.getByRole("button", { name: new RegExp(`^Task: ${TASK}`) }).filter({ visible: true }).first();
+      await row.waitFor({ timeout: 30_000 }); await row.click();
+      const link = page.getByText("Not needed…").filter({ visible: true }).first();
+      await link.waitFor(); await link.scrollIntoViewIfNeeded();
+      return link;
+    };
+    const sheet = async page => {
+      await (await openRow(page)).click();
+      const field = page.getByLabel(`Why ${TASK} isn't needed`).filter({ visible: true }).last();
+      await field.waitFor(); await field.fill(REASON);
+    };
+    for (const theme of ["light", "dark"]) {
+      await shoot(`not-needed-row-${theme}`, TALL, theme, async page => { await panel(page); await openRow(page); });
+      await shoot(`not-needed-sheet-${theme}`, TALL, theme, async page => { await panel(page); await sheet(page); });
+      await shoot(`not-needed-sheet-phone-${theme}`, PHONE, theme, async page => {
+        await panel(page, PHONE); await sheet(page);
+        if (await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("not-needed sheet scrolls sideways");
+      });
+    }
+    // #649 review: a task that waits in Needs you (its row opens the card) keeps Not needed under the row.
+    const ASKED = "Pick who gets usage alerts";
+    const needsLink = async page => {
+      const link = page.getByRole("button", { name: `Mark ${ASKED} not needed` }).filter({ visible: true }).first();
+      await link.waitFor({ timeout: 30_000 }); await link.scrollIntoViewIfNeeded();
+    };
+    for (const theme of ["light", "dark"]) {
+      await shoot(`not-needed-needs-row-${theme}`, TALL, theme, async page => { await panel(page); await needsLink(page); });
+      await shoot(`not-needed-needs-row-phone-${theme}`, PHONE, theme, async page => {
+        await panel(page, PHONE); await needsLink(page);
+        if (await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("not-needed needs row scrolls sideways");
+      });
+    }
+    // And in the new view (beta): an open task's reader has the same Not needed, opening the same sheet.
+    await actPlanned(call, usage.agentId, "set_display", { values: { enable_workspace_view_beta: true } });
+    const reader = async (page, size) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openChat(page, spec.title, spec.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      if (size) {
+        // A phone draws tiles, not the index: open at desktop width, narrow, then Tasks, then the task.
+        await page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+        await page.setViewportSize(size);
+        await page.getByRole("button", { name: /^Tasks/ }).filter({ visible: true }).first().click({ timeout: 60_000 });
+        await page.getByRole("button", { name: new RegExp(TASK) }).filter({ visible: true }).first().click({ timeout: 30_000 });
+      } else {
+        const index = page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
+        await index.waitFor({ timeout: 60_000 });
+        const taskRow = index.getByRole("button", { name: new RegExp(TASK) }).filter({ visible: true }).first();
+        // The index keeps Tasks folded (a device setting): unfold it first.
+        const tasksHead = index.locator('[aria-expanded]').filter({ visible: true }).filter({ hasText: /^Tasks/i }).first();
+        if ((await tasksHead.getAttribute("aria-expanded")) !== "true") await tasksHead.click();
+        await taskRow.click();
+      }
+      const button = page.getByRole("button", { name: `Mark ${TASK} not needed` }).filter({ visible: true }).first();
+      await button.waitFor({ timeout: 30_000 }); await button.scrollIntoViewIfNeeded();
+      return button;
+    };
+    const bypass = { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } };
+    try {
+      for (const theme of ["light", "dark"]) {
+        await shoot(`not-needed-reader-${theme}`, { width: 1440, height: 900 }, theme, async page => { await reader(page); }, bypass);
+        await shoot(`not-needed-reader-sheet-${theme}`, { width: 1440, height: 900 }, theme, async page => {
+          await (await reader(page)).click();
+          const field = page.getByLabel(`Why ${TASK} isn't needed`).filter({ visible: true }).last();
+          await field.waitFor(); await field.fill(REASON);
+        }, bypass);
+        await shoot(`not-needed-reader-phone-${theme}`, PHONE, theme, async page => {
+          await reader(page, PHONE);
+          if (await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("not-needed reader scrolls sideways");
+        }, bypass);
+      }
+    } finally { await actPlanned(call, usage.agentId, "set_display", { values: { enable_workspace_view_beta: false } }); }
+    const { workspace } = await call("follow.get", { workspaceId: usage.workspaceId });
+    const o = workspace.obligations.find(x => x.title === TASK);
+    await call("follow.waive-task", { workspaceId: usage.workspaceId, obligationId: o.id, expectedRevision: o.revision, reason: REASON });
+    const after = (await call("follow.get", { workspaceId: usage.workspaceId })).workspace;
+    if (after.obligations.find(x => x.id === o.id)?.status !== "waived") throw new Error("Not needed didn't waive the task");
+    if (after.obligations.filter(x => x.id !== o.id).some(x => x.status !== workspace.obligations.find(y => y.id === x.id)?.status)) throw new Error("Not needed changed another task");
+    const activity = async (page, size = TALL) => {
+      await panel(page, size);
+      await page.getByRole("link", { name: /Show finished tasks in Activity/ }).filter({ visible: true }).last().click();
+      const line = page.getByText(`Not needed · ${TASK}`).filter({ visible: true }).first();
+      await line.waitFor({ timeout: 30_000 }); await line.scrollIntoViewIfNeeded();
+      await page.getByText(REASON).filter({ visible: true }).first().waitFor();
+    };
+    for (const theme of ["light", "dark"]) {
+      await shoot(`not-needed-activity-${theme}`, TALL, theme, activity);
+      await shoot(`not-needed-activity-phone-${theme}`, PHONE, theme, async page => {
+        await activity(page, PHONE);
+        if (await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("not-needed activity scrolls sideways");
+      });
+    }
+  }
   if (only.includes("scheduled-tasks")) await scheduledShots({ shoot, seeded, call, cli });
   if (only.includes("now-line")) await nowLineShots({ shoot });
   if (only.includes("progress")) await progressShots({ shoot, call, seeded, progress: seeded.progress, cli });
@@ -4754,6 +5065,8 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   } });
   if (only.includes("steps-md")) await stepsMarkdownShots({ shoot });
   if (only.includes("md-list")) await mdListShots({ shoot });
+  if (only.includes("subagents-idle")) await subagentsIdleShots({ shoot, call, seeded });
+  if (only.includes("overview-v4")) await overviewV4Shots({ shoot, call, seeded });
   if (only.includes("view-r")) await viewRShots({ shoot, call, seeded });
   if (only.includes("view-r")) await overviewShots({ shoot, call, seeded });
   if (only.includes("view-r")) await overviewHeldShots({ shoot, call, seeded });
@@ -4780,6 +5093,9 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("keyboard-room")) await keyboardRoomShots({ shoot, call, home });
   if (only.includes("enter-send")) await enterSendShots({ shoot, call, home, out });
   if (only.includes("overseer-pane")) await overseerPaneShots({ shoot, call, home });
+  if (only.includes("day-message")) await dayMessageShots({ shoot, call, home });
+  if (only.includes("overseer-panel")) await overseerPanelShots({ shoot, call, home });
+  if (only.includes("overseer-setup")) await overseerSetupShots({ shoot, call, home });
   if (only.includes("search-wrap")) await searchWrapShots({ shoot, out });
   if (only.includes("strip-wrap")) await stripWrapShots({ shoot, out });
   if (only.includes("more-context")) await moreContextShots({ shoot, call });
@@ -4954,7 +5270,10 @@ async function firstFrameShots({ shoot, billing, out }) {
 
 /**
  * A client restart (`--only restart`, invariant 213 a-client-restart-never-blanks-follow-up, Paseo 0.16+): Paseo stops
- * and starts Follow-up's client on a plugin reload and, on 0.19's web app, on a popstate navigation. Every Follow-up
+ * and starts Follow-up's client on a plugin reload and, on 0.19.0 to 0.20.2's web app, on a popstate navigation. Paseo
+ * 0.20.3 keeps plugin clients through a popstate (getpaseo/paseo#11916, #12521), so there the popstate trial turns
+ * around: the client must not stop (the last-known record, written only when a client stops, stays cleared) and no
+ * surface may miss a single frame (invariant 213: no stop, no blank frame; the 0.20.3 trial measured 0). Every Follow-up
  * request and subscribe is held on the page's socket from just before the restart, so nothing the worker sends can
  * fill the new client: each surface on screen before (the chat's header button and pill; Home) must be back within
  * one frame of the new client drawing anything, from what the last client kept, and still there while the worker's
@@ -4966,6 +5285,9 @@ async function restartShots({ shoot, cli, out, billing }) {
   // Paseo 0.19 asks before it runs a plugin's client code; the harness answers with the app's own "allow every plugin".
   const TRUST_PLUGINS = () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } };
   const popstate = paseoAtLeast(paseoVersion, 0, 19);
+  // 0.19.0 to 0.20.2 restart the client on a popstate; 0.20.3 keeps it (getpaseo/paseo#11916, #12521).
+  const popstateRestarts = popstate && !paseoAtLeast(paseoVersion, 0, 20, 3);
+  const { LAST_KNOWN_PREFIX } = await tsImport("../shared/last-known.ts", import.meta.url);
   let holding = false; const queued = [];
   const hold = ws => {
     const server = ws.connectToServer();
@@ -4992,8 +5314,12 @@ async function restartShots({ shoot, cli, out, billing }) {
     home: async page => { await openHome(page); await (await homeRow(page, "Billing retries")).waitFor(); },
   };
   const measure = async (page, scene, trigger) => {
+    const expectRestart = trigger !== "popstate" || popstateRestarts;
     await page.waitForTimeout(1500);
     const before = await page.evaluate(`(${SURFACES})()`);
+    // A client writes its last-known record when it stops (client/last-known.ts). Cleared here, a record after the
+    // trigger means the client stopped. Only where no restart is expected: a restart would then have nothing to draw.
+    if (!expectRestart) await page.evaluate(prefix => { for (const k of Object.keys(sessionStorage)) if (k.startsWith(prefix)) sessionStorage.removeItem(k); }, LAST_KNOWN_PREFIX);
     // The surfaces' nodes before: a restart draws new ones (a run where nothing restarted proves nothing).
     await page.evaluate(() => { for (const e of document.querySelectorAll('[aria-label^="Follow-up"], [data-testid="follow-up-home-split"]')) e.__beforeRestart = true; });
     holding = true;
@@ -5006,6 +5332,7 @@ async function restartShots({ shoot, cli, out, billing }) {
     await page.waitForTimeout(WATCH_MS);
     const frames = await page.evaluate(() => { window.__restartStop = true; return window.__restartFrames; });
     const restarted = await page.evaluate(() => [...document.querySelectorAll('[aria-label^="Follow-up"], [data-testid="follow-up-home-split"]')].some(e => !e.__beforeRestart));
+    const stopped = expectRestart ? null : await page.evaluate(prefix => Object.keys(sessionStorage).some(k => k.startsWith(prefix)), LAST_KNOWN_PREFIX);
     // Paseo's own part of a popstate restart (its root remounts, the bundle is evaluated again) draws no Follow-up at
     // all; from the frame the new client draws anything, every surface must be there within MAX_MISSING frames.
     const keys = Object.keys(before).filter(k => before[k]);
@@ -5018,10 +5345,15 @@ async function restartShots({ shoot, cli, out, billing }) {
       if (from !== null) blankMs += frames.at(-1).t - from;
       surfaces[k] = { missingFrames: missing, afterClientDraws: late, blankMs: Math.round(blankMs), atEnd: !!frames.at(-1)?.[k] };
     }
-    const bad = Object.entries(surfaces).filter(([, v]) => v.afterClientDraws > MAX_MISSING || !v.atEnd).map(([k, v]) => `${k} out ${v.afterClientDraws} frames after the client drew (${v.blankMs} ms in all)${v.atEnd ? "" : ", still out"}`);
+    const bad = expectRestart
+      ? Object.entries(surfaces).filter(([, v]) => v.afterClientDraws > MAX_MISSING || !v.atEnd).map(([k, v]) => `${k} out ${v.afterClientDraws} frames after the client drew (${v.blankMs} ms in all)${v.atEnd ? "" : ", still out"}`)
+      // No restart: the client stays, so a surface has no reason to leave the screen at all. Not even one frame:
+      // MAX_MISSING is a restart's allowance, and the 0.20.3 trial measured 0 missing frames on every surface.
+      : Object.entries(surfaces).filter(([, v]) => v.missingFrames > 0 || !v.atEnd).map(([k, v]) => `${k} out ${v.missingFrames} frames (${v.blankMs} ms) with no restart${v.atEnd ? "" : ", still out"}`);
     if (!Object.keys(surfaces).length) bad.push("no Follow-up surface on screen before the restart");
-    if (!restarted) bad.push("nothing restarted");
-    results.push({ scene, trigger, restarted, frames: frames.length, surfaces, ok: !bad.length });
+    if (expectRestart && !restarted) bad.push("nothing restarted");
+    if (stopped) bad.push("Follow-up's client stopped on a popstate, which Paseo 0.20.3 no longer does");
+    results.push({ scene, trigger, expectRestart, restarted, stopped, frames: frames.length, surfaces, ok: !bad.length });
     if (bad.length) throw new Error(`restart ${scene}/${trigger}: ${bad.join("; ")}`);
   };
   const SIZES = [["desktop", { width: 1280, height: 800 }], ["phone", PHONE]];
@@ -5039,7 +5371,7 @@ async function restartShots({ shoot, cli, out, billing }) {
     release();
   }
   await fs.writeFile(join(out, "restart.json"), JSON.stringify(results, null, 2));
-  log(`restart: ${results.map(r => `${r.scene}/${r.trigger} ${Object.entries(r.surfaces).map(([k, v]) => `${k} ${v.missingFrames}f ${v.blankMs}ms`).join(", ")}`).join("; ")}${popstate ? "" : " (Paseo before 0.19: no popstate restart)"}`);
+  log(`restart: ${results.map(r => `${r.scene}/${r.trigger} ${Object.entries(r.surfaces).map(([k, v]) => `${k} ${v.missingFrames}f ${v.blankMs}ms`).join(", ")}`).join("; ")}${!popstate ? " (Paseo before 0.19: no popstate restart)" : popstateRestarts ? "" : " (Paseo 0.20.3+: popstate checked for no restart)"}`);
 }
 
 /**
@@ -5251,7 +5583,7 @@ async function archiveShots({ shoot, call }) {
     const rows = page.getByRole("button", { name: new RegExp(`^${real}`) });
     for (let i = 0; i < 60 && await rows.count(); i++) await page.waitForTimeout(500);
     await page.keyboard.press("Escape");
-    const field = page.getByRole("textbox", { name: /^(Search workspaces, branches, PRs|Search, or ask the Overseer|Search or ask the Overseer)$/ }).first();
+    const field = page.getByRole("textbox", { name: /^(Search workspaces, branches, PRs|Search, or ask the Assistant|Search or ask the Assistant)$/ }).first();
     await field.fill("onboarding");
     await page.getByText("Archived", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
   }, opts());
@@ -5778,8 +6110,8 @@ async function prScaleShots({ shoot }) {
     await shoot(`ps-bar-phone-${theme}`, PHONE, theme, async page => { await phonePanel(page); await healthy(page, PHONE); return barClip(page); }, { scale: 3 });
     // The chat's brief card beside the panel (a-brief-without-an-ask-never-sits-beside-needs-you): it points at Needs
     // you, never "No ask stated". Desktop with the panel open, and the phone's chat.
-    const card = page => page.getByText(/^(Needs you: |Waiting on your answer to |No ask stated)/).filter({ visible: true }).last();
-    const noBareCard = async page => { if (await page.getByText("No ask stated", { exact: true }).filter({ visible: true }).count()) throw new Error("pr-scale: the chat card says No ask stated beside Needs you"); };
+    const card = page => page.getByText(/^(Needs you: |Waiting on your answer to |It didn.t say what it needs)/).filter({ visible: true }).last();
+    const noBareCard = async page => { if (await page.getByText(/^It didn.t say what it needs/).filter({ visible: true }).count()) throw new Error("pr-scale: the chat card says it stated nothing beside Needs you"); };
     await shoot(`ps-chat-${theme}`, TALL, theme, async page => { await panel(page); await card(page).waitFor({ timeout: 60_000 }); await card(page).evaluate(el => el.scrollIntoView({ block: "center" })); await noBareCard(page); await healthy(page); });
     await shoot(`ps-chat-phone-${theme}`, PHONE, theme, async page => {
       await page.setViewportSize(TALL); await openChat(page, spec.title, spec.prompt); await page.setViewportSize(PHONE);
@@ -6032,7 +6364,7 @@ async function homeKeysShots({ shoot, out }) {
   const TITLE = "Contact import";
   const onHome = page => page.url().includes("/surface/follow-up");
   const settle = async (page, ok) => { for (let i = 0; i < 20; i++) { if (await ok()) return true; await page.waitForTimeout(150); } return false; };
-  const search = page => page.getByRole("textbox", { name: /^(Search, or ask the Overseer|Search workspaces, branches, PRs)$/ }).filter({ visible: true }).first();
+  const search = page => page.getByRole("textbox", { name: /^(Search, or ask the Assistant|Search workspaces, branches, PRs)$/ }).filter({ visible: true }).first();
   const paneShows = page => page.getByRole("button", { name: "Open full" }).filter({ visible: true }).count().then(n => n > 0);
   const searchPick = async page => {
     await openHome(page);
@@ -6279,6 +6611,32 @@ async function newShots({ shoot, call, out, home, billing }) {
       check(`${device} ${theme}: a pasted key in the list selects that row`, await dialog(page).getByText("From your link").count() > 0);
       if (phone) await pick(page, /^WEB-31 /); else await preview(page); });
     await shoot(name("text"), vp, theme, async page => { await startWords(page, vp, "Add a CSV export to the audit log page. The finance team asked for it."); });
+    // the-words-name-the-project (#634): words that name one project guess it ("From your words: example/web", dashed,
+    // one tap to change); words that name two ask, those two first and tagged "in your words"; a generic word alone
+    // ("web") never drives the guess.
+    await shoot(name("words"), vp, theme, async page => {
+      await openFromHome(page, vp); await type(page, "Fix the date picker in example/web: it drops the time zone on save.");
+      if (phone) await row(page, /^Start from your words/).click();
+      await preview(page);
+      await dialog(page).getByText("From your words: example/web").filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      check(`${device} ${theme}: words naming one project guess it`, await dialog(page).getByText("From your words: example/web").count() > 0);
+    });
+    await shoot(name("words-generic"), vp, theme, async page => {
+      await openFromHome(page, vp); await type(page, "Fix the date picker in web: it drops the time zone on save.");
+      if (phone) await row(page, /^Start from your words/).click();
+      await preview(page);
+      // With a last-used project the form guesses that; with none yet it asks Which project? Either way, not the words.
+      await dialog(page).getByText(/^(Project|Which project\?)$/).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      check(`${device} ${theme}: a generic word alone doesn't guess from the words`,
+        await dialog(page).getByText(/^From your words/).count() === 0 && await dialog(page).getByText(/^Your words name /).count() === 0);
+    });
+    await shoot(name("words-several"), vp, theme, async page => {
+      await openFromHome(page, vp); await type(page, "Move the date helpers from example/web into example/app so both use one copy.");
+      if (phone) await row(page, /^Start from your words/).click();
+      await preview(page);
+      await dialog(page).getByText(/^Your words name /).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      check(`${device} ${theme}: words naming two projects ask, both tagged`, await dialog(page).getByText("in your words").count() >= 2);
+    });
     // A real task's worth of words: the field grows with them (to about seven lines), the preview stays put while
     // typing (preview-stays-while-typing) and its first message says the words once (a-prompt-says-each-thing-once).
     await shoot(name("long"), vp, theme, async page => {
@@ -6458,7 +6816,7 @@ async function newShots({ shoot, call, out, home, billing }) {
         await openSettingsAt(page, "agents", device === "phone" ? PHONE : DESKTOP);
         // The row's title, not the tab of the same name.
         const r = page.getByText("Starts the work you begin from Dispatch", { exact: false }).filter({ visible: true }).first(); await r.waitFor(); await r.evaluate(el => el.scrollIntoView({ block: "center" }));
-        check(`${theme} ${device}: Agents → New work copies the Overseer by default`, await page.getByText("Same as the Overseer").filter({ visible: true }).count() > 0);
+        check(`${theme} ${device}: Agents → New work copies the Assistant by default`, await page.getByText("Same as the Assistant").filter({ visible: true }).count() > 0);
       });
     }
     if (project("app")) await call("follow.set-dispatch-settings", { bases: { [project("app").id]: null } });
@@ -6508,9 +6866,9 @@ async function shortcutShots({ shoot, seeded, call, out, billing }) {
   const check = (name, okay, detail = {}) => { checks.push({ name, ok: !!okay, ...detail }); if (!okay) failures.push(`shortcut: ${name}`); log(`shortcut check ${okay ? "ok" : "FAILED"}: ${name} ${JSON.stringify(detail)}`); };
   const agent = seeded.workspaces.find(w => w.key === "audit").agentId;
   const setKey = value => actPlanned(call, agent, "set_display", { values: { search_shortcut: value } });
-  const SEARCH = /^(Search, or ask the Overseer|Search workspaces, branches, PRs)$/;
+  const SEARCH = /^(Search, or ask the Assistant|Search workspaces, branches, PRs)$/;
   const onHome = page => page.url().includes("/surface/follow-up");
-  const searchFocused = page => page.evaluate(() => { const a = document.activeElement; return !!a && /^(Search, or ask the Overseer|Search workspaces, branches, PRs)$/.test(a.getAttribute("aria-label") ?? a.getAttribute("placeholder") ?? ""); });
+  const searchFocused = page => page.evaluate(() => { const a = document.activeElement; return !!a && /^(Search, or ask the Assistant|Search workspaces, branches, PRs)$/.test(a.getAttribute("aria-label") ?? a.getAttribute("placeholder") ?? ""); });
   const settle = async (page, ok) => { for (let i = 0; i < 20; i++) { if (await ok()) return true; await page.waitForTimeout(150); } return false; };
   const inComposer = async page => {
     await openChat(page, billing.title, billing.prompt);
@@ -6601,7 +6959,7 @@ async function searchFocusChecks({ shoot, out, billing }) {
   let KEY = "Control+Shift+K";
   // The caret is in a Home search field that is on screen (hit-tested), not one kept mounted behind another screen.
   const state = page => page.evaluate(() => {
-    const re = /^(Search, or ask the Overseer|Search or ask the Overseer|Search workspaces, branches, PRs)$/;
+    const re = /^(Search, or ask the Assistant|Search or ask the Assistant|Search workspaces, branches, PRs)$/;
     const fields = [...document.querySelectorAll("input,textarea")].filter(e => re.test(e.getAttribute("aria-label") ?? e.getAttribute("placeholder") ?? ""));
     const shown = e => { const r = e.getBoundingClientRect(); if (!r.width || !r.height || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) return false; const hit = document.elementFromPoint(r.left + Math.min(8, r.width / 2), r.top + r.height / 2); return !!hit && (hit === e || e.contains(hit) || hit.contains(e) || e.parentElement?.contains(hit)); };
     const a = document.activeElement;
@@ -7071,7 +7429,7 @@ async function catchUpShots({ shoot, call, out }) {
   for (const [size, theme, tag] of [[DESKTOP, "dark", "desktop"], [PHONE, "light", "phone"]]) {
     const askAgent = async page => {
       await enter(page, size, "When a CSV row matches an existing contact"); await more(page);
-      await page.getByRole("button", { name: /^Ask (?!the Overseer)/ }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: /^Ask (?!the Assistant)/ }).filter({ visible: true }).first().click();
       await visible(page, /^1 getting context$/).waitFor();
     };
     await shoot(`cu-asked-${tag}-${theme}`, size, theme, askAgent);
@@ -9032,7 +9390,7 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
   // Every number and Needs-you line the page shows: the strip, group headers, the sidebar's badges, row lines.
   const report = async (page, name) => {
     const seen = await page.evaluate(() => [...document.querySelectorAll("[aria-label]")].filter(el => el.getClientRects().length)
-      .map(el => el.getAttribute("aria-label")).filter(l => /needs you|repairs? waiting|running|No ask stated|checking|#\d+/i.test(l)).slice(0, 40));
+      .map(el => el.getAttribute("aria-label")).filter(l => /needs you|repairs? waiting|running|See its last message|checking|#\d+/i.test(l)).slice(0, 40));
     log(`${name}: ${[...new Set(seen)].join(" | ") || "nothing labelled"}`);
     if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`);
   };
@@ -10078,7 +10436,7 @@ async function switchesShots({ shoot, call, seeded, home }) {
   for (const [device, size, theme] of FOUR) {
     await shoot(`sw-settings-agents-${device}-${theme}`, size, theme, async page => {
       await page.setViewportSize(size); await openSettingsAt(page, "agents", size);
-      const row = vis(page, "Overseer");
+      const row = vis(page, "Assistant");
       await row.waitFor({ timeout: 60_000 });
       await row.evaluate(el => el.scrollIntoView({ block: "start" }));
       await page.waitForTimeout(800); await noSideways(page, "sw-settings-agents");
@@ -10223,7 +10581,7 @@ async function configOptionShots({ shoot, call, seeded }) {
   const noSideways = async (page, name) => { if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`); };
   const pill = page => page.getByRole("button", { name: /^Follow-up · / }).filter({ visible: true });
   // The chat's Follow-up cards: the brief card's lines, and the repair and answer cards' headers.
-  const cards = page => page.getByText(/^(Needs you: |Waiting on your answer to |No ask stated|Finished|Decision|Follow-up sent |Your answer)/).filter({ visible: true });
+  const cards = page => page.getByText(/^(Needs you: |Waiting on your answer to |It didn.t say what it needs|Finished|Decision|Follow-up sent |Your answer)/).filter({ visible: true });
   for (const theme of ["light", "dark"]) for (const [device, size] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     for (const [state, values] of [["on", ON], ["off", OFF]]) {
       await set(values);
@@ -11353,69 +11711,6 @@ async function briefSinceShots({ shoot, call, home }) {
 }
 
 /**
- * The daily brief (docs/morning-brief.md#the-daily-brief, invariant 197): Home's brief pane with today's meetings,
- * the day line and Needs you today, desktop and phone, light and dark. The meetings are seeded as ranker.json's
- * `calendar` (what the morning read keeps; the brief reads no calendar of its own) on the view's own day, and the queue
- * as linear-queue.json, so a raised issue nobody's on heads the list. Fictional titles only.
- */
-async function dailyBriefShots({ shoot, home, call, seeded }) {
-  const dir = join(home, "plugin-data", "follow-up");
-  const now = BASE + VIEW;
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-  // Meetings as offsets from the view's start of day in the host's zone (the clock the worker reads).
-  const midnight = now - (now - new Date(`${day}T00:00:00`).getTime());
-  const at = (h, m = 0) => new Date(midnight + (h * 60 + m) * 60_000).toISOString();
-  const events = [
-    { title: "Standup", start: at(9, 30), end: at(9, 45), url: "https://calendar.example.com/e/standup" },
-    { title: "Pricing review", start: at(11), end: at(12), url: "https://calendar.example.com/e/pricing" },
-    { title: "Platform sync", start: at(16, 30), end: at(17), url: null },
-  ];
-  const seed = async () => {
-    let state = {}; try { state = JSON.parse(await fs.readFile(join(dir, "ranker.json"), "utf8")); } catch { /* fresh */ }
-    await fs.writeFile(join(dir, "ranker.json"), JSON.stringify({ version: 1, lastHash: null, lastRunAt: null, lastModelAt: null, day: null, runsToday: 0, health: {}, notStarted: [], last: null, slackSince: null, errors: {}, planning: null, prev: {}, model: null,
-      ...state, calendar: { day, at: new Date(now - 3 * 3600_000).toISOString(), events } }));
-    await fs.writeFile(join(dir, "linear-queue.json"), JSON.stringify(briefSinceQueue()));
-  };
-  // The previous view, then the new one (Display enable_workspace_view_beta, set the way an agent sets it): the brief is Home's,
-  // the same either way, and with the setting on a phone's Needs you today line opens its workspace in the new view.
-  const agentId = seeded.workspaces[0].agentId;
-  for (const on of [false, true]) {
-    await actPlanned(call, agentId, "set_display", { values: { enable_workspace_view_beta: on } });
-    for (const theme of ["light", "dark"]) for (const [device, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) await briefShot(on, theme, device, viewport);
-    for (const theme of ["light", "dark"]) if (on) await seed(), await shoot(`daily-brief-on-line-phone-${theme}`, PHONE, theme, async page => {
-      await page.setViewportSize(PHONE);
-      await openHome(page);
-      await page.getByText("Morning brief", { exact: true }).filter({ visible: true }).first().click();
-      await page.getByText(/^Needs you today · \d+$/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
-      await page.getByText("Search filters", { exact: true }).filter({ visible: true }).first().click();
-      await page.locator('[data-testid="follow-up-view-home"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
-      const inNew = await page.locator('[data-testid="follow-up-index"], [data-testid="follow-up-reader"]').filter({ visible: true }).count();
-      if (!inNew) failures.push(`daily-brief-on-line-phone-${theme}: the line didn't open the new workspace view`);
-      await page.waitForTimeout(1500);
-    });
-  }
-  await actPlanned(call, agentId, "set_display", { values: { enable_workspace_view_beta: false } });
-  async function briefShot(on, theme, device, viewport) {
-    await seed();
-    await shoot(`daily-brief${on ? "-on" : ""}-${device}-${theme}`, viewport, theme, async page => {
-      await page.setViewportSize(viewport);
-      await openHome(page);
-      if (viewport.width < 768) await page.getByText("Morning brief", { exact: true }).filter({ visible: true }).first().click();
-      await page.getByText(viewport.width < 768 ? /^Needs you today · \d+$/ : /^Already sorted$/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
-      await page.getByLabel(/^Today's meetings:/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
-      await page.waitForTimeout(400);
-      // A Since line's ⋯ never wraps onto a line of its own: it shares a line with the last action button.
-      const more = await page.getByRole("button", { name: /^More ways to start / }).filter({ visible: true }).first().boundingBox();
-      const last = await page.getByRole("button", { name: /^Plan as artifact/ }).filter({ visible: true }).first().boundingBox();
-      if (!more || !last) throw new Error("daily-brief: no Since line actions to check");
-      const mid = b => b.y + b.height / 2;
-      if (Math.abs(mid(more) - mid(last)) > 4) failures.push(`daily-brief-${device}-${theme}: ⋯ wrapped onto its own line`);
-      await page.mouse.move(Math.round(viewport.width / 2), 8);
-    });
-  }
-}
-
-/**
  * Settings search (`--only settings-search`, invariant 268, docs/settings.md#search): the field empty and focused with /,
  * a query reaching several categories, a typo, no match (with and without a closest category), and a picked result
  * marked in its own tab after the switch, desktop and 390 px, light and dark. Writes settings-search.json; any failed
@@ -11590,6 +11885,336 @@ async function deployCheckShots({ shoot: shootAny, call }) {
   }
 }
 /**
+ * prs only: the Pull requests page's one search (server/pr-inbox.ts searchQuery), answered by the fake GitHub's handle
+ * for the fixture account kai-dev. Fifteen invented PRs in example/app and example/web, spread over every built-in
+ * section: asked of kai-dev, returned with changes, ready (and a stack of three), no reviewers, waiting, a draft,
+ * auto-merge on and one merged this morning. `PRS_FIXTURE.empty` answers nothing, for the empty page.
+ */
+const PRS_FIXTURE = { empty: false };
+/** prs only: the PRs left unread (the rest are marked read before the shots), so each section mixes read and unread rows. */
+const PRS_UNREAD = [318, 2222, 334, 2201, 330];
+function prsSearchReply() {
+  const now = BASE + VIEW, iso = hoursAgo => new Date(now - hoursAgo * 3600_000).toISOString();
+  const check = (name, state = "SUCCESS") => state === "RUNNING" ? { __typename: "CheckRun", name, status: "IN_PROGRESS", conclusion: null } : { __typename: "CheckRun", name, status: "COMPLETED", conclusion: state };
+  const green = [check("test"), check("lint"), check("build")];
+  const person = (login, name) => ({ __typename: "User", login, name });
+  const node = ({ repo = "example/app", n, title, author = ["kai-dev", "Kai Doe"], hours = 3, pushed = hours + 0.5, base = "main", head = `kai/change-${n}`, add = 120, del = 30, files = 6,
+    decision = "REVIEW_REQUIRED", merge = "BLOCKED", draft = false, checks = green, asked = [], reviews = [], threads = [], labels = [], merged = null, auto = false, permission = "WRITE" }) => ({
+    number: n, title, url: `https://github.com/${repo}/pull/${n}`, state: merged ? "MERGED" : "OPEN", isDraft: draft,
+    updatedAt: iso(hours), mergedAt: merged ? iso(merged) : null, additions: add, deletions: del, changedFiles: files, baseRefName: base, headRefName: head, headRefOid: `7d1e${n}a`,
+    author: { login: author[0], name: author[1] }, repository: { nameWithOwner: repo, viewerPermission: permission },
+    reviewDecision: decision, mergeStateStatus: merge, mergeable: merge === "DIRTY" ? "CONFLICTING" : "MERGEABLE", isInMergeQueue: false, autoMergeRequest: auto ? { enabledAt: iso(1) } : null,
+    commits: { nodes: [{ commit: { committedDate: iso(pushed), statusCheckRollup: { contexts: { nodes: checks } } } }] },
+    reviewRequests: { nodes: asked.map(r => ({ requestedReviewer: r })) },
+    latestReviews: { nodes: reviews.map(([who, state, h]) => ({ state, submittedAt: iso(h), author: who })) },
+    reviewThreads: { totalCount: threads.length, nodes: threads.map(([resolved, login]) => ({ isResolved: resolved, comments: { nodes: [{ author: { login } }] } })) },
+    labels: { nodes: labels.map(name => ({ name })) },
+  });
+  const dana = person("dana-l", "Dana Lee"), rin = person("rin-q", "Rin Quill"), omar = person("omar-s", "Omar Saleh"), kai = person("kai-dev", "Kai Doe");
+  const open = [
+    // Needs your review: two asked of kai-dev by name, one through the web team.
+    node({ n: 2210, title: "Retry failed webhook deliveries with backoff", author: ["dana-l", "Dana Lee"], hours: 2, asked: [kai], add: 214, del: 41, files: 9, labels: ["billing"] }),
+    node({ n: 2215, title: "Show the plan limit on the usage page", author: ["omar-s", "Omar Saleh"], hours: 27, asked: [kai, rin], add: 58, del: 12, files: 3 }),
+    node({ repo: "example/web", n: 318, title: "Keyboard focus ring on the settings tabs", author: ["rin-q", "Rin Quill"], hours: 5, asked: [{ __typename: "Team", combinedSlug: "example/web" }], add: 33, del: 9, files: 2 }),
+    // Waiting on the author: kai-dev reviewed after the last push.
+    node({ n: 2198, title: "Split the invoice export into pages", author: ["omar-s", "Omar Saleh"], hours: 20, pushed: 22, reviews: [[kai, "CHANGES_REQUESTED", 21]], threads: [[false, "kai-dev"], [true, "omar-s"]], decision: "CHANGES_REQUESTED" }),
+    // Returned to you: changes requested on kai-dev's own PR.
+    node({ n: 2201, title: "Move the audit log writes off the request path", hours: 4, decision: "CHANGES_REQUESTED", reviews: [[dana, "CHANGES_REQUESTED", 4]], threads: [[false, "dana-l"], [false, "dana-l"], [true, "dana-l"]], add: 310, del: 96, files: 14 }),
+    // Ready to merge.
+    node({ n: 2205, title: "Cache the plan lookup per request", hours: 6, decision: "APPROVED", merge: "CLEAN", reviews: [[rin, "APPROVED", 6]], add: 46, del: 8, files: 2 }),
+    // A stack of three on example/app: its base approved and green, so the stack sits in Ready to merge.
+    node({ n: 2220, title: "Add a roles table", hours: 8, head: "kai/roles-1", decision: "APPROVED", merge: "CLEAN", reviews: [[dana, "APPROVED", 7]], add: 88, del: 0, files: 3 }),
+    node({ n: 2221, title: "Backfill roles for existing members", hours: 7, base: "kai/roles-1", head: "kai/roles-2", asked: [dana], add: 140, del: 12, files: 4 }),
+    node({ n: 2222, title: "Check roles in the admin routes", hours: 3, base: "kai/roles-2", head: "kai/roles-3", asked: [dana], checks: [check("test", "RUNNING"), check("lint")], add: 96, del: 40, files: 7 }),
+    // No reviewers.
+    node({ repo: "example/web", n: 330, title: "Empty state for the invoices list", hours: 9, add: 64, del: 5, files: 3 }),
+    // Waiting on others: reviewers asked, one check failed on another.
+    node({ n: 2207, title: "Rename the billing contact field", hours: 30, asked: [rin, omar], add: 22, del: 22, files: 5 }),
+    node({ repo: "example/web", n: 334, title: "Lazy-load the chart bundle", hours: 1, asked: [rin], checks: [check("test", "FAILURE"), check("lint"), check("build", "RUNNING")], add: 18, del: 6, files: 2 }),
+    // Drafts.
+    node({ n: 2212, title: "Try a queue for usage writes", hours: 50, draft: true, merge: "DRAFT", checks: [], add: 402, del: 77, files: 11 }),
+    // Merging: auto-merge on.
+    node({ repo: "example/web", n: 327, title: "Bump the date picker", hours: 1.5, decision: "APPROVED", merge: "BLOCKED", auto: true, reviews: [[omar, "APPROVED", 2]], checks: [check("test", "RUNNING"), check("lint")], add: 6, del: 6, files: 2 }),
+  ];
+  const merged = [node({ n: 2196, title: "Drop the old export endpoint", hours: 3, merged: 3, decision: "APPROVED", merge: "CLEAN", reviews: [[dana, "APPROVED", 5]], add: 0, del: 212, files: 6 })];
+  const key = p => ({ repository: { nameWithOwner: p.repository.nameWithOwner }, number: p.number });
+  const empty = PRS_FIXTURE.empty;
+  return { data: { viewer: { login: "kai-dev" }, rateLimit: { cost: 2, remaining: 4870, limit: 5000, resetAt: new Date(now + 40 * 60_000).toISOString() },
+    open: { nodes: empty ? [] : open }, merged: { nodes: empty ? [] : merged }, requested: { nodes: empty ? [] : [open[2]].map(key) } } };
+}
+/** prs only: the pane's description (server/pr-inbox.ts detail), with one image GitHub would sign. */
+function prsDetailReply(number) {
+  const id = `5c1f0e2a-${number}`;
+  const body = number === 2210
+    ? `Webhook deliveries that fail now retry with backoff: 1 min, 5 min, then every 30 min for a day.\n\n## What changes\n\n- A failed delivery goes to the retry queue instead of the dead-letter table.\n- The delivery log shows each attempt and its status.\n- \`WEBHOOK_RETRY_MAX\` caps the attempts (default 12).\n\n![Delivery log with retries](https://github.com/user-attachments/assets/${id})\n\n## Testing\n\nRan the suite and replayed 40 failed deliveries from staging.`
+    : `A short change. See the commits for details.`;
+  const html = number === 2210 ? `<p>…</p><img src="https://private-user-images.githubusercontent.com/1/${id}.png?jwt=fixture-signed" alt="Delivery log with retries">` : "<p>A short change.</p>";
+  const files = PRS_FILES.get(number) ?? [];
+  return { data: { repository: { pullRequest: { body, bodyHTML: html, headRefOid: `7d1e${number}a`, reviewThreads: prsThreads(number),
+    files: { totalCount: files.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: files.map(([path, changeType, additions, deletions]) => ({ path, changeType, additions, deletions })) } } } } };
+}
+/**
+ * prs only: the pane's review threads (invariant 329), kept in memory so a reply or resolve from a shot shows in the
+ * next read. #2201 (kai-dev's own, returned with changes) has two open threads from Dana and one resolved.
+ */
+/**
+ * prs only: the pane's changed files (invariant 331). #2201 has 14 (+310 −96, its row's numbers); its patches come from
+ * the REST files page (prsHandle), and an image and a renamed file have none, as GitHub sends them.
+ */
+const PRS_FILES = new Map([[2201, [
+  ["src/audit/writer.ts", "MODIFIED", 96, 35], ["src/audit/queue.ts", "ADDED", 88, 0], ["src/audit/flush.ts", "MODIFIED", 34, 12],
+  ["src/audit/index.ts", "MODIFIED", 6, 2], ["src/http/middleware/audit.ts", "MODIFIED", 18, 25], ["src/http/routes/admin.ts", "MODIFIED", 4, 9],
+  ["src/config/defaults.ts", "MODIFIED", 3, 1], ["docs/audit.md", "MODIFIED", 22, 4], ["test/audit/writer.test.ts", "ADDED", 31, 0],
+  ["test/audit/queue.test.ts", "ADDED", 6, 0], ["test/http/audit.test.ts", "MODIFIED", 2, 3], ["src/audit/legacy-sink.ts", "DELETED", 0, 5],
+  ["src/audit/README.md", "RENAMED", 0, 0], ["docs/img/audit-flow.png", "ADDED", 0, 0],
+]]]);
+const PRS_PATCHES = {
+  "src/audit/writer.ts": "@@ -12,18 +12,24 @@ import { AuditQueue } from \"./queue\";\n export class AuditWriter {\n-  constructor(private readonly db: Db) {}\n+  private dropped = 0;\n+  constructor(private readonly db: Db, private readonly queue = new AuditQueue()) {}\n \n   /** Called on every request. */\n   write(entry: AuditEntry) {\n-    return this.db.insert(\"audit_log\", entry);\n+    // Off the request path: the queue flushes in the background.\n+    if (!this.queue.push(entry)) this.dropped++;\n   }\n \n+  /** Entries the full queue turned away since the last flush. */\n+  takeDropped() {\n+    const n = this.dropped;\n+    this.dropped = 0;\n+    return n;\n+  }\n+\n   async close() {\n-    await this.db.flush();\n+    await this.queue.drain((batch) => this.db.insertMany(\"audit_log\", batch));\n   }\n }",
+  "src/audit/queue.ts": "@@ -0,0 +1,12 @@\n+export class AuditQueue {\n+  private items: AuditEntry[] = [];\n+  constructor(private readonly max = 10_000) {}\n+  push(entry: AuditEntry) {\n+    if (this.items.length >= this.max) return false;\n+    this.items.push(entry);\n+    return true;\n+  }\n+  async drain(write: (batch: AuditEntry[]) => Promise<void>) {\n+    const batch = this.items.splice(0);\n+    if (batch.length) await write(batch);\n+  }\n+}",
+};
+const PRS_THREADS = new Map();
+function prsThreadList(number) {
+  if (!PRS_THREADS.has(number)) {
+    const iso = hoursAgo => new Date(BASE + VIEW - hoursAgo * 3600_000).toISOString();
+    const c = (id, login, name, body, h) => ({ id, body, createdAt: iso(h), url: `https://github.com/example/app/pull/${number}#discussion_${id}`, author: { login, name } });
+    const t = (id, o) => ({ id, isResolved: false, isOutdated: false, line: null, viewerCanReply: true, viewerCanResolve: true, viewerCanUnresolve: true, ...o });
+    PRS_THREADS.set(number, number !== 2201 ? [] : [
+      t("PRRT_a1", { path: "src/audit/writer.ts", line: 58, comments: [
+        c("c11", "dana-l", "Dana Lee", "If the queue is full this drops the entry silently. Can we count drops and log once a minute?", 4.2),
+        c("c12", "kai-dev", "Kai Doe", "Yes. I'll add a `dropped` counter and log it from the flush loop.", 3.8),
+      ] }),
+      t("PRRT_a2", { path: "src/audit/queue.ts", line: 112, comments: [
+        c("c21", "dana-l", "Dana Lee", "Nit: `flushEvery` reads like a count. `flushIntervalMs`?", 4.1),
+      ] }),
+      t("PRRT_a3", { path: "src/routes/admin.ts", isResolved: true, isOutdated: true, comments: [
+        c("c31", "dana-l", "Dana Lee", "This import isn't used any more.", 5),
+        c("c32", "kai-dev", "Kai Doe", "Removed.", 4.6),
+      ] }),
+    ]);
+  }
+  return PRS_THREADS.get(number);
+}
+const prsThreads = number => { const nodes = prsThreadList(number); return { totalCount: nodes.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: nodes.map(n => ({ ...n, comments: { totalCount: n.comments.length, nodes: n.comments } })) }; };
+function prsThreadWrite(query, variables) {
+  const thread = [...PRS_THREADS.values()].flat().find(t => t.id === variables?.thread);
+  if (!thread) return { data: null, errors: [{ message: "Could not resolve to a node with the global id." }] };
+  if (/addPullRequestReviewThreadReply/.test(query)) {
+    const comment = { id: `c${Date.now()}`, body: variables.body, createdAt: new Date(BASE + VIEW).toISOString(), url: "https://github.com/example/app/pull/2201", author: { login: "kai-dev", name: "Kai Doe" } };
+    thread.comments.push(comment);
+    return { data: { addPullRequestReviewThreadReply: { comment } } };
+  }
+  thread.isResolved = !/unresolveReviewThread/.test(query);
+  return { data: { [thread.isResolved ? "resolveReviewThread" : "unresolveReviewThread"]: { thread: { id: thread.id, isResolved: thread.isResolved } } } };
+}
+/** The fake GitHub's handle for prs: the page's search and its descriptions; everything else falls through to the fixture gh. */
+function prsHandle({ path, body }) {
+  // A file's patch: the REST files page (invariant 331).
+  const files = /^repos\/example\/app\/pulls\/(\d+)\/files\?/.exec(path ?? "");
+  if (files) return { status: 200, body: (PRS_FILES.get(Number(files[1])) ?? []).map(([filename, , additions, deletions]) => ({
+    filename, additions, deletions, ...(filename.endsWith(".png") || filename.endsWith("README.md") ? {} : { patch: PRS_PATCHES[filename] ?? `@@ -1,3 +1,3 @@\n context\n-${filename} before\n+${filename} after` }) })) };
+  if (path !== "graphql" || typeof body?.query !== "string") return undefined;
+  if (/\bopen: search\(/.test(body.query)) return { status: 200, body: prsSearchReply() };
+  if (/\bbodyHTML\b/.test(body.query)) return { status: 200, body: prsDetailReply(Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1])) };
+  if (/\bmutation\b/.test(body.query) && /ReviewThread/.test(body.query)) return { status: 200, body: prsThreadWrite(body.query, body.variables) };
+  return undefined;
+}
+/**
+ * prs (docs/prs.md#the-pull-requests-page): the Pull requests page at 1440×900 and 390×844, light and dark: the list
+ * with its sections, a PR open in the pane (on a phone, its own screen), three rows selected with the batch bar, the
+ * Stats view, the empty page and Settings → Following → Pull requests. Checks: no error text and no horizontal
+ * overflow; writes prs.json.
+ */
+/**
+ * prs-gitlab (gitlab-mrs-on-the-pr-page, invariant 347): the Pull requests page with GitLab merge requests, read by the
+ * real worker through the fake glab. `--prs-gitlab mixed` (the default) adds them beside the fake GitHub's PRs (the
+ * page reads "Pull requests"); `--prs-gitlab only` runs with no gh at all (the page reads "Merge requests"). One per run,
+ * because the host differs. The merge requests the developer ("kai.d") is on, every string invented.
+ */
+const PRS_GL = arg("--prs-gitlab", "mixed");
+function prsGlFixture() {
+  const host = "gitlab.acme.dev"; const at = new Date(BASE - 50 * 60_000).toISOString();
+  const day = new Date(BASE - 24 * 3600_000).toISOString().slice(0, 10);
+  const u = "kai.d"; const open = "merge_requests?scope=all&state=opened";
+  const mr = (iid, o) => ({ iid, title: o.title, web_url: `${GL_URL}/-/merge_requests/${iid}`, state: o.state ?? "opened", draft: !!o.draft, sha: `c0ffee${iid}`,
+    source_branch: o.branch, target_branch: "main", author: o.mine ? { username: u, name: "Kai Doe" } : { username: "dana.dev", name: "Dana Dev" },
+    updated_at: o.at ?? at, merged_at: o.state === "merged" ? at : null, reviewers: (o.reviewers ?? []).map(username => ({ username, name: username === u ? "Kai Doe" : username === "jane.doe" ? "Jane Doe" : "Rin Q" })),
+    assignees: [], labels: o.labels ?? [], detailed_merge_status: o.status ?? "not_approved", has_conflicts: o.status === "conflict", merge_when_pipeline_succeeds: !!o.auto,
+    blocking_discussions_resolved: o.status !== "discussions_not_resolved", references: { full: `platform/web/app!${iid}` },
+    description: o.body ?? `${o.title}.\n\nSee the export job's retry policy.` });
+  const authored = [
+    mr(62, { mine: true, title: "Cap export retries at five attempts", branch: "feat/retry-cap", status: "mergeable", reviewers: ["jane.doe"], labels: ["exports"] }),
+    mr(63, { mine: true, title: "Draft: move export jobs to the shared queue", branch: "wip/shared-queue", draft: true, status: "draft_status" }),
+    mr(64, { mine: true, title: "Sign outgoing webhook payloads", branch: "feat/sign-payloads", status: "discussions_not_resolved", reviewers: ["rin.q"] }),
+    mr(65, { mine: true, title: "Drop the legacy CSV writer", branch: "chore/drop-csv", status: "ci_still_running", reviewers: ["jane.doe"], auto: true }),
+  ];
+  return {
+    ...glFixture(),
+    [`${host} projects/platform%2Fweb%2Fapp`]: { id: 4242, default_branch: "main", path_with_namespace: "platform/web/app", permissions: { project_access: { access_level: 40 }, group_access: null } },
+    [`${host} user`]: { username: u, name: "Kai Doe" },
+    [`${host} ${open}&author_username=${u}&per_page=100`]: authored,
+    [`${host} ${open}&reviewer_username=${u}&per_page=100`]: [mr(61, { title: "Retry webhook deliveries on 5xx", branch: "feat/webhook-retry", reviewers: [u], body: "Retries a delivery up to three times on a 5xx.\n\n- backs off exponentially\n- keeps the order per endpoint" })],
+    [`${host} ${open}&assignee_username=${u}&per_page=100`]: [authored[0]],
+    [`${host} merge_requests?scope=all&state=merged&author_username=${u}&updated_after=${day}&per_page=100`]: [mr(60, { mine: true, state: "merged", title: "Log export failures with the job id", branch: "fix/export-log", status: "mergeable" })],
+    [`${host} ${open}&approved_by_usernames%5B%5D=${u}&per_page=100`]: [],
+  };
+}
+async function prsGitlabShots({ shoot, call }) {
+  const results = [];
+  const tag = PRS_GL === "only" ? "only" : "mixed";
+  const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  const visible = l => l.filter({ visible: true }).first();
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  const gl = (view.prs ?? []).filter(p => p.repo.startsWith("gitlab.")).length;
+  results.push({ shot: `prs-gl-${tag}-read`, prs: view.prs?.length ?? 0, gitlab: gl, error: view.error, listable: view.listable ?? true });
+  const want = tag === "only" ? "Merge requests" : "Pull requests";
+  const check = async (page, name) => {
+    const text = await page.evaluate(() => document.body.innerText);
+    const bad = text.match(/Something went wrong|Invalid input|Plugin failed|\+0 −0/i);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    results.push({ shot: name, overflow, error: bad?.[0] ?? null, noun: text.includes(want), approveOnMr: false });
+  };
+  const open = async (page, vp, params, wait) => {
+    await page.setViewportSize(vp); await openHome(page); await page.goto(url(params));
+    await visible(page.getByText(wait)).waitFor({ timeout: 60_000 }); await page.waitForTimeout(600);
+  };
+  for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+    await shoot(`prs-gl-${tag}-list-${size}-${theme}`, vp, theme, async page => { await open(page, vp, {}, "Cap export retries at five attempts"); await check(page, `prs-gl-${tag}-list-${size}-${theme}`); });
+    await shoot(`prs-gl-${tag}-mr-${size}-${theme}`, vp, theme, async page => {
+      if (size === "phone") await open(page, vp, { item: `${GL_REPO}#61` }, "keeps the order per endpoint");
+      else {
+        await open(page, vp, {}, "Retry webhook deliveries on 5xx");
+        await visible(page.getByRole("button", { name: /Retry webhook deliveries on 5xx/ })).click();
+        await visible(page.getByText("keeps the order per endpoint")).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+      }
+      // Absent, not broken: a merge request's pane has no Approve, Conversation or Files.
+      const absent = await page.evaluate(() => ({ approve: [...(document.querySelector('[data-testid="follow-up-pr-pane"]') ?? document).querySelectorAll('[role="button"]')].some(b => b.getBoundingClientRect().width > 0 && /^Approve$/.test(b.getAttribute("aria-label") ?? b.textContent ?? "")), conversation: !!document.querySelector('[data-testid="follow-up-pr-conversation"]') }));
+      await check(page, `prs-gl-${tag}-mr-${size}-${theme}`);
+      results.push({ shot: `prs-gl-${tag}-mr-${size}-${theme}-absent`, ...absent, error: absent.approve || absent.conversation ? "GitHub-only control on a merge request" : null });
+    });
+  }
+  await fs.writeFile(join(out, `prs-gitlab-${tag}.json`), JSON.stringify(results, null, 2));
+  for (const r of results) console.log(`[shots] ${r.error ? "FAIL" : "ok"} ${JSON.stringify(r)}`);
+}
+
+async function prsShots({ shoot, call }) {
+  const results = [];
+  const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  const visible = l => l.filter({ visible: true }).first();
+  const check = async (page, name) => {
+    const text = await page.evaluate(() => document.body.innerText);
+    const bad = text.match(/Something went wrong|Couldn't read your pull requests|Invalid input|Plugin failed/i);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    results.push({ shot: name, overflow, error: bad?.[0] ?? null });
+  };
+  const open = async (page, vp, params, wait) => {
+    await page.setViewportSize(vp);
+    await openHome(page);
+    await page.goto(url(params));
+    await visible(page.getByText(wait)).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(600);
+  };
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  // A mixed page: the dot means unread, so most rows are marked read up front (several per section), including every
+  // row a shot opens (opening one marks it read, which would make a later theme's list differ). Only PRS_UNREAD keep it.
+  for (const p of view.prs ?? []) if (!PRS_UNREAD.includes(p.number)) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  const dots = {};
+  const dotted = async (page, name) => {
+    // Every row that draws the dot, by its title; a read row with one fails, and light and dark must agree.
+    const rows = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Unread"]')].filter(el => el.getBoundingClientRect().width > 0)
+      .map(el => el.closest('[role="button"]')?.getAttribute("aria-label") ?? "?"));
+    const unreadTitles = PRS_UNREAD.map(n => (view.prs ?? []).find(p => p.number === n)?.title).filter(Boolean);
+    const wrong = rows.filter(l => !unreadTitles.some(t => l.includes(t)));
+    dots[name] = rows.length;
+    results.push({ shot: `${name}-dots`, dots: rows.length, readRowsDotted: wrong });
+    if (wrong.length) results.push({ shot: name, error: `read rows dotted: ${wrong.join(" | ")}` });
+  };
+  for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+    const phone = size === "phone";
+    await shoot(`prs-list-${size}-${theme}`, vp, theme, async page => { await open(page, vp, {}, "Retry failed webhook deliveries with backoff"); await check(page, `prs-list-${size}-${theme}`); await dotted(page, `prs-list-${size}-${theme}`); });
+    await shoot(`prs-pr-${size}-${theme}`, vp, theme, async page => {
+      if (phone) await open(page, vp, { item: "example/app#2210" }, "WEBHOOK_RETRY_MAX");
+      else {
+        await open(page, vp, {}, "Retry failed webhook deliveries with backoff");
+        await visible(page.getByRole("button", { name: /Retry failed webhook deliveries with backoff/ })).click();
+        await visible(page.getByText("WEBHOOK_RETRY_MAX")).waitFor({ timeout: 60_000 });
+        await page.waitForTimeout(800);
+      }
+      await check(page, `prs-pr-${size}-${theme}`);
+    });
+    // The stack's PR in the pane: the stack rail.
+    if (!phone) await shoot(`prs-stack-${size}-${theme}`, vp, theme, async page => {
+      await open(page, vp, {}, "Backfill roles for existing members");
+      await visible(page.getByRole("button", { name: /Backfill roles for existing members/ })).click();
+      await visible(page.getByLabel("Stack")).waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(800);
+      await check(page, `prs-stack-${size}-${theme}`);
+    });
+    // The pane's conversation (invariants 329, 330): #2201's open threads with Reply and Resolve, the resolved one folded.
+    const threadsOpen = async page => {
+      if (phone) await open(page, vp, { item: "example/app#2201" }, "A short change. See the commits for details.");
+      else {
+        await open(page, vp, {}, "Move the audit log writes off the request path");
+        await visible(page.getByRole("button", { name: /Move the audit log writes off the request path/ })).click();
+      }
+      const convo = visible(page.getByTestId("follow-up-pr-conversation"));
+      await convo.waitFor({ timeout: 60_000 });
+      await convo.evaluate(el => el.scrollIntoView({ block: "start" }));
+      await page.waitForTimeout(600);
+    };
+    await shoot(`prs-threads-${size}-${theme}`, vp, theme, async page => { await threadsOpen(page); await check(page, `prs-threads-${size}-${theme}`); });
+    // Reply open on the first thread with words typed, and the resolved thread unfolded.
+    await shoot(`prs-reply-${size}-${theme}`, vp, theme, async page => {
+      await threadsOpen(page);
+      await visible(page.getByRole("button", { name: /^1 resolved thread/ })).click();
+      await visible(page.getByRole("button", { name: "Reply", exact: true })).click();
+      const field = visible(page.getByLabel("Reply on src/audit/writer.ts:58"));
+      await field.fill("Added the counter in the last push, and the flush loop logs it once a minute.");
+      await field.evaluate(el => el.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(500);
+      await check(page, `prs-reply-${size}-${theme}`);
+    });
+    // The pane's files (invariant 331): the anchor line's Files jumps there, and the first file opens its patch.
+    await shoot(`prs-files-${size}-${theme}`, vp, theme, async page => {
+      await threadsOpen(page);
+      await visible(page.getByRole("link", { name: /^Files, 14/ })).click();
+      await page.waitForTimeout(700);
+      await visible(page.getByRole("button", { name: /^src\/audit\/writer\.ts, modified/ })).click();
+      await visible(page.getByTestId("follow-up-pr-patch")).waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(600);
+      await check(page, `prs-files-${size}-${theme}`);
+    });
+    await shoot(`prs-select-${size}-${theme}`, vp, theme, async page => {
+      await open(page, vp, {}, "Retry failed webhook deliveries with backoff");
+      // A phone starts selecting from the header's Select; on desktop a row's checkbox shows on hover, then on every row.
+      if (phone) await visible(page.getByRole("button", { name: "Select", exact: true })).click();
+      else { await visible(page.getByText("Cache the plan lookup per request", { exact: true })).hover(); await page.waitForTimeout(300); }
+      for (const n of [2205, 2220, 2207]) await visible(page.getByRole("checkbox", { name: `Select #${n}` })).click();
+      await visible(page.getByLabel("Selection")).waitFor({ timeout: 30_000 });
+      await page.waitForTimeout(500);
+      await check(page, `prs-select-${size}-${theme}`);
+    });
+    await shoot(`prs-stats-${size}-${theme}`, vp, theme, async page => { await open(page, vp, { view: "stats" }, "alice"); await check(page, `prs-stats-${size}-${theme}`); });
+    await shoot(`prs-settings-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openSettingsAt(page, "following", vp);
+      const sw = visible(page.getByRole("switch", { name: /Pull requests/ }));
+      await sw.waitFor({ timeout: 30_000 }); await sw.evaluate(el => el.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(500);
+      await check(page, `prs-settings-${size}-${theme}`);
+    });
+  }
+  for (const size of ["desktop", "phone"]) if (dots[`prs-list-${size}-light`] !== dots[`prs-list-${size}-dark`]) results.push({ shot: `prs-list-${size}`, error: `light draws ${dots[`prs-list-${size}-light`]} dots, dark ${dots[`prs-list-${size}-dark`]}` });
+  // The empty page last: the search answers nothing from here on.
+  PRS_FIXTURE.empty = true;
+  await call("follow.pr-inbox", { fresh: true });
+  for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+    await shoot(`prs-empty-${size}-${theme}`, vp, theme, async page => { await open(page, vp, {}, /Nothing to review, merge or answer/); await check(page, `prs-empty-${size}-${theme}`); });
+  }
+  await fs.writeFile(join(out, "prs.json"), JSON.stringify(results, null, 2));
+  const bad = results.filter(r => r.overflow || r.error);
+  if (bad.length) fail(`prs: ${JSON.stringify(bad)}`);
+}
+/**
  * who-merges (a-pr-you-cant-merge-never-asks-you): a PR in a repository the developer can only read reads "Maintainers
  * merge" in its workspace's Pull requests and its sheet says who it waits on, with no Merge; a merge row carries "Let the
  * agent merge in example/app". Desktop and phone, light and dark. Checks: no Merge offered for #290 anywhere on screen,
@@ -11624,6 +12249,59 @@ async function whoMergesShots({ shoot }) {
   await fs.writeFile(join(out, "who-merges.json"), JSON.stringify(results, null, 2));
   const bad = results.filter(r => r.overflow || r.mergeButtons);
   if (bad.length) fail(`who-merges: ${JSON.stringify(bad)}`);
+}
+/**
+ * gitlab (gitlab-writes-go-through-glab): GitLab merge requests read through the fake glab, the whole Paseo window.
+ * Home with the approved MR's workspace open (Needs you's Merge, the Pull requests card), the MR's sheet (Merge and
+ * Open on GitLab), the stack with a failed job, and the new workspace view (Display enable_workspace_view_beta on);
+ * desktop and 390x844, light and dark. Fails on sideways scroll, a Graphite or GitHub word on a GitLab MR's sheet, a sheet not titled "Merge request !41", a GitLab MR written "#41" anywhere on screen (forge-refs: "!41"), or a stack without "Merge requests" (the new view with its PRs tab open, its row "2 merge requests · 1 to fix" and "See all merge requests");
+ * writes gitlab.json.
+ */
+async function gitlabShots({ shoot: shootAny, call, seeded }) {
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  const [ready, stack] = GL_STATES;
+  const agent = seeded.workspaces.find(w => w.key === ready.key).agentId;
+  const results = [];
+  const visible = l => l.filter({ visible: true }).first();
+  const overflow = page => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  // forge-refs: the GitLab MRs (!41, !57, !58) never read as "#41" in the visible page or its screen-reader names.
+  const hashRef = page => page.evaluate(() => /#(?:41|57|58)\b/.test(document.body.innerText + [...document.querySelectorAll("[aria-label]")].map(e => e.getAttribute("aria-label")).join(" ")));
+  const open = async (page, vp, title) => { await openHome(page); await page.setViewportSize(vp); await openHomeRow(page, title); };
+  const setView = on => actPlanned(call, agent, "set_display", { values: { enable_workspace_view_beta: on } });
+  for (const view of ["previous", "new"]) {
+    await setView(view === "new");
+    for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+      const tag = `${view}-${size}-${theme}`;
+      await shoot(`gl-ready-${tag}`, vp, theme, async page => {
+        await open(page, vp, ready.title);
+        await visible(page.getByText(/!41 is approved/)).waitFor({ timeout: 90_000 });
+        results.push({ shot: `gl-ready-${tag}`, overflow: await overflow(page), hashRef: await hashRef(page) });
+      });
+      await shoot(`gl-stack-${tag}`, vp, theme, async page => {
+        await open(page, vp, stack.title);
+        // The previous view lists the MRs; the new view counts them on its PRs tab and names !57's repairs.
+        await visible(view === "new" ? page.getByText(/Send 2 repairs · !57/) : page.getByRole("button", { name: /^(?:Pull|Merge) request !?57: / })).waitFor({ timeout: 90_000 });
+        // The new view: its PRs tab open on the stack, headed with GitLab's noun; the previous view's card says it too.
+        if (view === "new") await visible(page.getByRole("button", { name: /^PRs\b/ })).click();
+        const seen = (re) => visible(page.getByText(re)).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+        const noun = await seen(/^Merge requests/) && (view !== "new" || await seen(/^2 merge requests · 1 to fix/) && await seen(/^See all merge requests$/));
+        await page.waitForTimeout(1500);
+        results.push({ shot: `gl-stack-${tag}`, overflow: await overflow(page), noun, hashRef: await hashRef(page) });
+      });
+      if (view === "previous") await shoot(`gl-sheet-${size}-${theme}`, vp, theme, async page => {
+        await open(page, vp, ready.title);
+        await visible(page.getByRole("button", { name: /^(?:Pull|Merge) request !?41: / })).click({ timeout: 90_000 });
+        await visible(page.getByText("Open on GitLab")).waitFor({ timeout: 60_000 });
+        const titled = await visible(page.getByText("Merge request !41")).isVisible();
+        const sheet = await page.locator('[role="dialog"]').filter({ visible: true }).last().innerText().catch(() => "");
+        results.push({ shot: `gl-sheet-${size}-${theme}`, overflow: await overflow(page), wrongForge: /Graphite|GitHub/.test(sheet) || !titled, hashRef: /#(?:41|57|58)\b/.test(sheet) });
+      });
+    }
+  }
+  await setView(false);
+  await fs.writeFile(join(out, "gitlab.json"), JSON.stringify(results, null, 2));
+  const bad = results.filter(r => r.overflow || r.wrongForge || r.noun === false || r.hashRef);
+  if (bad.length) fail(`gitlab: ${JSON.stringify(bad)}`);
 }
 async function reviewModeShots({ shoot: shootAny, call }) {
   // Paseo 0.19 asks "Allow plugin in this app?" before a plugin's screen; the harness trusts it up front.
@@ -12268,12 +12946,12 @@ async function attachImagesShots({ shoot, call }) {
     });
     await shoot(name("overseer"), vp, theme, async page => {
       await openHome(page); if (phone) { await page.setViewportSize(vp); await page.waitForTimeout(300); }
-      await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
-      const reply = visible(page.getByRole("textbox", { name: "Reply to the Overseer" }));
+      await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
+      const reply = visible(page.getByRole("textbox", { name: "Reply to the Assistant" }));
       await reply.waitFor();
       const box = reply.locator("xpath=ancestor::*[.//*[@aria-label='Send']][1]");
-      check(`${device} ${theme}: the Overseer's reply box has Add image beside Send`, await box.getByRole("button", { name: "Add image", exact: true }).count() === 1);
-      if (!phone) check(`${device} ${theme}: Home's search asking the Overseer has Add image for the Overseer`, await page.getByRole("button", { name: "Add image for the Overseer" }).filter({ visible: true }).count() === 1);
+      check(`${device} ${theme}: the Assistant's reply box has Add image beside Send`, await box.getByRole("button", { name: "Add image", exact: true }).count() === 1);
+      if (!phone) check(`${device} ${theme}: Home's search asking the Assistant has Add image for the Assistant`, await page.getByRole("button", { name: "Add image for the Assistant" }).filter({ visible: true }).count() === 1);
       // At the cap: six pasted, then Add image opens no picker and says why on the box's line.
       await reply.fill("Six screenshots of the billing chart");
       await reply.evaluate(async el => {
@@ -12351,13 +13029,13 @@ async function pasteImagesShots({ shoot, call }) {
     });
     await shoot(name("overseer"), vp, theme, async page => {
       await openHome(page); if (phone) { await page.setViewportSize(vp); await page.waitForTimeout(300); }
-      await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
-      const field = visible(page.getByRole("textbox", { name: "Reply to the Overseer" }));
+      await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
+      const field = visible(page.getByRole("textbox", { name: "Reply to the Assistant" }));
       await field.waitFor();
       await field.fill("Ask the billing agent why the chart looks like this");
       await paste(field, ["billing-chart.png"]);
       await visible(page.getByRole("button", { name: "Remove billing-chart.png" })).waitFor();
-      check(`${device} ${theme}: the Overseer's reply shows one thumbnail`, await thumbs(page).count() === 1);
+      check(`${device} ${theme}: the Assistant's reply shows one thumbnail`, await thumbs(page).count() === 1);
       // A click on the thumbnail shows it larger; the X closes it and the image stays attached.
       await visible(page.getByRole("button", { name: /^View billing-chart\.png/ })).click();
       const viewer = page.getByRole("dialog", { name: /^billing-chart\.png/ });
@@ -12752,9 +13430,9 @@ async function keyboardRoomShots({ shoot, call, home }) {
     if (!asked) {
       const search = visible(page.getByPlaceholder(/^Search/));
       await search.click(); await search.fill("What's blocked on review?");
-      await visible(page.getByRole("button", { name: "Ask the Overseer: What's blocked on review?" })).click();
+      await visible(page.getByRole("button", { name: "Ask the Assistant: What's blocked on review?" })).click();
       asked = true;
-    } else await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
+    } else await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
     await visible(page.getByText(/^Two workspaces wait on review/)).waitFor({ timeout: 60000 });
     await visible(page.getByLabel(/^Reply to /)).fill("And which one should I review first?");
     await keys(page);
@@ -12807,9 +13485,9 @@ async function enterSendShots({ shoot, call, home, out }) {
     if (!asked) {
       const search = visible(page.getByPlaceholder(/^Search/));
       await search.click(); await search.fill("What's blocked on review?");
-      await visible(page.getByRole("button", { name: "Ask the Overseer: What's blocked on review?" })).click();
+      await visible(page.getByRole("button", { name: "Ask the Assistant: What's blocked on review?" })).click();
       asked = true;
-    } else await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
+    } else await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
     await visible(page.getByText(/^Two workspaces wait on review/)).waitFor({ timeout: 60000 });
     return visible(page.getByLabel(/^Reply to /));
   };
@@ -12830,7 +13508,7 @@ async function enterSendShots({ shoot, call, home, out }) {
     await page.keyboard.press("Enter");
     check("setting missing: Enter sends", await sent(page, box), { value: await box.inputValue() });
     await visible(page.getByText("Billing or onboarding?")).waitFor({ timeout: 20000 }).then(() => true, () => false)
-      .then(ok => check("the sent words reach the Overseer's chat, both lines", ok));
+      .then(ok => check("the sent words reach the Assistant's chat, both lines", ok));
     // IME: a composition's Enter (isComposing, and Safari's keyCode 229) never sends.
     await box.fill("にほんご");
     await box.evaluate(el => { el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true })); el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true })); });
@@ -12898,11 +13576,11 @@ async function overseerPaneShots({ shoot, call, home }) {
   await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
   const open = (wait, size) => async page => {
     await openHome(page); if (size) await page.setViewportSize(size);
-    await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
+    await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
     await visible(wait(page)).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(800);
-    if (await page.getByText(/Load (recent steps|the conversation)/i).count()) throw new Error("the Overseer pane offers to load its conversation");
-    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error("the Overseer pane scrolls sideways");
+    if (await page.getByText(/Load (recent steps|the conversation)/i).count()) throw new Error("the Assistant pane offers to load its conversation");
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error("the Assistant pane scrolls sideways");
   };
   const all = async (state, wait) => {
     for (const theme of ["light", "dark"]) {
@@ -12912,7 +13590,7 @@ async function overseerPaneShots({ shoot, call, home }) {
   };
   await all("empty", page => page.getByText(/^Nothing yet\. Ask it what needs you/));
   await call("follow.overseer-ask", { text: ask });
-  for (let i = 0; !(await fs.stat(join(home, "fixture-gated-overseer-pane")).then(() => true, () => false)); i++) { if (i > 240) throw new Error("the Overseer's turn never reached its gate"); await new Promise(r => setTimeout(r, 250)); }
+  for (let i = 0; !(await fs.stat(join(home, "fixture-gated-overseer-pane")).then(() => true, () => false)); i++) { if (i > 240) throw new Error("the Assistant's turn never reached its gate"); await new Promise(r => setTimeout(r, 250)); }
   await all("running", page => page.getByText("gh pr list --search review-requested:@me"));
   await fs.writeFile(join(home, "fixture-gate-overseer-pane"), "");
   await all("loaded", page => page.getByText(answer));
@@ -12924,7 +13602,7 @@ async function overseerPaneShots({ shoot, call, home }) {
   const agents = join(home, "agents");
   let record = null;
   for (const d of await fs.readdir(agents)) { const f = join(agents, d, `${id}.json`); if (await fs.stat(f).then(() => true, () => false)) record = f; }
-  if (!record) throw new Error("no record for the Overseer");
+  if (!record) throw new Error("no record for the Assistant");
   const raw = JSON.parse(await fs.readFile(record, "utf8"));
   const sessionId = "overseer-pane-saved";
   await fs.writeFile(record, JSON.stringify({ ...raw, provider: "claude", persistence: { ...(raw.persistence ?? {}), sessionId, nativeHandle: sessionId } }));
@@ -12941,6 +13619,375 @@ async function overseerPaneShots({ shoot, call, home }) {
   await respawnDaemon();
   for (let i = 0; ; i++) { try { await call("follow.inbox-list", {}); break; } catch { if (i > 240) throw new Error("the worker did not come back"); await new Promise(r => setTimeout(r, 250)); } }
   await all("unloaded", page => page.getByText(/^Saved chat/));
+}
+
+/**
+ * Today's full message, written to daily-message.json unseen (the worker re-reads a file it didn't write): built by the
+ * same function the worker uses, over invented inputs. Audit log export is the seeded working workspace; the others have
+ * Needs-you rows. Shared by `day-message` and `overseer-panel`.
+ */
+async function seedFullDay({ call, home, now }) {
+  // The full message: built by the same function the worker uses, over invented inputs, at the worker's own time.
+  const { buildDailyMessage, validAsks } = await tsImport("../shared/daily-message.ts", import.meta.url);
+  const list = await call("follow.list", {});
+  const ws = (list.workspaces ?? list).filter(w => w.id).slice(0, 3);
+  const working = w => w.title === "Audit log export";
+  const cand = (id, who, text) => ({ id, where: "DM", who, text, at: null, url: null });
+  const cands = [cand("c1", "Dana", "can you take the retry bug before Thursday?"), cand("c2", "Omar", "need a yes on the onboarding copy today")];
+  const full = buildDailyMessage({
+    now, timeZone: "UTC", trigger: "developer",
+    linear: [
+      { id: "ACME-412", icon: "ArrowUp", warn: false, head: "ACME-412 raised Low → Medium", sub: "Checkout times out on retry", meta: "by Priya", source: "ACME-412", workspace: null, url: "https://linear.example/ACME-412" },
+      { id: "ACME-388", icon: "UserPlus", warn: false, head: "ACME-388 assigned to you", sub: "Export CSV drops headers", meta: null, source: "ACME-388", workspace: null, url: "https://linear.example/ACME-388" },
+    ],
+    merged: [{ title: "Saved views", number: 205, repo: "example/app", url: "https://github.com/example/app/pull/205", at: new Date(now - 14 * 3600_000).toISOString() }, { title: "Retry jitter", number: 211, repo: "example/app", url: null, at: new Date(now - 12 * 3600_000).toISOString() }],
+    reviews: [{ title: "Webhook signing", number: 219, repo: "example/api", author: "Lee", url: "https://github.com/example/api/pull/219" }],
+    cleared: { line: "2 cleared on their own", titles: ["Invoice PDFs", "Push settings"] },
+    // Home's groups, as seeded: Audit log export is working, the other two have Needs-you rows (Catch up covers them,
+    // so they are no main tasks). Splitting by position once put a Needs-you workspace in Your main tasks.
+    needs: ws.filter(w => !working(w)).map(w => ({ key: `ws:${w.id}`, agentId: w.mainAgentId ?? w.id, workspaceId: w.id, title: w.title, group: "needs", line: "Waiting on your answer to Q1", word: "Question", pr: null, project: null })),
+    others: ws.filter(working).map((w, i) => ({ key: `ws:${w.id}`, agentId: w.mainAgentId ?? w.id, workspaceId: w.id, title: w.title, group: "running", line: ["Fixing the flaky export test"][i] ?? "Working", word: null, pr: null, project: null })),
+    nobody: [{ key: "ACME-431", title: "Webhook retries drop events", url: "https://linear.example/ACME-431", due: null, raisedTo: 1, at: new Date(now - 3 * 3600_000).toISOString(), reasons: [] }],
+    meetings: [{ title: "Standup", start: new Date(now + 3600_000).toISOString(), end: new Date(now + 5400_000).toISOString(), url: null }, { title: "Design review", start: new Date(now + 5 * 3600_000).toISOString(), end: new Date(now + 6 * 3600_000).toISOString(), url: null }],
+    asks: validAsks(cands, { asks: [{ id: "c1", title: "Take the retry bug before Thursday", quote: "take the retry bug" }, { id: "c2", title: "Approve the onboarding copy", quote: "need a yes" }] }),
+    chatLabel: "Slack", sources: ["Linear", "GitHub", "Slack", "Calendar"], readAt: new Date(now).toISOString(),
+  });
+  const file = join(home, "plugin-data", "follow-up", "daily-message.json");
+  const saved = JSON.parse(await fs.readFile(file, "utf8"));
+  await fs.writeFile(file, JSON.stringify({ ...saved, message: full, seenAt: null }, null, 2));
+  await until("the full message", async () => (await call("follow.daily-message", {})).message?.title === full.title, { tries: 120, every: 250 });
+  return full;
+}
+
+/**
+ * The daily message (`--only day-message`, invariants 323-325): zero sources first (Regenerate with nothing connected:
+ * no reads, no model), then a full message written to daily-message.json (the worker re-reads a file it didn't write),
+ * unseen, so the Overseer row wears its dot in the sidebar view and on Home; then Home's Overseer pane drawing it, and
+ * the chat card in the Overseer's chat. Every string and number is invented.
+ */
+async function dayMessageShots({ shoot, call, home }) {
+  const visible = l => l.filter({ visible: true }).first();
+  await call("follow.overseer-start", {});
+  // Zero sources: with Compass off the day reads nothing and calls no model (it gates the reads, not Regenerate), so the
+  // message is built from GitHub and the workspaces alone, as on a host with no source connected.
+  await call("follow.set-feature", { id: "compass", on: false });
+  const r = await call("follow.regenerate-day", {});
+  if (r.state !== "started") throw new Error(`regenerate-day answered ${r.state}`);
+  let zero = null;
+  await until("the zero-source message", async () => { const d = await call("follow.daily-message", {}); zero = d.message; return !d.running && !!zero; }, { tries: 240, every: 250 });
+  if (zero.sources.some(x => x !== "GitHub") || zero.actions !== null) throw new Error(`zero sources read something: ${JSON.stringify({ sources: zero.sources, actions: zero.actions })}`);
+  const pane = (size, wait) => async page => {
+    await openHome(page); if (size) await page.setViewportSize(size);
+    await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
+    await visible(wait(page)).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(800);
+    if (await scrollsSideways(page)) throw new Error("the day message scrolls sideways");
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`day-message-zero-${theme}`, DESKTOP, theme, pane(null, page => page.getByText(zero.headline, { exact: true })));
+    await shoot(`day-message-zero-phone-${theme}`, PHONE, theme, pane(PHONE, page => page.getByText(zero.headline, { exact: true })));
+  }
+  await call("follow.set-feature", { id: "compass", on: true });
+  const full = await seedFullDay({ call, home, now: Date.parse(zero.createdAt) + 60_000 });
+  // The dot, before anything opens the message: the sidebar view (desktop) and Home's row (desktop and phone).
+  const dotted = page => visible(page.getByRole("button", { name: /^Assistant\. Unread today/ }));
+  for (const theme of ["light", "dark"]) {
+    await shoot(`day-message-dot-sidebar-${theme}`, DESKTOP, theme, async page => {
+      // A window open behind another one at 09:00 (visible, not focused): Home's default pane shows the message but
+      // nobody is looking, so the dot stays (useSeenOnShow). The pane opened on purpose reads it below.
+      await page.addInitScript(() => { Document.prototype.hasFocus = () => false; });
+      await page.goto(`${ORIGIN}/settings/sidebar`);
+      await page.getByText("Default view", { exact: true }).first().click();
+      await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+      await openHome(page);
+      await page.getByTestId("plugin-sidebar-view").getByTestId("follow-up-day-dot").first().waitFor({ timeout: 60_000 });
+      // Longer than the dwell (SEEN_DWELL_MS), so a read that shouldn't happen would have.
+      await page.waitForTimeout(2500);
+      if ((await call("follow.daily-message", {})).seenAt) throw new Error("Home's default pane in an unfocused window marked the message read");
+    });
+    await shoot(`day-message-dot-home-phone-${theme}`, PHONE, theme, async page => { await openHome(page); await page.setViewportSize(PHONE); await dotted(page).waitFor({ timeout: 60_000 }); await page.waitForTimeout(600); });
+  }
+  if ((await call("follow.daily-message", {})).seenAt) throw new Error("showing the row marked the message read");
+  for (const theme of ["light", "dark"]) {
+    await shoot(`day-message-full-${theme}`, DESKTOP, theme, pane(null, page => page.getByText("Take the retry bug before Thursday")));
+    await shoot(`day-message-full-phone-${theme}`, PHONE, theme, pane(PHONE, page => page.getByText("Take the retry bug before Thursday")));
+  }
+  if (!(await call("follow.daily-message", {})).seenAt) throw new Error("opening the message didn't mark it read");
+  // The chat card: Regenerate's first message of the day was appended to the loaded Overseer's chat (DayTimeline).
+  // Desktop: Enter on the Overseer's row opens its chat (the-selected-workspace-opens-with-enter); the phone opens the
+  // same chat's address at its own size.
+  let chatUrl = null;
+  for (const [name, size] of [["card", DESKTOP], ["card-phone", PHONE]]) for (const theme of ["light", "dark"]) {
+    await shoot(`day-message-${name}-${theme}`, size, theme, async page => {
+      if (!chatUrl) {
+        await openHome(page);
+        await visible(page.getByRole("button", { name: /^Assistant\. / })).focus(); await page.keyboard.press("Enter");
+        await visible(page.getByRole("link", { name: /Open today's message$/ })).waitFor({ timeout: 60_000 });
+        chatUrl = page.url();
+      } else await page.goto(chatUrl);
+      await page.setViewportSize(size);
+      await visible(page.getByRole("link", { name: /Open today's message$/ })).waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(800);
+    });
+  }
+}
+
+/**
+ * The Overseer panel (`--only overseer-panel`, invariants 338 and 339): one component in three places. Wide: the
+ * sidebar view's Overseer row opens it on Follow-up's screen, full width, message and conversation side by side. Narrow:
+ * Home's detail pane with nothing selected (it replaced the brief pane). Phone: the row opens it full screen, stacked,
+ * the reply box pinned. Then the chat card opens it too. Checks: no workspace twice (What's moving leaves out the main
+ * task's workspace and every Needs-you one), nothing scrolls sideways. Every string and number is invented.
+ */
+async function overseerPanelShots({ shoot, call, home }) {
+  const visible = l => l.filter({ visible: true }).first();
+  const started = await call("follow.overseer-start", {});
+  const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8").catch(() => "{}"));
+  scripts[`agent:${started.agentId}`] = [{ item: { type: "assistant_message", text: "Two workspaces wait on you. Billing retries needs your pick on the retry rule, and Onboarding email has a question about the copy. Audit log export is still running its tests." } }];
+  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
+  await call("follow.overseer-ask", { text: "What's blocked right now?" });
+  const r = await call("follow.regenerate-day", {});
+  if (!["started", "running"].includes(r.state)) throw new Error(`regenerate-day answered ${r.state}`);
+  let zero = null;
+  await until("the day's first message", async () => { const d = await call("follow.daily-message", {}); zero = d.message; return !d.running && !!zero; }, { tries: 240, every: 250 });
+  // The full message reads Linear, so Sources (`compass`) is on, as on a host with a source connected: the panel's
+  // "Your Linear queue" link draws only then (compass:since). This home is a fresh install, whose worker start turns
+  // Sources off once (server/source-setup.ts freshDefault, not awaited): wait for that write, then turn it on, or the
+  // footer depends on which lands last (2026-12-09: it failed 5 of 5 on main with the default written).
+  await until("the fresh install's Sources default", async () => !!JSON.parse(await fs.readFile(join(home, "plugin-data", "follow-up", "source-setup.json"), "utf8").catch(() => "{}")).freshOffAt, { tries: 120, every: 250 });
+  await call("follow.set-feature", { id: "compass", on: true });
+  const full = await seedFullDay({ call, home, now: Date.parse(zero.createdAt) + 60_000 });
+  const reply = page => page.getByText(/^Two workspaces wait on you/);
+  const check = async (page, name) => {
+    await visible(page.getByText(full.headline, { exact: true })).waitFor({ timeout: 60_000 });
+    await visible(reply(page)).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(800);
+    if (await scrollsSideways(page)) throw new Error(`${name}: the panel scrolls sideways`);
+    await items(page, name);
+  };
+  // Action items: each says why on its meta line; a quote that only repeats its title is hidden; Open a workspace is
+  // a quiet button beside the meta line where it fits (2026-12-09 polish).
+  const items = async (page, name) => {
+    const why = visible(page.getByText("Linear · raised to Urgent · assigned to you, no workspace on it", { exact: true }));
+    await why.waitFor({ timeout: 30_000 });
+    if (await page.getByText("“take the retry bug”", { exact: true }).filter({ visible: true }).count()) throw new Error(`${name}: a quote that repeats its title shows`);
+    if (!await page.getByText("“need a yes”", { exact: true }).filter({ visible: true }).count()) throw new Error(`${name}: a quote that says more is gone`);
+    const open = visible(page.getByRole("button", { name: /^Open a workspace for ACME-431/ }));
+    const [w, b] = [await why.boundingBox(), await open.boundingBox()];
+    if (!w || !b || b.y > w.y + w.height + 2 && b.x > w.x + 40) throw new Error(`${name}: Open a workspace is neither beside the meta line nor wrapped under it`);
+    const bg = await open.evaluate(el => getComputedStyle(el).backgroundColor);
+    if (!/rgba\(0, 0, 0, 0\)|transparent/.test(bg)) throw new Error(`${name}: Open a workspace is filled (${bg})`);
+  };
+  const sidebarOn = async page => {
+    await page.goto(`${ORIGIN}/settings/sidebar`);
+    const option = page.getByText("Default view", { exact: true }).first();
+    if (!await option.waitFor({ timeout: 10_000 }).then(() => true, () => false)) return false;
+    await option.click();
+    await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+    return true;
+  };
+  const fromCard = async page => {
+    await openHome(page);
+    await visible(page.getByRole("button", { name: "Open full" })).click();
+    const card = visible(page.getByRole("link", { name: /Open today's message$/ }));
+    await card.waitFor({ timeout: 60_000 }); await card.click();
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`overseer-panel-wide-${theme}`, DESKTOP, theme, async page => {
+      // The sidebar view's Overseer row; a Paseo without sidebar views (no Default view setting) opens the same
+      // full-width screen (`view=overseer`) from the day's chat card instead.
+      if (await sidebarOn(page)) {
+        await openHome(page);
+        await page.getByTestId("plugin-sidebar-view").getByRole("button", { name: /^Assistant\. / }).first().click();
+      } else await fromCard(page);
+      await check(page, "wide");
+      // Side by side: the conversation's column starts right of the message.
+      const [m, cv] = [await visible(page.getByText(full.headline, { exact: true })).boundingBox(), await visible(reply(page)).boundingBox()];
+      if (!m || !cv || cv.x < m.x + m.width) throw new Error("wide: the conversation isn't beside the message");
+    });
+    await shoot(`overseer-panel-narrow-${theme}`, DESKTOP, theme, async page => { await openHome(page); await check(page, "narrow"); });
+    await shoot(`overseer-panel-phone-${theme}`, PHONE, theme, async page => {
+      await openHome(page); await page.setViewportSize(PHONE);
+      await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
+      await visible(page.getByText(full.headline, { exact: true })).waitFor({ timeout: 60_000 });
+      await visible(page.getByPlaceholder("Ask, or give a task")).waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(800);
+      if (await scrollsSideways(page)) throw new Error("phone: the panel scrolls sideways");
+      await items(page, "phone");
+    });
+  }
+  // What's moving says each thing once: Audit log export is a main task, so it isn't listed again.
+  await shoot("overseer-panel-moving-light", DESKTOP, "light", async page => {
+    await openHome(page); await check(page, "moving");
+    const audit = await page.getByTestId("follow-up-overseer-panel").getByText("Audit log export", { exact: true }).filter({ visible: true }).count();
+    if (audit !== 1) throw new Error(`Audit log export shows ${audit} times in the panel (its main task only)`);
+  });
+  // The queue's link sits in the message's footer, beside Regenerate (a link, not a Since yesterday line).
+  for (const theme of ["light", "dark"]) await shoot(`overseer-panel-footer-${theme}`, DESKTOP, theme, async page => {
+    await fromCard(page); await check(page, "footer");
+    const panel = page.getByTestId("follow-up-overseer-panel");
+    const queue = visible(panel.getByRole("button", { name: "Your Linear queue" }));
+    await queue.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
+    const [q, regen] = [await queue.boundingBox(), await visible(panel.getByRole("button", { name: "Regenerate" })).boundingBox()];
+    if (!q || !regen || Math.abs((q.y + q.height / 2) - (regen.y + regen.height / 2)) > 6 || q.x < regen.x + regen.width) throw new Error("footer: Your Linear queue isn't beside Regenerate");
+    if (await panel.getByText("Every issue by priority", { exact: true }).filter({ visible: true }).count()) throw new Error("footer: the queue is still a Since yesterday line");
+  });
+  // The day's chat card opens the panel (full width, the native chat behind it).
+  for (const theme of ["light", "dark"]) await shoot(`overseer-panel-from-card-${theme}`, DESKTOP, theme, async page => { await fromCard(page); await check(page, "from-card"); });
+}
+
+/**
+ * overseer-setup (setup by conversation, docs/morning-brief.md#setup-by-conversation): the invite on Home, Settings →
+ * Sources' Start setup, then the Overseer's setup turn drawn as cards in its panel (desktop wide and phone, light and
+ * dark): what I found and the test reads, the connect card (Apply / Cancel), the sign-in cards (a CLI login's link and
+ * paste field with one button; a connector's link), the Ready card's switches and Build today's message, which must be
+ * on screen once the conversation scrolls to its newest card. The fixture plays the turn; every name is invented.
+ */
+const INVITE_TITLE = "Connect Slack, Linear or your calendar to your day";
+/** shared/source-setup.ts INVITE_KEY (this script imports no TypeScript). */
+const INVITE_KEY = "sources-invite";
+async function overseerSetupShots({ shoot, call, home }) {
+  const visible = l => l.filter({ visible: true }).first();
+  const out = v => ({ type: "unknown", output: JSON.stringify(v) });
+  const card = (n, name, input, output) => ({ item: { type: "tool_call", callId: `setup-${n}`, name: `mcp__paseo__follow_${name}`, status: "completed", error: null, detail: { ...out(output), input } } });
+  const msg = text => ({ item: { type: "assistant_message", text } });
+  const explain = [{ kind: "Linear or Jira", gives: "Your queue, what was raised overnight, Open a workspace on an issue" }, { kind: "Slack or Teams", gives: "Asks to you from DMs and the channels you pick" }, { kind: "Google Calendar or Outlook", gives: "Your meetings on the day line, so tasks fit the gaps" }];
+  const turn = [
+    card(1, "sources_scan", {}, { explain, found: [
+      { server: "acme-issues", label: "acme-issues", kind: "Linear", via: "Claude Code", state: "Connected", tone: "ok", tested: null },
+      { server: "acme-chat", label: "acme-chat", kind: "Slack", via: "claude.ai connector", state: "Needs sign-in", tone: "warn", tested: null },
+      { server: "acme-wiki", label: "acme-wiki", kind: null, via: "Claude Code", state: "Connected", tone: "ok", tested: null },
+    ], github: "Already on: merges and reviews asked of you" }),
+    card(2, "source_test", { server: "acme-issues" }, { server: "acme-issues", label: "acme-issues", ok: true, count: 23, noun: "issues", line: "Read 23 issues" }),
+    msg("Linear reads fine. Your calendar isn't set up for Claude Code here, so this adds it for your user:"),
+    card(3, "source_connect", { name: "acme-cal", url: "https://cal.acme.example/mcp" }, { dryRun: true, planId: "plan-cal", tool: "source_connect", change: { name: "acme-cal", url: "https://cal.acme.example/mcp" },
+      before: { command: "claude mcp add --transport http --scope user acme-cal https://cal.acme.example/mcp", scope: "your user settings, so every project can read it", name: "acme-cal" } }),
+    card(4, "source_sign_in", { server: "acme-tracker" }, { server: "acme-tracker", label: "acme-tracker", url: "https://auth.acme.example/authorize?client_id=demo&redirect_uri=http%3A%2F%2Flocalhost%3A41873%2Fcallback", paste: true, connector: false }),
+    card(5, "source_sign_in", { server: "acme-chat" }, { server: "acme-chat", label: "acme-chat", url: "https://claude.ai/settings/connectors", paste: false, connector: true }),
+    msg("Once you've signed in, I'll test them. Here's what your day would read:"),
+    card(6, "set_compass", { inputs: { on: { "mcp:acme-issues": true, "mcp:acme-cal": true, "mcp:acme-wiki": false } } }, { dryRun: true, planId: "plan-on", tool: "set_compass", change: { inputs: { on: { "mcp:acme-issues": true, "mcp:acme-cal": true, "mcp:acme-wiki": false } } } }),
+  ];
+  const started = await call("follow.overseer-start", {});
+  const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8").catch(() => "{}"));
+  scripts["Set up my sources."] = turn;
+  scripts[`agent:${started.agentId}`] = [msg("Ready when you are.")];
+  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
+  const r = await call("follow.regenerate-day", {});
+  if (!["started", "running"].includes(r.state)) throw new Error(`regenerate-day answered ${r.state}`);
+  await until("the day's first message", async () => { const d = await call("follow.daily-message", {}); return !d.running && !!d.message; }, { tries: 240, every: 250 });
+  // The invite sits below every other Needs-you row, and Needs you's count leaves it out (its header reads the rows that need you).
+  const inviteLast = async (page, scope = page) => {
+    const y = async l => (await visible(l).boundingBox())?.y ?? -1;
+    const invite = await y(scope.getByText(INVITE_TITLE, { exact: true }));
+    for (const name of ["Billing retries", "Onboarding email"]) {
+      const at = await y(scope.getByText(name, { exact: true }));
+      if (at < 0 || at > invite) throw new Error(`invite: not last in Needs you (${name} at ${at}, invite at ${invite})`);
+    }
+    const counts = await scope.getByText(/^\d+$/).filter({ visible: true }).allInnerTexts().catch(() => []);
+    if (counts.includes("3")) throw new Error(`invite: a Needs-you count includes it (${counts.join(",")})`);
+  };
+  // The invite and Settings → Sources first, before setup starts (the invite is for a host that never set up).
+  for (const theme of ["light", "dark"]) {
+    for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+      await shoot(`overseer-setup-settings-${device}-${theme}`, vp, theme, async page => {
+        await openSettingsAt(page, "brief", vp);
+        await visible(page.getByText("Let the Assistant connect your tools", { exact: true })).waitFor({ timeout: 60_000 });
+        await visible(page.getByRole("button", { name: "Start setup" })).waitFor();
+        if (await scrollsSideways(page)) throw new Error("settings: Sources scrolls sideways");
+      });
+      await shoot(`overseer-setup-invite-${device}-${theme}`, vp, theme, async page => {
+        await openHome(page); if (device === "phone") await page.setViewportSize(PHONE);
+        // The invite is a teammate's whole way in: it must show on this host (no mcpproxy, nothing turned on yet).
+        const row = visible(page.getByText(INVITE_TITLE, { exact: true }));
+        await row.waitFor({ timeout: 60_000 });
+        await row.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
+        if (await page.getByText(/No GitHub token/).filter({ visible: true }).count()) throw new Error("invite: a GitHub token error is on screen");
+        // A suggestion: last in Needs you, and counted nowhere (Needs you says 2 with the invite and two rows).
+        await inviteLast(page);
+        // Said once: while the invite shows, the panel has no card and no Connect button of its own.
+        if (device === "desktop") {
+          await visible(page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: "Regenerate", exact: true })).waitFor({ timeout: 60_000 });
+          if (await page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: "Connect Slack, Linear or your calendar", exact: true }).filter({ visible: true }).count()) throw new Error("invite: the panel's Connect button shows beside the invite");
+          if (await page.getByText(/to see asks and changes here/).filter({ visible: true }).count()) throw new Error("invite: the panel still shows the zero-sources card");
+          if (await page.getByRole("button", { name: "Set up", exact: true }).filter({ visible: true }).count() !== 1) throw new Error("invite: Set up is said more than once");
+        }
+      });
+    }
+    // The sidebar view is Home's list, so the invite is there too.
+    await shoot(`overseer-setup-invite-sidebar-${theme}`, SIDEBAR, theme, async page => {
+      await page.goto(`${ORIGIN}/settings/sidebar`);
+      await page.getByText("Default view", { exact: true }).first().click();
+      await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+      await openHome(page);
+      await visible(page.getByTestId("plugin-sidebar-view").getByText(INVITE_TITLE, { exact: true })).waitFor({ timeout: 60_000 });
+      await inviteLast(page, page.getByTestId("plugin-sidebar-view"));
+    });
+    // Remove takes two clicks in place: the x arms Keep and Remove on the same spot.
+    await shoot(`overseer-setup-invite-remove-desktop-${theme}`, DESKTOP, theme, async page => {
+      await openHome(page);
+      const row = visible(page.getByText(INVITE_TITLE, { exact: true }));
+      await row.waitFor({ timeout: 60_000 }); await row.hover();
+      await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}` })).click();
+      await visible(page.getByRole("button", { name: /^Keep / })).waitFor();
+      await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}`, exact: true })).waitFor();
+      // Set up steps aside while Remove is armed, so Keep never slides over the green button.
+      if (await page.getByRole("button", { name: "Set up", exact: true }).filter({ visible: true }).count()) throw new Error("invite armed: Set up still shows beside Keep");
+      page.keepPointer = true; page.keepFocus = true;
+      await page.waitForTimeout(300);
+    });
+  }
+  // The second click removes it for good (recorded): it leaves Home, and Undo brings it back for the shots after.
+  await shoot("overseer-setup-invite-removed-desktop-light", DESKTOP, "light", async page => {
+    // Each pass (the wide copy too) starts with the invite there: a pass before this one removed it.
+    await call("follow.dismiss", { alert: `follow-up/${INVITE_KEY}`, undo: true }).catch(() => null);
+    await openHome(page);
+    const row = visible(page.getByText(INVITE_TITLE, { exact: true }));
+    await row.waitFor({ timeout: 60_000 }); await row.hover();
+    await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}` })).click();
+    await visible(page.getByRole("button", { name: /^Keep / })).waitFor();
+    await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}`, exact: true })).click();
+    await until("the invite leaves Home", async () => !(await page.getByText(INVITE_TITLE, { exact: true }).filter({ visible: true }).count()), { tries: 40, every: 250 });
+    // With no invite row, the panel's footer offers the Connect button instead.
+    await visible(page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: "Connect Slack, Linear or your calendar", exact: true })).waitFor({ timeout: 30_000 });
+  });
+  await call("follow.dismiss", { alert: `follow-up/${INVITE_KEY}`, undo: true }).catch(() => null);
+  await call("follow.source-setup-start", {});
+  await until("setup's turn", async () => { const s = await call("follow.source-setup-state", {}); return s.active; }, { tries: 60, every: 250 });
+  const panel = page => page.getByTestId("follow-up-overseer-panel");
+  const open = async (page, device) => {
+    if (device === "phone") { await openHome(page); await page.setViewportSize(PHONE); await visible(page.getByRole("button", { name: /^Assistant\. / })).click(); }
+    else { await openHome(page); }
+    await visible(panel(page).getByText("Setting up your sources", { exact: true })).waitFor({ timeout: 60_000 });
+    await visible(panel(page).getByText("Ready: what your day reads", { exact: true })).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(1600);
+  };
+  const at = async (page, words) => { const el = visible(panel(page).getByText(words, { exact: true })); await el.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); };
+  for (const theme of ["light", "dark"]) {
+    for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+      // The newest card is on screen without a scroll, its last button included (the open point from the design).
+      await shoot(`overseer-setup-ready-${device}-${theme}`, vp, theme, async page => {
+        await open(page, device);
+        const build = visible(panel(page).getByRole("button", { name: "Build today's message" }));
+        const box = await build.boundingBox(); const h = page.viewportSize().height;
+        if (!box || box.y < 0 || box.y + box.height > h) throw new Error(`ready: Build today's message is out of view (${box ? Math.round(box.y) : "none"} in ${h})`);
+        if (await scrollsSideways(page)) throw new Error("setup: the panel scrolls sideways");
+      });
+      await shoot(`overseer-setup-found-${device}-${theme}`, vp, theme, async page => { await open(page, device); await at(page, "What connecting gives you"); });
+      await shoot(`overseer-setup-connect-${device}-${theme}`, vp, theme, async page => {
+        await open(page, device); await at(page, "Connect acme-cal");
+        await visible(panel(page).getByRole("button", { name: "Apply" })).waitFor();
+      });
+      await shoot(`overseer-setup-sign-in-${device}-${theme}`, vp, theme, async page => {
+        await open(page, device); await at(page, "acme-tracker needs a sign-in");
+        // One button: I signed in, until an address is pasted; then Finish sign-in only.
+        const card = panel(page);
+        if (await card.getByRole("button", { name: "Finish sign-in" }).filter({ visible: true }).count()) throw new Error("sign-in: Finish shows before a paste");
+        await visible(card.getByLabel("The address the sign-in ended on")).fill("http://localhost:41873/callback?code=demo&state=demo");
+        await visible(card.getByRole("button", { name: "Finish sign-in" })).waitFor();
+        await page.waitForTimeout(300);
+      });
+    }
+  }
 }
 
 function pick(key) { const w = [...NEEDS_YOU_STATES, ...PICK_NOTES, ...MERGE_CLICK_STATES].find(x => x.key === key); return { title: w.title, prompt: w.prompt }; }
@@ -13106,7 +14153,7 @@ async function galleryShots({ shoot, call, home, billing, seeded }) {
   const COVER = { width: 1280, height: 1100 };
   if (F) await shoot("cover-home", COVER, "dark", async page => {
     await homeDrive(page, COVER);
-    const pane = await page.getByRole("textbox", { name: /^Search,? or ask the Overseer$/ }).first().evaluate(el => {
+    const pane = await page.getByRole("textbox", { name: /^Search,? or ask the Assistant$/ }).first().evaluate(el => {
       for (let up = el.parentElement; up; up = up.parentElement) {
         const r = up.getBoundingClientRect();
         if (r.height >= innerHeight * 0.95 && r.right >= innerWidth - 2) return { x: r.x, y: r.y, width: r.width, height: r.height };
@@ -13193,7 +14240,7 @@ async function galleryShots({ shoot, call, home, billing, seeded }) {
     // the chat reads prompt, reply, repair sent, agent on it.
     await page.evaluate(() => {
       const sent = [...document.querySelectorAll('[data-plugin-row="true"]')].find(r => r.textContent.includes("Follow-up sent a message"));
-      for (const r of document.querySelectorAll('[data-plugin-row="true"]')) if (r !== sent && /No ask stated/.test(r.textContent) && (r.compareDocumentPosition(sent) & Node.DOCUMENT_POSITION_FOLLOWING)) r.style.display = "none";
+      for (const r of document.querySelectorAll('[data-plugin-row="true"]')) if (r !== sent && /See its last message|It didn.t say what it needs/.test(r.textContent) && (r.compareDocumentPosition(sent) & Node.DOCUMENT_POSITION_FOLLOWING)) r.style.display = "none";
     });
     await page.waitForTimeout(300);
   };
@@ -13340,9 +14387,9 @@ async function galleryShots({ shoot, call, home, billing, seeded }) {
     if (!asked) {
       const search = page.getByPlaceholder(/^Search/).filter({ visible: true }).first();
       await search.click(); await search.fill(question);
-      await page.getByRole("button", { name: `Ask the Overseer: ${question}` }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: `Ask the Assistant: ${question}` }).filter({ visible: true }).first().click();
       asked = true;
-    } else await page.getByRole("button", { name: /^Overseer\. / }).filter({ visible: true }).first().click();
+    } else await page.getByRole("button", { name: /^Assistant\. / }).filter({ visible: true }).first().click();
     await page.getByText(/^Two workspaces wait on review/).filter({ visible: true }).first().waitFor({ timeout: 60000 });
     await page.waitForTimeout(600);
     await tidyOverseer(page); await page.waitForTimeout(200);
@@ -13650,6 +14697,8 @@ try {
   await fs.writeFile(join(fixture, "paseo-plugin.json"), JSON.stringify({ id: "followup-fixture", requirements: { paseo: ">=0.11.0" } }));
   await fs.writeFile(join(fixture, "index.server.ts"), await fs.readFile("scripts/fixture-provider.ts", "utf8"));
   // send-setup: the send-to-paseo stand-in Setup's Install puts in (FOLLOW_UP_SEND_TO_PASEO_SOURCE below).
+  if (only.includes("gitlab")) await fs.writeFile(join(root, "glab-fixture.json"), JSON.stringify(glFixture()));
+  if (only.includes("prs-gitlab")) await fs.writeFile(join(root, "glab-fixture.json"), JSON.stringify(prsGlFixture()));
   const sendStub = join(root, "send-to-paseo-stub");
   if (only.includes("send-setup") || only.includes("approvals")) {
     await fs.mkdir(sendStub, { recursive: true });
@@ -13659,7 +14708,7 @@ try {
   await fs.writeFile(join(root, "clock.cjs"), CLOCK_PRELOAD);
   await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") ? { _statsSearch: 1840 } : {}) }));
   if (only.includes("pr-stats-settings")) await seedPrStatsSettings(join(home, "plugin-data", "follow-up"));
-  if (only.includes("pr-stats")) await seedPrStats(join(home, "plugin-data", "follow-up"));
+  if (only.includes("pr-stats") || only.includes("prs")) await seedPrStats(join(home, "plugin-data", "follow-up"));
   if (!variant || variant.gh) { await fs.writeFile(join(bin, "gh"), fakeGh(join(home, "gh-fixture.json"))); await fs.chmod(join(bin, "gh"), 0o700); }
   // Stand-ins Paseo finds on PATH (it only checks the binary resolves): never the host's real CLI, and they never run a model.
   for (const id of (variant?.providers ?? []).filter(p => p === "claude" || p === "codex")) { await fs.writeFile(join(bin, id), id === "codex" && variant.codexTrust ? codexHooksStandIn(variant.codexTrust) : `#!/bin/sh\ncase "$1" in --version|-v) echo "${id} 1.0.0 (stand-in)"; exit 0;; esac\nexec cat >/dev/null\n`); await fs.chmod(join(bin, id), 0o700); }
@@ -13669,10 +14718,14 @@ try {
     await fs.rename(join(bin, "gh"), join(bin, "gh-fixture"));
     await fs.writeFile(join(bin, "gh"), `#!/bin/sh\nif [ "$1" = api ] && [ "$2" = user ]; then echo '{"login":"alice-example"}'; exit 0; fi\nexec ${JSON.stringify(join(bin, "gh-fixture"))} "$@"\n`); await fs.chmod(join(bin, "gh"), 0o700);
   }
-  github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}) });
+  github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overview-v4") || only.includes("overseer-setup") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
+    // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
+    ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
+    ...(only.includes("prs") || only.includes("prs-gitlab") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
-  // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool.
-  const noMcpproxy = !!variant;
+  // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
+  // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.
+  const noMcpproxy = !!variant || only.includes("overseer-setup");
   await fs.writeFile(join(home, "linear-fixture.json"), JSON.stringify(linearIssues()));
   await fs.writeFile(join(home, "linear-list.json"), JSON.stringify(only.includes("new") || only.includes("compass-suggest") || only.includes("switches") || only.includes("gallery") || only.includes("frames") ? newIssues() : []));
   if (!noMcpproxy) {
@@ -13683,6 +14736,8 @@ try {
   }
   if (argv.includes("--rename-review")) { await fs.writeFile(join(bin, "claude"), fakeClaude(join(home, "claude-mode"))); await fs.chmod(join(bin, "claude"), 0o700); }
   else if (only.includes("morning-brief")) { await fs.writeFile(join(bin, "claude"), fakeAskClaude()); await fs.chmod(join(bin, "claude"), 0o700); }
+  // overseer-setup: Claude Code with no MCP servers yet (`claude mcp list`), and nothing else it answers: no model runs.
+  else if (only.includes("overseer-setup")) { await fs.writeFile(join(bin, "claude"), `#!/bin/sh\ncase "$1 $2" in "mcp list") echo "No MCP servers configured."; exit 0;; esac\ncase "$1" in --version|-v) echo "claude 1.0.0 (stand-in)"; exit 0;; esac\nexit 1\n`); await fs.chmod(join(bin, "claude"), 0o700); }
   else if (only.includes("compass") || only.includes("compass-suggest") || only.includes("compass-readers") || only.includes("switches")) { await fs.writeFile(join(bin, "claude"), fakeCompassClaude()); await fs.chmod(join(bin, "claude"), 0o700); }
   // switches only: every mcpproxy and claude run is logged (real ms, its arguments), for the off-means-off count.
   if (only.includes("switches")) for (const name of ["mcpproxy", "claude"]) {
@@ -13698,9 +14753,23 @@ try {
   // view-r: the same file, off (no meter, nothing held) until the ov-held-* shots put the host's CPU under load.
   if (only.includes("view-r") && !process.env.FOLLOW_SHOTS_CGROUP) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 220, on: false })); }
 
-  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, FOLLOW_UP_HOOKED_PROVIDERS: FIXTURE_PROVIDER, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) || only.includes("your-questions") ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), ...(only.includes("send-setup") || only.includes("approvals") ? { FOLLOW_UP_SEND_TO_PASEO_SOURCE: join(root, "send-to-paseo-stub") } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...(variant && !variant.gh ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
+  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, FOLLOW_UP_HOOKED_PROVIDERS: FIXTURE_PROVIDER, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("day-message") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) || only.includes("your-questions") ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), ...(only.includes("send-setup") || only.includes("approvals") ? { FOLLOW_UP_SEND_TO_PASEO_SOURCE: join(root, "send-to-paseo-stub") } : {}), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? { FOLLOW_UP_GLAB_BIN: fileURLToPath(new URL("../tests/fixtures/fake-glab.mjs", import.meta.url)), FAKE_GLAB_FIXTURE: join(root, "glab-fixture.json") } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...((variant && !variant.gh) || (only.includes("prs-gitlab") && PRS_GL === "only") ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
   // No gh at all: harnessEnv stubs it with an exit-127 script, and a stranger's host has none.
   if (variant && !variant.gh) await fs.rm(join(root, ".harness-stubs", "gh"), { force: true });
+  // overseer-setup: no mcpproxy anywhere on PATH (spawning it is ENOENT, as on a host that never installed it): the stub
+  // goes, and so does every directory outside the run that holds a real one (the stubs still shadow claude, gh and the rest).
+  if (only.includes("overseer-setup")) {
+    await fs.rm(join(root, ".harness-stubs", "mcpproxy"), { force: true });
+    // A directory that holds one is replaced by a copy of its links without it, so paseo, node and the rest still resolve.
+    const dirs = [];
+    for (const [i, d] of env.PATH.split(":").entries()) {
+      if (d.startsWith(root) || !existsSync(join(d, "mcpproxy"))) { dirs.push(d); continue; }
+      const shadow = join(root, `path-without-mcpproxy-${i}`); await fs.mkdir(shadow, { recursive: true });
+      for (const name of await fs.readdir(d)) if (name !== "mcpproxy") await fs.symlink(join(d, name), join(shadow, name)).catch(() => undefined);
+      dirs.push(shadow);
+    }
+    env.PATH = dirs.join(":");
+  }
   // A plugin install builds the plugin, which takes minutes on a busy machine; everything else answers in seconds.
   const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: args[1] === "install" ? 600000 : 120000, maxBuffer: 1 << 22 })).stdout);
   const daemonLog = openSync(join(root, "daemon.log"), "a");
@@ -15326,6 +16395,46 @@ async function overviewHeldShots({ shoot: shootAny, call, seeded }) {
   }
 }
 
+/**
+ * The Agents tab with the main agent idle and no inbox row (`--only subagents-idle`, invariant 316): the workspace view's
+ * tab at 1440x900, light and dark, the Agents section open. Before 2.7.3 the "N subagents" row under "Main agent" was
+ * gone while the main agent was idle; it must read "3 subagents" under it. Logs what the list says, and
+ * fails when the row is missing, so the same set records main's UI as "before" with --si-before.
+ */
+async function subagentsIdleShots({ shoot: shootAny, call, seeded }) {
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  const spec = SI_STATES[0];
+  const ws = seeded.workspaces.find(w => w.key === spec.key);
+  await actPlanned(call, ws.agentId, "set_display", { values: { enable_workspace_view_beta: true } });
+  // A day on: the sign-off no longer keeps the main agent's inbox row (an idle, unflagged agent has none).
+  const clock = JSON.parse(await fs.readFile(clockFile, "utf8"));
+  await setDaemonClock(Math.round(clock.fake + (Date.now() - clock.real) * clock.rate) + 25 * 3600_000);
+  await until("si-idle: the main agent's inbox row gone", async () => !(await call("follow.inbox-list", {})).rows.some(r => r.agentId === ws.agentId), { tries: 120, every: 500 });
+  const list = await call("follow.inbox-list", {});
+  log(`subagents-idle: main agent row ${list.rows.some(r => r.agentId === ws.agentId) ? "present" : "absent"}; counts ${JSON.stringify(list.subagents?.[ws.agentId] ?? null)}`);
+  const TAB = { width: 1440, height: 900 };
+  const index = page => page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
+  for (const theme of ["light", "dark"]) {
+    await shoot(`si-agents-idle-${theme}`, TAB, theme, async page => {
+      await page.setViewportSize(TAB);
+      await page.getByText(spec.title, { exact: true }).first().click({ timeout: 30000 }); await page.waitForTimeout(1500);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await page.locator('[data-testid="follow-up-view-tab"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      const head = index(page).getByRole("button", { name: /^Agents(,|$)/ }).first();
+      await head.waitFor({ timeout: 30_000 });
+      if (await head.getAttribute("aria-expanded") === "false") await head.click();
+      // Wait on the UI, not a sleep: the agents are in once "Main agent" shows; then the subagent row, bounded. With
+      // --si-before (main's code) the row is expected to be missing, so a timeout there records that instead of failing.
+      await index(page).getByText("Main agent", { exact: true }).first().waitFor({ timeout: 30_000 });
+      const subRow = index(page).getByRole("button", { name: /subagents? of Main agent$/ });
+      await subRow.first().waitFor({ timeout: argv.includes("--si-before") ? 10_000 : 30_000 }).catch(() => {});
+      await page.mouse.move(720, 8); await page.waitForTimeout(500);
+      const subs = await subRow.count();
+      log(`subagents-idle ${theme}: "N subagents" rows under Main agent: ${subs}`);
+      if (!subs && !argv.includes("--si-before")) throw new Error("si-agents-idle: no \"N subagents\" row under the idle main agent");
+    });
+  }
+}
 async function viewRShots({ shoot: shootAny, call, seeded }) {
   // Paseo 0.19 asks "Allow plugin in this app?" in a fresh browser; the developer has allowed Follow-up already.
   const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
@@ -15809,4 +16918,66 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     await settingsShot(`r-off-settings-${theme}`, theme);
   }
   await setView(false);
+}
+
+/**
+ * `--only overview-v4` (fu-280, invariant 320): every V4_STATES workspace and the packed one, with the view off (the
+ * old view) and on, at 1440, 1920, 2560 and 3440, in the side panel and on a phone. V4_KEYS picks workspaces, V4_VIEWS
+ * the settings (default "off,on"), V4_THEMES the themes (default "light"), V4_SIZES the places (default all). Each
+ * shot fails when the page scrolls sideways; on the new view, when the Overview isn't on screen.
+ */
+async function overviewV4Shots({ shoot: shootAny, call, seeded }) {
+  const V4_SPECS = {
+    "v4-few": ["https://docs.acme.dev/finance/csv-export-spec", "CSV export spec"],
+    "v4-big-ask": ["https://claude.ai/artifact/acme-help-search-spec", "Help search spec"],
+    "v4-busy": ["https://docs.acme.dev/billing/split-spec", "Billing split spec"],
+    "v4-huge": ["https://docs.acme.dev/platform/logger-spec", "Logger rollout spec"],
+    "v4-research": ["https://claude.ai/artifact/acme-vector-search-spec", "Vector search spec"],
+  };
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { noWide: true, init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  const packed = seeded.workspaces.find(w => w.key === R_STATES[0].key);
+  // The packed workspace as view-r seeds it: its spec, its asks and tasks recorded, then its cards at their ages.
+  await writeCardFixtures(join(tmpdir(), "follow-up-shots-fixture", "app"));
+  await call("follow.workspace-spec", { workspaceId: packed.workspaceId, action: "set", url: "https://docs.acme.dev/payments/checkout-retry-spec", title: "Checkout retry spec" });
+  for (let i = 0; i < 60; i++) { const w = (await call("follow.get", { workspaceId: packed.workspaceId }))?.workspace; if ((w?.questions ?? []).filter(q => !q.answer).length >= 3 && (w?.obligations ?? []).length >= 4) break; await new Promise(r => setTimeout(r, 1000)); }
+  const clock = JSON.parse(await fs.readFile(clockFile, "utf8")); const nowFake = Math.round(clock.fake + (Date.now() - clock.real) * clock.rate);
+  for (const [id, title, hours, blocks] of [...R_CARDS()].sort((a, b) => b[2] - a[2])) { await setDaemonClock(nowFake - Math.round(hours * 3600_000)); await call("follow.show", { agentId: packed.agentId, id, title, blocks }); }
+  await setDaemonClock(nowFake);
+  for (const [key, [url, title]] of Object.entries(V4_SPECS)) { const ws = seeded.workspaces.find(w => w.key === key); if (ws) await call("follow.workspace-spec", { workspaceId: ws.workspaceId, action: "set", url, title }); }
+  const states = [...V4_STATES, R_STATES[0]].filter(s => !process.env.V4_KEYS || process.env.V4_KEYS.split(",").includes(s.key.replace(/^v4-/, "").replace(/^r-packed$/, "packed")) || process.env.V4_KEYS.split(",").includes(s.key));
+  const setView = on => actPlanned(call, packed.agentId, "set_display", { values: { enable_workspace_view_beta: on } });
+  const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
+  const sideways = async (page, name) => { if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`); };
+  const rest = async page => { await page.mouse.move(Math.round(page.viewportSize().width / 2), 8); await page.waitForTimeout(500); };
+  const openWs = async (page, title) => {
+    const row = page.getByText(title, { exact: true }).first();
+    for (let i = 0; i < 4 && !await row.isVisible().catch(() => false); i++) { const more = page.getByText("Show more", { exact: true }).filter({ visible: true }).first(); if (!await more.count()) break; await more.click(); await page.waitForTimeout(600); }
+    await row.click({ timeout: 30000 }); await page.waitForTimeout(1500);
+  };
+  const SIZES = { 1440: { width: 1440, height: 900 }, 1920: { width: 1920, height: 1080 }, 2560: { width: 2560, height: 1440 }, 3440: { width: 3440, height: 1440 } };
+  const tabAt = async (page, title, vp) => {
+    await page.setViewportSize(vp); await openWs(page, title);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    await view(page, "tab").waitFor({ timeout: 60_000 }); await page.waitForTimeout(3000);
+  };
+  const onBoard = async (page, name, setting) => { if (setting === "on" && !await page.locator('[data-testid="follow-up-overview"]').filter({ visible: true }).count()) log(`${name}: FAIL the Overview isn't on screen`); };
+  const places = (process.env.V4_SIZES ?? "1440,1920,2560,3440,panel,phone").split(",");
+  for (const setting of (process.env.V4_VIEWS ?? "off,on").split(",")) {
+    await setView(setting === "on");
+    for (const s of states) for (const theme of (process.env.V4_THEMES ?? "light").split(",")) for (const at of places) {
+      const short = s.key.replace(/^v4-/, "").replace(/^r-packed$/, "packed");
+      const name = `v4-${setting}-${short}-${at}-${theme}`;
+      if (at === "panel") await shoot(name, SIZES[1440], theme, async page => {
+        await page.setViewportSize(SIZES[1440]); await openWs(page, s.title);
+        await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+        await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+        await view(page, "panel").waitFor({ timeout: 60_000 }); await page.waitForTimeout(3000); await rest(page); await onBoard(page, name, setting);
+      });
+      else if (at === "phone") await shoot(name, PHONE, theme, async page => {
+        await openHome(page); await page.setViewportSize(PHONE); await openHomeRow(page, s.title);
+        await view(page, "home").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2500); await sideways(page, name); await onBoard(page, name, setting);
+      });
+      else await shoot(name, SIZES[at], theme, async page => { await tabAt(page, s.title, SIZES[at]); await rest(page); await sideways(page, name); await onBoard(page, name, setting); });
+    }
+  }
 }

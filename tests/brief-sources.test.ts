@@ -62,7 +62,7 @@ test("sources-are-read-only: a tool whose annotations say it writes is never mat
   assert.equal(dir.discoveries, 1);
   await dir.call("linear", "get_issue", { id: "ACME-1" }, { reason: "test", timeoutMs: 1000, fit: false });
   assert.equal(dir.discoveries, 1, "discovery is cached until asked again");
-  await assert.rejects(dir.call("mail", "messages", {}, { reason: "test", timeoutMs: 1000 }), /Mail tools not found in mcpproxy/);
+  await assert.rejects(dir.call("mail", "messages", {}, { reason: "test", timeoutMs: 1000 }), /Mail tools not found/);
 });
 
 test("health: turned off, quarantined, waiting for a sign-in, not connected, a failed read, off in the brief", () => {

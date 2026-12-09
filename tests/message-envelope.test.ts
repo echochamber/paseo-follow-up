@@ -44,7 +44,7 @@ test("an envelope splits back into its parts, and a part's own --- stays in it",
   assert.deepEqual(envelopeParts("plain words\n\n---\n\nmore"), ["plain words\n\n---\n\nmore"]);
 });
 
-test("every reader still sees each part: the answer card, the batch card, the sender, the Overseer's preview", () => {
+test("every reader still sees each part: the answer card, the batch card, the sender, the Assistant's preview", () => {
   const text = envelopeText([answer, batch]);
   const [first, second] = envelopeParts(text);
   assert.equal(parseAnswerMessage(first!)?.choice, "B");

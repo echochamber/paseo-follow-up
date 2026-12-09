@@ -11,6 +11,7 @@ import { Store } from "../server/store";
 import { stateSchema } from "../shared/model";
 import { liveLine } from "../shared/attention";
 import { GithubOffError, githubOffLine, isGithubOff } from "../shared/github-setup";
+import { checkedApi } from "./support/checked-graphql";
 
 /**
  * Invariant 110, `works-without-github`. GitHub is an optional integration: a host without the GitHub CLI (or with it
@@ -94,7 +95,7 @@ test("works-without-github: the engine reads nothing, keeps what it knew and say
   const store = testStore(Store, root); await store.mutate(s => { s.workspaces.push(workspace({ prs: [known, never] })); });
   let off: "missing" | null = "missing";
   let reads = 0;
-  const github = new Github(undefined, undefined, undefined, { graphql: async () => { reads++; return {}; }, rest: async () => { reads++; return {}; } }, () => clock);
+  const github = new Github(undefined, undefined, undefined, checkedApi({ graphql: async () => { reads++; return {}; }, rest: async () => { reads++; return {}; } }), () => clock);
   github.setup = { current: async () => off ? { on: false, off } : { on: true, explicit: false }, writeOff: async () => off };
   const runtime: Runtime = { busy: false, reason: null, archived: false };
   const gateway: Gateway = { prepareRecovery: async () => ({ agentId: "r", contextPath: "/r" }), observe: async () => runtime, send: async () => undefined, label: async () => undefined };
@@ -121,7 +122,7 @@ test("works-without-github: the engine reads nothing, keeps what it knew and say
 test("works-without-github: an action's gate answers from the last known state and never waits on a gh check", async () => {
   // 2026-11-25 CI (#316, rpc ack): confirm-pr-action waited ~13 s on the first `gh auth token` under a hanging host.
   let checks = 0; let off: "missing" | null = null;
-  const github = new Github(undefined, undefined, undefined, { graphql: async () => ({}), rest: async () => ({}) }, () => clock);
+  const github = new Github(undefined, undefined, undefined, checkedApi({ graphql: async () => ({}), rest: async () => ({}) }), () => clock);
   github.setup = { current: () => { checks++; return new Promise(() => undefined); }, writeOff: async () => null, off: () => off, binary: () => "/usr/bin/gh" };
   assert.equal(github.offNow(), null, "unknown is not off, and it doesn't wait");
   assert.equal(checks, 1, "unknown starts the check");

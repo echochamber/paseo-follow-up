@@ -50,7 +50,7 @@ test("usage: held calls spend nothing and get one quiet line each; unreported to
   assert.equal(unknownWords(names), "tokens not reported by the provider");
 });
 
-test("usage: a heavy Overseer on Opus offers Sonnet, keeping every other saved field, and undoes to what was saved", () => {
+test("usage: a heavy Assistant on Opus offers Sonnet, keeping every other saved field, and undoes to what was saved", () => {
   const saved = { overseer: { provider: "claude", model: "opus", thinking: "high" } };
   const s = stats([row({ name: "overseer", kind: "agent-turn", model: "claude-opus-9", inputTokens: 300_000, outputTokens: 2000, costUsd: 3 }), row({ name: "about" })], { ctx: ctx({ saved }) });
   const line = s.features[0]!;
@@ -152,7 +152,7 @@ test("usage: Smart Session's window total counts only from a watch that covers t
   assert.equal(machineCostOf(file("2031-04-15T08:30:00Z", 0), w), null);
   assert.equal(machineCostOf("{torn", w), null);
   assert.equal(machineCostOf(file("2031-04-15T08:30:00Z"), null), null);
-  // A $2 Overseer turn is already in Smart Session's $6; a $2 job (its own CLI process) is not, so the machine is $8.
+  // A $2 Assistant turn is already in Smart Session's $6; a $2 job (its own CLI process) is not, so the machine is $8.
   const l = limitShare([row({ name: "overseer", kind: "agent-turn", costUsd: 2 }), row({ name: "about", costUsd: 2 })], NOW, w, 6)!;
   assert.equal(l.machineCostUsd, 8);
   assert.equal(l.ourPct, 20);

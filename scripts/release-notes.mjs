@@ -36,7 +36,7 @@ export const AREAS = [
   ["Home and Needs you", /\bhome\b|needs you|needs-you|\binbox\b|sign(?:s|ed)? off|\blater\b|snooz|search|\bsort\b|sidebar|\bpill\b|status strip|right-click|long-press|row menu|undo/i],
   ["Questions and answers", /question|answer|\bcard\b|option|something else|cmd\+enter|ctrl\+enter|\bbrief/i],
   ["Repairs and PRs", /repair|\bbatch|auto-send|\bchecks?\b|\bmerge|review|graphite|github|conflict|deploy|\bdone\b|\bPRs?\b/i],
-  ["The Overseer and AI priority", /overseer|priority|rank/i],
+  ["The Assistant and AI priority", /overseer|priority|rank/i],
   ["Summary and Linked items", /summary|summaries|linked|linear|slack|what's this about/i],
   ["Providers and helper agents", /provider|\bmodel|helper|settings → agents|recovery/i],
   ["Agents and tools", /\btools?\b|\bwait\b|background|main agent|trust bypass|permission|hook/i],

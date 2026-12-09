@@ -1,3 +1,4 @@
+import { countedAlerts, isInvite } from "../shared/source-setup";
 import * as sdk from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/client";
 import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
@@ -20,7 +21,7 @@ import { useArranged, useHomeCounts, useHomeModel, type HomeSources } from "./ho
 import { useRowMenu } from "./row-actions";
 import { RenameHost } from "./rename";
 import { resortHome, type Workstream } from "../shared/home";
-import { listOverseerRow, overseerRowTarget } from "../shared/overseer";
+import { listOverseerRow } from "../shared/overseer";
 import type { SearchKey } from "./search-key";
 
 /**
@@ -60,12 +61,12 @@ if (Platform.OS === "web") (globalThis as { document?: { addEventListener(t: str
 const modifiedPick = () => lastPress.modified && Date.now() - lastPress.at < 1_000;
 
 /**
- * `openOverseerHome`: Follow-up Home with the Overseer selected, where Start and Restart live. `openView`: a workspace's
+ * `openOverseer`: the Overseer panel on Follow-up's screen, full width. `openView`: a workspace's
  * view tab. `dockSide`: the workspace view in the side panel, beside a chat (invariant 135).
  */
 const noSubscribe = () => () => undefined;
 const noLabel = () => null;
-export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => void, openView: (workspaceId: string) => void, dockSide: (workspaceId: string) => void, searchKey?: SearchKey) {
+export function inboxSidebarView(sources: HomeSources, openOverseer: () => void, openView: (workspaceId: string) => void, dockSide: (workspaceId: string) => void, searchKey?: SearchKey) {
   return function NeedsYouSidebar(view: SidebarViewProps) {
     const refs = sdk as unknown as RefSdk;
     useSidebarViewMounted();
@@ -80,9 +81,12 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
     // Home's pinned Overseer row, the same state (one-row-everywhere); a filter keeps it only when it's about it.
     const overseerStatus = useSyncExternalStore(sources.extras.subscribe, sources.extras.overseer, sources.extras.overseer);
     const overseerInbox = useInbox(sources.inbox, () => sources.inbox.overseer());
+    // Today's message on the row (invariant 323): its title while idle, the ink dot until it's opened anywhere.
+    const daySig = useSyncExternalStore(sources.extras.subscribe, sources.extras.day, sources.extras.day);
+    const day = daySig?.line ? daySig : null;
     // "Filter workspaces": while it holds a query, Home's search results for it (sidebar-filter-uses-home-search). The
     // Overseer row, when the query is about it, is drawn first and is the first stop of the arrows and Enter.
-    const filter = useListFilter(full, sources, q => !!listOverseerRow(overseerStatus, overseerInbox, q));
+    const filter = useListFilter(full, sources, q => !!listOverseerRow(overseerStatus, overseerInbox, q, day));
     const model = full;
     const [filterFocused, setFilterFocused] = useState(false);
     // Display's Pinned (Paseo's own pins), grouping and filters, the same arrangement as Home (shared/home-arrange.ts).
@@ -96,7 +100,7 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
     const workspaces = refs.useWorkspaces({});
     const agentRef = useMemo(() => new Map(agents.map(r => [r.id, r])), [agents]);
     const workspaceRef = useMemo(() => new Map(workspaces.map(r => [r.id, r])), [workspaces]);
-    const overseer: OverseerRowState | null = listOverseerRow(overseerStatus, overseerInbox, filter.query);
+    const overseer: OverseerRowState | null = listOverseerRow(overseerStatus, overseerInbox, filter.query, day);
     const overseerAgent = overseerStatus?.agentId ?? null;
     const touch = view.layout.compact;
     const c = view.theme.colors;
@@ -109,9 +113,9 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
     }, [full, activeAgent, activeWorkspace, overseer, overseerAgent]);
     const onSelect = useCallback((key: string) => {
       if (key === OVERSEER_KEY) {
-        // A live Overseer opens its chat like any row; Start and a failed restart need Home's Overseer pane.
-        const ref = overseerAgent ? agentRef.get(overseerAgent) : undefined;
-        if (overseer && overseerRowTarget(overseer.state) === "chat" && ref) view.navigation.openAgent(ref); else openOverseerHome();
+        // The Overseer panel, full width on Follow-up's screen (invariant 338): today's message, What's moving and the
+        // conversation. Open full in its header opens the native chat.
+        openOverseer();
         return;
       }
       const s = full.byKey.get(key);
@@ -142,8 +146,10 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
         keys={{ mode: "focus", onOpen: onSelect }}
         // The open chat's row wears Paseo's own selected-item fill, so it reads like a selected native item.
         selectedBg={sidebarSelected(c)}
-        raised={<AlertRows theme={view.theme} compact={touch} stacked alerts={alerts} titleOf={id => sources.paseo.all().find(w => w.id === id)?.name ?? null} onDismissed={sources.extras.refreshQueue}
+        raised={<AlertRows theme={view.theme} compact={touch} stacked alerts={countedAlerts(alerts)} titleOf={id => sources.paseo.all().find(w => w.id === id)?.name ?? null} onDismissed={sources.extras.refreshQueue}
           openAgent={id => { const ref = agentRef.get(id); if (ref) view.navigation.openAgent(ref); }} />}
+        // The sources invite: last in Needs you, counted nowhere.
+        suggested={alerts.some(isInvite) ? <AlertRows theme={view.theme} compact={touch} stacked alerts={alerts.filter(isInvite)} titleOf={() => null} onDismissed={sources.extras.refreshQueue} /> : undefined}
         // Phones (2.7.0): a thin bar; the filter's and badges' 44 targets give it its rhythm, and the badges' box tucks into
         // the bottom padding, so the first workspace sits right under them.
         // One control row: the filter takes the width, the sort is an icon. A layout hint may sit below. zIndex keeps the

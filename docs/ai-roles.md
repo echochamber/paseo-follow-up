@@ -1,11 +1,11 @@
-# AI roles: Summary, the Overseer, AI priority (the ranker), recovery
+# AI roles: Summary, the Assistant, AI priority (the ranker), recovery
 
 ## Settings → Agents (`agents.json`)
 
 - **Roles.** `shared/agent-settings.ts` defines the roles (`AGENT_ROLES`: `about`, `overseer`, `recovery`,
   `ranker`, `dispatch`), their defaults (`ROLE_DEFAULTS`) and lenient parsing. A missing or invalid entry means the
   default. `dispatch` is Settings → Agents → Dispatch, the agent Dispatch starts for an action without its own
-  ([dispatch.md](dispatch.md#settings)); like recovery it has `same` (`hasSame`), here "Same as the Overseer", its
+  ([dispatch.md](dispatch.md#settings)); like recovery it has `same` (`hasSame`), here "Same as the Assistant", its
   default. It's in Settings only, not setup's step.
   The file also holds `enable_wait` ([wait.md](wait.md)).
 - **Store.** `server/agent-settings.ts` has the store (`AgentSettingsStore`, with serialized atomic writes) and
@@ -16,7 +16,7 @@
     names the providers with a headless CLI fast path; any other provider runs jobs through `server/job-agent.ts`.
   - **Outside content stays on a guarded provider** (`a-job-that-reads-outside-content-can-only-read`, invariant 81).
     A job whose prompt carries words someone else wrote is marked `outside` (AI priority's `rank`, `rank-reasons` and
-    `rank-plan`, Ask's `ask-plan` and `ask-items`, `compass-extract`, and a Summary with linked issues or threads).
+    `rank-plan`, Ask's `ask-plan` and `ask-items`, the daily message's `day-asks`, `compass-extract`, and a Summary with linked issues or threads).
     `AiJobs.run` refuses it before any runner on a provider without a guard (`providerCaps(...).guard`,
     `shared/provider-support.ts`: Claude, Codex and Pi through their CLIs, OpenCode through a locked session; anything
     else, ACP agents included, can't promise a job no tools), with reason `unguarded`. The Summary leaves the linked
@@ -29,10 +29,10 @@
   `agent_settings`, `set_agent_setting` and `set_wait_for_jobs`.
 - **UI:** `client/agents.tsx` (Settings → Agents) and setup's step both render the shared job rows
   in `client/job-rows.tsx`; see [settings.md](settings.md).
-- **Names.** `ROLE_INFO` holds each role's title and what it does, the one copy both surfaces use. `ROLE_COST` says what a job costs in plain words, under its switch on both surfaces. Summaries has its own switch, Display `enable_summaries` (off means fully off, invariant 242: no job, nothing drawn, no `workspace_about`); AI priority's is `enable_ranker` (unset is off on a fresh install and on for an upgrade, `rankerEnabled`; every reader goes through it), the Overseer's `enable_overseer`. The ranker is
+- **Names.** `ROLE_INFO` holds each role's title and what it does, the one copy both surfaces use. `ROLE_COST` says what a job costs in plain words, under its switch on both surfaces. Summaries has its own switch, Display `enable_summaries` (off means fully off, invariant 242: no job, nothing drawn, no `workspace_about`); AI priority's is `enable_ranker` (unset is off on a fresh install and on for an upgrade, `rankerEnabled`; every reader goes through it), the Assistant's `enable_overseer`. The ranker is
   **AI priority** in all user-facing copy; code and files keep `ranker`.
 - **Recommendations** (`shared/recommend.ts`). `ROLE_TIER` says what size of model each job needs (Summary small,
-  AI priority mid, the Overseer strong, recovery the same as the main agent, Dispatch the same as the Overseer) and `ROLE_NEED` says it in one line.
+  AI priority mid, the Assistant strong, recovery the same as the main agent, Dispatch the same as the Assistant) and `ROLE_NEED` says it in one line.
   `recommend(role, catalog)` picks:
   - with Claude available, the declared `ROLE_DEFAULTS`;
   - otherwise the first ready provider (Claude, then Codex, then the rest), and in it the model whose description
@@ -43,7 +43,7 @@
 - **A role runs on a provider you have** (`runnableRole`, `shared/job-rows.ts`). A role whose provider was never
   picked runs on its declared default while Paseo has it; when Paseo's catalog says the default can't run and another
   provider can, `AgentSettingsStore.role()`/`all()` return the recommendation instead, so with no Claude installed
-  the Summary, AI priority and the Overseer run on what the developer has, and Settings → Agents shows that pick. A
+  the Summary, AI priority and the Assistant run on what the developer has, and Settings → Agents shows that pick. A
   picked provider is never moved, and an unknown catalog (not read, failed, still loading) keeps the default. The
   catalog is the last one read (the worker reads it once in the background when it first gets a Paseo handle, and
   Settings reads it when it opens); reading a role never waits on Paseo, so no RPC does (tests/rpc-ack.test.ts).
@@ -93,7 +93,9 @@ User-facing copy calls it **Summary** (the Settings → Agents role is "Summarie
 - **Reading an agent's steps.** It reads the root agent's latest steps from the live timeline only when Paseo
   already has the agent loaded. Otherwise it reads the provider transcript on disk (`server/transcript.ts`).
 - **Linked items.** Only the Linear issues and Slack threads the workspace itself links, through
-  `mcpproxy call tool-read`. It never searches.
+  the source directory (`mcpproxy call tool-read`, or the agent reader without mcpproxy: [morning-brief.md](morning-brief.md#sources)). It never searches. A linked PR's title and body come from one in-process GitHub REST
+  read, or for a GitLab merge request one `glab api` read of the MR (`liveSources`, the GitLab module loaded on demand),
+  never a GitHub read of a GitLab link.
 - **When overviews are written:**
   - Ahead of time only for non-dormant workspaces in Needs you, up to the daily cap (60).
   - Never while a Claude account is above 85 % of a limit, or while the governor holds background work.
@@ -158,7 +160,7 @@ wire-only `idPrefix` and `includeInternal`, applies background visibility and pa
 filters rather than inventing server behaviour. Rename tests share it.
 
 
-## The Overseer (beta)
+## The Assistant (beta)
 
 One long-lived agent the developer talks to about all workspaces. It routes asks and never does the work.
 
@@ -178,12 +180,12 @@ One long-lived agent the developer talks to about all workspaces. It routes asks
   unloaded agent, never its timeline), `route_candidates`, `send_to_agent`, `start_workspace` (dry run, then
   confirm; it runs as Dispatch's Create PR, [dispatch.md](dispatch.md)) and `rerank`.
 - **Past conversations.** Transcript Search's native tools (`transcript_search_conversations`,
-  `transcript_read_conversation`) reach the Overseer like any interactive Claude or Codex agent with a workspace;
+  `transcript_read_conversation`) reach the Assistant like any interactive Claude or Codex agent with a workspace;
   Follow-up adds nothing. The prompt points "when did we decide X" questions at them with scope `host`, since the
   default scope (its own workspace) holds only its own chats.
 - **What it can't do:** merge, archive or post anywhere.
 - **Overrides.** `FOLLOW_UP_OVERSEER_PROVIDER` overrides the model, for isolated test daemons only.
-- **UI.** Home's Overseer card (`client/home.tsx`) and the Command Center item "Ask the Overseer"
+- **UI.** Home's Assistant card (`client/home.tsx`) and the Command Center item "Ask the Assistant"
   (`follow.overseer-ask`).
 
 ## Priority ranker (beta)
@@ -195,7 +197,7 @@ One long-lived agent the developer talks to about all workspaces. It routes asks
   - The developer's Linear queue, from the Morning brief's snapshot ([morning-brief.md](morning-brief.md)): its top
     40 issues by priority plus every issue that changed since the last workday's sweep, each with its change ("raised
     Low → High"). The ranker makes no Linear call of its own; with no snapshot yet it asks for one sweep first.
-  - Slack DMs and mentions from the last 48 h, through `mcpproxy call tool-read`.
+  - Slack DMs and mentions from the last 48 h, through the source directory (mcpproxy, or the agent reader). On the agent reader a background read of the same call reuses the morning's result for 3 h, so the hourly run adds no turns.
   - `gh search prs --review-requested=@me`.
   - The weekly planning artifact, read through one Claude turn with only the Artifact tool's read (the job guard
     refuses every other action), at most once a day. Its link

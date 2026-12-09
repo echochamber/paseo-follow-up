@@ -7,7 +7,7 @@ Home's view `usage` (⌘K "Follow-up: Usage", or the meter line's "Follow-up: �
 ## What it counts
 
 Every row of the usage record (`usage.jsonl`, invariant 203): Follow-up's own jobs and the turns it starts in agents
-(Auto-send repairs, the Overseer, recovery, Dispatch, the Stop hook's reminders). Never the developer's own agents.
+(Auto-send repairs, the Assistant, recovery, Dispatch, the Stop hook's reminders). Never the developer's own agents.
 
 - `featureOf` maps a row's `name` to a feature (Summaries, AI priority, Compass, Brief sources, Auto-send repairs…).
 - Tokens are input (cached input included, which counts against limits) plus output. A call whose provider reported

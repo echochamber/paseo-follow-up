@@ -8,7 +8,8 @@ import { isRecovery, RECOVERY_LABEL, RECOVERY_BATCH_LABEL, RECOVERY_TITLE, MCP_S
 import { isOverseerAgent } from "../shared/overseer";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
-import { githubRepoOf } from "../shared/dispatch";
+import { repoOfRemote, prKeyOf } from "../shared/forge";
+import { gitlabHosts } from "./gitlab-hosts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readSharedJson } from "./shared-file";
@@ -106,7 +107,7 @@ export interface Daemon {
   setWorkspaceLabel(input: { workspaceId: string; label: { name: string; color: "emerald" }; assigned: boolean }): Promise<unknown>;
   invokePluginRpc(id: string, method: string, input: unknown): Promise<unknown>;
   listPlugins?(): Promise<{ id: string; path: string; status?: string; error?: string; source?: string; installation?: { identity: { kind: string; registry?: unknown }; currentRevision?: string } }[]>;
-  updateAgent(id: string, updates: { labels: Record<string, string> }): Promise<void>;
+  updateAgent(id: string, updates: { name?: string; labels?: Record<string, string> }): Promise<void>;
   clearAgentAttention?(agentId: string | string[]): Promise<void>;
   createAgent(options: RecoveryAgentOptions): Promise<Agent>;
   /** Loads an unloaded agent to answer: call only for a loaded one (server/agent-commands.ts). */
@@ -354,24 +355,27 @@ async function readSince(client: Daemon, agentId: string, since: Cursor): Promis
   return null;
 }
 
-/** A Paseo project's GitHub repository (owner/name), from its remote key; null for local or non-GitHub projects. Read it through `gitProjectRepo`. */
-const projectRepo = (key: string) => /^remote:github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(key)?.[1] ?? null;
+/** The repository a git remote (or Paseo's `remote:host/path` project key) names, GitHub's or a known GitLab's (shared/forge.ts). */
+const remoteRepo = (remote: string) => repoOfRemote(remote, host => gitlabHosts.is(host), host => gitlabHosts.webHost(host));
+/** A Paseo project's repository, from its remote key; null for local projects and unknown hosts. Read it through `gitProjectRepo`. */
+const projectRepo = (key: string) => key.startsWith("remote:") ? remoteRepo(key) : null;
 const originCache = new Map<string, { at: number; value: Promise<string | null> }>();
 /**
- * A checkout's GitHub repository (lower-case owner/name) from its `origin` remote, read once an hour per path. Paseo
+ * A checkout's repository (lower-case; GitHub's owner/name or a GitLab's host/path) from its `origin` remote, the
+ * remote read once an hour per path (the host's forge is decided on each call, so a GitLab learned later counts). Paseo
  * derives a project's key from the remote only when the project is added and keeps it, so a project added before its
  * checkout had an origin keeps a path key; the checkout itself still says which repository it is.
  */
 export function checkoutRepo(path: string | null | undefined, ttlMs = 3_600_000): Promise<string | null> {
   if (!path) return Promise.resolve(null);
   const hit = originCache.get(path);
-  if (hit && cacheAge(Date.now(), hit.at) < ttlMs) return hit.value;
-  const value = new Promise<string | null>(resolve => execFile("git", ["-C", path, "remote", "get-url", "origin"], { timeout: 5_000 }, (error, stdout) => resolve(error ? null : githubRepoOf(String(stdout)))));
+  if (hit && cacheAge(Date.now(), hit.at) < ttlMs) return hit.value.then(origin => origin && remoteRepo(origin));
+  const value = new Promise<string | null>(resolve => execFile("git", ["-C", path, "remote", "get-url", "origin"], { timeout: 5_000 }, (error, stdout) => resolve(error ? null : String(stdout).trim())));
   originCache.set(path, { at: Date.now(), value });
-  return value;
+  return value.then(origin => origin && remoteRepo(origin));
 }
 /**
- * A git project's GitHub repository: its remote key, else its checkout's origin (`checkoutRepo`); null otherwise. `kind`
+ * A git project's repository (GitHub's, or a GitLab's once `gitlabHosts` knows its host): its remote key, else its checkout's origin (`checkoutRepo`); null otherwise. `kind`
  * is Paseo's `projectKind` and is required: only a "git" project is read, so a directory project never spawns `git`.
  * 2026-11-28 (#386) the PR workflow's callers passed Settings' project rows, which carry no kind, and the worker
  * spawned one `git` per project on every cold start (140 on test:scale's seed, +15 MB of peak RSS on CI).
@@ -536,7 +540,7 @@ export class PaseoGateway implements Gateway {
           if (read.incremental && cached) {
             this.incrementalReads++;
             history = { candidates: [...new Set([...cached.history.candidates, ...fresh.history.candidates])].sort(), goal: cached.history.goal ?? fresh.history.goal, complete: true, error: null };
-            submissions = [...new Map([...cached.submissions, ...fresh.submissions].map(x => [`${x.repo}#${x.number}`, x])).values()];
+            submissions = [...new Map([...cached.submissions, ...fresh.submissions].map(x => [prKeyOf(x.repo, x.number), x])).values()];
             artifacts = [...new Map([...cached.artifacts, ...fresh.artifacts].map(x => [x.url, x])).values()];
           } else ({ history, submissions, artifacts } = fresh);
         } catch { history = extractHistory([], false, "History could not be read; inspect the session or register submitted PRs explicitly"); }
@@ -625,7 +629,7 @@ export class PaseoGateway implements Gateway {
     const context = { guardedInterruptionId, mainTurnId: turnIdOf(a.activeTurn), mainTitle: a.title?.trim() || null };
     if (guarded || !pauses && workspace?.labels?.some(label => /^(Paused|Paused by Session Guard)$/i.test(label))) return { taskAgents, ...context, guarded: true, busy: false, mainBusy: "guard", reason: "Waiting for Session Guard to resume this workspace", archived: false };
     if (compacting) return { taskAgents, busy: true, mainBusy: "compacting", reason: "Smart Session is compacting the main agent", archived: false };
-    const mainLoaded = isLoaded(a), mainRecent = recentlyUsed(a, this.windowMs, this.now());
+    const mainLoaded = isLoaded(a), mainRecent = recentlyUsed(a, this.windowMs, this.now(), w.mainUseAt);
     if (conversationGone(a.lastError)) return { taskAgents, busy: false, reason: a.lastError ?? "Conversation not found", archived: false, gone: a.lastError ?? "Conversation not found", mainLoaded, mainRecent };
     if (a.pendingPermissions.length || a.status === "error") return { taskAgents, busy: false, ...(a.status === "error" ? {} : { mainBusy: "permission" as const }), reason: a.status === "error" ? "Main agent needs recovery" : "Main agent is waiting for a permission or answer", archived: false };
     // One busy computation, two scopes (Q96 = A, a-repair-goes-to-a-free-main-agent). `busy` and `backgroundBusy` are the
