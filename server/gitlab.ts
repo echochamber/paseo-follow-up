@@ -28,8 +28,9 @@ import type { Observation } from "./github";
  * for the MR's likely cost (`likelyCost`); an MR held back keeps its last snapshot, whose age shows as GitHub's does.
  *
  * Rate limits (HTTP 429, `gitlab-rate-limit-pauses-the-host`): the pace halves, and like GitHub's out-of-budget nothing
- * more is read on that host until the pause ends; each MR keeps its last snapshot and its last error (no new error,
- * nothing blanked), and an MR never read yet says when reads resume. glab 1.132.0 prints only `glab: HTTP 429` (no
+ * more is read on that host until the pause ends; each MR keeps its last snapshot, with a plain line ("GitLab is
+ * rate-limiting requests; status as of HH:MM UTC", not a failed read: it never makes an MR hot or forces a full read),
+ * nothing blanked, and an MR never read yet says when reads resume. glab 1.132.0 prints only `glab: HTTP 429` (no
  * Retry-After), so the pause is GitLab.com's one-minute window, doubling while 429s repeat, up to 15 minutes; a
  * successful read ends the doubling.
  */
@@ -181,6 +182,10 @@ export const LIMIT_PAUSE_MS = PACE_PAUSE_MS;
 export const LIMIT_PAUSE_MAX_MS = PACE_PAUSE_MAX_MS;
 /** The most one MR read costs: the MR, approvals, discussions, the pipeline's jobs and the project's default branch. */
 const FULL_COST = 5;
+/** What a known MR says during a 429 pause; not a failed read (it never forces a full read once the pause ends). */
+const LIMITED = "GitLab is rate-limiting requests; status as of";
+const limitedLine = (observedAt: string) => `${LIMITED} ${observedAt.slice(11, 16)} UTC`;
+const realError = (error: string | null | undefined): string | null => error && !error.startsWith(LIMITED) ? error : null;
 const PACED = "GitLab status not read yet; Follow-up spreads its GitLab reads over the next minute";
 /** A Refresh within this long of an MR's last read reuses that read (`gitlab-refresh-reuses-a-recent-read`). */
 export const REFRESH_REUSE_MS = 30_000;
@@ -224,13 +229,13 @@ export class Gitlab {
    */
   private likelyCost(p: Pr, fresh: boolean): number {
     const before = this.full.get(p.key), last = this.last.get(p.key);
-    if (!before || !last?.snapshot || last.error || cacheAge(this.now(), before.at) >= FULL_READ_MS) return FULL_COST;
+    if (!before || !last?.snapshot || realError(last.error) || cacheAge(this.now(), before.at) >= FULL_READ_MS) return FULL_COST;
     return 2 + (last.snapshot.checksRunning ? 1 : 0) + (before.threads.length || fresh ? 1 : 0);
   }
   /** A Refresh this soon after an MR's last read reuses it: mashing Refresh can't spend the host's pace (or 429 a write). */
   private recent(p: Pr): boolean {
     const last = this.last.get(p.key), at = this.readAt.get(p.key);
-    return at !== undefined && cacheAge(this.now(), at) < REFRESH_REUSE_MS && !!last?.snapshot && !last.error && !p.error;
+    return at !== undefined && cacheAge(this.now(), at) < REFRESH_REUSE_MS && !!last?.snapshot && !last.error && !realError(p.error);
   }
   private async pages(repo: string, path: string, spend?: Spend): Promise<{ items: Node[]; whole: boolean }> {
     const items: Node[] = [];
@@ -254,7 +259,7 @@ export class Gitlab {
   /** Whether a PR must be read every tick (shared/poll.ts cadence), from this reader's last observation. */
   hot(p: Pr): boolean {
     const last = this.last.get(p.key);
-    return cadence(last?.snapshot, p.error || last?.error, this.changedAt.get(p.key) ?? null, this.now()) !== "idle";
+    return cadence(last?.snapshot, realError(p.error) || realError(last?.error), this.changedAt.get(p.key) ?? null, this.now()) !== "idle";
   }
 
   /** The same contract as `Github.observe`: every PR gets an observation; a failed read never blanks a known one. */
@@ -268,7 +273,7 @@ export class Gitlab {
       for (const p of inRepo) {
         const isDue = finalMerged(p) ? !!o.fresh?.has(p.key)
           : !o.background || !this.last.has(p.key) || !!o.fresh?.has(p.key) || !!o.hot?.has(p.key)
-            || dueForRead({ snapshot: this.last.get(p.key)!.snapshot, error: p.error || this.last.get(p.key)!.error, changedAt: this.changedAt.get(p.key) ?? null, readAt: this.readAt.get(p.key) ?? 0, now: this.now(), tier: "normal", repoUrgent, since: this.changedAt.get(p.key) ?? this.seenAt.get(p.key) ?? null, watchedSince: o.watched?.get(p.key) ?? null });
+            || dueForRead({ snapshot: this.last.get(p.key)!.snapshot, error: realError(p.error) || realError(this.last.get(p.key)!.error), changedAt: this.changedAt.get(p.key) ?? null, readAt: this.readAt.get(p.key) ?? 0, now: this.now(), tier: "normal", repoUrgent, since: this.changedAt.get(p.key) ?? this.seenAt.get(p.key) ?? null, watchedSince: o.watched?.get(p.key) ?? null });
         if (isDue) due.push(p);
         else { this.stats.skipped++; result.set(p.key, finalMerged(p) ? { snapshot: { ...p.snapshot! }, error: null } : this.standIn(p)); }
       }
@@ -316,7 +321,7 @@ export class Gitlab {
       const before = this.full.get(p.key);
       const last = this.last.get(p.key);
       const notes = notesPrint(mr), pipe = pipelinePrint(mr);
-      const settledOk = !!before && cacheAge(this.now(), before.at) < FULL_READ_MS && !!last?.snapshot && !last.error;
+      const settledOk = !!before && cacheAge(this.now(), before.at) < FULL_READ_MS && !!last?.snapshot && !realError(last.error);
       const keep = settledOk && before!.notes === notes;
       const pipelineId = mr.head_pipeline?.sha === mr.sha ? mr.head_pipeline?.id : null;
       const jobsMoved = !settledOk || before!.pipe !== pipe || pipelineRunning(mr);
@@ -361,12 +366,14 @@ export class Gitlab {
   private paused(host: string): boolean { return this.pace(host).pace.pausedUntil > this.now(); }
   /** A 429 from the host: its pace halves and it pauses (shared/poll.ts `paceLimited`). */
   private limit(host: string, retryAfterMs?: number | null): void { this.budgets.set(paceKey(host), paceLimited(this.budgets.get(paceKey(host)), this.now(), retryAfterMs)); }
-  /** During a pause: the last observation as it was (no new error), else when reads resume. */
+  /** During a pause: the last observation with how old it is (or its own real error), else when reads resume. */
   private waiting(p: Pr): Observation {
     this.stats.limited++;
     const last = this.last.get(p.key);
-    if (last?.snapshot) return { snapshot: { ...last.snapshot }, error: last.error };
-    if (p.snapshot?.complete) return { snapshot: { ...p.snapshot }, error: null };
+    // The known status stays, with a plain line saying how old it is (stable through the pause: it names the read's
+    // time). A Refresh during a pause answers at once with this: no call is made.
+    if (last?.snapshot) return { snapshot: { ...last.snapshot }, error: realError(last.error) ?? limitedLine(last.snapshot.observedAt) };
+    if (p.snapshot?.complete) return { snapshot: { ...p.snapshot }, error: limitedLine(p.snapshot.observedAt) };
     const until = this.pace(hostOf(p)).pace.pausedUntil || this.now();
     return { snapshot: null, error: `GitLab's API limit for this account is reached; Follow-up reads again after ${new Date(until).toISOString().slice(11, 16)} UTC` };
   }

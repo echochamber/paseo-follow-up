@@ -138,8 +138,8 @@ test("gitlab-rate-limit-pauses-the-host: a 429 keeps every snapshot, pauses the 
   const before = await calls();
   const limited = await lab.observe([mr(18), mr(19), mr(20)], { fresh: new Set([`${REPO}#18`, `${REPO}#19`, `${REPO}#20`]) });
   assert.equal(limited.get(`${REPO}#18`)!.snapshot!.title, title, "nothing blanked");
-  assert.equal(limited.get(`${REPO}#18`)!.error, null, "no new error on a known MR");
-  assert.equal(limited.get(`${REPO}#19`)!.error, null);
+  assert.match(limited.get(`${REPO}#18`)!.error!, /^GitLab is rate-limiting requests; status as of \d\d:\d\d UTC$/, "a known MR says how old its status is");
+  assert.equal(limited.get(`${REPO}#18`)!.snapshot!.observedAt, first.get(`${REPO}#18`)!.snapshot!.observedAt, "and keeps it");
   assert.match(limited.get(`${REPO}#20`)!.error!, /API limit for this account is reached; Follow-up reads again after \d\d:\d\d UTC/);
   assert.ok(await calls() - before <= 3, "only the reads already in flight when the 429 came (one batch)");
   const paused = await calls();
@@ -155,7 +155,7 @@ test("gitlab-rate-limit-pauses-the-host: a 429 keeps every snapshot, pauses the 
   now += LIMIT_PAUSE_MS;
   await rm(limit);
   const back = await lab.observe([mr(18)], { fresh: new Set([`${REPO}#18`]) });
-  assert.equal(back.get(`${REPO}#18`)!.error, null);
+  assert.equal(back.get(`${REPO}#18`)!.error, null, "the line goes with the first read after the pause");
   assert.equal(back.get(`${REPO}#18`)!.snapshot!.title, title);
   assert.ok(LIMIT_PAUSE_MAX_MS <= 15 * 60_000);
   assert.ok(lab.stats.limited > 0);
@@ -453,4 +453,32 @@ test("gitlab-rate-limit-pauses-the-host: GitLab's Retry-After, when glab prints 
   const before = lab.stats.calls;
   await lab.observe([mr(30)], { fresh: new Set([`${REPO}#30`]) });
   assert.equal(lab.stats.calls, before, "still paused after the default minute");
+});
+
+test("gitlab-rate-limit-pauses-the-host: a Refresh during a pause answers at once with the known status and how old it is", async t => {
+  let now = clock;
+  const dir = await tempDir(t, "fake-glab-");
+  const log = join(dir, "calls.log"), limit = join(dir, "limited");
+  const lab = new Gitlab(fake({ FAKE_GLAB_LOG: log, FAKE_GLAB_RATE_LIMIT: limit }), () => now);
+  const keys = new Set([`${REPO}#18`, `${REPO}#19`]);
+  await lab.observe([mr(18), mr(19)]);
+  await writeFile(limit, "");
+  now += 10 * 60_000;
+  await lab.observe([mr(18), mr(19)], { background: true }); // the 429: the host pauses
+  const calls = (await readFile(log, "utf8")).trim().split("\n").length;
+  const started = Date.now();
+  for (let i = 0; i < 5; i++) {
+    const out = await lab.observe([mr(18), mr(19)], { background: true, fresh: keys });
+    const o = out.get(`${REPO}#18`)!;
+    assert.ok(o.snapshot, "the known status stays");
+    assert.match(o.error!, /^GitLab is rate-limiting requests; status as of \d\d:\d\d UTC$/);
+    now += 2_000;
+  }
+  assert.ok(Date.now() - started < 3_000, "five Refreshes during the pause answer within seconds");
+  assert.equal((await readFile(log, "utf8")).trim().split("\n").length, calls, "and make no call");
+  // After the pause a settled MR keeps its schedule: the line isn't a failed read.
+  await rm(limit);
+  now += LIMIT_PAUSE_MS;
+  const back = await lab.observe([mr(18)], { fresh: new Set([`${REPO}#18`]) });
+  assert.equal(back.get(`${REPO}#18`)!.error, null);
 });

@@ -78,7 +78,9 @@ MR's last read reuses that read (`gitlab-refresh-reuses-a-recent-read`), so pres
 host's pace or get a write rate-limited. An action's own reads always read.
 A failed read keeps what is known; a 404 says the merge request is
 unavailable; no glab says so. A rate limit (HTTP 429, `gitlab-rate-limit-pauses-the-host`) pauses reads on that host,
-like GitHub's out-of-budget: each MR keeps its last snapshot and its last error (no new error), one never read
+like GitHub's out-of-budget: each MR keeps its last snapshot with a plain line, "GitLab is rate-limiting requests; status as of HH:MM UTC" (a
+Refresh during the pause answers at once with it and makes no call; the line isn't a failed read, so it never makes an
+MR hot or forces a full read afterwards), one never read
 says when reads resume, and nothing on that host is read, even fresh, until the pause ends. glab 1.132.0 prints only `glab: HTTP 429` (no Retry-After), so the pause is one minute,
 doubling while 429s repeat, up to 15; a successful read starts over. When GitLab's 429 carries RateLimit headers, glab
 prints `rate limited by <name>, retry after Ns`, and the pause is at least that long.
