@@ -24,7 +24,7 @@ import { classify, compactionOnly, finishedReply, turnPrompt, type Sources } fro
 import { isCompactCommand } from "../shared/status";
 import { STALE_BRIEF } from "../shared/errors";
 import type { Question } from "../shared/questions";
-import { askExpired, briefAnswer, briefReply, briefAsks, briefAnswers, briefOrigin, briefQuestionsEvent, briefStep, pickBrief, shouldReopen, validPick, wholeBrief, type Brief, type BriefEvent, type BriefKind, type BriefSources, type NeedsYouRecord, type PrState } from "../shared/brief";
+import { OFFLINE_FINISH, askExpired, briefAnswer, briefReply, briefAsks, briefAnswers, briefOrigin, briefQuestionsEvent, briefStep, pickBrief, shouldReopen, validPick, wholeBrief, type Brief, type BriefEvent, type BriefKind, type BriefSources, type NeedsYouRecord, type PrState } from "../shared/brief";
 import { OTHER_LABEL, isOther } from "../shared/questions";
 import { foldPointerBrief } from "../shared/needs-block";
 import { cacheAge } from "../shared/cache-age";
@@ -1040,7 +1040,7 @@ export class Inbox {
           // Paseo's updatedAt can't tell: the daemon bumps it in bulk (restarts, migrations).
           const last = agent.requiresAttention && agent.attentionReason === "finished" ? agent.attentionTimestamp ?? null : null;
           const finishedAfter = !!last && last > state.lastSeen && last > (e?.lastEventAt ?? "");
-          if (last && finishedAfter && agent.status === "idle" && !root.delegated && !e?.goneAt) { state.entries[agent.id] = reduce(e ?? newEntry(agent.id), { type: "reconcile", detail: OFFLINE }, last); offline.push(agent.id); }
+          if (last && finishedAfter && agent.status === "idle" && !root.delegated && !e?.goneAt) { state.entries[agent.id] = reduce(e ?? newEntry(agent.id), { type: "reconcile", detail: OFFLINE_FINISH }, last); offline.push(agent.id); }
         }
       }
       state.lastSeen = at;
@@ -1355,12 +1355,11 @@ const unanswered = (a: AgentInfo, last: string | null) => !!last && !!a.lastUser
 
 const IMPORT_UNANSWERED = "You haven't replied";
 const IMPORT_UNREAD = "Unread in Paseo";
-const OFFLINE = "Finished while Follow-up was offline";
 /** Store revision: 1 = the first-run import fix below has been applied. */
 export const REVISION = 1;
 /** An entry untouched since 1.1.0-beta.0 created it on start: one finish reason it wrote, and nothing the developer did. */
 const importOnly = (e: Entry) => !!e.needs && e.needs.reasons.length === 1 && e.needs.reasons[0].reason === "finished"
-  && [IMPORT_UNANSWERED, IMPORT_UNREAD, OFFLINE].includes(e.needs.reasons[0].detail)
+  && [IMPORT_UNANSWERED, IMPORT_UNREAD, OFFLINE_FINISH].includes(e.needs.reasons[0].detail)
   && !e.signedOffAt && !e.snooze && !e.undo && !e.muteTurn && e.enable_finish_flags && !e.goneAt;
 
 /**

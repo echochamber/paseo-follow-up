@@ -190,7 +190,7 @@ async function shotHome(name) {
     const skip = page.getByText("Skip setup", { exact: true });
     result.tour ??= {}; result.tour[name] = await skip.count() > 0;
     if (result.tour[name]) { await skip.first().click(); await page.waitForTimeout(2_000); }
-    for (const label of ["Close", "Got it", "Not now"]) { const b = page.getByRole("button", { name: label, exact: true }); if (await b.count()) await b.first().click().catch(() => {}); }
+    for (const label of ["Close", "Read", "Got it", "Not now"]) { const b = page.getByRole("button", { name: label, exact: true }); if (await b.count()) await b.first().click().catch(() => {}); }
     await page.mouse.move(0, 0); await page.waitForTimeout(800);
     await page.screenshot({ path: join(shots, `${name}.png`) });
     say(`screenshot ${join(shots, `${name}.png`)}`);
