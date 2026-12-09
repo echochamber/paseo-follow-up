@@ -874,13 +874,13 @@ export function editLink(r: Pick<Row, "mine" | "pr">): { label: string; url: str
 }
 /** The Reviewers block's Add: the developer's own open, ready PR, on a forge that can ask reviewers. */
 export const canAddReviewers = (r: Pick<Row, "mine" | "pr">) => r.mine && r.pr.state === "OPEN" && !r.pr.draft && forgeActs(r.pr.repo, "add_reviewers");
-export type FoldedFact = { id: "checks" | "reviewers" | "linked"; label: string; text: string };
+export type FoldedFact = { id: "checks" | "reviewers" | "linked" | "assignees"; label: string; text: string };
 /**
- * The facts column folded into lines under the head (narrow pane and phone): Checks · Reviewers · Linked, each one
- * line that opens its block in place. A line that would say nothing (no checks, nothing linked) is left out; Reviewers
- * always shows, since Add lives there.
+ * The facts column folded into lines under the head (narrow pane and phone): Checks · Reviewers · Linked · Assignees,
+ * each one line that opens its block in place. A line that would say nothing (no checks, nothing linked, nobody
+ * assigned) is left out; Reviewers always shows, since Add lives there.
  */
-export function foldedFacts(p: InboxPr, d: Pick<PrDetail, "linked"> | undefined): FoldedFact[] {
+export function foldedFacts(p: InboxPr, d: (Pick<PrDetail, "linked"> & Partial<Pick<PrDetail, "assignees">>) | undefined): FoldedFact[] {
   const out: FoldedFact[] = [];
   if (p.checks.state !== "none") out.push({ id: "checks", label: "Checks", text: checksWords(p.checks) });
   const who = p.reviewers.map(r => `${(r.name ?? r.login).split(" ")[0]} ${reviewerWord(r.state)}`);
@@ -888,6 +888,8 @@ export function foldedFacts(p: InboxPr, d: Pick<PrDetail, "linked"> | undefined)
   const linked = d?.linked ?? [];
   const first = linked[0];
   if (first) out.push({ id: "linked", label: "Linked", text: `${issueRef(first)}${first.title ? ` ${first.title}` : ""}${linked.length > 1 ? ` · +${linked.length - 1}` : ""}` });
+  const assigned = d?.assignees ?? [];
+  if (assigned.length) out.push({ id: "assignees", label: "Assignees", text: assigned.map(a => a.name ?? a.login).join(", ") });
   return out;
 }
 /** How an issue reads on screen: a GitHub issue as its `#N` (prRef), a Linear issue as its key. */

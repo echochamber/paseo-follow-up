@@ -167,7 +167,7 @@ test("Edit opens the forge's editor on the developer's own open PR only", () => 
   assert.equal(editLink(rowOf(pr({ number: 10, state: "MERGED", mergedAt: NOW - H }))), null, "a merged PR");
 });
 
-test("the folded lines: Checks · Reviewers · Linked, each left out when it says nothing (Reviewers stays for Add)", () => {
+test("the folded lines: Checks · Reviewers · Linked · Assignees, each left out when it says nothing (Reviewers stays for Add)", () => {
   const p = pr({ number: 11, reviewers: [{ login: "rin-q", name: "Rin Quill", state: "approved" }, { login: "@example/web", team: true, state: "waiting" }] });
   const d = { linked: [{ kind: "linear" as const, key: "ACME-77", title: "Retry webhooks", url: null, status: null, tone: null }, { kind: "issue" as const, key: "example/app#88", title: null, url: null, status: null, tone: null }] };
   assert.deepEqual(foldedFacts(p, d), [
@@ -176,6 +176,9 @@ test("the folded lines: Checks · Reviewers · Linked, each left out when it say
     { id: "linked", label: "Linked", text: "ACME-77 Retry webhooks · +1" },
   ]);
   assert.equal(foldedFacts(p, { linked: [d.linked[1]!] }).at(-1)!.text, "#88", "a GitHub issue reads as its #N");
+  const people = foldedFacts(p, { linked: [], assignees: [{ login: "kai-dev", name: "Kai Doe" }, { login: "mo-ops" }] });
+  assert.deepEqual(people.map(f => f.id), ["checks", "reviewers", "assignees"], "Assignees is its own line, never inside Reviewers");
+  assert.equal(people.at(-1)!.text, "Kai Doe, mo-ops");
   const bare = pr({ number: 12, checks: { state: "none", passed: 0, failed: 0, running: 0, failedNames: [] } });
   assert.deepEqual(foldedFacts(bare, undefined).map(f => [f.id, f.text]), [["reviewers", "Nobody asked yet"]]);
 });

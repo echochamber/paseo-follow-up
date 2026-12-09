@@ -38,7 +38,7 @@ import type { Workstream } from "../shared/home";
 import { useKept } from "./kept";
 import {
   ago, age, batchOf, bodyMarkdown, forgeActs, pageNoun, buildInbox, conversation, conversationCount, countLine, initials, mergeState, outcomeWord, pageColumns, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine,
-  canAddReviewers, issueRef, checksInOrder, checksUrl, checksWords, editLink, foldedFacts, type PrCheck, type PrIssue,
+  canAddReviewers, issueRef, type FoldedFact, checksInOrder, checksUrl, checksWords, editLink, foldedFacts, type PrCheck, type PrIssue,
   reviewersBesideWords, threadRefusal, threadWhere, type ReviewThread, type ThreadAction, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES, type PrFile, type PatchLine,
   rowLabel, CUSTOM_MAX, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrDetail, type PrInboxView, type PrSections, type Reviewer, type Row, type Section, type SectionPref, type Tone,
@@ -1473,10 +1473,11 @@ function Facts({ ctx, row, state, compact, folded, detail }: { ctx: RowCtx; row:
       <Text numberOfLines={2} style={[t.meta, { flex: 1, color: g.tone === "muted" ? c.foregroundMuted : toneInk(c, g.tone) }]}>{g.words}</Text>
     </View>)}
   </View>;
-  const blocks: Record<"checks" | "reviewers" | "linked", ReactNode> = {
+  const blocks: Record<FoldedFact["id"], ReactNode> = {
     checks: ck.state !== "none" ? <ChecksFacts ctx={ctx} row={row} detail={detail} compact={compact} /> : null,
     reviewers: <ReviewersFacts ctx={ctx} row={row} detail={detail} compact={compact} folded={folded} />,
     linked: <LinkedFacts ctx={ctx} detail={detail} compact={compact} />,
+    assignees: detail?.assignees.length ? <People theme={theme} people={detail.assignees} t={t} /> : null,
   };
   if (folded) return <View style={{ gap: 6 }}>
     {statusLines}
@@ -1505,7 +1506,7 @@ function Facts({ ctx, row, state, compact, folded, detail }: { ctx: RowCtx; row:
     {blocks.checks && <Block theme={theme} label="Checks">{blocks.checks}</Block>}
     <Block theme={theme} label="Reviewers" action={<IconButton theme={theme} icon="RefreshCw" label={`Read ${changeNoun([p.repo]).site} again`} tooltip spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}>{blocks.reviewers}</Block>
     {!!detail?.linked.length && <Block theme={theme} label="Linked">{blocks.linked}</Block>}
-    {!!detail?.assignees.length && <Block theme={theme} label="Assignees"><People theme={theme} people={detail.assignees} t={t} /></Block>}
+    {blocks.assignees && <Block theme={theme} label="Assignees">{blocks.assignees}</Block>}
     {!!p.labels?.length && <Block theme={theme} label="Labels">
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{p.labels.map(l => <View key={l} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: c.border }}><Text style={{ color: c.foreground, fontSize: 12 }}>{l}</Text></View>)}</View>
     </Block>}
@@ -1569,11 +1570,6 @@ function ReviewersFacts({ ctx, row, detail, compact, folded }: { ctx: RowCtx; ro
     {!picking && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       {canAddReviewers(row) && <SmallButton theme={theme} compact={compact} title="Add" icon="UserPlus" kind="secondary" disabled={ctx.outcomes[row.key]?.phase === "running"} onPress={() => ctx.setPicking(row.key)} />}
       {folded && <SmallButton theme={theme} compact={compact} title="Refresh" icon="RefreshCw" kind="secondary" spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}
-    </View>}
-    {/* Narrow and phone: Assignees ride the Reviewers line (people on the PR); wide has its own block. */}
-    {folded && !!detail?.assignees.length && <View style={{ gap: 4, paddingTop: 4 }}>
-      <Text style={{ color: c.foregroundMuted, fontSize: 11, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>Assignees</Text>
-      <People theme={theme} people={detail.assignees} t={t} />
     </View>}
   </View>;
 }

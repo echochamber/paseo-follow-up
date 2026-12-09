@@ -4302,7 +4302,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    with `reviewers`, whose plan asks the picked beside those already asked and refuses only a pick of nobody new) and
    Refresh (the page's fresh read, `pr_inbox` `fresh`). Description has Edit on the developer's own open PR
    (`editLink`: the PR on GitHub, `/edit` on GitLab). On a narrow pane or a phone the column folds into Checks ·
-   Reviewers · Linked lines (`foldedFacts`), each opening its block in place; Pick reviewers… opens Reviewers.
+   Reviewers · Linked · Assignees lines (`foldedFacts`), each opening its block in place; Pick reviewers… opens Reviewers.
    `pr_detail` returns assignees, linked and checks (`factsForAgent`). Guarded by `tests/pr-facts.test.ts` and
    `scripts/screenshots.mjs --only prs-facts`.
 

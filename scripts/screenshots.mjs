@@ -12431,8 +12431,8 @@ async function prsMarkdownShots({ shoot, call }) {
 /**
  * prs-facts (invariant 376, pr-facts-ride-the-pane-read): #334's pane (the developer's own, a failed check, Rin asked,
  * two assignees, an issue it closes and a Linear key in its branch). 2560: the wide facts column with View all opened;
- * 1440: the narrow pane's folded lines with Linked opened; phone: the folded lines with Reviewers opened (Add, Refresh,
- * Assignees). Light and dark, no sideways scroll; writes prs-facts.json.
+ * 1440: the narrow pane's folded lines with Linked opened; phone: the folded lines with Reviewers (Add, Refresh) and
+ * Assignees opened. Light and dark, no sideways scroll; writes prs-facts.json.
  */
 async function prsFactsShots({ shoot, call }) {
   const results = [];
@@ -12471,10 +12471,13 @@ async function prsFactsShots({ shoot, call }) {
     await shoot(`prs-facts-phone-${theme}`, PHONE, theme, async page => {
       await open(page, PHONE, true);
       await visible(page.getByRole("button", { name: /^Reviewers: / })).click(); await page.waitForTimeout(400);
+      await visible(page.getByRole("button", { name: /^Assignees: / })).click(); await page.waitForTimeout(400);
       await visible(page.getByRole("button", { name: /^Reviewers: / })).evaluate(el => el.scrollIntoView({ block: "start" }));
       await page.waitForTimeout(300);
       const s = await state(page);
-      results.push({ shot: `prs-facts-phone-${theme}`, overflow: s.overflow, ok: !s.overflow && s.text.includes("Refresh") && s.text.includes("Add") && s.text.includes("Omar Saleh") });
+      // Assignees is its own folded line (opened here), not inside Reviewers' fold.
+      const own = await page.getByRole("button", { name: /^Assignees: Kai Doe, Omar Saleh$/ }).filter({ visible: true }).count();
+      results.push({ shot: `prs-facts-phone-${theme}`, overflow: s.overflow, assigneesLine: own, ok: !s.overflow && own === 1 && s.text.includes("Refresh") && s.text.includes("Add") && s.text.includes("Omar Saleh") });
     });
   }
   await fs.writeFile(join(out, "prs-facts.json"), JSON.stringify(results, null, 2));

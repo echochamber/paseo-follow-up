@@ -470,7 +470,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   Add with the reviewer picker in place on your own open PR, Refresh), Linked (the issues it closes, its branch's
   Linear keys and its workspace's linked issues, each opening where it lives), Assignees and Labels. Everything rides
   the pane's one request or linked.json; nothing reads Linear for it. On a narrow pane or a phone the column folds into
-  Checks · Reviewers · Linked lines under the head, each opening in place. Your own open PR's Description has Edit,
+  Checks · Reviewers · Linked · Assignees lines under the head, each opening in place. Your own open PR's Description has Edit,
   which opens the forge's editor (GitHub's PR page, GitLab's edit page). `pr_detail` returns the same assignees,
   linked issues and checks.
 - **Conversation** (invariants 329, 330): under the description, the PR's review threads, read in the same request as
