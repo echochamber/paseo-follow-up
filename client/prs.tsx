@@ -13,7 +13,7 @@ import { RichText } from "./rich-text";
 import { useOpenLink } from "./open-link";
 import { PagedRows } from "./paged-list";
 import { useHoverWithin } from "./hover-within";
-import { numberOfKey, refOf, prRef } from "../shared/forge";
+import { changeNoun, numberOfKey, refOf, prRef } from "../shared/forge";
 import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prPatchRpc, prSeenRpc, prThreadRpc, setPrSectionsRpc } from "../shared/contracts";
 import { Field } from "./field";
 import { useKept } from "./kept";
@@ -162,7 +162,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   if (compact && params.item) {
     const row = inbox.rows.get(params.item);
     return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
-      {row ? <PrPane ctx={ctx} row={row} width={390} phone onSwitch={k => deps.openPr?.(k)} /> : <Text style={[text(c, true).body, { padding: 16 }]}>{`This ${inbox.noun.abbr} isn't in your list any more.`}</Text>}
+      {row ? <PrPane ctx={ctx} row={row} width={390} phone onSwitch={k => deps.openPr?.(k)} /> : <Text style={[text(c, true).body, { padding: 16 }]}>{`This ${inbox.noun.short} isn't in your list any more.`}</Text>}
     </View>;
   }
 
@@ -196,7 +196,7 @@ const builtIn = (s: Section) => s.id !== "all" && !s.custom;
 
 /** When the list last read GitHub, or why it can't. */
 function metaLine(v: PrInboxView | undefined, now: number, noun: PageNoun): string {
-  if (!v) return `Reads your open ${noun.short} from ${noun.site}`;
+  if (!v) return `Reads your open ${noun.shorts} from ${noun.site}`;
   if (v.waitUntil && v.waitUntil > now) return `${noun.site} limit low · updates again at ${new Date(v.waitUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   if (v.error) return `Couldn't read ${noun.site}: ${v.error}`;
   return v.at ? `Updated ${ago(Math.max(0, now - v.at))} ago` : "Not read yet";
@@ -228,7 +228,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSe
   selecting: boolean; onSelecting: () => void; refreshing: boolean; onRefresh: () => void;
 }) {
   const { theme, compact, inbox } = ctx; const c = theme.colors; const t = text(c, compact);
-  const noun = inbox.noun.long;
+  const noun = inbox.noun.Many;
   const repos = inbox.repos;
   // The picker steps through All and each repository (a menu comes with custom sections' editor).
   const nextRepo = () => { const i = repo ? repos.indexOf(repo) : -1; onRepo(i + 1 < repos.length ? repos[i + 1]! : null); };
@@ -318,7 +318,7 @@ function EmptyPage({ theme, compact, repos, noun }: { theme: Theme; compact: boo
       <Icon name="CheckCheck" size={20} color={c.statusSuccess} />
     </View>
     <Text style={[t.title, { textAlign: compact ? "left" : "center" }]}>{`No open ${noun.many} need you`}</Text>
-    <Text style={[t.body, { color: c.foregroundMuted, maxWidth: 440, textAlign: compact ? "left" : "center" }]}>{`Nothing to review, merge or answer. ${noun.short} you open, review or are asked to review show here, sorted by what each one needs from you.`}</Text>
+    <Text style={[t.body, { color: c.foregroundMuted, maxWidth: 440, textAlign: compact ? "left" : "center" }]}>{`Nothing to review, merge or answer. ${noun.shorts} you open, review or are asked to review show here, sorted by what each one needs from you.`}</Text>
     {repos.length > 0 && <Text style={[t.meta, { textAlign: compact ? "left" : "center" }]}>{`Checked ${repos.slice(0, 2).join(" and ")}${repos.length > 2 ? ` and ${repos.length - 2} more` : ""}`}</Text>}
   </View>;
 }
@@ -336,7 +336,7 @@ function OffPage({ theme, compact, noun, onSettings }: { theme: Theme; compact: 
   const c = theme.colors; const t = text(c, compact);
   return <View style={{ padding: compact ? 16 : 20, gap: 10, alignItems: "flex-start" }}>
     <Text style={t.title}>{`${noun.Many} is off`}</Text>
-    <Text style={[t.body, { color: c.foregroundMuted, maxWidth: 440 }]}>{`Turn it on in Settings → Following to see every open ${noun.abbr} you're on here. While it's off Follow-up reads nothing for it.`}</Text>
+    <Text style={[t.body, { color: c.foregroundMuted, maxWidth: 440 }]}>{`Turn it on in Settings → Following to see every open ${noun.short} you're on here. While it's off Follow-up reads nothing for it.`}</Text>
     {onSettings && <Button theme={theme} compact={compact} kind="secondary" icon="Settings" title="Open settings" onPress={onSettings} />}
   </View>;
 }
@@ -729,7 +729,7 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Icon name="GitPullRequest" size={13} color={c.foregroundMuted} />
       <Text style={[t.meta, { flex: 1 }]}>{`${p.repo} ${refOf(p.repo, p.number)}`}</Text>
-      <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${inbox.noun.site}`} tooltip onPress={() => ctx.openLink(p.url)} />
+      <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${changeNoun([p.repo]).site}`} tooltip onPress={() => ctx.openLink(p.url)} />
       {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" tooltip onPress={onClose} />}
     </View>
     <Text accessibilityRole="header" style={compact ? t.title : t.headline}>{p.title}</Text>
@@ -973,7 +973,7 @@ function ThreadCard({ ctx, row, thread: t, onAct }: { ctx: RowCtx; row: Row; thr
   const [replying, setReplying] = useKept(`prs:${row.key}:${t.id}:replying`, false);
   const [words, setWords] = useKept(`prs:${row.key}:${t.id}:reply`, "");
   const [sending, setSending] = useState(false);
-  const site = ctx.inbox.noun.site;
+  const site = changeNoun([row.pr.repo]).site;
   const send = async () => {
     const body = words.trim(); if (!body || sending) return;
     setSending(true);
@@ -1147,7 +1147,7 @@ function Facts({ ctx, row, state, compact, folded }: { ctx: RowCtx; row: Row; st
   return <View style={{ gap: 18 }}>
     <Block theme={theme} label="Status">
       {statusLines}
-      {canAuto && <View style={{ alignSelf: "flex-start" }}><Switch theme={theme} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} hint={`${ctx.inbox.noun.site} merges it once checks and reviews pass.`} /></View>}
+      {canAuto && <View style={{ alignSelf: "flex-start" }}><Switch theme={theme} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} hint={`${changeNoun([p.repo]).site} merges it once checks and reviews pass.`} /></View>}
     </Block>
     {ck.state !== "none" && <Block theme={theme} label="Checks">
       <View style={{ flexDirection: "row", height: 4, borderRadius: 2, overflow: "hidden", backgroundColor: withAlpha(c.foregroundMuted, 0.18) }}>

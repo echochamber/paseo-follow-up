@@ -16,7 +16,7 @@ import { ReviewerPicker, reviewerSettingsKey, useReviewerSettings, willAsk } fro
 import { runAction } from "./toasts";
 import { useMergeButtons } from "./merge-button";
 import { mergeScope } from "../shared/merge-click";
-import { refOf } from "../shared/forge";
+import { refOf, prRef } from "../shared/forge";
 
 const METHOD_SENTENCE: Record<MergeMethod, string> = { squash: "squash and merge it", merge: "merge it with a merge commit", rebase: "rebase and merge it" };
 /** Blockers read as nouns after "clears:"; proper names (GitHub, GitLab, Graphite) keep their capital. */
@@ -132,7 +132,7 @@ export function PrControls({ pr, workspace, theme, compact, browserReady: compan
       {(plan.via !== "github" && plan.via !== "gitlab" || plan.prs.length > 1 || plan.prs.some(p => p.blockers.length > 0)) && plan.prs.map((p, i) => <View key={p.key} style={{ flexDirection: "row", gap: 8 }}>
         <Text style={[t.meta, { width: 16, textAlign: "right", fontVariant: ["tabular-nums"] }]}>{i + 1}.</Text>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={[t.body, { fontSize: 12, lineHeight: 17 }]}>#{p.number} · {p.title}</Text>
+          <Text style={[t.body, { fontSize: 12, lineHeight: 17 }]}>{prRef(p.key)} · {p.title}</Text>
           {p.blockers.length > 0 && <Text style={[t.meta, { color: c.statusWarning }]}>{p.blockers.join(" · ")}</Text>}
         </View>
       </View>)}

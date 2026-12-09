@@ -111,13 +111,13 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
-| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
+| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-board.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `shared/composer-text.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
-| Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
+| Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/tool-name.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
 | Each workspace's sidebar word as Paseo workspace metadata (`follow-up.state`) and the client's presence marker | `shared/workspace-state.ts`, `server/workspace-state.ts`, `client/workspace-state.ts` | [workspace-state](docs/workspace-state.md) |
 | Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `scripts/graphql-vars.mjs`, `scripts/graphql-vars.d.mts`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
 | Report an issue (shared module, Follow-up's adapter, the sheet) | `server/report-issue/index.ts`, `server/report-issue/redact.ts`, `server/report-issue/render.ts`, `server/report-issue/github.ts`, `server/report-issue/diagnostics.ts`, `server/report-issue-adapter.ts`, `server/report-send.ts`, `shared/report-send.ts`, `client/report-issue.tsx`, `scripts/fake-github.d.mts` | [report-issue](docs/report-issue.md) |
@@ -159,9 +159,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    - `test:scale` budgets (the gate in `verify`), on the realistic seed (`--realistic`: 140 workspaces, ~280 agents,
      three PRs with full snapshots per workspace, a fake GitHub with live-sized PR bodies): **`REALISTIC_PEAK_BUDGET_MB` peak RSS**
      of the worker's cold start (VmHWM 30 s after it appears, so the cold-start tick counts), judged as the median of
-     `PEAK_COLD_STARTS` (5) starts on the same seed (`peak-is-judged-on-several-cold-starts`, `peakVerdict`; 336.4: CI's
-     median 328 plus 4 standard deviations of that median, `medianSpreadMb` over CI's own readings, at least
-     `MIN_READINGS` of them, checked against `tests/fixtures/ci-peak-rss.txt`). 2026-12-06 it was re-derived for 2.7.0's
+     `PEAK_COLD_STARTS` (5) starts on the same seed (`peak-is-judged-on-several-cold-starts`, `peakVerdict`; 341: CI's
+     median 329 plus 4 standard deviations of CI's own judged medians, at least `MIN_READINGS` of them, checked
+     against `tests/fixtures/ci-judged-peak.txt` and `ci-peak-rss.txt`; 2026-12-09 `gates-never-fail-their-own-readings`:
+     starts in one run share their runner, so the independent-starts spread, `medianSpreadMb`, understated it and the
+     gate failed ~1 run in 150 on noise. Main's level is watched by `peakDriftVerdict` in scale-drift). 2026-12-06 it was re-derived for 2.7.0's
      intended code cost, not noise: paired probes on the same runners read the 11-30 tree 313 (its fixture's level),
      beta.0 316.5, beta.4 321, beta.11 329.5 and main 324.5, and what grew is code (the worker bundle +13 %, the
      retained heap +5 MB of source, compiled code and native, no single merge). One start is allocator luck
@@ -189,8 +191,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      cold-start tick, and on 2026-11-23 it moved CI's plain peak 25-35 MB (312-335 vs 299-312 on the same runners), so
      the gate failed on noise and local runs, which inherit the env, never saw it. Every run prints a `scale-diag` line
      (CPU, kernel, arenas, the peak's anonymous/file split); a budget is re-derived from readings, never raised to absorb
-     noise, and `--retain-mb <n>` is the synthetic regression that proves it still catches growth; and **3 %
-     idle CPU**, **2 idle daemon requests a minute**. Measured 2026-11-12 (two runs): peak 262–264 MB (a ~2 s cold-start
+     noise, and `--retain-mb <n>` is the synthetic regression that proves it still catches growth; and
+     **`REALISTIC_CPU_BUDGET_PCT` idle CPU** (3.44 %: CI's median 2.0 % plus 4 SDs of its 608 readings,
+     `tests/fixtures/ci-idle-cpu.txt`, 2026-12-09; it was a typed-in 3 %, 2.8 SDs over main, and failed the v2.7.4
+     publish at 3.2 %), **2 idle daemon requests a minute**. Measured 2026-11-12 (two runs): peak 262–264 MB (a ~2 s cold-start
      tick that changes and validates every workspace once), idle 198–200 MB and flat, CPU 1.3–1.4 %, 1.3 requests a
      minute; the bare plugin process is ~120 MB. Headroom (~15 % peak, ~20 % idle) covers live's extras the seed lacks
      (archived agents, real transcripts, AI jobs) and CI noise. The old 240 MB budget was checked on an empty-workspace
@@ -488,7 +492,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (invariant 292, which supersedes this rule's old "an answer leaves Needs you only when delivered" part). Guarded by
    `tests/put-in-chat.test.ts` ([docs/needs-you.md](docs/needs-you.md#a-draft-is-not-an-answer)).
 21. **A brief without an ask never sits beside Needs you** (`a-brief-without-an-ask-never-sits-beside-needs-you`).
-   "No ask stated" or a done brief's "Nothing needed" is drawn only while nothing in Needs you speaks for the row;
+   A turn that stated nothing (source none: the card's "It didn't say what it needs from you", the row's own last line or
+   "See its last message"; called "No ask stated" before 2.7.3) or a done brief's "Nothing needed" is drawn only while nothing in Needs you speaks for the row;
    beside a question or an answer waiting to be sent it would say there's nothing to do. One predicate decides it,
    `briefCardShown` in `shared/brief.ts`, and what a card says comes from `briefCardAsk` on every surface, the chat's
    card included: an open brief without an ask points at what Needs you holds ("Needs you: 7 tasks ready, and 1 more",
@@ -2812,8 +2817,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`shared/task-status.ts`), words the task row, the Task sheet and the live line. Guarded by
    `tests/waiting-task-blocker.test.ts` and `INVARIANTS` ([docs/workspaces.md](docs/workspaces.md)).
 213. **A client restart never blanks Follow-up** (`a-client-restart-never-blanks-follow-up`). Paseo stops and starts a
-   plugin's client on a plugin reload and, on Paseo 0.19's web app, on every popstate navigation (browser Back,
-   Workspace Switcher's fallback when the row isn't in Paseo's sidebar). The new client's stores (the tracked list,
+   plugin's client on a plugin reload, and on Paseo 0.19.0 to 0.20.2's web app on every popstate navigation (browser
+   Back, Workspace Switcher's fallback when the row isn't in Paseo's sidebar). From 0.20.3 a popstate keeps the client
+   running (getpaseo/paseo#11916, #12521), and the harness holds it to that: no stop, no blank frame. The new client's stores (the tracked list,
    Needs you, Home's feed values, the Display document, Paseo's workspace list that registers the header buttons) draw
    what the last client kept on their first frame, and the feeds' first events replace it. Kept in sessionStorage
    (`client/last-known.ts`; record, bounds and checks in `shared/last-known.ts`): written when the client stops (first,
@@ -3917,9 +3923,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 334. **One forge module** (`one-forge-module`, `gitlab-host-check-is-lazy`). What a repository and a PR key look like,
    and where a PR lives, is one module, `shared/forge.ts`: GitHub's `owner/name` and GitLab's `host/group/…/project`
    (a dotted host starting with a letter or digit, then a namespace at any depth), keys `<repo>#<number>` for both (GitLab's merge request iid is the
-   number; a key splits at its last `#`), PR URLs (`/pull/N`, `/-/merge_requests/N`), GitLab's URL-encoded project id,
+   number; a key splits at its last `#`), PR URLs (`/pull/N`, `/-/merge_requests/N`; read also without `/-/`), GitLab's URL-encoded project id,
    remotes and the link and text patterns. A GitLab host keeps its web port end to end (`host:8443`, from an http(s)
-   remote, a URL or `GITLAB_HOST`; an ssh remote of the `GITLAB_HOST` host gets that port), so a merge request has one key. Every other module parses and builds through it (`repoSchema`,
+   remote, a URL or `GITLAB_HOST`; an ssh remote or Paseo's `remote:` key of the `GITLAB_HOST` host gets that port, an http(s) remote keeps its own), so a merge request has one key. Every other module parses and builds through it (`repoSchema`,
    `githubRepoSchema` for GitHub-only features, `parsePrKey`, `repoOfKey`, `numberOfKey`, `prRef`, `prUrl`,
    `prOfUrl`, `repoOfRemote`): no owner/name regex, no `"#"` split of a key and no hand-built PR URL anywhere else.
    GitHub keys, URLs and repositories read byte for byte as before, so nothing migrates. A project's repository
@@ -3962,7 +3968,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`gitlab-reads-follow-the-host-budget`); one that sends none keeps the pace and its 429 halving. Writes load it the
    same way (invariant 336).
    Guarded by `tests/gitlab.test.ts` (a fake glab, `FOLLOW_UP_GLAB_BIN`, over `tests/fixtures/glab/`).
-
 336. **GitLab writes go through glab** (`gitlab-writes-go-through-glab`). The developer's Merge, When ready, a stacked
    merge request's retarget and Add reviewers act on a GitLab MR through `glab api --method PUT …/merge` (Merge and When
    ready, pinned to the reviewed head with `sha`; never `glab mr merge`, whose `--auto-merge` merged at once on
@@ -3975,7 +3980,78 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    leaving the reserve for the write (`gitlab-actions-spare-the-reserve`). Agents in a GitLab workspace are told mode `gitlab` (glab, never gh; `AgentMode`), `register_pr`
    takes the MR's URL, and `glab mr create`'s output is ownership evidence. What stays GitHub-only says "not on GitLab
    yet" where its control would be. Guarded by `tests/gitlab-writes.test.ts` ([docs/prs.md](docs/prs.md#acting-on-gitlab-merge-requests)).
-
+337. **A word's age is its event's time** (`a-word-s-age-is-its-event-s`). Wherever a flag's word and an age are shown
+   together (the status pill's "Finished 5m", an update row's word and its time in Home, the sidebar and the new view's
+   index), the age is the time of the reason that word names (`flagAt`, `shared/headline.ts`: the headline's reason's own
+   `at`), never the row's first flag (`needs.since`, which a re-flag keeps). So the pill agrees with the card that came
+   with the same event (the brief's `at`). Needs you's order still reads how long a row has waited. 2026-12-08 (the
+   update-row renders): the card under a finished turn read "Finished · now" over a pill reading "Finished 5m", because
+   an earlier finish five minutes before had set `needs.since`. Guarded by `tests/word-and-age-agree.test.ts`.
+342. **A phone row says what the desktop row says** (`a-phone-row-says-what-the-desktop-row-says`). A Home row's chips
+   (its badges, "Conflict", "Approved", "Merge ready", "Budget reached", "Muted turn", and its PR chip with its checks)
+   come from one list, `railChips` (`shared/home.ts`), on every layout: the desktop rail draws it as chips and a phone
+   row draws it as text in its meta line through `metaChips(rail, "touch")`, in the same order. The sidebar view's
+   one-line rows (`metaChips(rail, "dense")`) keep the PR alone, as Paseo's own rows do, on a phone too. A fact is never desktop-only,
+   and nothing on a narrow row reads `s.pr` on its own. 2026-12-08 renders: a workspace whose PR conflicted read
+   "Conflict #7311 ✓" on Home at 1440 and "#7311 ✓" at 390: the phone drew the PR summary alone, and Conflict is a
+   row badge. Guarded by `tests/phone-row-says-the-rail.test.ts`.
+343. **The Overview shows the whole workspace** (`the-overview-shows-the-whole-workspace`). The new view opens on the
+   Overview, a board of everything the developer needs to know at a glance, never on the first ask alone: the goal
+   (two lines, Read all), what the main agent is on now, the spec and the pinned resources as one line of chips; Needs
+   you as **one card** that counts its asks, steps through them numbered 1 to N (as its "2 of 6" says), opens one at a
+   time answerable in place (the reader's own page for it, `bare`) with Previous and Next, and moves to the next once
+   answered; the main agent's latest turn and its reply box; pull requests by what each waits on (invariant 295's rows);
+   tasks, agents, resources, the recent activity Follow-up already keeps (`activityPage`, no new source) and cards.
+   Where each tile goes is one pure function (`boardLayout`, `shared/overview-board.ts`): Needs you leads when
+   anything needs the developer, with the main agent under it, else the main agent; columns grow with the reader's
+   width (one on a phone and the side panel, then two, three and four), each tile into the shortest column so far,
+   never an empty column. The rules the 2026-12-08 review added:
+   - **The chat fills the screen; nothing else stretches.** On a desktop the main agent's chat grows to the fold (the
+     window's height under the columns), its reply box at the bottom; no fixed height. Every other tile keeps its own
+     height: an empty bordered box reads broken, whitespace under a short column reads calm (2026-12-09 review).
+   - **Show what exists, once.** Agents whenever there is an agent; the activity from three columns up or whenever the
+     board holds fewer than `SPARSE_TILES` tiles, leaving out what the card already holds (an open ask); a Resources
+     tile only when the band's chips (`BAND_CHIPS`) can't hold every pinned resource. A sparse board looks small,
+     never padded with what is already on screen.
+   - **A count lists what it counts.** The PR tile's rows are every open PR (`overviewPrRows`): the waits, then the
+     approved ones ("approved · ready to merge"). The phone's dock has no "Cards 0": Cards, like Resources, shows once
+     there is one. Where the newest card shows in full (four columns), the Cards tile lists only the
+     others, and none means no tile.
+   - **A card leads with why it is there.** A PR event's card ("Merge conflict to fix on #7307") shows the named PR's
+     facts (`prState`), never the newest PR's, and its chips lead with what is wrong (a failed check, a conflict).
+   - **Say it once.** A page in the card never repeats its title: a brief's card carries its own kind and ask, so the
+     reader adds only the walk above it.
+   - **The card and the index are one thing.** The view holds the card's ask (`boardAsk`); the index marks that row
+     beside the Overview row, and on the Overview an ask's index row moves the card to it (no page, no step of the
+     history). Off the Overview the row opens its page as before.
+   - **Counts agree.** Every PR count in the view is one tally (`prTally`, `shared/view-r.ts`): open PRs (not
+     `finishedPr`, invariant 271), with merged and closed beside them. The header says "14 open, 3 merged", the index
+     and the dock count 14, the tile says "14 open, 3 merged". The review found "3 of 17 PRs merged", "17" and "14".
+   The index keeps its sections as the way to jump (its first row is the Overview; the phone keeps its dock of section
+   tiles above the same board). 2026-12-08, the developer, rejecting round 3 (#607): "make an overview that's really an
+   overview, like shows everything the user needs at a glance. On a large screen, you can show more stuff", and keep
+   "the buttons to easily reach the sections". Guarded by `tests/overview-board.test.ts` (every shape the live survey
+   found, at every width; the tally) and `tests/view-r-tab.test.ts` (the card browses in place, the index marks it and
+   moves it, Back skips the walk).
+344. **A red chip never folds** (`a-red-chip-never-folds`). A desktop row's red chips (a danger badge such as
+   Conflict or Budget reached, or a PR chip whose checks failed: `urgentChip`, `shared/home.ts`) never hide behind "+N".
+   The rail holds their whole width (`railHolds`, the rail's min-width, beside "+N" when other chips fold), and the
+   row's reserves leave it (`rowReserve` and `titleRoom` take `holds`), so the line gives up its text first, below
+   `LINE_FLOOR` and down to nothing, before a red chip drops. Amber, green and grey chips still fold as invariant 34
+   says. 2026-12-08 renders at 1440: a finished row whose line was "Rebasing acme/orchard#7311 onto main." drew its
+   Conflict and its PR as "+2" while the line kept 33 characters: the rail's shrink factor took its share of every
+   squeeze, so a chip that just fit dropped. The hold is the chip's drawn width (its label as drawn, "#142 +1"), and
+   on the web it caps at the room the row leaves beside its title's floor, word, mark and "+N" (`holdsCss`): the time
+   outranks a red chip, so a row too narrow for both still folds it (2026-12-09 rowchips at list 320: a fixed floor
+   pushed a "+2" onto its time). On the web the rail folds by where its chips are now (`boxesWithin`, read at every
+   refit): a chip's onLayout fires only on a size change, so a chip once out of a narrow rail kept its old x and stayed
+   in "+N" beside free room. Guarded by `tests/red-chip-never-folds.test.ts` and `tests/row-chips.test.ts`.
+345. **A dry run reads as the asking agent** (`a-dry-run-reads-as-the-asking-agent`). A planned tool's dry run reads its
+   `before` (the read tool for the same RPC, `server/agent-actions.ts`) as the agent that asked, the same actor its
+   confirm runs as, never as the developer or the worker. A read that refuses that agent leaves the dry run with no
+   `before` (null), so a dry run never shows an agent something its own action couldn't read. 2026-12-09, from the
+   Pull requests page's `pr_reply`: its dry run read the thread as the developer and showed no refusal where the
+   confirm refused the agent. Guarded by `tests/dry-run-reads-as-agent.test.ts`.
 346. **A change reads with its forge's sigil** (`forge-refs`). Wherever a person reads a PR's reference (rows, chips,
    cards, the new view, the PR sheet, Merge buttons and toasts, notifications, Overseer and brief text, a task's line)
    it is built by shared/forge.ts: `refOf(repo, n)` / `prRef(key)` give `!49` for a GitLab merge request (on GitLab
@@ -3989,6 +4065,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    brief's PRs, a chip's link, the reviewers ask) reads through shared/forge.ts's `refsIn` / `leadingRef` /
    `hasRef` / `REF_SOURCE` / `dropRepoFromRefs`, so `!49` reads as `#49` does; a second sweep fails on a `#\d` or
    `${repo}#` parse outside forge.ts.
+348. **No chat in the side panel** (`no-chat-in-the-side-panel`). The workspace view in the side panel sits beside the
+   agent's own chat, so its board draws no chat at all: no Chat tile (empty or not), no send box, no last messages
+   (`Board`: the main agent's tile only off the panel). An agent's own page, opened from the index, is a drill-down
+   and keeps its steps. The developer, 2026-12-08: "the chat panel is not really needed, maybe just a small panel being
+   able to send a message / ask a question the agent is ok (shown only when the workspace view is the main view, and
+   not the sidebar to an agent tab)"; 2026-12-09, after round 4 still drew one: "don't show chat panel on the sidebar,
+   I told you multiple times, it makes no sense". Guarded by `tests/view-r-tab.test.ts` (the panel at 440 px and on a
+   phone draws the board with no Chat tile, header or send box).
 
 ## Bugs
 

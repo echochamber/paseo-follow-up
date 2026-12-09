@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  LISTED_FORGES, SECTION_IDS, SECTION_NAV, batchOf, bodyMarkdown, inboxForAgent, pageNoun, refuseWhy, batchPlan, buildInbox, checksGlyph, COLUMNS, columnsFor, countLine, pageColumns, mergeGlyph, mergeState, nounShort, paneFacts, reviewersBesideWords, reviewGlyph, rowLabel, sectionOf,
+  LISTED_FORGES, SECTION_IDS, SECTION_NAV, batchOf, bodyMarkdown, inboxForAgent, pageNoun, refuseWhy, batchPlan, buildInbox, checksGlyph, COLUMNS, columnsFor, countLine, pageColumns, mergeGlyph, mergeState, paneFacts, reviewersBesideWords, reviewGlyph, rowLabel, sectionOf,
   type InboxPr, type SectionId,
 } from "../shared/pr-inbox";
 
@@ -186,10 +186,36 @@ test("sections follow the design's order of what a PR needs", () => {
   assert.equal(S({ state: "MERGED", mergedAt: NOW - 30 * H }), null);
 });
 
-test("the short noun follows changeNoun", () => {
-  assert.equal(nounShort(["example/app"]), "PRs");
-  assert.equal(nounShort(["gitlab.acme.dev/team/app"]), "PRs", "GitLab isn't listed yet, so it never names the page");
-  assert.equal(nounShort([]), "PRs");
+test("the page's noun is changeNoun's, word for word: short is one change, shorts many", async () => {
+  const { changeNoun } = await import("../shared/forge");
+  const GL = "gitlab.acme.dev/team/app";
+  assert.deepEqual(pageNoun(["example/app"]), changeNoun(["example/app"]));
+  assert.deepEqual(pageNoun([GL], ["github", "gitlab"]), changeNoun([GL]));
+  assert.deepEqual(pageNoun([GL]), changeNoun([]), "GitLab isn't listed yet, so it never names the page");
+  assert.deepEqual({ short: pageNoun([]).short, shorts: pageNoun([]).shorts }, { short: "PR", shorts: "PRs" });
+});
+
+test("one change's words come from its own repository: pageNoun names only the page", async () => {
+  // pageNoun filters by the forges the page lists, so pageNoun([repo]) can name a GitLab merge request "PR" before
+  // GitLab is listed. A single change's noun and site are changeNoun([repo]).
+  const { readFile, readdir } = await import("node:fs/promises");
+  const hits: string[] = [];
+  for (const dir of ["shared", "server", "client"]) for (const f of await readdir(new URL(`../${dir}/`, import.meta.url))) {
+    if (!/\.(ts|tsx|mts)$/.test(f)) continue;
+    const src = await readFile(new URL(`../${dir}/${f}`, import.meta.url), "utf8");
+    src.split("\n").forEach((l, i) => { if (/pageNoun\(\[[^\],]*\]\)/.test(l) && !/pageNoun\(\[\]\)/.test(l)) hits.push(`${dir}/${f}:${i + 1}`); });
+  }
+  assert.deepEqual(hits, [], "a single change named by the page's noun");
+});
+
+test("a row and its pane name the row's own forge, never the page's", async () => {
+  // A mixed page reads GitHub's words, but a merge request's "Open on" is GitLab. Every component handed a row names
+  // where it lives from that row's repository (changeNoun([repo]).site), never from the page's noun.
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile(new URL("../client/prs.tsx", import.meta.url), "utf8");
+  const parts = src.split(/\n(?=(?:export )?function )/);
+  const leaks = parts.filter(f => /^(?:export )?function \w+\([^)]*\brow\b/.test(f) && /inbox\.noun\.site/.test(f)).map(f => f.slice(0, 60));
+  assert.deepEqual(leaks, [], "a row component names its site by the page's noun");
 });
 
 test("a PR body's HTML reads as Markdown: images become images, other tags keep their words", () => {
@@ -206,8 +232,8 @@ test("the page's noun follows only the repositories it lists: GitLab reads merge
   assert.equal(pageNoun([GL]).site, "GitHub");
   // Widening the listed set is all the GitLab PR does: changeNoun already words it.
   const n = pageNoun([GL], ["github", "gitlab"]);
-  assert.deepEqual({ long: n.long, Many: n.Many, many: n.many, one: n.one, short: n.short, abbr: n.abbr, site: n.site },
-    { long: "Merge requests", Many: "Merge requests", many: "merge requests", one: "merge request", short: "MRs", abbr: "MR", site: "GitLab" });
+  assert.deepEqual({ Many: n.Many, many: n.many, one: n.one, short: n.short, shorts: n.shorts, site: n.site },
+    { Many: "Merge requests", many: "merge requests", one: "merge request", short: "MR", shorts: "MRs", site: "GitLab" });
   assert.equal(pageNoun([]).Many, "Pull requests", "before any read: GitHub's words");
   assert.equal(pageNoun(["example/app", GL], ["github", "gitlab"]).Many, "Pull requests", "mixed: GitHub's words");
   const agent = inboxForAgent({ prs: mrs, logins: ME, seen: {}, sections: { custom: [], prefs: {} }, customKeys: {}, at: NOW, error: null, waitUntil: NOW + H, outcomes: {} }, NOW);

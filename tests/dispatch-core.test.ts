@@ -190,3 +190,12 @@ test("D-P3-4: a workspace counts toward its team's project from what its record 
   const server = await readFile("index.server.ts", "utf8");
   assert.match(server, /learned: async \(\) => \{[\s\S]{0,600}learnedTeams\(\{[\s\S]{0,300}records: state\.workspaces\.map\(w => \[w\.id, workspaceRefs\(w\)/);
 });
+
+test("a pasted GitLab merge request is a plain link until GitLab checkout exists: no PR number, so no GitHub checkout", () => {
+  const s = parseSource("https://gitlab.acme.dev/platform/app/-/merge_requests/7");
+  assert.equal(s.kind, "link");
+  assert.equal(s.number, null, "a numbered source is checked out as a GitHub PR");
+  assert.equal(s.url, "https://gitlab.acme.dev/platform/app/-/merge_requests/7");
+  const gh = parseSource("https://github.com/example/app/pull/7");
+  assert.equal(gh.kind, "pr"); assert.equal(gh.number, 7);
+});
