@@ -419,7 +419,8 @@ export function dockTiles(s: { prs: SectionSummary; tasks: SectionSummary; resou
     : s.found ? [{ key: "resources", label: "Resources", icon: "Pin", count: null, words: `${s.found} found`, tone: "plain", muted: true }] : [];
   return [
     ...resources,
-    { key: "cards", label: "Cards", icon: "LayoutList", count: s.cards, words: null, tone: "plain", muted: false },
+    // Progress cards: a tile only once there is one (no "Cards 0" beside Needs you).
+    ...(s.cards ? [{ key: "cards", label: "Cards", icon: "LayoutList", count: s.cards, words: null, tone: "plain", muted: false } satisfies DockTile] : []),
     { key: "agents", label: "Agents", icon: "Bot", count: s.agents, words: null, tone: "plain", muted: false },
     { key: "prs", label: "PRs", icon: "GitPullRequest", count: s.prs.count, words: urgent(s.prs), tone: s.prs.tone, muted: false },
     { key: "tasks", label: "Tasks", icon: "ListChecks", count: s.tasks.count, words: urgent(s.tasks), tone: s.tasks.tone, muted: false },

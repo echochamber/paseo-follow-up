@@ -47,7 +47,7 @@ import { CHIP_SLOP_DOWN } from "../shared/row-chips";
 import { linkedQuestion } from "../shared/task-status";
 import { prTally, capRows, unsettledRows, showAllWords, dockTiles, dockRows, dockOneLine, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needWords, needsCount, needsEntries, needSubs, needsHeading, isUpdateRow, readerAsks, readerPlace, updateEntry, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
 import { ResizableSplit } from "./split";
-import { boardLayout, COLUMN_MIN, LEAD_MIN, PAIR_MIN, TILE_ROWS, type BoardTile } from "../shared/overview-board";
+import { BAND_CHIPS, boardLayout, COLUMN_MIN, LEAD_MIN, PAIR_MIN, TILE_ROWS, type BoardTile } from "../shared/overview-board";
 import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
 import { takeViewAt, useViewAt } from "./view-at";
@@ -55,11 +55,11 @@ import { tabLink, useColumnShowing, useReportColumnShowing, useTabPick, useTabSh
 import { NO_SUBAGENTS, subagentsOf, type AgentTreeNode, type InboxRow, type SubagentCounts } from "../shared/inbox";
 import type { InboxStore } from "./inbox-store";
 import type { Pr, Workspace } from "../shared/model";
-import { overviewWaits, queuedFix, shownTone, type PrWait, type QueuedFix } from "../shared/overview-waits";
+import { overviewPrRows, overviewWaits, queuedFix, shownTone, type PrWait, type QueuedFix } from "../shared/overview-waits";
 import { useAutoSendHold } from "./send-hold";
 import { mergedColor, withAlpha } from "./theme";
 import { activityPage } from "../shared/history";
-import type { ActivityTone } from "../shared/activity";
+import type { Activity as ActivityRow, ActivityTone } from "../shared/activity";
 /** A goal longer than this (or on several lines) folds to two lines with Read all on the Overview. */
 const GOAL_FOLD_CHARS = 140;
 import type { ViewPlace } from "./agent-card";
@@ -1285,6 +1285,7 @@ function DockBody(p: PanelProps) {
       </View>
     </View>
     {dockRows(tiles).map((line, i) => {
+      if (!line.length) return null; // No resources and no cards: no first row.
       // Icon 13, gap 5, padding 8 + 8, border 1 + 1.
       const one = dockOneLine(line.map(d => wordsW[d.key] ?? 0), rowW[i] ?? 0, { chrome: 36, gap: 6, compact });
       return <View key={i} onLayout={e => { const w = Math.floor(e.nativeEvent.layout.width); setRowW(r => r[i] === w ? r : Object.assign([...r], { [i]: w })); }} style={{ flexDirection: "row", gap: 6 }}>
@@ -1398,13 +1399,17 @@ function Board(p: BoardProps) {
   const beside = place === "panel";
   const asks = readerAsks(index.rows);
   const main = workspaceNow(w, rows, now).find(n => n.role === "main") ?? null;
-  const waits = overviewWaits(w, now, { hold });
+  const waits = overviewPrRows(w, now, { hold });
   const top = (s: IndexSection) => index.rows.filter(r => r.section === s && !r.depth).length;
-  const activity = useMemo(() => activityPage(w, { tab: "timeline", offset: 0, limit: 1 }).total, [w]);
+  // Say it once (invariant 343): a tile shows only what isn't on the board already. Activity leaves out an open ask (the
+  // card has it); Resources shows only when the band's chips can't hold them all (the phone's dock has Resources).
+  const askTitles = useMemo(() => new Set(asks.map(r => r.title)), [asks]);
+  const activity = useMemo(() => activityPage(w, { tab: "timeline", offset: 0, limit: 60 }).timeline.map(x => x.row).filter(r => !askTitles.has(r.text)), [w, askTitles]);
+  const pinned = res.pinned.filter(i => !finishedLink(i)).length;
   const layout = boardLayout({ width: bw, phone: compact || beside, needs: asks.length, agent: !!main,
     prs: w.prs.length ? Math.max(1, waits.length) : 0, tasks: index.all.filter(r => r.section === "tasks").length,
     agents: top("agents"), cards: cards.current.length + cards.earlier.length,
-    resources: res.pinned.length + res.found.length, activity });
+    resources: !compact && pinned > BAND_CHIPS ? pinned : 0, activity: activity.length });
   const gap = compact ? 12 : 16;
   // Fill the screen (invariant 343): on a desktop board every column reaches the fold, its tiles grow into what is
   // left, and the lists show the rows that fit. The room is the window's height under the columns' top edge.
@@ -1425,7 +1430,7 @@ function Board(p: BoardProps) {
       case "agents": return <ListTile p={p} section="agents" icon="Bot" fit={fit} />;
       case "resources": return <ListTile p={p} section="resources" icon="Pin" fit={fit} />;
       case "cards": return <ListTile p={p} section="cards" icon="LayoutList" fit={fit} />;
-      case "activity": return <ActivityTile p={p} fit={fit} />;
+      case "activity": return <ActivityTile p={p} rows={activity} fit={fit} />;
       case "card": {
         const newest = [...cards.current].sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))[0];
         return newest ? <View testID="follow-up-board-card" style={tileFrame(c, compact, true)}>
@@ -1434,9 +1439,9 @@ function Board(p: BoardProps) {
       }
     }
   };
-  // Needs you and the newest card keep their own height; every other tile grows into its column's room.
+  // Every tile keeps its own height (no empty frames); only the main agent's chat grows to the fold.
   const draw = (k: BoardTile) => <CardBoundary key={k} drop theme={theme} compact={compact} name={`board:${k}`} report={{ part: "section", section: k }}>
-    {fill && k !== "needs" && k !== "card" ? <View style={{ flexGrow: 1, minHeight: 0 }}>{tile(k)}</View> : tile(k)}
+    {fill && k === "agent" ? <View style={{ flexGrow: 1, minHeight: 0 }}>{tile(k)}</View> : tile(k)}
   </CardBoundary>;
   const [col0 = []] = layout.columns;
   const big: BoardTile[] = col0.filter(k => k === "needs" || k === "agent");
@@ -1538,7 +1543,7 @@ function BoardBand(p: BoardProps & { asks: number }) {
   // The spec first, then what was pinned, open ones only; the rest behind "N more" (the section's list) and "N found".
   const items = [...res.pinned.filter(i => !finishedLink(i))].sort((a, b) => Number(!!b.spec) - Number(!!a.spec));
   // One line of chips: the spec and a few pinned ones; the phone's dock already has Resources.
-  const CHIPS = compact ? 1 : 4;
+  const CHIPS = compact ? 1 : BAND_CHIPS;
   const chip = (key: string, label: string, glyph: string, onPress: () => void, o: { spec?: boolean; a11y?: string; muted?: boolean } = {}) => <Pressable key={key} accessibilityRole={o.a11y ? "button" : "link"} accessibilityLabel={o.a11y ?? `${o.spec ? "Spec: " : ""}${label}, opens it`} onPress={onPress}
     style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: "center", gap: 6, maxWidth: compact ? "100%" : 300, minHeight: compact ? 36 : 28, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1,
       borderColor: o.spec ? c.foregroundMuted : c.border, backgroundColor: s.pressed ? c.surface2 : (s as { hovered?: boolean }).hovered ? c.surface2 : o.muted ? "transparent" : c.surface1 })}>
@@ -1626,7 +1631,7 @@ function NeedsCard({ asks, p }: { asks: readonly Row[]; p: BoardProps }) {
 
 /** A tile's frame and content, measured for useFitRows: the frame grows into the column, the content keeps its height. */
 function FitFrame({ testID, theme, compact, fit, children }: { testID: string; theme: Theme; compact: boolean; fit: ReturnType<typeof useFitRows>; children: ReactNode }) {
-  return <View testID={testID} onLayout={fit.frame} style={[tileFrame(theme.colors, compact), { flexGrow: 1 }]}>
+  return <View testID={testID} onLayout={fit.frame} style={tileFrame(theme.colors, compact)}>
     <View onLayout={fit.content}>{children}</View>
   </View>;
 }
@@ -1708,12 +1713,11 @@ const ACTIVITY_INK = (c: Theme["colors"], tone: ActivityTone) => tone === "merge
  * What happened lately, newest first: the Activity log Follow-up already keeps for the workspace (activityPage over the
  * stored workspace; no new source, no read), as many rows as fit. Its whole log stays in the old view's Activity card.
  */
-function ActivityTile({ p, fit: reset }: { p: BoardProps; fit: string }) {
-  const { workspace: w, theme, compact, now } = p;
+function ActivityTile({ p, rows: all, fit: reset }: { p: BoardProps; rows: ActivityRow[]; fit: string }) {
+  const { theme, compact, now } = p;
   const c = theme.colors; const t = text(c, compact);
-  const total = useMemo(() => activityPage(w, { tab: "timeline", offset: 0, limit: 1 }).total, [w]);
-  const fit = useFitRows(TILE_ROWS.activity, total, reset);
-  const rows = useMemo(() => activityPage(w, { tab: "timeline", offset: 0, limit: fit.shown }).timeline.map(x => x.row), [w, fit.shown]);
+  const fit = useFitRows(TILE_ROWS.activity, all.length, reset);
+  const rows = all.slice(0, fit.shown);
   return <FitFrame testID="follow-up-board-activity" theme={theme} compact={compact} fit={fit}>
     <TileHead theme={theme} compact={compact} icon="History" color={c.foregroundMuted} title="Activity" meta={rows[0] ? ago(rows[0].at, now) : null} />
     <View onLayout={fit.rows}>

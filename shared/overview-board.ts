@@ -62,6 +62,9 @@ function weight(t: BoardTile, i: BoardInput): number {
   return 2 + Math.min(i[t], TILE_ROWS[t]);
 }
 
+/** The resource chips under the goal on a desktop board; past these, a Resources tile lists the rest (invariant 343). */
+export const BAND_CHIPS = 4;
+
 export function boardLayout(i: BoardInput): Board {
   const lead: BoardTile | null = i.needs > 0 ? "needs" : i.agent ? "agent" : null;
   // The newest card whole only where there is room for it beside everything else (four columns).

@@ -3886,11 +3886,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    anything needs the developer, with the main agent under it, else the main agent; columns grow with the reader's
    width (one on a phone and the side panel, then two, three and four), each tile into the shortest column so far,
    never an empty column. The rules the 2026-12-08 review added:
-   - **It fills the screen.** On a desktop every column reaches the fold (the window's height under the columns), its
-     tiles grow into the room, the lists show the rows that fit (`useFitRows`: every PR and task when there is room)
-     and the chat's steps grow to the fold; no fixed height. Needs you keeps its own height.
-   - **Never one tile beside empty space.** What exists is shown: Agents whenever there is an agent, the resources and
-     the activity from three columns up or whenever the board holds fewer than `SPARSE_TILES` tiles.
+   - **The chat fills the screen; nothing else stretches.** On a desktop the main agent's chat grows to the fold (the
+     window's height under the columns), its reply box at the bottom; no fixed height. Every other tile keeps its own
+     height: an empty bordered box reads broken, whitespace under a short column reads calm (2026-12-09 review).
+   - **Show what exists, once.** Agents whenever there is an agent; the activity from three columns up or whenever the
+     board holds fewer than `SPARSE_TILES` tiles, leaving out what the card already holds (an open ask); a Resources
+     tile only when the band's chips (`BAND_CHIPS`) can't hold every pinned resource. A sparse board looks small,
+     never padded with what is already on screen.
+   - **A count lists what it counts.** The PR tile's rows are every open PR (`overviewPrRows`): the waits, then the
+     approved ones ("approved · ready to merge"). The phone's dock has no "Cards 0": Cards, like Resources, shows once
+     there is one.
+   - **A card leads with why it is there.** A PR event's card ("Merge conflict to fix on #7307") shows the named PR's
+     facts (`prState`), never the newest PR's, and its chips lead with what is wrong (a failed check, a conflict).
    - **Say it once.** A page in the card never repeats its title: a brief's card carries its own kind and ask, so the
      reader adds only the walk above it.
    - **The card and the index are one thing.** The view holds the card's ask (`boardAsk`); the index marks that row
