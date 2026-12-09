@@ -91,6 +91,11 @@
 - **Dispatch from anywhere** is the Display field `new_shortcut`: `mod-shift-n`, `mod-shift-o` or `none`. Unset means the
   host's default: ⌘⇧N (Ctrl+Shift+N) in Paseo's desktop app, ⌘⇧O (Ctrl+Shift+O) in a browser tab, where Chrome keeps
   Ctrl/Cmd+Shift+N for a new incognito window. A pick wins everywhere. It opens Dispatch ([dispatch.md](dispatch.md#the-dialog)).
+- **On Paseo 0.20+** both keys are Paseo actions: Settings → Chats & display → Keyboard shows each key as Paseo's badge
+  and says to change it in Paseo's Settings → Shortcuts; a key set to None keeps the picker, since Paseo lists an
+  action there only once it has a key. The two Display fields stay (agents still set
+  them) and are each action's default key; a key changed in Paseo wins (AGENTS.md invariant 33,
+  `keys-are-paseo-actions-on-0-20`).
 - **Display fields** are read and written by agents through `display_settings` and `set_display`
   (`DISPLAY_TOOLS` in `server/agent-parity.ts`, PARITY key `settings.display`).
 - **View state is per device; settings are per host** (invariant 22, `view-state-is-per-device-settings-are-per-host`).

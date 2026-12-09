@@ -131,6 +131,8 @@ function paseoAtLeast(version, major, minor, patch = 0) {
   return a > major || (a === major && (b > minor || (b === minor && c >= patch)));
 }
 const paseo016 = paseoAtLeast(paseoVersion, 0, 16);
+/** Paseo 0.20+ registers Search and New from anywhere as Paseo actions (client/anywhere-actions.ts): Paseo draws their keys. */
+const PASEO_ACTIONS = paseoAtLeast(paseoVersion, 0, 20);
 /**
  * Another agent's note to a fixture agent, delivered the way the host delivers one (`fixtures-never-hand-write-a-paseo-envelope`).
  * Paseo 0.18.1+ marks the body itself from `sourceAgentId` (a trailing `<paseo-message kind="agent-message" …/>`) and
@@ -3918,7 +3920,8 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         await page.waitForTimeout(300);
         check(await focusedIs(page, "filter"), `${scheme}: the first press lands in the sidebar filter`);
         await page.keyboard.type(Q);
-        await view.getByText("Ctrl+Shift+K again: search all of Home", { exact: true }).waitFor({ timeout: 5000 });
+        // The key is its own chip (Paseo 0.20: Paseo's badge), then the words, so the line is matched by its words.
+        await view.getByText(/^(Ctrl\+Shift\+K )?again: search all of Home$/).first().waitFor({ timeout: 5000 });
         check(true, `${scheme}: the again line shows while the filter is focused`);
         page.keepFocus = true;
       });
@@ -6946,7 +6949,8 @@ async function shortcutShots({ shoot, seeded, call, out, billing }) {
   // Renders: the settings row, Home's search chip, the ⌘K row; light and dark.
   for (const mac of [false, true]) for (const theme of ["light", "dark"]) {
     const suffix = `${mac ? "mac-" : ""}${theme}`;
-    const label = mac ? "⌘⇧K" : "Ctrl+Shift+K";
+    // Paseo 0.20+ draws the key with its own badge, in Apple's modifier order on a Mac (⇧⌘K).
+    const label = mac ? (PASEO_ACTIONS ? "⇧⌘K" : "⌘⇧K") : "Ctrl+Shift+K";
     const options = mac ? { init: () => Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }) } : {};
     await shoot(`shortcut-settings-${suffix}`, DESKTOP, theme, async page => {
       await openSettingsAt(page, "display", DESKTOP);
@@ -6957,13 +6961,17 @@ async function shortcutShots({ shoot, seeded, call, out, billing }) {
     await shoot(`shortcut-home-${suffix}`, DESKTOP, theme, async page => { await openHome(page); await page.getByRole("textbox", { name: SEARCH }).first().waitFor();
       const chip = page.getByText(label, { exact: true }).filter({ visible: true }).first();
       await chip.waitFor();
-      const title = `${label} from anywhere · / on Home`;
+      // Paseo 0.20+: Search is a Paseo action whose key the developer can change, so the hover title says "The search
+      // key" (client/home-chrome.tsx ANY_KEY) and the chip is Paseo's own badge. Older Paseo names the key itself.
+      const title = `${PASEO_ACTIONS ? "The search key" : label} from anywhere · / on Home`;
       check(`${suffix}: Home hover title names both keys`, await page.getByTitle(title, { exact: true }).count() > 0);
+      // Paseo 0.20's badge is hidden from accessibility: the Dispatch button names the key it draws.
+      if (PASEO_ACTIONS) check(`${suffix}: Dispatch's accessible name names its key`, await page.getByRole("button", { name: new RegExp(`^${NEW_NAME} \\((Ctrl\\+Shift\\+O|⇧⌘O)\\)$`) }).count() > 0);
       await page.getByTitle(title, { exact: true }).first().hover(); page.keepPointer = true;
       return { x: 320, y: 0, width: 840, height: 220 }; }, options);
     await shoot(`shortcut-cmdk-${suffix}`, DESKTOP, theme, async page => {
       await openHome(page); await page.keyboard.press(mac ? "Meta+k" : "Control+k");
-      await page.keyboard.type("Follow-up: Search"); await page.getByText(`Follow-up: Search (${label})`, { exact: true }).first().waitFor();
+      await page.keyboard.type("Follow-up: Search"); await page.getByText(PASEO_ACTIONS ? "Follow-up: Search" : `Follow-up: Search (${label})`, { exact: true }).first().waitFor();
     }, options);
   }
   await fs.writeFile(join(out, "shortcut.json"), JSON.stringify(checks, null, 2));
