@@ -205,7 +205,8 @@ test("forge-refs: no display reference built as '#${…}' outside shared/forge.t
     const lines = (await readFile(join(root, file), "utf8")).split("\n");
     lines.forEach((line, i) => {
       const bare = line.replace(new RegExp(NOT_A_REF.source, "g"), "");
-      if (/#\$\{/.test(bare)) found.push(`${file}:${i + 1}`);
+      // A template's `#${…}` or JSX text's `#{…}` ("#{p.number}"): both draw "#" whatever the forge.
+      if (/#\$\{|#\{[\w.?!]*number\b/.test(bare)) found.push(`${file}:${i + 1}`);
     });
   }
   assert.deepEqual(found, [], "use refOf / prRef / fullRefOf (or prKeyOf for a key) from shared/forge.ts");
