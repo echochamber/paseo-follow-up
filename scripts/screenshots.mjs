@@ -52,7 +52,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-setup", "usage-stats"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-setup", "usage-stats", "prs-menu"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -4714,6 +4714,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("gitlab")) await gitlabShots({ shoot, call, seeded });
   if (only.includes("prs")) await prsShots({ shoot, call });
   if (only.includes("prs-keys")) await prsKeysShots({ shoot, call });
+  if (only.includes("prs-menu")) await prsMenuShots({ shoot, call });
   if (only.includes("prs-gitlab")) await prsGitlabShots({ shoot, call });
   if (only.includes("running-needs")) await runningNeedsShots({ shoot, call, seeded, home });
   if (only.includes("working-filter")) await workingFilterShots({ shoot, seeded });
@@ -12303,6 +12304,76 @@ async function prsKeysShots({ shoot, call }) {
   if (bad.length) fail(`prs-keys: ${JSON.stringify(bad)}`);
 }
 /**
+ * prs-menu (invariant 371, prs-row-menu): the Pull requests page's row menu at 1440, 2560 and 390, light and dark.
+ * Desktop: hover a row (its ⋯ shows), then right-click a mine row with section others (the menu opens with Open on
+ * GitHub, Copy link and the section's items); the pane on a PR in no workspace (Send to an agent in its actions row,
+ * Copy stack on a stack's rail). Phone: a long-press opens the menu as a sheet. Checks each, and no sideways scroll;
+ * writes prs-menu.json.
+ */
+async function prsMenuShots({ shoot, call }) {
+  const results = [];
+  const url = () => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?param.n=${Date.now()}`;
+  const visible = l => l.filter({ visible: true }).first();
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  const open = async (page, vp) => {
+    await page.setViewportSize(vp); await openHome(page); await page.goto(url());
+    await visible(page.getByText("Retry failed webhook deliveries with backoff")).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(600);
+  };
+  // The row to open the menu on: one of the developer's own with section others (No reviewers yet, Ready, Waiting).
+  const pick = page => page.evaluate(() => {
+    const rows = [...document.querySelectorAll("[data-pr-key]")].filter(el => el.getBoundingClientRect().width > 0);
+    const pref = ["noreviewers", "ready", "waiting"];
+    for (const sec of pref) { const r = rows.find(el => el.getAttribute("data-pr-section") === sec); if (r) return r.getAttribute("data-pr-key"); }
+    return rows[0]?.getAttribute("data-pr-key") ?? null;
+  });
+  const menuText = page => page.evaluate(() => [...document.querySelectorAll('[role="menu"]')].map(m => m.innerText).join("\n"));
+  const overflow = page => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  const BIG = { width: 2560, height: 1440 }; const MID = { width: 1440, height: 900 };
+  for (const theme of ["light", "dark"]) {
+    for (const [size, vp] of [["1440", MID], ["2560", BIG]]) {
+      await shoot(`prs-menu-row-${size}-${theme}`, vp, theme, async page => {
+        await open(page, vp);
+        const key = await pick(page);
+        const row = page.locator(`[data-pr-key="${key}"]`).first();
+        await row.hover(); await page.waitForTimeout(250);
+        const dots = await page.getByRole("button", { name: /^More for / }).filter({ visible: true }).count();
+        await row.click({ button: "right", position: { x: 260, y: 20 } });
+        await page.waitForTimeout(500);
+        const text = await menuText(page);
+        results.push({ shot: `prs-menu-row-${size}-${theme}`, key, dots, text, ok: dots >= 1 && /Open on GitHub/.test(text) && /Copy link/.test(text) && !(await overflow(page)) });
+      });
+      await shoot(`prs-menu-pane-${size}-${theme}`, vp, theme, async page => {
+        await open(page, vp);
+        // The fixture's stack of three (#2221 sits in its middle), so the rail and its Copy stack show beside Send to an agent.
+        const key = "example/app#2221";
+        await page.locator(`[data-pr-key="${key}"]`).first().click({ position: { x: 260, y: 20 } });
+        await visible(page.getByTestId("follow-up-pr-pane")).waitFor({ timeout: 30_000 });
+        await page.waitForTimeout(1200);
+        const pane = page.getByTestId("follow-up-pr-pane").first();
+        const send = await pane.getByRole("button", { name: /Send to an agent|Open workspace/ }).count();
+        const copy = await pane.getByRole("button", { name: "Copy stack" }).waitFor({ timeout: 10_000 }).then(() => pane.getByRole("button", { name: "Copy stack" }).count(), () => 0);
+        results.push({ shot: `prs-menu-pane-${size}-${theme}`, key, send, copy, ok: send >= 1 && copy >= 1 && !(await overflow(page)) });
+      });
+    }
+    await shoot(`prs-menu-phone-${theme}`, PHONE, theme, async page => {
+      await open(page, PHONE);
+      const key = await pick(page);
+      const target = page.locator(`[data-pr-key="${key}"]`).first();
+      await target.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+      const box = await target.boundingBox();
+      await page.mouse.move(box.x + 120, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up();
+      await page.waitForTimeout(700);
+      const text = await menuText(page);
+      results.push({ shot: `prs-menu-phone-${theme}`, key, text, ok: /Open on GitHub/.test(text) && /Copy link/.test(text) && !(await overflow(page)) });
+    });
+  }
+  await fs.writeFile(join(out, "prs-menu.json"), JSON.stringify(results, null, 2));
+  const bad = results.filter(r => !r.ok);
+  if (bad.length) fail(`prs-menu: ${JSON.stringify(bad)}`);
+}
+/**
  * who-merges (a-pr-you-cant-merge-never-asks-you): a PR in a repository the developer can only read reads "Maintainers
  * merge" in its workspace's Pull requests and its sheet says who it waits on, with no Merge; a merge row carries "Let the
  * agent merge in example/app". Desktop and phone, light and dark. Checks: no Merge offered for #290 anywhere on screen,
@@ -14796,7 +14867,7 @@ try {
   await fs.writeFile(join(root, "clock.cjs"), CLOCK_PRELOAD);
   await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") ? { _statsSearch: 1840 } : {}) }));
   if (only.includes("pr-stats-settings")) await seedPrStatsSettings(join(home, "plugin-data", "follow-up"));
-  if (only.includes("pr-stats") || only.includes("prs") || only.includes("prs-keys")) await seedPrStats(join(home, "plugin-data", "follow-up"));
+  if (only.includes("pr-stats") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu")) await seedPrStats(join(home, "plugin-data", "follow-up"));
   if (!variant || variant.gh) { await fs.writeFile(join(bin, "gh"), fakeGh(join(home, "gh-fixture.json"))); await fs.chmod(join(bin, "gh"), 0o700); }
   // Stand-ins Paseo finds on PATH (it only checks the binary resolves): never the host's real CLI, and they never run a model.
   for (const id of (variant?.providers ?? []).filter(p => p === "claude" || p === "codex")) { await fs.writeFile(join(bin, id), id === "codex" && variant.codexTrust ? codexHooksStandIn(variant.codexTrust) : `#!/bin/sh\ncase "$1" in --version|-v) echo "${id} 1.0.0 (stand-in)"; exit 0;; esac\nexec cat >/dev/null\n`); await fs.chmod(join(bin, id), 0o700); }
@@ -14809,7 +14880,7 @@ try {
   github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overview-v4") || only.includes("overseer-setup") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
-    ...(only.includes("prs") || only.includes("prs-keys") || only.includes("prs-gitlab") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+    ...(only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-gitlab") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.

@@ -480,6 +480,23 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   dialog, only while focus is on the page. S (or the header's keyboard icon) shows the keys sheet, which lists only
   the keys that work right now, from `PRS_KEYS`. Every key is plain; none is a combo Paseo binds (`PASEO_BOUND`) and
   none means something else on Home. On Home, P opens this page while it is on (`homeKey`, `HOME_KEYS`).
+- **Row menu** (invariant 371; `shared/pr-menu.ts`): a row's ⋯ (beside its action on desktop, drawn while the pointer
+  or focus is on the row), right-click, the menu key or ⇧F10, and a long-press on a phone open one list
+  (`prRowMenu`), drawn by Home's row menu (`RowMenu`, invariant 13). Every row has Open on GitHub (or GitLab), Copy link
+  and Send to an agent, or Open workspace instead when a tracked workspace owns the PR. Each section adds its others
+  from the design's table, never its own primary: Pick reviewers… on No reviewers yet, Auto-merge on No reviewers yet
+  (Turn off auto-merge while it is on, Ready to merge too; a ready PR merges instead, as `pr_batch` refuses), Mark as draft on Waiting on others. An action the forge can't
+  take (`FORGE_ACTIONS`) or Dispatch off leaves its item out. Auto-merge and Mark as draft run `follow.pr-batch`; Pick
+  reviewers… opens the pane with the reviewer picker (`ReviewerPicker`, Remember saves the list) and asks the picked
+  logins through `follow.pr-batch` `reviewers` (`pr_batch` takes the same). Each item's `ROW_ACTIONS` entry names its
+  tool (`runPrAction`, `client/row-actions.ts`).
+- **Send to an agent** (the menu and the pane's actions row, where a tracked PR shows Open workspace instead): opens
+  Dispatch's form with the PR's link as the source and "Fix review comments" (the developer's own) or "Review this PR"
+  (someone else's; "MR" on GitLab) in its note (`sendWords`, `NewRequest.note`). It starts nothing; the developer picks
+  the action there (docs/dispatch.md). Agents do the same with `pr_send_to_agent`: dispatch's dry run and confirm,
+  with the PR as the source and the same words unless they give a note.
+- **Copy stack** (the stack rail's copy icon): the stack as one `#N title` line per PR, head first as the rail draws
+  it (`stackLines`, `refOf`, so GitLab reads `!N`). It only copies text; agents read the stack from `pr_inbox`.
 - **Stats** is the page's header switch: PR statistics ([pr-stats.md](pr-stats.md)) under the same header
   (`?view=stats`). Every way to PR stats opens it there while the page is on, including Home's older `?view=stats`.
 - **Reads** (invariant 328): nothing before the page is first opened, every 60 s while it is on screen, never while it
