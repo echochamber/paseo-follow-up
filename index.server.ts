@@ -93,7 +93,7 @@ import { scopes } from "./server/scopes";
 import { TurnEnd, isTurnEndItem, turnEndDelivery, turnEndItemId } from "./server/turn-end";
 import { RepliedOpen, stillOpenAfterReply } from "./server/replied-open";
 import { ourSendCanceled } from "./shared/status";
-import { updateObligation } from "./server/obligations";
+import { updateObligation, waiveTask } from "./server/obligations";
 import { Inbox, INBOX_WRITE_MS, type GuardPause } from "./server/inbox";
 import { BriefTimeline } from "./server/brief-timeline";
 import { daemonDirectory, guardPath } from "./server/inbox-directory";
@@ -1400,6 +1400,20 @@ export default function contribute(server: PluginServerContext) {
       if (!o || o.revision !== expectedRevision || ["done", "waived", "working"].includes(o.status)) throw new Error("Task changed. Refresh it before saving the trigger.");
       if (w.batches.some(b => ["sending", "sent", "uncertain"].includes(b.state) && b.tasks.some(t => t.kind === "obligation" && t.target === o.id))) throw new Error("This task is assigned to the agent. Settle its batch before changing the trigger.");
       updateObligation(w, { id: o.id, title: o.title, status: o.status, evidence: o.evidence, afterPrs, trigger, enable_follow_up: !!trigger });
+      changed(w); return w;
+    });
+    void engine.nudge(result.id); return result;
+  });
+  // a-developer-can-retire-one-task (#633): one task waived, the rest untouched; the nudge only re-reads, nothing is sent for it.
+  handle(rpc.waiveTaskRpc, async ({ workspaceId, obligationId, expectedRevision, reason }, context) => {
+    // An agent's confirmed waive_task is the agent's; a click in the app is the developer's (shared/actor.ts).
+    const by = actorBy(actorOf(context));
+    await requireReady();
+    const result = await store.mutate(state => {
+      const w = findWorkspace(state, workspaceId);
+      if (!w.enable_tracking || w.archived) throw new Error("Follow-up isn't following this workspace. Turn it back on in Follow-up settings, under Workspace exceptions.");
+      waiveTask(w, { obligationId, expectedRevision, reason, by });
+      syncTaskQuestions(w, Date.now());
       changed(w); return w;
     });
     void engine.nudge(result.id); return result;

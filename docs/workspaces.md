@@ -637,6 +637,14 @@ answer nothing, and nothing changes. A harness on an older host can render the w
   idle main agent takes the pending repair with it when `sendDecision` would send it but for its settle window (and the
   idle-agent wait, since the answer resumes the agent anyway); never the Done check, a hold, Auto off, an open message
   or unread PRs. One turn instead of two.
+- **A task message rechecks its task** (`a-task-message-rechecks-its-task`, invariant 349). A repair (`resolveRepair`)
+  and a scheduled task's time trigger (the `scheduled` channel) read their tasks again when they go, after their last
+  wait (the Paseo read, the agent's running turn): a task marked Not needed, done, waived, moved or removed meanwhile
+  cancels the message with why (`closedTaskReason`, `CLOSED_TASK` in `shared/finished.ts`), and a repair re-checks its
+  tasks' eligibility on that fresh read before its text is built. A resend is checked too: an `uncertain` send whose
+  arrival check confirms it never arrived asks its channel's `beforeResend` (both channels) before the stored text goes
+  again, and a closed task cancels it there. An agent's confirmed `waive_task` records the agent (`waivedBy`
+  `agent:<id>`), so the reason says an agent marked it.
 - **No Paseo call on the reply.** Send on a message, Retry, a Q or card answer, an Overseer forward and a report handed
   to an agent reply once the item is saved. What needs fresh state (the agent idle, tasks still due, the recovery
   agent made) runs in the sender; a refusal lands on the batch (`refusal`, "didn't send: …").
