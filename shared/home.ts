@@ -351,6 +351,15 @@ export function hiddenChips(boxes: readonly ({ x: number; y: number; width: numb
   return out;
 }
 
+/**
+ * The chips' boxes against their rail's, from live client rects (the web's `getBoundingClientRect`). A chip's onLayout
+ * fires only when its size changes, so a chip pushed out of a narrow rail kept its old x once the rail widened and
+ * stayed in "+N" beside free room (2026-12-09 rowchips: "#188 ✗ 1" folded beside ~100 px). Null: not mounted.
+ */
+export function boxesWithin(wrap: { left: number; top: number; width: number }, chips: readonly ({ left: number; top: number; width: number } | null)[]): ({ x: number; y: number; width: number } | null)[] {
+  return chips.map(b => b ? { x: b.left - wrap.left, y: b.top - wrap.top, width: b.width } : null);
+}
+
 /** One trailing chip on a desktop row: a semantic badge or the PR chip. */
 export type RailChip = { kind: "badge"; badge: Badge } | { kind: "pr"; pr: PrChip };
 const TONE_RANK: Record<BadgeTone, number> = { danger: 0, warning: 1, success: 2, merged: 2, muted: 3 };

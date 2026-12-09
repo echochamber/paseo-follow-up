@@ -3884,7 +3884,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    squeeze, so a chip that just fit dropped. The hold is the chip's drawn width (its label as drawn, "#142 +1"), and
    on the web it caps at the room the row leaves beside its title's floor, word, mark and "+N" (`holdsCss`): the time
    outranks a red chip, so a row too narrow for both still folds it (2026-12-09 rowchips at list 320: a fixed floor
-   pushed a "+2" onto its time). Guarded by `tests/red-chip-never-folds.test.ts` and `tests/row-chips.test.ts`.
+   pushed a "+2" onto its time). On the web the rail folds by where its chips are now (`boxesWithin`, read at every
+   refit): a chip's onLayout fires only on a size change, so a chip once out of a narrow rail kept its old x and stayed
+   in "+N" beside free room. Guarded by `tests/red-chip-never-folds.test.ts` and `tests/row-chips.test.ts`.
 
 ## Bugs
 

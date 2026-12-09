@@ -22,7 +22,7 @@ test("the desktop row draws its chips through one rail, never loose beside the l
 
 test("the line shrinks first (to its floor), the rail's hidden second line drops chips whole, in priority order", async () => {
   const rail = block(await src(), "function ChipRail(");
-  for (const rule of [/flexGrow: 1, flexShrink: 10000, flexBasis: railKeeps\(s\)/, /minWidth: \(typeof held === "string" \? `min\(\$\{held\}, 100%\)` : held\)/, /height: 20/, /overflow: "hidden"/, /flexWrap: "wrap"/, /hiddenChips\(/]) assert.match(rail, rule);
+  for (const rule of [/flexGrow: 1, flexShrink: 10000, flexBasis: railKeeps\(s\)/, /minWidth: \(held && Platform\.OS === "web" \? `min\(\$\{holds\}px, 100%\)` : held\)/, /height: 20/, /overflow: "hidden"/, /flexWrap: "wrap"/, /hiddenChips\(/]) assert.match(rail, rule);
   assert.match(rail, /railChips\(s\)/, "the rail draws railChips' order: the last to fit drops first");
 });
 
