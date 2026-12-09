@@ -40,7 +40,8 @@ test("the phone row draws its chips through metaChips, never s.pr on its own", (
   const src = readFileSync(new URL("../client/home-list.tsx", import.meta.url), "utf8");
   const row = src.slice(src.indexOf("const Row = memo("));
   const phone = row.slice(row.indexOf("{touch ? <View"), row.indexOf(": dense ? <View"));
-  assert.match(phone, /metaChips\(rail, "touch"\)/);
+  assert.match(phone, /metaChips\(rail, dense \? "dense" : "touch"\)/, "a compact sidebar row (dense and touch) keeps the PR alone");
+  assert.doesNotMatch(phone, /metaChips\(rail, "touch"\)/, "the phone branch never picks the touch list without checking dense");
   assert.doesNotMatch(phone, /PrSummaryText/, "the phone's PR comes from the same list as its badges");
   const meta = src.slice(src.indexOf("function MetaLine("), src.indexOf("\n}", src.indexOf("function MetaLine(")));
   assert.match(meta, /kind === "badge"/, "the meta line draws badges");
