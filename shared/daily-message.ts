@@ -6,6 +6,7 @@
 // Its title is the date and what's in it ("Tue, Dec 8 · 2 asks from Slack, ACME-311 raised to Urgent"), built in code,
 // never a concept name: no "Morning brief", no "daily message" on screen.
 import { z } from "zod";
+import { prKeyOf, prUrl, refOf } from "./forge";
 import { dayLine, type BriefMeetingInput, type DayLine } from "./daily-brief";
 import { zoned } from "./linear-queue";
 import type { SinceLine } from "./brief-since";
@@ -105,7 +106,7 @@ const issueLine = (l: SinceLine): MessageLine => ({ id: `linear:${l.id}`, icon: 
 export function sinceLines(input: Pick<MessageInput, "linear" | "merged" | "reviews" | "cleared">): MessageLine[] {
   const out: MessageLine[] = input.linear.map(issueLine);
   if (input.merged.length) {
-    const named = input.merged.slice(0, 2).map(p => `#${p.number} ${p.title}`).join(" and ");
+    const named = input.merged.slice(0, 2).map(p => `${refOf(p.repo, p.number)} ${p.title}`).join(" and ");
     const more = input.merged.length > 2 ? ` and ${input.merged.length - 2} more` : "";
     out.push({ id: "merged", icon: "GitMerge", warn: false, title: `${named}${more} merged`, meta: [...new Set(input.merged.map(p => p.repo))].join(", "), open: input.merged.length === 1 && input.merged[0].url ? { kind: "url", url: input.merged[0].url } : null });
   }
@@ -121,7 +122,7 @@ export function sinceLines(input: Pick<MessageInput, "linear" | "merged" | "revi
 export function mainTasks(needs: readonly Workstream[], others: readonly Workstream[], nobody: readonly NobodyNeed[], reviews: readonly ReviewAsk[]): MainTask[] {
   const out: MainTask[] = [];
   for (const n of nobody) out.push({ id: `issue:${n.key}`, title: `${n.key} ${n.title}`, why: n.raisedTo === 1 ? "Urgent · nobody's on it" : n.raisedTo === 2 ? "High · nobody's on it" : "Nobody's on it", open: { kind: "issue", key: n.key, url: n.url } });
-  for (const r of reviews) out.push({ id: `review:${r.repo}#${r.number}`, title: `Review #${r.number} ${r.title}`, why: [r.author ? `${r.author} asked you` : "Asked of you", r.repo].join(" · "), open: { kind: "url", url: r.url ?? `https://github.com/${r.repo}/pull/${r.number}` } });
+  for (const r of reviews) out.push({ id: `review:${prKeyOf(r.repo, r.number)}`, title: `Review ${refOf(r.repo, r.number)} ${r.title}`, why: [r.author ? `${r.author} asked you` : "Asked of you", r.repo].join(" · "), open: { kind: "url", url: r.url ?? prUrl(r.repo, r.number) } });
   const seen = new Set(needs.map(w => w.workspaceId ?? w.key));
   for (const w of others) {
     if (w.group !== "running" && w.group !== "waiting") continue;
