@@ -11807,12 +11807,29 @@ function prsDetailReply(number) {
     ? `Webhook deliveries that fail now retry with backoff: 1 min, 5 min, then every 30 min for a day.\n\n## What changes\n\n- A failed delivery goes to the retry queue instead of the dead-letter table.\n- The delivery log shows each attempt and its status.\n- \`WEBHOOK_RETRY_MAX\` caps the attempts (default 12).\n\n![Delivery log with retries](https://github.com/user-attachments/assets/${id})\n\n## Testing\n\nRan the suite and replayed 40 failed deliveries from staging.`
     : `A short change. See the commits for details.`;
   const html = number === 2210 ? `<p>…</p><img src="https://private-user-images.githubusercontent.com/1/${id}.png?jwt=fixture-signed" alt="Delivery log with retries">` : "<p>A short change.</p>";
-  return { data: { repository: { pullRequest: { body, bodyHTML: html, headRefOid: `7d1e${number}a`, reviewThreads: prsThreads(number) } } } };
+  const files = PRS_FILES.get(number) ?? [];
+  return { data: { repository: { pullRequest: { body, bodyHTML: html, headRefOid: `7d1e${number}a`, reviewThreads: prsThreads(number),
+    files: { totalCount: files.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: files.map(([path, changeType, additions, deletions]) => ({ path, changeType, additions, deletions })) } } } } };
 }
 /**
  * prs only: the pane's review threads (invariant 329), kept in memory so a reply or resolve from a shot shows in the
  * next read. #2201 (kai-dev's own, returned with changes) has two open threads from Dana and one resolved.
  */
+/**
+ * prs only: the pane's changed files (invariant 331). #2201 has 14 (+310 −96, its row's numbers); its patches come from
+ * the REST files page (prsHandle), and an image and a renamed file have none, as GitHub sends them.
+ */
+const PRS_FILES = new Map([[2201, [
+  ["src/audit/writer.ts", "MODIFIED", 96, 35], ["src/audit/queue.ts", "ADDED", 88, 0], ["src/audit/flush.ts", "MODIFIED", 34, 12],
+  ["src/audit/index.ts", "MODIFIED", 6, 2], ["src/http/middleware/audit.ts", "MODIFIED", 18, 25], ["src/http/routes/admin.ts", "MODIFIED", 4, 9],
+  ["src/config/defaults.ts", "MODIFIED", 3, 1], ["docs/audit.md", "MODIFIED", 22, 4], ["test/audit/writer.test.ts", "ADDED", 31, 0],
+  ["test/audit/queue.test.ts", "ADDED", 6, 0], ["test/http/audit.test.ts", "MODIFIED", 2, 3], ["src/audit/legacy-sink.ts", "DELETED", 0, 5],
+  ["src/audit/README.md", "RENAMED", 0, 0], ["docs/img/audit-flow.png", "ADDED", 0, 0],
+]]]);
+const PRS_PATCHES = {
+  "src/audit/writer.ts": "@@ -12,18 +12,24 @@ import { AuditQueue } from \"./queue\";\n export class AuditWriter {\n-  constructor(private readonly db: Db) {}\n+  private dropped = 0;\n+  constructor(private readonly db: Db, private readonly queue = new AuditQueue()) {}\n \n   /** Called on every request. */\n   write(entry: AuditEntry) {\n-    return this.db.insert(\"audit_log\", entry);\n+    // Off the request path: the queue flushes in the background.\n+    if (!this.queue.push(entry)) this.dropped++;\n   }\n \n+  /** Entries the full queue turned away since the last flush. */\n+  takeDropped() {\n+    const n = this.dropped;\n+    this.dropped = 0;\n+    return n;\n+  }\n+\n   async close() {\n-    await this.db.flush();\n+    await this.queue.drain((batch) => this.db.insertMany(\"audit_log\", batch));\n   }\n }",
+  "src/audit/queue.ts": "@@ -0,0 +1,12 @@\n+export class AuditQueue {\n+  private items: AuditEntry[] = [];\n+  constructor(private readonly max = 10_000) {}\n+  push(entry: AuditEntry) {\n+    if (this.items.length >= this.max) return false;\n+    this.items.push(entry);\n+    return true;\n+  }\n+  async drain(write: (batch: AuditEntry[]) => Promise<void>) {\n+    const batch = this.items.splice(0);\n+    if (batch.length) await write(batch);\n+  }\n+}",
+};
 const PRS_THREADS = new Map();
 function prsThreadList(number) {
   if (!PRS_THREADS.has(number)) {
@@ -11849,6 +11866,10 @@ function prsThreadWrite(query, variables) {
 }
 /** The fake GitHub's handle for prs: the page's search and its descriptions; everything else falls through to the fixture gh. */
 function prsHandle({ path, body }) {
+  // A file's patch: the REST files page (invariant 331).
+  const files = /^repos\/example\/app\/pulls\/(\d+)\/files\?/.exec(path ?? "");
+  if (files) return { status: 200, body: (PRS_FILES.get(Number(files[1])) ?? []).map(([filename, , additions, deletions]) => ({
+    filename, additions, deletions, ...(filename.endsWith(".png") || filename.endsWith("README.md") ? {} : { patch: PRS_PATCHES[filename] ?? `@@ -1,3 +1,3 @@\n context\n-${filename} before\n+${filename} after` }) })) };
   if (path !== "graphql" || typeof body?.query !== "string") return undefined;
   if (/\bopen: search\(/.test(body.query)) return { status: 200, body: prsSearchReply() };
   if (/\bbodyHTML\b/.test(body.query)) return { status: 200, body: prsDetailReply(Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1])) };
@@ -11937,6 +11958,16 @@ async function prsShots({ shoot, call }) {
       await field.evaluate(el => el.scrollIntoView({ block: "center" }));
       await page.waitForTimeout(500);
       await check(page, `prs-reply-${size}-${theme}`);
+    });
+    // The pane's files (invariant 331): the anchor line's Files jumps there, and the first file opens its patch.
+    await shoot(`prs-files-${size}-${theme}`, vp, theme, async page => {
+      await threadsOpen(page);
+      await visible(page.getByRole("link", { name: /^Files, 14/ })).click();
+      await page.waitForTimeout(700);
+      await visible(page.getByRole("button", { name: /^src\/audit\/writer\.ts, modified/ })).click();
+      await visible(page.getByTestId("follow-up-pr-patch")).waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(600);
+      await check(page, `prs-files-${size}-${theme}`);
     });
     await shoot(`prs-select-${size}-${theme}`, vp, theme, async page => {
       await open(page, vp, {}, "Retry failed webhook deliveries with backoff");

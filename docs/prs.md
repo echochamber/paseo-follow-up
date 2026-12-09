@@ -452,6 +452,16 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   writes nothing. Agents read the same threads in `pr_detail` and act with `pr_reply` and `pr_resolve`, planned first
   (`follow.pr-thread-plan`); an agent's reply or resolve is refused where the repository's Review comments setting is
   Fix only or Off (invariant 245), while the developer's own click always runs.
+- **Files** (invariant 331): under the conversation, the PR's changed files with what changed and their +/−, read in
+  the same request as the description (`files(first: 100)`, still 1 point measured). A file opens its patch in place:
+  `follow.pr-patch` reads the REST files page that holds it (`repos/<repo>/pulls/<n>/files`, 100 a page, the list's
+  order) once for the PR's head, so every other file on that page opens without a read; nothing is read for a path
+  the read didn't list. Patches draw as lines with their numbers (`patchGutter`: on desktop two gutters, old | new, as a unified diff reads; on a phone one gutter of new numbers, a removed line showing its old number dimmed), wrapped (nothing scrolls sideways; a continuation hangs under the line's own indent, `hangingIndent`, tabs to the next 4-column stop, at most 40 columns, 16 on a phone; drawn from the line's own whitespace, so a copy gives the patch line as written; the phone app's text can't size that box, so there a line wraps from the code's edge), the first 400
+  and then "N more lines · Open on GitHub"; a file GitHub shows no patch for (binary, too large) says so. Past 100
+  files, Show more files reads the next page (`follow.pr-detail` with `filesAfter`). No line comments yet. A line
+  under the head, held at the pane's top while it scrolls, reads Description · Conversation N · Files N and jumps to
+  each. Agents read the files in `pr_detail` (`files_after` pages them) and one file's patch with `pr_patch`
+  (clipped at 20,000 characters).
 - **Stats** is the page's header switch: PR statistics ([pr-stats.md](pr-stats.md)) under the same header
   (`?view=stats`). Every way to PR stats opens it there while the page is on, including Home's older `?view=stats`.
 - **Reads** (invariant 328): nothing before the page is first opened, every 60 s while it is on screen, never while it

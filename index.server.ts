@@ -1577,7 +1577,8 @@ export default function contribute(server: PluginServerContext) {
   }));
   handle(rpc.prInboxRpc, async ({ fresh, wait }) => { await requireReady(); return (await prInbox()).read({ fresh, wait }); });
   handle(rpc.prInboxBadgeRpc, async () => { await requireReady(); return (await prInbox()).badge(); });
-  handle(rpc.prDetailRpc, async ({ key, after }) => { await requireReady(); const p = await prInbox(); return after ? { key, body: "", images: {}, ...await p.threadsPage(key, after) } : p.detail(key); });
+  handle(rpc.prDetailRpc, async ({ key, after, filesAfter }) => { await requireReady(); const p = await prInbox(); return after ? { key, body: "", images: {}, ...await p.threadsPage(key, after) } : filesAfter ? { key, body: "", images: {}, ...await p.filesPage(key, filesAfter) } : p.detail(key); });
+  handle(rpc.prPatchRpc, async ({ key, path }) => { await requireReady(); return (await prInbox()).patch(key, path); });
   handle(rpc.prThreadPlanRpc, async ({ key, thread, action, body }, context) => { await requireReady(); return (await prInbox()).threadPlan(key, thread, action, body, actorOf(context)); });
   handle(rpc.prThreadRpc, async ({ key, thread, action, body }, context) => { await requireReady(); return { thread: await (await prInbox()).threadAct(key, thread, action, body, actorOf(context)) }; });
   handle(rpc.prImageRpc, async ({ url }) => (await prInbox()).image(url));

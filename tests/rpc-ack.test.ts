@@ -47,6 +47,7 @@ const EXEMPT: Record<string, string> = {
   "follow.request-reviewers": "Requests reviewers on GitHub; with Remember on, the list is saved before the request.",
   "follow.reviewer-suggestions": "Suggestions are the repository's collaborators, from GitHub; read-only.",
   "follow.pr-detail": "Opening a PR's pane reads its description from GitHub once per head and caches it; read-only.",
+  "follow.pr-patch": "Opening a changed file in a PR's pane reads its patch from GitHub once per head and caches it; read-only.",
   "follow.pr-workflow": "Settings → PR workflow resolves each repository's workflow (Graphite or GitHub); read-only.",
   "follow.set-pr-workflow": "Saves the setting, then re-resolves the workflow for the view it returns.",
   // Rename title with AI: the dialog shows "Suggesting a name…" and Try again, and the rename is Paseo's own title.

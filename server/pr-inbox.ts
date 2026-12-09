@@ -7,8 +7,8 @@ import { sniffImageType, MAX_IMAGE_BYTES } from "../shared/images";
 import { changeNoun, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
 import type { Pr } from "../shared/model";
 import {
-  BATCH_ACTIONS, EMPTY_SECTIONS, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, prSectionsSchema, threadRefusal, threadWhere,
-  type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type ReviewThread, type ThreadAction, type ThreadPlan,
+  BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, prSectionsSchema, threadRefusal, threadWhere,
+  type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type PrFile, type PrPatch, type ReviewThread, type ThreadAction, type ThreadPlan,
 } from "../shared/pr-inbox";
 import type { ReviewComments } from "../shared/pr-workflow";
 import type { Actor } from "../shared/actor";
@@ -24,7 +24,8 @@ import type { InboxAction } from "./pr-actions";
 
 type Node = Record<string, any>;
 export type AccountApi = { accounts(): Promise<string[]>; graphqlAs?(account: string | null, query: string, variables: Record<string, unknown>): Promise<Node> };
-export type RepoApi = { graphql(repo: string, query: string, variables: Record<string, string>): Promise<Node> };
+/** `rest` reads a REST path (a patch page, invariant 331); the real one is server/github-api.ts's. */
+export type RepoApi = { graphql(repo: string, query: string, variables: Record<string, string>): Promise<Node>; rest?(repo: string, path: string): Promise<unknown> };
 
 /** A fresh read while the page is open: the engine's settled-PR cadence. */
 export const OPEN_MS = 60_000;
@@ -54,12 +55,14 @@ const PR_FIELDS = `
 const KEY_FIELDS = "nodes { ... on PullRequest { number repository { nameWithOwner } } }";
 
 /**
- * A PR's description, its rendered HTML (signed image links) and the first page of review threads, in one request
- * (invariant 329). The number is written into the query, never a variable: `RepoApi.graphql` sends every variable
- * as a string (`gh api -f`, and the REST client the same values), and GitHub refuses "631" for an `Int!`.
+ * A PR's description, its rendered HTML (signed image links), the first page of review threads (invariant 329) and
+ * the first page of changed files (invariant 331), in one request: still 1 point. The number is written into the
+ * query, never a variable: `RepoApi.graphql` sends every variable as a string (`gh api -f`, and the REST client the
+ * same values), and GitHub refuses "631" for an `Int!`.
  */
 export const detailQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { body bodyHTML headRefOid
-  reviewThreads(first: ${THREADS_PAGE}) { ${THREAD_FIELDS} } } } }`;
+  reviewThreads(first: ${THREADS_PAGE}) { ${THREAD_FIELDS} }
+  files(first: ${FILES_PAGE}) { ${FILE_FIELDS} } } } }`;
 
 /** The one request: open PRs, merged ones since `since`, the review-requested keys and each custom section's keys. */
 export function searchQuery(customs: readonly { id: string; filter: string }[]): string {
@@ -178,6 +181,8 @@ export class PrInbox {
   private outcomes = new Map<string, Outcome>();
   /** The pane's reads, kept per head and per the list's update time (a new comment moves it), and updated by a write. */
   private details = new Map<string, { head: string; updatedAt: number; at: number; value: PrDetail }>();
+  /** Patches read when a file opens, by REST page, kept for the head they were read at (invariant 331). */
+  private patches = new Map<string, { head: string; pages: Map<number, Map<string, string | null>> }>();
   private seenStore: WriteBehind<Record<string, number>> | null = null;
   private seenValue: Record<string, number> | null = null;
   private sectionsValue: PrSections | null = null;
@@ -347,7 +352,7 @@ export class PrInbox {
     const pr = reply?.data?.repository?.pullRequest;
     if (!pr) throw new Error(`${changeNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
     const threads = threadsOf(pr.reviewThreads);
-    const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...threads };
+    const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...threads, ...filesOf(pr.files) };
     this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value });
     if (this.details.size > 50) this.details.delete(this.details.keys().next().value!);
     return value;
@@ -362,6 +367,53 @@ export class PrInbox {
     const kept = this.details.get(key);
     if (kept) kept.value = { ...kept.value, threads: [...kept.value.threads.filter(t => !page.threads.some(n => n.id === t.id)), ...page.threads], threadsCursor: page.threadsCursor };
     return page;
+  }
+  /** The next page of a PR's changed files, on ask only (the pane's "Show more files", pr_detail's files_after). */
+  async filesPage(key: string, after: string): Promise<Pick<PrDetail, "files" | "filesTotal" | "filesCursor">> {
+    const ref = this.githubRef(key);
+    const reply = await this.d.repoApi.graphql(ref.repo, filesQuery(ref.number), { ...ref.vars, filesAfter: after });
+    const pr = reply?.data?.repository?.pullRequest;
+    if (!pr) throw new Error(`${changeNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
+    const page = filesOf(pr.files);
+    const kept = this.details.get(key);
+    if (kept) kept.value = { ...kept.value, files: [...kept.value.files.filter(f => !page.files.some(n => n.path === f.path)), ...page.files], filesCursor: page.filesCursor };
+    return page;
+  }
+  /**
+   * One changed file's patch, read when the file opens (invariant 331, `pr-files-ride-the-description-read`): the REST
+   * files page that holds it (100 files a page, the same order as the list), read once for the PR's head and kept, so
+   * every other file on that page opens without a read. Only a file the PR's read listed; nothing is read otherwise.
+   */
+  async patch(key: string, path: string): Promise<PrPatch> {
+    const ref = this.githubRef(key);
+    let d = this.details.get(key)?.value ?? await this.detail(key);
+    let index = d.files.findIndex(f => f.path === path);
+    for (let pages = 0; index < 0 && d.filesCursor && pages < 30; pages++) {
+      await this.filesPage(key, d.filesCursor);
+      d = this.details.get(key)!.value; index = d.files.findIndex(f => f.path === path);
+    }
+    const noun = changeNoun([ref.repo]);
+    if (index < 0) throw new Error(`That file isn't in ${refOf(ref.repo, ref.number)} any more. Read the ${noun.short} again.`);
+    if (!this.d.repoApi.rest) throw new Error(`${noun.site} patches can't be read here.`);
+    const head = this.details.get(key)!.head;
+    let kept = this.patches.get(key);
+    if (!kept || kept.head !== head) { kept = { head, pages: new Map() }; this.patches.set(key, kept); if (this.patches.size > 20) this.patches.delete(this.patches.keys().next().value!); }
+    const last = Math.max(1, Math.ceil(Math.max(d.filesTotal, d.files.length) / FILES_PAGE));
+    const first = Math.floor(index / FILES_PAGE) + 1;
+    // The page the list order puts it on first; GitHub's REST order is the same, so the others are a fallback.
+    for (const page of [first, ...Array.from({ length: Math.min(last, 30) }, (_, i) => i + 1).filter(p => p !== first)]) {
+      let got = kept.pages.get(page);
+      if (!got) {
+        const rows = await this.d.repoApi.rest(ref.repo, `repos/${ref.repo}/pulls/${ref.number}/files?per_page=${FILES_PAGE}&page=${page}`);
+        got = new Map((Array.isArray(rows) ? rows : []).filter((r: Node) => r && typeof r.filename === "string").map((r: Node) => [String(r.filename), typeof r.patch === "string" ? r.patch : null] as const));
+        kept.pages.set(page, got);
+      }
+      if (got.has(path)) {
+        const patch = got.get(path) ?? null;
+        return { key, path, patch, why: patch === null ? `${noun.site} shows no patch for this file (binary, or too large to show). Open it on ${noun.site}.` : null };
+      }
+    }
+    throw new Error(`${noun.site} didn't return ${path} for ${refOf(ref.repo, ref.number)}. Read the ${noun.short} again.`);
   }
   private githubRef(key: string) {
     const ref = parsePrKey(key);
@@ -455,8 +507,11 @@ export class PrInbox {
 }
 
 
+const FILE_FIELDS = "totalCount pageInfo { hasNextPage endCursor } nodes { path additions deletions changeType }";
 const THREAD_FIELDS = `totalCount pageInfo { hasNextPage endCursor } nodes { id isResolved isOutdated path line viewerCanReply viewerCanResolve viewerCanUnresolve
       comments(first: ${THREAD_COMMENTS}) { totalCount nodes { id body createdAt url author { login ... on User { name } } } } }`;
+const filesQuery = (number: number) => `query($owner: String!, $name: String!, $filesAfter: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) {
+  files(first: ${FILES_PAGE}, after: $filesAfter) { ${FILE_FIELDS} } } } }`;
 const threadsQuery = (number: number) => `query($owner: String!, $name: String!, $after: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) {
   reviewThreads(first: ${THREADS_PAGE}, after: $after) { ${THREAD_FIELDS} } } } }`;
 const COMMENT_FIELDS = "id body createdAt url author { login ... on User { name } }";
@@ -480,6 +535,16 @@ export function threadsOf(conn: Node | undefined): Pick<PrDetail, "threads" | "t
     };
   });
   return { threads, threadsTotal: Number(conn?.totalCount) || threads.length, threadsCursor: conn?.pageInfo?.hasNextPage ? String(conn.pageInfo.endCursor ?? "") || null : null };
+}
+
+/** GitHub's changeType as the pane's word (DELETED reads "removed", as REST says it). */
+const CHANGE: Record<string, PrFile["change"]> = { ADDED: "added", MODIFIED: "modified", DELETED: "removed", RENAMED: "renamed", COPIED: "copied", CHANGED: "changed" };
+/** One page of changed files as the pane's. */
+export function filesOf(conn: Node | undefined): Pick<PrDetail, "files" | "filesTotal" | "filesCursor"> {
+  const files: PrFile[] = (conn?.nodes ?? []).filter((n: Node) => n && typeof n.path === "string").map((n: Node) => ({
+    path: n.path, change: CHANGE[String(n.changeType)] ?? (FILE_CHANGES.includes(n.changeType) ? n.changeType : "changed"), additions: Number(n.additions) || 0, deletions: Number(n.deletions) || 0,
+  }));
+  return { files, filesTotal: Number(conn?.totalCount) || files.length, filesCursor: conn?.pageInfo?.hasNextPage ? String(conn.pageInfo.endCursor ?? "") || null : null };
 }
 
 /** A page PR as the Pr record PrActions reads fresh (observe fills its snapshot). */

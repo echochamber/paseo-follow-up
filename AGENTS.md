@@ -3975,6 +3975,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    when it is read as that agent) and runs on confirm. An agent never replies or resolves where the repository's Review
    comments setting is Fix only or Off (invariant 245); the developer's own click always runs. Guarded by
    `tests/pr-threads.test.ts`.
+331. **A PR's files ride its description's read; a patch is read when its file opens**
+   (`pr-files-ride-the-description-read`, `pr-files-patches-read-on-open`). The pane's changed files (the first 100:
+   path, what changed, +/−) come in the description's one GraphQL request (`detailQuery`, `server/pr-inbox.ts`): 1 point
+   measured, the same as without them, so opening a PR still costs what it did. No patch rides it. A file's patch is
+   read only when that file opens (`follow.pr-patch`, `pr_patch`): the REST files page that holds it (100 files a
+   page, the list's order), once for the PR's head, so the other files on that page open without a read; a new head
+   reads again. Nothing is read for a path the PR's read didn't list. Past 100 files, the next page is read only on ask
+   (`follow.pr-detail` with `filesAfter`, `pr_detail`'s `files_after`). Guarded by `tests/pr-files.test.ts`.
 
 334. **One forge module** (`one-forge-module`, `gitlab-host-check-is-lazy`). What a repository and a PR key look like,
    and where a PR lives, is one module, `shared/forge.ts`: GitHub's `owner/name` and GitLab's `host/group/…/project`
