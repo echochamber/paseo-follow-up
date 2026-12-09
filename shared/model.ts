@@ -23,7 +23,7 @@ import { artifactSchema, specSchema } from "./spec";
 import { CARD_LIMITS } from "./cards";
 import { storedMilestoneSchema } from "./now";
 import type { ListPr, ListWorkspace } from "./list";
-import { repoSchema } from "./forge";
+import { repoSchema, fullRefOf } from "./forge";
 
 /** Why a main-agent turn ended canceled (shared/status.ts cancelCause). */
 export const CANCEL_CAUSES = ["stop", "replaced", "compaction", "reload", "closed"] as const;
@@ -406,7 +406,7 @@ export function completionGate(w: ListWorkspace, now = Date.now()): CompletionGa
   const unconfirmed: string[] = [];
   const add = (owner: BlockerOwner, text: string, contrary?: true) => blockers.push(contrary ? { owner, text, contrary } : { owner, text });
   for (const pr of w.prs) {
-    const ref = `${pr.repo}#${pr.number}`;
+    const ref = fullRefOf(pr.repo, pr.number);
     // Merged or closed is permanent: a later observation failure can't undo it.
     if (pr.snapshot?.complete && settled(pr)) {
       const deploy = deployState(pr, now);

@@ -71,7 +71,7 @@ import { answerLine, askingNow, questionLine, unreadAnswer } from "../shared/you
 import { HEADLINE_ICON, HEADLINE_WORD } from "../shared/headline";
 import { CardBoundary, orLogged } from "./card-boundary";
 import { CONTEXT_MAX, CONTEXT_MIN, MEASURE_PX, QUESTION_ROW_MAX, READER_CARD_MAX, READER_TEXT_MAX, WIDE_FORM_MAX } from "../shared/question-layout";
-import { changeNoun, prRef } from "../shared/forge";
+import { changeNoun, prRef, refOf } from "../shared/forge";
 /** A reader page's title line: a question's title spans its text and answers columns, never the context column. */
 const HEAD_MAX = MEASURE_PX + 28 + WIDE_FORM_MAX;
 
@@ -506,8 +506,8 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
     for (const s of stackRows(w.prs, x => shownTone(x, w, now))) {
       if (s.kind === "lone") {
         const p = s.pr; const tone = shownTone(p, w, now); const st = prWord(compactPrStatus(p).label);
-        out.push({ key: `pr:${p.key}`, section: "prs", icon: tone === "merged" ? "GitMerge" : tone === "draft" ? "GitPullRequestDraft" : "GitPullRequest", color: toneColor(c, tone), title: p.snapshot?.title ?? `#${p.number}`,
-          meta: st, metaColor: tone === "danger" || tone === "warning" || tone === "approved" ? toneColor(c, tone) : undefined, a11y: `#${p.number} ${p.snapshot?.title ?? ""}, ${st}`, open: { kind: "pr", key: p.key }, ...(finishedPr(p) ? { settled: true } : {}) });
+        out.push({ key: `pr:${p.key}`, section: "prs", icon: tone === "merged" ? "GitMerge" : tone === "draft" ? "GitPullRequestDraft" : "GitPullRequest", color: toneColor(c, tone), title: p.snapshot?.title ?? `${refOf(p.repo, p.number)}`,
+          meta: st, metaColor: tone === "danger" || tone === "warning" || tone === "approved" ? toneColor(c, tone) : undefined, a11y: `${refOf(p.repo, p.number)} ${p.snapshot?.title ?? ""}, ${st}`, open: { kind: "pr", key: p.key }, ...(finishedPr(p) ? { settled: true } : {}) });
       } else {
         const tone = s.worst;
         out.push({ key: `stack:${s.stack}`, section: "prs", icon: "Layers", color: toneColor(c, tone), title: s.stack, meta: s.words, metaColor: tone === "danger" || tone === "warning" ? toneColor(c, tone) : undefined,
@@ -779,7 +779,7 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       } else if (n.kind === "merge" || n.kind === "reviewers") {
         body = <>{head(n.kind === "merge" ? "GitMerge" : "Users", n.kind === "merge" ? readable(c.statusSuccess, c) : c.statusWarning, n.title, n.detail)}{briefWords}
           <PrDetail workspace={w} prKey={n.prKey} intent={n.kind === "merge" ? "merge" : "reviewers"} theme={theme} compact={compact} browserReady={browserReady} />
-          {reply(w.mainAgentId, `#${n.number}`)}</>;
+          {reply(w.mainAgentId, `${prRef(n.prKey)}`)}</>;
       } else if (n.kind === "send") {
         // The index row's glyph and colour (needLook): one ask wears one icon in the row and the reader.
         const l = needLook({ kind: "item", item: n });
@@ -914,7 +914,7 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       const long = goal.length > GOAL_FOLD_CHARS || goal.includes("\n");
       const milestone = w.milestones?.[w.mainAgentId]?.now?.trim() || null;
       const work = main?.work?.text && main.work.text !== "Main agent" && main.work.text !== milestone ? lowerLead(main.work.text) : null;
-      const prRow = (x: PrWait, inGroup = false) => <Pressable key={x.key} accessibilityRole="button" accessibilityLabel={`#${x.number} ${x.title}, ${x.words}`} onPress={() => onPick({ kind: "pr", key: x.key })}
+      const prRow = (x: PrWait, inGroup = false) => <Pressable key={x.key} accessibilityRole="button" accessibilityLabel={`${prRef(x.key)} ${x.title}, ${x.words}`} onPress={() => onPick({ kind: "pr", key: x.key })}
         style={{ flexDirection: "row", gap: 10, paddingVertical: compact ? 8 : 4, paddingLeft: inGroup ? 24 : 0 }}>
         <View style={{ paddingTop: 2 }}><Icon name="GitPullRequest" size={14} color={toneColor(c, x.tone)} /></View>
         <Text style={[t.body, { flex: 1 }]}><Text style={{ color: x.tone === "danger" ? c.statusDanger : c.foreground }}>#{x.number}</Text>{inGroup && x.title ? <Text style={{ color: c.foregroundMuted }}> <RichText plain style={{ color: c.foregroundMuted }}>{x.title}</RichText></Text> : <Text style={{ color: x.tone === "danger" ? c.statusDanger : c.foreground }}> <RichText plain style={{ color: x.tone === "danger" ? c.statusDanger : c.foreground }}>{x.words}</RichText></Text>}</Text>
@@ -1009,7 +1009,7 @@ function StackLadder({ w, prs, now, theme, compact, onPick, fix }: { w: Workspac
       const words = queuedWords(mine);
       const queued = words && fix && mine.some(x => !x.sent && x.batch === fix.batchId) ? `${words} · ${fix.why}` : words;
       const checks = s?.state === "OPEN" ? checksLine(p) : null;
-      return <Pressable key={p.key} accessibilityRole="button" accessibilityLabel={`#${p.number} ${s?.title ?? ""}, ${st.label}`} onPress={() => onPick({ kind: "pr", key: p.key })}
+      return <Pressable key={p.key} accessibilityRole="button" accessibilityLabel={`${refOf(p.repo, p.number)} ${s?.title ?? ""}, ${st.label}`} onPress={() => onPick({ kind: "pr", key: p.key })}
         style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", gap: 12, paddingRight: 8, borderRadius: 6, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
         {/* The stack line: a dot per PR on one rule, base at the top of the list. */}
         <View style={{ width: 16, alignItems: "center" }}>
@@ -1019,7 +1019,7 @@ function StackLadder({ w, prs, now, theme, compact, onPick, fix }: { w: Workspac
         </View>
         <View style={{ flex: 1, minWidth: 0, paddingVertical: 6, gap: 2 }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-            <RichText plain numberOfLines={1} style={[t.label, { flex: 1, minWidth: 0 }]}>{s?.title ?? `#${p.number}`}</RichText>
+            <RichText plain numberOfLines={1} style={[t.label, { flex: 1, minWidth: 0 }]}>{s?.title ?? `${refOf(p.repo, p.number)}`}</RichText>
             <Text style={[t.meta, { flexShrink: 0, color: tone === "danger" || tone === "warning" ? toneColor(c, tone) : c.foregroundMuted }]}>#{p.number} · {prWord(st.label)}</Text>
           </View>
           {!!checks && <Text numberOfLines={2} style={t.small}>{checks}</Text>}
@@ -1203,8 +1203,8 @@ function expandRows(rows: Row[], w: Workspace, theme: Theme, open: readonly stri
     return [head, ...stackOrder(w.prs.filter(x => x.stack === st)).map((x): Row => {
       const tone = shownTone(x, w, now); const word = prWord(compactPrStatus(x).label);
       return { key: `pr:${x.key}`, section: "prs", icon: tone === "merged" ? "GitMerge" : tone === "draft" ? "GitPullRequestDraft" : "GitPullRequest", color: toneColor(c, tone), depth: 1,
-        title: x.snapshot?.title ?? `#${x.number}`, meta: `#${x.number} · ${word}`, metaColor: tone === "danger" || tone === "warning" || tone === "approved" ? toneColor(c, tone) : undefined,
-        a11y: `#${x.number} ${x.snapshot?.title ?? ""}, ${word}`, open: { kind: "pr", key: x.key } };
+        title: x.snapshot?.title ?? `${prRef(x.key)}`, meta: `${prRef(x.key)} · ${word}`, metaColor: tone === "danger" || tone === "warning" || tone === "approved" ? toneColor(c, tone) : undefined,
+        a11y: `${prRef(x.key)} ${x.snapshot?.title ?? ""}, ${word}`, open: { kind: "pr", key: x.key } };
     })];
   });
 }
@@ -1269,7 +1269,7 @@ function NothingNeedsYou(p: PanelProps) {
   const running = index.rows.filter(r => r.section === "agents" && r.open.kind === "agent" && !r.depth && r.icon === SPIN);
   const waiting = w.prs.filter(x => shownTone(x, w, index.now) === "pending").map((x): Row => {
     const word = prWord(compactPrStatus(x).label);
-    return { key: `pr:${x.key}`, section: "prs", icon: "GitPullRequest", color: toneColor(c, "pending"), title: x.snapshot?.title ?? `#${x.number}`, meta: word, a11y: `#${x.number} ${x.snapshot?.title ?? ""}, ${word}`, open: { kind: "pr", key: x.key } };
+    return { key: `pr:${x.key}`, section: "prs", icon: "GitPullRequest", color: toneColor(c, "pending"), title: x.snapshot?.title ?? `${prRef(x.key)}`, meta: word, a11y: `${prRef(x.key)} ${x.snapshot?.title ?? ""}, ${word}`, open: { kind: "pr", key: x.key } };
   });
   const moving = quietRows(running, waiting);
   const line = moving.length ? "Nothing needs you" : lastActivityWords(index.lastAt, index.now);

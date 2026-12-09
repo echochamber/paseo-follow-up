@@ -10,6 +10,7 @@ import { prStatsFeed, prStatsRpc } from "../shared/contracts";
 import { PERIODS, type Period } from "../shared/pr-stats";
 import { COLUMNS, columnMax, DEFAULT_SORT, durationWords, isSortKey, medianCell, PERIOD_LABELS, personLine, personWords, rangeWords, sortPeople, syncLine, teamFacts, type Person, type SortKey } from "../shared/pr-stats-page";
 import type { PrStatsOutput } from "../shared/pr-stats-settings";
+import { refOf } from "../shared/forge";
 import { Button, errorText, IconButton, PrLinkButton, space, text, useNow, type Theme } from "./kit";
 import { PrStatsSettings } from "./pr-stats-settings";
 import { Pressable, Text } from "./text";
@@ -339,23 +340,24 @@ export function PersonView({ theme, compact, out, login }: { theme: Theme; compa
     {!d && <ActivityIndicator color={c.foregroundMuted} style={{ alignSelf: "flex-start" }} />}
     {d && <>
       <Text style={t.section}>{`Opened by ${login}`}</Text>
-      {d.prs.length ? <PagedRows items={d.prs} {...fold} noun="PRs" row={p => <PrLine key={p.number} theme={theme} compact={compact} number={p.number} url={p.url} title={p.title}
+      {d.prs.length ? <PagedRows items={d.prs} {...fold} noun="PRs" row={p => <PrLine key={p.number} theme={theme} compact={compact} repo={out.repo ?? ""} number={p.number} url={p.url} title={p.title}
         line={p.waiting ? `waiting ${p.wait === null ? "" : durationWords(p.wait)} for a first review` : [p.wait === null ? "no review yet" : `first review ${durationWords(p.wait)}${p.firstResponder ? ` by ${p.firstResponder}` : ""}`, p.merged ? "merged" : p.state === "C" ? "closed" : "open", p.size].join(" · ")} />} />
         : <Text style={t.meta}>None in this period.</Text>}
       <Text style={t.section}>{`Reviews by ${login}`}</Text>
-      {d.reviewed.length ? <PagedRows items={d.reviewed} {...fold} noun="reviews" row={r => <PrLine key={`r${r.number}`} theme={theme} compact={compact} number={r.number} url={r.url} title={r.title} line={`${r.author ? `by ${r.author} · ` : ""}${new Date(r.at * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: out.timeZone })}`} />} />
+      {d.reviewed.length ? <PagedRows items={d.reviewed} {...fold} noun="reviews" row={r => <PrLine key={`r${r.number}`} theme={theme} compact={compact} repo={out.repo ?? ""} number={r.number} url={r.url} title={r.title} line={`${r.author ? `by ${r.author} · ` : ""}${new Date(r.at * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: out.timeZone })}`} />} />
         : <Text style={t.meta}>None in this period.</Text>}
     </>}
   </View>;
 }
 
-function PrLine({ theme, compact, number, url, title, line }: { theme: Theme; compact: boolean; number: number; url: string; title: string; line: string }) {
+function PrLine({ theme, compact, repo, number, url, title, line }: { theme: Theme; compact: boolean; repo: string; number: number; url: string; title: string; line: string }) {
+  const ref = refOf(repo, number);
   const c = theme.colors; const t = text(c, compact);
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.border }}>
     <View style={{ flex: 1, gap: 2 }}>
-      <Text numberOfLines={compact ? 2 : 1} style={t.body}><Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{`#${number} `}</Text>{title}</Text>
+      <Text numberOfLines={compact ? 2 : 1} style={t.body}><Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{`${ref} `}</Text>{title}</Text>
       <Text style={t.meta}>{line}</Text>
     </View>
-    <PrLinkButton theme={theme} compact={compact} link={{ url, number, label: `Open #${number} ${title}` }} />
+    <PrLinkButton theme={theme} compact={compact} link={{ url, number, ref, label: `Open ${ref} ${title}` }} />
   </View>;
 }

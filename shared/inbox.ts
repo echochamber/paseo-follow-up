@@ -2,7 +2,7 @@ import { z } from "zod";
 import { briefAsks, briefSchema, cardHoldsRow, BRIEF_KINDS, BRIEF_SOURCES, BRIEF_STATES, reviewersBriefPr, reviewersBriefWithdrawn } from "./brief";
 export { reviewersBriefPr, reviewersBriefWithdrawn };
 import { agentMergesKey, developerMerges } from "./pr-workflow";
-import { numberOfKey, parsePrKey } from "./forge";
+import { numberOfKey, parsePrKey, refOf, prRef } from "./forge";
 
 /**
  * The "Needs you" inbox: one flag per root agent that only the developer clears, by signing it off or
@@ -569,7 +569,7 @@ export function resolveUntil(until: string, now: Date, timeZone?: string | null)
 export function wakeShort(until: string | null | undefined, now: number): string {
   if (!until) return "";
   if (until === "next-event") return "next event";
-  if (until.startsWith("pr:")) return `#${numberOfKey(until)} merges`;
+  if (until.startsWith("pr:")) return `${prRef(until)} merges`;
   const at = Date.parse(until);
   if (!Number.isFinite(at)) return "";
   const m = Math.ceil((at - now) / 60_000);
@@ -588,7 +588,7 @@ export function backLabel(until: string, now: number): string {
 
 export function wakeLabel(snooze: Snooze, now: number): string {
   if (snooze.until === "next-event") return "next event";
-  if (snooze.until.startsWith("pr:")) return `when #${numberOfKey(snooze.until)} merges`;
+  if (snooze.until.startsWith("pr:")) return `when ${prRef(snooze.until)} merges`;
   const at = new Date(snooze.until);
   if (!Number.isFinite(at.getTime())) return "";
   const sameDay = new Date(now).toDateString() === at.toDateString();
@@ -739,7 +739,7 @@ export function prEndEvent(pr: { key: string; repo: string; number: number; agen
   const s = pr.snapshot;
   if (!s?.complete || (s.state !== "MERGED" && s.state !== "CLOSED")) return null;
   const merged = s.state === "MERGED";
-  return { type: "pr_closed", dedupeKey: `${pr.key}:${s.state}`, detail: `#${pr.number} ${merged ? "merged" : "closed"}`, prKey: pr.key, merged, ...(s.title ? { title: s.title } : {}), ...(merged && !developerMerges(pr) ? { quiet: true } : {}) };
+  return { type: "pr_closed", dedupeKey: `${pr.key}:${s.state}`, detail: `${refOf(pr.repo, pr.number)} ${merged ? "merged" : "closed"}`, prKey: pr.key, merged, ...(s.title ? { title: s.title } : {}), ...(merged && !developerMerges(pr) ? { quiet: true } : {}) };
 }
 
 /**

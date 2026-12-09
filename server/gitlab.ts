@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import type { Pr, Snapshot } from "../shared/model";
 import { cadence, dueForRead, GITLAB_RESERVE, paceKey, paceLimited, paceNow, paceRoom, paceTake, type ServerRate, PACE_PAUSE_MAX_MS, PACE_PAUSE_MS, type Budget } from "../shared/poll";
 import { cacheAge } from "../shared/cache-age";
-import { gitlabMrApi, gitlabParts, gitlabProjectApi, repoUrl } from "../shared/forge";
+import { gitlabMrApi, gitlabParts, gitlabProjectApi, repoUrl, prKeyOf } from "../shared/forge";
 import { GITLAB_USER } from "../shared/reviewers";
 import { GITLAB_NO_PIPELINE } from "../shared/pr-actions";
 import { GithubWriteError, ReviewRequestError, type Observation } from "./github";
@@ -320,7 +320,7 @@ export class Gitlab {
     if (o.enable) {
       // GitLab merges at once when nothing is left to wait for, so When ready needs a running pipeline: read it fresh first.
       // Under the host's reserve, a read REFRESH_REUSE_MS old or newer stands (gitlab-actions-spare-the-reserve).
-      const key = `${pr.repo}#${pr.number}`, last = this.last.get(key)?.snapshot;
+      const key = prKeyOf(pr.repo, pr.number), last = this.last.get(key)?.snapshot;
       if (last && this.underReserve(gitlabParts(pr.repo).host) && this.recent({ key })) {
         this.stats.spared++;
         if (!(last.checksRunning || last.checksPending)) throw new GithubWriteError(GITLAB_NO_PIPELINE, false);

@@ -5,7 +5,7 @@ import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { agentMergesKey } from "./pr-workflow";
 import { reviewersAsk } from "./reviewers";
 import { ANSWER_PREFIX, OTHER_LABEL, answerLabel, answerTitle, isOther, type Question } from "./questions";
-import { numberOfKey } from "./forge";
+import { numberOfKey, refOf, prRef } from "./forge";
 
 /**
  * The brief: "what you need to do", appended as one card at the end of an agent's timeline when it needs
@@ -279,7 +279,7 @@ export function pickBrief(s: BriefSources): BriefContent {
     const pr = a.kind === "done" ? null : subjectPr(s, a.kind, a.links);
     const facts = (pr?.facts ?? []).slice(0, 3);
     const moves: BriefMove[] = a.kind === "done" ? []
-      : a.kind === "review" && pr ? [...(pr.mergeable ? [move("merge", `Squash & merge #${pr.number}`, { prKey: pr.key })] : []), ...(pr.url ? [move("open_pr", "Open PR", { url: pr.url, prKey: pr.key })] : [])]
+      : a.kind === "review" && pr ? [...(pr.mergeable ? [move("merge", `Squash & merge ${prRef(pr.key)}`, { prKey: pr.key })] : []), ...(pr.url ? [move("open_pr", "Open PR", { url: pr.url, prKey: pr.key })] : [])]
       // An Action is something the developer does elsewhere; Done tells the agent in one tap ("Done: <ask>").
       : a.kind === "action" ? [move("done", "Done"), ...openPr(pr)]
       // A decision or question about a PR still opens it in one click (a-row-that-names-a-pr-opens-it-in-one-click).
@@ -291,7 +291,7 @@ export function pickBrief(s: BriefSources): BriefContent {
     const r = s.reviewers;
     const named = r.names.length ? r.names.join(" and ") : null;
     return { ...base, source: "followup", kind: "reviewers", slim: false,
-      ask: line(reviewersAsk(r.number, r.names, `#${r.number} has no reviewers yet`)),
+      ask: line(reviewersAsk(prRef(r.prKey), r.names, `${prRef(r.prKey)} has no reviewers yet`)),
       ...(() => { const facts = (s.pr?.key === r.prKey ? s.pr.facts : []).slice(0, 3); return { facts, factsPr: facts.length ? r.prKey : null }; })(),
       // With nobody set, Add reviewers opens the picker; it never asks anyone without a click.
       moves: [move("add_reviewers", "Add reviewers", { prKey: r.prKey }), ...(r.url ? [move("open_pr", "Open PR", { url: r.url, prKey: r.prKey })] : [])],

@@ -5,6 +5,7 @@ import type { NeedItem } from "./attention";
 import { FINISH_ASK, FINISH_WORD } from "./status";
 import { briefAsks, briefCardShown, reviewersBriefPr, type BriefKind } from "./brief";
 import { age, displayReason, reasonRank, type InboxRow, type Reason, type ReasonEntry } from "./inbox";
+import { refOf, prRef } from "./forge";
 
 /**
  * One precedence for "what does this agent need from you", shared by the composer pill, the brief card's
@@ -141,7 +142,7 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
   // whom Follow-up suggests, else the PR's title (a-headline-says-only-what-is-new).
   if (key === "reviewers") {
     const label = `${HEADLINE_WORD.reviewers} ${top.detail}`.trim();
-    const item = items.find((i): i is Extract<NeedItem, { kind: "reviewers" }> => i.kind === "reviewers" && `#${i.number}` === top.detail);
+    const item = items.find((i): i is Extract<NeedItem, { kind: "reviewers" }> => i.kind === "reviewers" && `${prRef(i.prKey)}` === top.detail);
     // Without the workspace's items (the inbox list), Follow-up's own reviewers brief names whom it suggests.
     // An agent's own ask in other words stays its ask.
     const asks = !!brief && briefAsks(brief, row);
@@ -225,9 +226,10 @@ const PERSON_WHAT: Record<string, string> = { conflict: "the conflicts on", chec
  */
 function personLine(top: Extract<NeedItem, { kind: "person" }>): string {
   const kind = top.taskKey.slice(0, top.taskKey.indexOf(":"));
-  const number = /#(\d+)$/.exec(top.taskKey)?.[1];
+  const target = top.taskKey.slice(top.taskKey.indexOf(":") + 1);
+  const ref = /#\d+$/.test(target) ? prRef(target) : null;
   const what = PERSON_WHAT[kind];
-  if (what && number) return top.part ? `Part of ${what} #${number}` : `${what[0].toUpperCase()}${what.slice(1)} #${number}`;
+  if (what && ref) return top.part ? `Part of ${what} ${ref}` : `${what[0].toUpperCase()}${what.slice(1)} ${ref}`;
   return top.title.replace(/:? waits on (a person|its reviewer)(, not the agent)?$/, "");
 }
 
@@ -262,8 +264,8 @@ export function workspaceHeadline(items: NeedItem[]): Headline | null {
     case "finish": return { key: "finish", label: FINISH_WORD, line: FINISH_ASK[0].toUpperCase() + FINISH_ASK.slice(1), source: "workspace" };
     case "send": return { key: "repairs", label: sendButton(top.what), line: top.title, source: "workspace" };
     // a-headline-says-only-what-is-new: the label names the PR, so the line is the PR's title or whom to ask.
-    case "merge": return { key: "merge", label: `Merge #${top.number}`, line: top.detail || top.title, source: "workspace" };
-    case "reviewers": return { key: "reviewers", label: `Add reviewers #${top.number}`, line: reviewersLine(top), source: "workspace" };
+    case "merge": return { key: "merge", label: `Merge ${prRef(top.prKey)}`, line: top.detail || top.title, source: "workspace" };
+    case "reviewers": return { key: "reviewers", label: `Add reviewers ${prRef(top.prKey)}`, line: reviewersLine(top), source: "workspace" };
   }
 }
 
@@ -289,7 +291,7 @@ export function echoedItems(items: readonly NeedItem[], headline: Pick<Headline,
   const brief = row?.brief?.state === "open" ? row.brief : null;
   const briefPr = brief ? reviewersBriefPr(brief) : null;
   const names = (i: Extract<NeedItem, { kind: "reviewers" }>) => briefPr ? briefPr === i.prKey
-    : new RegExp(`#${i.number}(?!\\d)`).test(`${headline.label} ${headline.line}`);
+    : new RegExp(`${prRef(i.prKey)}(?!\\d)`).test(`${headline.label} ${headline.line}`);
   return new Set(items.filter(i => (!!said && n(i.title) === said) || (headline.key === "reviewers" && i.kind === "reviewers" && names(i))).map(i => i.key));
 }
 

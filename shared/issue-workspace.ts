@@ -1,3 +1,4 @@
+import { prKeyOf } from "./forge";
 /**
  * Which workspace already has an issue (invariant a-taken-issue-is-not-a-suggestion): one predicate for every surface
  * that offers to start work from an issue (New's list and its preselection, the dispatch preview and tool, Needs you's
@@ -73,7 +74,7 @@ export const holderOf = <T>(map: ReadonlyMap<string, T>, key: string | null | un
  */
 export function githubIssueKeysIn(repo: string | null | undefined, branch: string | null | undefined): string[] {
   const m = repo && branch ? /(?:^|\/)issue-(\d+)(?![0-9])/.exec(branch) : null;
-  return m ? [issueKey(`${repo}#${Number(m[1])}`)] : [];
+  return m ? [issueKey(prKeyOf(repo!, Number(m[1])))] : [];
 }
 
 /**

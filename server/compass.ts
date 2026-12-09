@@ -16,7 +16,7 @@ import {
   DOC_FILE, READER_MISSING, docBlocks, fileDocId, priorityStrength, ruleUntil, shortHash, syncRuleNotes, trackerRef, type Readers, type Role, type RuleItem,
   type CompassChange, type CompassFile, type CompassItem, type CompassNote, type CompassSettings, type CompassSource, type Place, type PlaceIndex, type RankCompassNote, type RefuseCode,
 } from "../shared/compass";
-import { githubRepoQuery } from "../shared/forge";
+import { githubRepoQuery, prKeyOf } from "../shared/forge";
 
 export class CompassStore extends JsonFileStore<CompassFile> {
   constructor(directory: string) {
@@ -473,7 +473,7 @@ export class Compass {
       const raw = await this.d.github.rest(ref.repo, `repos/${ref.repo}/issues?state=open&per_page=50&${q}`);
       const list = (Array.isArray(raw) ? raw : []) as { number?: unknown; title?: unknown; html_url?: unknown; updated_at?: unknown; pull_request?: unknown; milestone?: { due_on?: unknown } | null }[];
       items = list.filter(i => !i.pull_request && typeof i.number === "number" && typeof i.title === "string").map(i => {
-        const key = `${ref.repo}#${i.number}`;
+        const key = prKeyOf(ref.repo, i.number as number);
         const due = typeof i.milestone?.due_on === "string" ? i.milestone.due_on.slice(0, 10) : null;
         return {
           ref: key, key, title: i.title as string, kind: "issue" as const, link: typeof i.html_url === "string" ? i.html_url : null, at: typeof i.updated_at === "string" ? i.updated_at : new Date(now).toISOString(),

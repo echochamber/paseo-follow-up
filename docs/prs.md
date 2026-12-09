@@ -114,6 +114,11 @@ merge request on GitLab (never Graphite, `viaGraphite`). Tests use `tests/fixtur
 
 ### Acting on GitLab merge requests
 
+Every surface writes a GitLab merge request as `!49` (on GitLab `#49` is an issue) and a GitHub PR as `#49`: the
+reference comes from shared/forge.ts (`refOf`, `prRef`, `fullRefOf`; invariant 346, `forge-refs`), never a
+hand-built `#${…}`. Counts say "MR" when every change counted is on GitLab ("Merge 2 MRs", "0 of 2 MRs merged",
+`changeNoun(...).short`), else "PR"; a bare `!49` in text links a tracked merge request.
+
 Invariant 336 (`gitlab-writes-go-through-glab`). A GitLab merge request ships the way GitHub mode does: the forge
 merges it, with no Graphite between (`forgeMerges` in `shared/pr-actions.ts`, true for `prWorkflow` github and
 gitlab; `forgeName` says which in every sentence). So merge readiness is GitLab's own verdict through the same

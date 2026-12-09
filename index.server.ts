@@ -185,7 +185,7 @@ import { ARCHIVED_NEEDS_YOU_NOTE, paseoShowsLive } from "./shared/reopen";
 import { ImageStore, readAttachmentImage } from "./server/image-store";
 import type { ImageRef, ImageUpload } from "./shared/images";
 import { imageSupport, trustHarnessImageProviders } from "./server/image-support";
-import { forgeOf, prOfUrl, repoOfKey } from "./shared/forge";
+import { forgeOf, prOfUrl, repoOfKey, prKeyOf } from "./shared/forge";
 
 /** Agent calls that only the main agent makes: one of these from a successor means the handover is in use. */
 const MAIN_WORK = new Set(["follow.sync", "follow.register-pr", "follow.obligation", "follow.done", "follow.acknowledge", "follow.exclude-stack", "follow.ask-question", "follow.record-answer", "follow.withdraw-question", "follow.needs-you"]);
@@ -1127,11 +1127,11 @@ export default function contribute(server: PluginServerContext) {
     const workspaceId = await callerWorkspaceId(agentId, paseo);
     const result = await store.mutate(state => {
       const w = agentWorkspace(state, agentId, "write", workspaceId, "pr");
-      const key = `${repo}#${number}`;
+      const key = prKeyOf(repo, number);
       const excluded = w.excludedStacks.find(s => s.name === stack || s.prs.some(p => p.key === key));
       if (excluded) throw new Error(`This PR or stack was excluded from workspace scope: ${excluded.reason}. Read workspace_status and preserve the exclusion.`);
       const existing = w.prs.find(p => p.key === key);
-      const parent = parentNumber === undefined ? existing?.parent ?? null : parentNumber === null ? null : `${repo}#${parentNumber}`;
+      const parent = parentNumber === undefined ? existing?.parent ?? null : parentNumber === null ? null : prKeyOf(repo, parentNumber);
       if (parent === key) throw new Error("A PR cannot be its own parent.");
       if (parent && !w.prs.some(p => p.key === parent)) throw new Error("Register the parent PR first.");
       let ancestor = parent;
@@ -1145,7 +1145,7 @@ export default function contribute(server: PluginServerContext) {
       else w.prs.push({ registeredAgentId: agentId, key, repo, number, stack, parent, disposition: disposition ?? null, snapshot: null, error: null, ...(agentMerges !== undefined ? { agentMerges } : {}) });
       if (altered) changed(w); return w;
     });
-    void engine.nudge(result.id); return { ...result, registered: `${repo}#${number}` };
+    void engine.nudge(result.id); return { ...result, registered: prKeyOf(repo, number) };
   });
   handle(rpc.excludeStackRpc, async ({ agentId, stack, reason, obligationIds }, { paseo }) => {
     await requireReady();
@@ -1696,7 +1696,7 @@ export default function contribute(server: PluginServerContext) {
     await requireReady();
     return waitForChecksAnswer(input, {
       state: () => store.snapshot(), watches: checkWatches, nudge: id => engine.nudge(id), hostVersion, githubOff: () => github.off(),
-      register: (repo, number) => handlers.get(rpc.registerPrRpc.name)!.run({ agentId: input.agentId, repo, number, stack: `${repo}#${number}` }, { paseo } as PluginHandlerContext) as Promise<unknown>,
+      register: (repo, number) => handlers.get(rpc.registerPrRpc.name)!.run({ agentId: input.agentId, repo, number, stack: prKeyOf(repo, number) }, { paseo } as PluginHandlerContext) as Promise<unknown>,
     });
   });
   // note_question: only a tracked workspace's main agent or contributor has a board to put it on (questionRecipient's

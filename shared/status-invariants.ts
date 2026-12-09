@@ -47,6 +47,7 @@ import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
 import { questionText } from "./questions";
 import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout, questionColumns, MEASURE_PX, PANE_PX, WIDE_MIN, WIDE_READERS } from "./question-layout";
+import { refOf, prRef } from "./forge";
 export { reopenViolations } from "./reopen";
 
 /**
@@ -284,7 +285,7 @@ export const INVARIANTS: Invariant[] = [
       const open = w.prs.filter(p => p.snapshot?.state === "OPEN" && p.snapshot.complete && !p.error);
       for (const p of open) {
         if (checksState(p.snapshot!) !== "not-started") continue;
-        if (/running|checking/i.test(prPresentation(p).label) || /running|checking/i.test(compactPrStatus(p).label)) return `#${p.number}: its required checks never started, but its row says they are running`;
+        if (/running|checking/i.test(prPresentation(p).label) || /running|checking/i.test(compactPrStatus(p).label)) return `${refOf(p.repo, p.number)}: its required checks never started, but its row says they are running`;
       }
       if (open.some(p => checksState(p.snapshot!) === "not-started") && !open.some(p => checksState(p.snapshot!) === "running") && /running/i.test(liveLine(w, now).text)) return "no check runs, but the live line says checks are running";
       return null;
@@ -636,7 +637,7 @@ export const INVARIANTS: Invariant[] = [
     check(w, now) {
       const at = new Date(now).toISOString();
       const flagged = w.prs.filter(agentMerges).filter(p => { const ev = prEndEvent(p); return ev?.merged && reduce(newEntry("agent"), ev, at).needs; });
-      return flagged.length ? flagged.map(p => `#${p.number} merged by its agent flags the developer`).join(", ") : null;
+      return flagged.length ? flagged.map(p => `${refOf(p.repo, p.number)} merged by its agent flags the developer`).join(", ") : null;
     },
   },
   {
@@ -660,7 +661,7 @@ export const INVARIANTS: Invariant[] = [
       const keys = new Set(theirs.map(p => p.key));
       const asked = needsYou(w, now).filter(i => (i.kind === "merge" || i.kind === "reviewers") && keys.has(i.prKey)).map(i => i.title);
       const at = new Date(now).toISOString();
-      const flagged = theirs.filter(p => { const ev = prEndEvent(p); return ev?.merged && reduce(newEntry("agent"), ev, at).needs; }).map(p => `#${p.number} merged by its maintainers flags the developer`);
+      const flagged = theirs.filter(p => { const ev = prEndEvent(p); return ev?.merged && reduce(newEntry("agent"), ev, at).needs; }).map(p => `${refOf(p.repo, p.number)} merged by its maintainers flags the developer`);
       return [...asked, ...flagged].join(", ") || null;
     },
   },
@@ -673,7 +674,7 @@ export const INVARIANTS: Invariant[] = [
         const ev = prEndEvent(p);
         const h = ev && flagHeadline({ needs: reduce(newEntry("agent"), { ...ev, quiet: false }, at).needs, snooze: null, brief: null }, now);
         const want = p.snapshot?.state === "MERGED" ? "pr_merged" : "pr_closed";
-        if (h && h.key !== want) return `#${p.number} is ${p.snapshot!.state} but reads ${h.label}`;
+        if (h && h.key !== want) return `${refOf(p.repo, p.number)} is ${p.snapshot!.state} but reads ${h.label}`;
       }
       return null;
     },
@@ -820,8 +821,8 @@ export const INVARIANTS: Invariant[] = [
         links: [{ label: "PR", url: null, path: null, pr: pr.key }], at: "1970-01-02T00:00:00.000Z" };
       const known = w.enable_tracking && !w.archived && !pr.error && !!pr.snapshot?.complete && (pr.snapshot.state === "MERGED" || pr.snapshot.state === "CLOSED")
         && Date.parse(pr.snapshot.closedAt ?? "") > Date.parse(ask.at);
-      if (askExpired(ask, ended) !== known) return `#${pr.number}: its linked ask ${known ? "still asks after it ended" : "expired while it may be open"}`;
-      if (askExpired({ ...ask, askedAt: "9999-01-01T00:00:00.000Z" }, ended)) return `#${pr.number}: an ask made after it ended expired`;
+      if (askExpired(ask, ended) !== known) return `${refOf(pr.repo, pr.number)}: its linked ask ${known ? "still asks after it ended" : "expired while it may be open"}`;
+      if (askExpired({ ...ask, askedAt: "9999-01-01T00:00:00.000Z" }, ended)) return `${refOf(pr.repo, pr.number)}: an ask made after it ended expired`;
       if (askExpired({ ...ask, kind: "decision" }, ended)) return "a decision expired with its PR";
       return null;
     },
@@ -852,7 +853,7 @@ export const INVARIANTS: Invariant[] = [
         const h = flagHeadline(row, now);
         const chip = prChip({ ...w, prs: [pr] });
         const said = [h && HEADLINE_WORD[h.key], h?.label, chip && [chip.label, chip.checks?.text].filter(Boolean).join(" ")];
-        if (h && h.line !== HEADLINE_WORD[h.key] && said.includes(h.line)) return `#${pr.number}'s ${h.label} headline repeats "${h.line}"`;
+        if (h && h.line !== HEADLINE_WORD[h.key] && said.includes(h.line)) return `${refOf(pr.repo, pr.number)}'s ${h.label} headline repeats "${h.line}"`;
       }
       // a-headline-says-only-what-is-new: not even part of it. Every headline Follow-up composes, against its own label
       // (the pill) and, as Home shows it, against the word and the PR chip. A question or decision's line is the
@@ -995,7 +996,7 @@ export const INVARIANTS: Invariant[] = [
           : i.kind === "capped" ? w.heldTasks?.find(h => h.task.key === i.taskKey)?.task.target
           : i.kind === "check" ? (a => a?.prs.length === 1 ? a.prs[0] : undefined)(w.prActions.find(a => a.id === i.actionId)) : undefined;
         const pr = key ? w.prs.find(p => p.key === key) : undefined;
-        if (pr && i.pr?.url !== prLink(pr).url) return `${i.key} is about #${pr.number} but ${i.pr ? `links ${i.pr.url}` : "has no link to it"}`;
+        if (pr && i.pr?.url !== prLink(pr).url) return `${i.key} is about ${refOf(pr.repo, pr.number)} but ${i.pr ? `links ${i.pr.url}` : "has no link to it"}`;
       }
       return null;
     },
@@ -1008,7 +1009,7 @@ export const INVARIANTS: Invariant[] = [
         if (i.kind !== "merge") continue;
         const scope = mergeScope(w, i.prKey);
         if (!scope) return `${i.key}: its stack can't be read, so Merge asks again`;
-        if (scope.prs.at(-1)?.key !== i.prKey) return `${i.key}: its Merge would not merge #${i.number} last`;
+        if (scope.prs.at(-1)?.key !== i.prKey) return `${i.key}: its Merge would not merge ${prRef(i.prKey)} last`;
       }
       return null;
     },
@@ -1427,9 +1428,9 @@ export function reviewersBriefViolations(row: Pick<InboxRow, "agentId" | "needs"
   if (!b || !item) return [];
   const out: { id: string; detail: string }[] = [];
   const block = needsYouBlock(items, { questionIds: b.questionIds ?? [], kind: b.kind, prKey: pr! });
-  if (block.cards.some(c => c.kind === "brief")) out.push({ id, detail: `${row.agentId}'s Needs you draws the reviewers brief beside #${item.number}'s row` });
+  if (block.cards.some(c => c.kind === "brief")) out.push({ id, detail: `${row.agentId}'s Needs you draws the reviewers brief beside ${prRef(item.prKey)}'s row` });
   if (block.count !== needsYouBlock(items, null).count) out.push({ id, detail: `${row.agentId}'s Needs you counts ${block.count} for ${needsYouBlock(items, null).count} asks` });
-  if (item.suggested.length && item.title !== b.ask) out.push({ id, detail: `#${item.number}'s row reads "${item.title}", the brief "${b.ask}"` });
+  if (item.suggested.length && item.title !== b.ask) out.push({ id, detail: `${prRef(item.prKey)}'s row reads "${item.title}", the brief "${b.ask}"` });
   return out;
 }
 

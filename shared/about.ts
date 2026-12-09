@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { modelName } from "./agent-settings";
-import { numberOfKey, prKeyOf, prOfUrl, prUrl } from "./forge";
+import { numberOfKey, prKeyOf, prOfUrl, prUrl, prRef } from "./forge";
 
 /**
  * Summary: one short sentence under the workspace's title saying what the workspace is for, a reminder for a developer
@@ -232,7 +232,7 @@ export function summaryLine(d: Pick<ReturnType<typeof summaryDisplay>, "sentence
 
 /** One row's text: "ACME-1312 · Vendor service accounts… · In Progress · High · due Nov 12". */
 export function linkLine(l: AboutLink): { lead: string; title: string | null; meta: string[] } {
-  const lead = l.kind === "linear" ? l.key : l.kind === "pr" ? `#${numberOfKey(l.key)}` : l.kind === "slack" ? (l.title ?? "Slack thread") : l.title ?? hostOf(l.url);
+  const lead = l.kind === "linear" ? l.key : l.kind === "pr" ? `${prRef(l.key)}` : l.kind === "slack" ? (l.title ?? "Slack thread") : l.title ?? hostOf(l.url);
   const title = l.kind === "slack" ? l.excerpt : l.kind === "linear" || l.kind === "pr" ? l.title : null;
   const meta = [l.state, l.priority, l.due ? `due ${l.due}` : null, l.kind === "slack" ? l.who : null].filter((x): x is string => !!x);
   return { lead, title, meta };

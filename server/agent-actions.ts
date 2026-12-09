@@ -44,7 +44,7 @@ import { boundDone, newestFirst, pageInput } from "../shared/paged";
 import { boundReply } from "./bounded-reply";
 import { dispatchInputSchema } from "../shared/dispatch";
 import type { DispatchInput, DispatchPlan } from "./dispatch";
-import { prKeySchema } from "../shared/forge";
+import { prKeySchema, fullRefOf } from "../shared/forge";
 
 type DispatchToolInput = Partial<Omit<DispatchInput, "images">> & { images?: string[]; dry_run?: boolean; planId?: string; confirm?: boolean };
 type DispatchPreview = DispatchPlan;
@@ -109,7 +109,7 @@ export function controlWorkspace(state: State, input: { workspaceId: string; rep
     const check = input.repairCheck.check;
     if (!pr?.snapshot || pr.snapshot.state !== "OPEN") throw new Error("That PR isn't open any more. Refresh to see its state.");
     if (pr.snapshot.failedChecks.includes(check)) throw new Error(`${check} is a required check: its repair is already in the next message.`);
-    if (!pr.snapshot.otherFailedChecks?.includes(check)) throw new Error(`${check} isn't failing on ${pr.repo}#${pr.number} now. Refresh to see its checks.`);
+    if (!pr.snapshot.otherFailedChecks?.includes(check)) throw new Error(`${check} isn't failing on ${fullRefOf(pr.repo, pr.number)} now. Refresh to see its checks.`);
     if (!pr.repairChecks?.includes(check)) pr.repairChecks = [...(pr.repairChecks ?? []), check].slice(-50);
   }
   if (input.retryTask) {

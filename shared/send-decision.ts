@@ -2,6 +2,7 @@ import { completionCheck, type Task, type Batch as StoredBatch } from "./model";
 import type { ListBatch as Batch, ListPr, ListWorkspace as Workspace } from "./list";
 import { finishedTask } from "./finished";
 import { recoveryBatch } from "./follow-up";
+import { refOf } from "./forge";
 
 /** How long a new batch waits before it goes out on its own, so tasks that land together go in one message. */
 export const SETTLE_MS = 60_000;
@@ -178,7 +179,7 @@ export function sendDecision(w: Workspace, now: number, o: { settleMs?: number; 
   // the baseline does: it would wait for the developer whatever the baseline holds (invariant 203).
   if (w.sendWait === "stale" || w.sendWait === "unloaded") return wait("you", STALE_REASON);
   if (backlogOnly(w, b)) return wait("you", BASELINE_REASON);
-  if (prUnread) return wait("follow-up", `waits until GitHub answers for #${prUnread.number}${prUnread.error ? ` (${prUnread.error})` : ""}, so the message isn't based on stale PRs`);
+  if (prUnread) return wait("follow-up", `waits until GitHub answers for ${refOf(prUnread.repo, prUnread.number)}${prUnread.error ? ` (${prUnread.error})` : ""}, so the message isn't based on stale PRs`);
   // A refused send is retried once per settle window, never every refresh.
   if (b.refusal && now - Date.parse(b.refusal.at) < settleMs) return wait("follow-up", `didn't send: ${b.refusal.reason} · tries again shortly`, iso(Date.parse(b.refusal.at) + settleMs));
   const due = Date.parse(b.createdAt) + settleMs;
@@ -347,7 +348,7 @@ export function mootReason(w: Pick<Workspace, "prs">, b: Pick<Batch, "tasks">): 
   const prs = [...new Set(b.tasks.map(t => t.target))].map(key => w.prs.find(p => p.key === key)).filter(p => !!p);
   const ended = prs.filter(p => p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED");
   if (prs.length && ended.length === prs.length && ended.length === new Set(b.tasks.map(t => t.target)).size)
-    return `No longer needed: ${ended.map(p => `#${p.number} ${p.snapshot!.state === "MERGED" ? "merged" : "closed"}`).join(", ")}.`;
+    return `No longer needed: ${ended.map(p => `${refOf(p.repo, p.number)} ${p.snapshot!.state === "MERGED" ? "merged" : "closed"}`).join(", ")}.`;
   return "No longer needed: GitHub no longer shows what it asked for.";
 }
 

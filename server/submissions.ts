@@ -1,5 +1,5 @@
 import type { Pr, Workspace } from "../shared/model";
-import { prOfUrl, SUBMITTED_PR_URL } from "../shared/forge";
+import { prOfUrl, SUBMITTED_PR_URL, prKeyOf } from "../shared/forge";
 
 export type Submission = { repo: string; number: number; agentId: string; branch: string | null };
 const reference = SUBMITTED_PR_URL;
@@ -43,7 +43,7 @@ export function submittedPrs(items: readonly unknown[], agentId: string, reposit
       if (glab) {
         const mr = /^https?:\/\/\S+$/.test(line.trim()) ? prOfUrl(line.trim()) : null;
         if (!mr || mr.forge !== "gitlab" || mr.repo.toLowerCase() !== repository.toLowerCase() || !Number.isSafeInteger(mr.number) || mr.number < 1) continue;
-        const key = `${repository}#${mr.number}`;
+        const key = prKeyOf(repository, mr.number);
         found.set(key, { repo: repository, number: mr.number, agentId, branch: found.get(key)?.branch ?? null });
         continue;
       }
@@ -54,7 +54,7 @@ export function submittedPrs(items: readonly unknown[], agentId: string, reposit
       if (repo.toLowerCase() !== repository.toLowerCase() || !Number.isSafeInteger(number) || number < 1) continue;
       const branch = gt ? /^(\S+): https:\/\/\S+ \((?:created|updated)\)\s*$/.exec(line)?.[1] ?? null : null;
       if (!(gh && line.trim() === match[0]) && !(gt && (branch || line.trim() === `View your PR at ${match[0]}`))) continue;
-      const key = `${repository}#${number}`;
+      const key = prKeyOf(repository, number);
       const previous = found.get(key);
       found.set(key, { repo: repository, number, agentId, branch: branch ?? previous?.branch ?? null });
     }

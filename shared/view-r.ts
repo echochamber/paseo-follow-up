@@ -15,7 +15,7 @@ import type { ContextRequest } from "./catch-up";
 import { unreadAnswers } from "./your-questions";
 import { shownTone } from "./overview-waits";
 import { mainClosed } from "./main-closed";
-import { changeNoun, forgeOf, prRef } from "./forge";
+import { changeNoun, forgeOf, prRef, refOf } from "./forge";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
@@ -184,7 +184,7 @@ export function needWords(n: NeedItem, w: Pick<Workspace, "batches">): { title: 
     return { title: `Send ${n.what}${about ? ` · ${about}` : ""}`, meta: null, line: n.detail ? `${why} ${n.detail}` : why };
   }
   if (n.kind === "finish") return { title: n.title, meta: null, line: n.blocker ?? n.detail };
-  const meta = n.kind === "question" ? (n.state === "stopped" ? "stopped" : null) : n.kind === "merge" ? (n.title.includes(`#${n.number}`) ? null : `#${n.number}`) : null;
+  const meta = n.kind === "question" ? (n.state === "stopped" ? "stopped" : null) : n.kind === "merge" ? (n.title.includes(`${prRef(n.prKey)}`) ? null : `${prRef(n.prKey)}`) : null;
   return { title: n.title, meta, line: "detail" in n ? n.detail || null : null };
 }
 

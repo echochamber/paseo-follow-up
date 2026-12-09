@@ -3,9 +3,14 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import {
-  changeNoun, forgeOf, githubRepoOf, gitlabProjectId, isGithubRepo, isRepo, numberOfKey, parsePrKey, parsePrRef, prKeyOf, prKeyUrl, prOfUrl, prRef, prUrl, repoOfKey, repoOfRemote, repoSchema, repoUrl, shortenKeys,
+  changeNoun, forgeOf, fullRefOf, refIn, refOf, refsOf, githubRepoOf, gitlabProjectId, isGithubRepo, isRepo, numberOfKey, parsePrKey, parsePrRef, prKeyOf, prKeyUrl, prOfUrl, prRef, prUrl, repoOfKey, repoOfRemote, repoSchema, repoUrl, shortenKeys,
 } from "../shared/forge";
 import { GitlabHosts, NO_RECHECK_MS, authStatus } from "../server/gitlab-hosts";
+import { linkify } from "../shared/links";
+import { prLinksByNumber } from "../shared/presentation";
+import { mergeScope } from "../shared/merge-click";
+import { prCountText } from "../shared/attention";
+import { pr as fixturePr } from "./fixtures";
 
 // Fictional hosts and paths only (public-code-carries-no-host-identifiers).
 const GL = "gitlab.acme.dev/platform/tools/app";
@@ -35,7 +40,7 @@ test("a GitLab project is host/path at any depth, keyed the same way", () => {
   assert.equal(forgeOf("gitlab.acme.dev/app"), "github", "a GitLab project always has a namespace, so two segments stay GitHub's");
   assert.deepEqual(parsePrKey(`${GL}#18`), { repo: GL, number: 18 });
   assert.equal(repoOfKey(`${GL}#18`), GL);
-  assert.equal(prRef(`${GL}#18`), "#18");
+  assert.equal(prRef(`${GL}#18`), "!18");
   assert.equal(prUrl(GL, 18), "https://gitlab.acme.dev/platform/tools/app/-/merge_requests/18");
   assert.equal(prKeyUrl(`${GL}#18`), "https://gitlab.acme.dev/platform/tools/app/-/merge_requests/18");
   assert.equal(gitlabProjectId(GL), "platform%2Ftools%2Fapp", "encoded once");
@@ -110,8 +115,8 @@ test("gitlab-host-check-is-lazy: nothing asked before start-up, never for github
 });
 
 test("changeNoun: merge request only when every repository is on GitLab", () => {
-  const pr = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests" };
-  const mr = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests" };
+  const pr = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests", short: "PR", shorts: "PRs" };
+  const mr = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests", short: "MR", shorts: "MRs" };
   assert.deepEqual(changeNoun(["example/app", "example/web"]), pr, "all GitHub");
   assert.deepEqual(changeNoun([GL, "gitlab.com/acme/site"]), mr, "all GitLab");
   assert.deepEqual(changeNoun([GL, "example/app"]), pr, "mixed");
@@ -169,4 +174,47 @@ test("one-forge-module: no owner/name regex, key split or PR URL outside shared/
   }
   assert.deepEqual(found, [], "parse or build through shared/forge.ts");
   assert.deepEqual([...exemptHit].sort(), Object.keys(EXEMPT).sort(), "every exemption still needs its own parse");
+});
+
+// forge-refs (invariant 346): a change's reference uses its forge's sigil wherever a person reads it.
+test("forge-refs: '!49' on GitLab, '#49' on GitHub; keys keep '#'", () => {
+  assert.equal(refOf(GL, 49), "!49");
+  assert.equal(refOf("example/app", 49), "#49");
+  assert.equal(prRef(`${GL}#49`), "!49");
+  assert.equal(prRef("example/app#49"), "#49");
+  assert.equal(prRef("not a key"), "not a key");
+  assert.equal(fullRefOf(GL, 49), `${GL}!49`);
+  assert.equal(refsOf(GL, [48, 49]), "!48, !49");
+  assert.equal(prKeyOf(GL, 49), `${GL}#49`, "the key is unchanged");
+  assert.ok(refIn("Fix !49 first", GL, 49) && refIn("see #49", GL, 49) && !refIn("!490", GL, 49) && !refIn("a/b!49", GL, 49));
+  assert.ok(refIn("see #49", "example/app", 49) && !refIn("see !49", "example/app", 49));
+});
+/** `#${…}` interpolations that aren't a change's number: Slack channels and other names, DOM ids, file counters. */
+const NOT_A_REF = /#\$\{(?:[\w.?!]*\.name\b|rowDomId\(|thread\.channel|place\.id|c\.edited)/;
+test("forge-refs: no display reference built as '#${…}' outside shared/forge.ts", async () => {
+  const root = join(import.meta.dirname, "..");
+  const all = (await Promise.all(SCAN.map(d => files(root, d)))).flat().map(f => relative(root, join(root, f)))
+    .filter(f => /\.(?:ts|tsx|mjs)$/.test(f) && !SKIP.some(s => s.test(f)));
+  const found: string[] = [];
+  for (const file of all) {
+    const lines = (await readFile(join(root, file), "utf8")).split("\n");
+    lines.forEach((line, i) => {
+      const bare = line.replace(new RegExp(NOT_A_REF.source, "g"), "");
+      if (/#\$\{/.test(bare)) found.push(`${file}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(found, [], "use refOf / prRef / fullRefOf (or prKeyOf for a key) from shared/forge.ts");
+});
+
+test("forge-refs: a bare '!49' links a tracked GitLab MR, '#49' a GitHub PR; a Merge button and counts say MR on GitLab", () => {
+  const lab = fixturePr({ key: `${GL}#49`, repo: GL, number: 49, snapshot: null });
+  const hub = fixturePr({ key: "example/app#7", repo: "example/app", number: 7, snapshot: null });
+  const linked = (text: string, prs: typeof lab[]) => linkify(text, prLinksByNumber(prs)).filter(r => r.url).map(r => r.text);
+  assert.deepEqual(linked("see !49 and #49", [lab]), ["!49"], "on GitLab #49 is an issue");
+  assert.deepEqual(linked("see #7 and !7", [hub]), ["#7"]);
+  const parent = fixturePr({ key: `${GL}#48`, repo: GL, number: 48, snapshot: null });
+  const scope = mergeScope({ prs: [parent, { ...lab, parent: parent.key }] }, lab.key)!;
+  assert.equal(scope.label, "Merge 2 MRs");
+  assert.equal(scope.detail, "Merges !48, then !49");
+  assert.equal(prCountText({ merged: 0, closed: 0, total: 2 }, true, "MR"), "0 of 2 MRs merged");
 });

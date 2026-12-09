@@ -1,5 +1,6 @@
 import { downstack, forgeMerges, type ActionPlan, type MergeStage } from "./pr-actions";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
+import { refOf, prRef, changeNoun } from "./forge";
 
 /**
  * a-click-on-merge-merges (2026-11-13): Merge on a Needs-you row opened the PR sheet, which ran a read-only check and
@@ -23,7 +24,8 @@ export type MergeScope = {
   detail: string | null;
 };
 
-const list = (ns: number[]) => ns.length < 2 ? ns.map(n => `#${n}`).join("") : `${ns.slice(0, -1).map(n => `#${n}`).join(", ")}, then #${ns.at(-1)}`;
+/** References in merge order, built by shared/forge.ts: "!48, then !49" on GitLab, "#48, then #49" on GitHub. */
+const list = (refs: string[]) => refs.length < 2 ? refs.join("") : `${refs.slice(0, -1).join(", ")}, then ${refs.at(-1)}`;
 
 /**
  * The click's scope from the workspace the button draws from, or null when it can't be known (a parent cycle or a
@@ -33,25 +35,26 @@ export function mergeScope(w: Pick<Workspace, "prs">, prKey: string): MergeScope
   let prs: Pr[];
   try { prs = downstack(w.prs, prKey); } catch { return null; }
   if (!prs.length || prs.at(-1)!.key !== prKey) return null;
-  const numbers = prs.map(p => p.number);
+  const numbers = prs.map(p => refOf(p.repo, p.number));
+  const noun = changeNoun(prs.map(p => p.repo));
   const queue = forgeMerges(prs.at(-1)!.snapshot) && !!prs[0].snapshot?.repoMerge?.mergeQueue;
   const rows = prs.map(p => ({ key: p.key, number: p.number, head: p.snapshot?.head ?? "" }));
   const first = numbers[0];
-  if (queue) return { prs: rows, queue, label: `Add #${first} to merge queue`,
-    a11y: prs.length > 1 ? `Add pull request #${first} to the merge queue, the first of ${list(numbers)}` : `Add pull request #${first} to the merge queue`,
-    detail: prs.length > 1 ? `#${first} goes in first; merge ${list(numbers.slice(1))} after it lands` : null };
-  return { prs: rows, queue, label: prs.length > 1 ? `Merge ${prs.length} PRs` : `Merge #${first}`,
-    a11y: prs.length > 1 ? `Merge ${prs.length} pull requests in order: ${list(numbers)}` : `Merge pull request #${first}`,
+  if (queue) return { prs: rows, queue, label: `Add ${first} to merge queue`,
+    a11y: prs.length > 1 ? `Add ${noun.one} ${first} to the merge queue, the first of ${list(numbers)}` : `Add ${noun.one} ${first} to the merge queue`,
+    detail: prs.length > 1 ? `${first} goes in first; merge ${list(numbers.slice(1))} after it lands` : null };
+  return { prs: rows, queue, label: prs.length > 1 ? `Merge ${prs.length} ${noun.shorts}` : `Merge ${first}`,
+    a11y: prs.length > 1 ? `Merge ${prs.length} ${noun.many} in order: ${list(numbers)}` : `Merge ${noun.one} ${first}`,
     detail: prs.length > 1 ? `Merges ${list(numbers)}` : null };
 }
 
 /** Why a prepared plan isn't the one the button named: blockers, or a different set of PRs or heads. Empty: confirm. */
 export function planBlockers(scope: MergeScope, plan: Pick<ActionPlan, "prs" | "blockers">): string[] {
   const out = [...plan.blockers];
-  for (const p of plan.prs) for (const b of p.blockers) out.push(plan.prs.length > 1 ? `#${p.number}: ${b}` : b);
+  for (const p of plan.prs) for (const b of p.blockers) out.push(plan.prs.length > 1 ? `${prRef(p.key)}: ${b}` : b);
   const named = scope.prs.map(p => p.key).join(" "), planned = plan.prs.map(p => p.key).join(" ");
-  if (named !== planned) out.push(`The stack changed since you saw it: it now merges ${list(plan.prs.map(p => p.number))}`);
-  else for (const [i, p] of plan.prs.entries()) if (scope.prs[i].head && p.head !== scope.prs[i].head) out.push(`#${p.number} has new commits since you saw it`);
+  if (named !== planned) out.push(`The stack changed since you saw it: it now merges ${list(plan.prs.map(p => prRef(p.key)))}`);
+  else for (const [i, p] of plan.prs.entries()) if (scope.prs[i].head && p.head !== scope.prs[i].head) out.push(`${prRef(p.key)} has new commits since you saw it`);
   return out;
 }
 
@@ -86,13 +89,13 @@ export async function mergeClick(io: {
  * button keeps one short word ("Requested"); the toast says it in full and still contains it.
  */
 export function mergeWords(scope: MergeScope, outcome: MergeClickResult | null, running = false, compact = false): { button: string; toast: { text: string; variant: "success" | "warning" } | null } {
-  const numbers = scope.prs.map(p => p.number);
+  const numbers = scope.prs.map(p => prRef(p.key));
   if (running) return { button: scope.queue ? "Queuing…" : "Merging…", toast: null };
   if (outcome?.state === "uncertain") return { button: "Unconfirmed", toast: { text: `Unconfirmed: ${outcome.result}`, variant: "warning" } };
   if (outcome?.state !== "submitted") return { button: scope.label, toast: null };
   switch (outcome.stage) {
     case "merged": return { button: "Merged", toast: { text: `Merged ${list(numbers)}.`, variant: "success" } };
-    case "queued": return { button: "Queued", toast: { text: `Queued ${numbers.length > 1 ? `#${numbers[0]} to merge; ${list(numbers.slice(1))} follow after it lands` : `#${numbers[0]} to merge`}.`, variant: "success" } };
+    case "queued": return { button: "Queued", toast: { text: `Queued ${numbers.length > 1 ? `${numbers[0]} to merge; ${list(numbers.slice(1))} follow after it lands` : `${numbers[0]} to merge`}.`, variant: "success" } };
     case "requested": return { button: compact ? "Requested" : "Merge requested", toast: { text: `Merge requested: ${list(numbers)}. Waiting for the merge result.`, variant: "success" } };
   }
 }

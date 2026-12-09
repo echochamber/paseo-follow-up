@@ -492,7 +492,7 @@ function compact(tool, input, result) {
   if (!result?.prs) return result;
   const workspaceId = result.id;
   if (tool === "enroll_workspace") return { workspaceId, goal: result.goal };
-  if (tool === "register_pr") { const p = result.prs.find(p => p.key === (result.registered ?? `${input.repo}#${input.number}`)); return { workspaceId, pr: { key: p.key, stack: p.stack, parent: p.parent, disposition: p.disposition } }; }
+  if (tool === "register_pr") { const p = result.prs.find(p => p.key === (result.registered ?? [input.repo, input.number].join("#"))); return { workspaceId, pr: { key: p.key, stack: p.stack, parent: p.parent, disposition: p.disposition } }; }
   if (tool === "update_obligation") return { workspaceId, obligation: result.obligations.find(o => o.id === result.updatedObligationId), ...(result.note ? { note: result.note } : {}) };
   if (tool === "acknowledge_batch") { const b = result.batches.find(b => b.id === input.batchId); return { workspaceId, batch: { id: b.id, state: b.state, result: b.result } }; }
   if (tool === "exclude_stack") { const s = result.excludedStacks.find(s => s.name === input.stack); return { workspaceId, excludedStack: { name: s.name, reason: s.reason, prs: s.prs.map(p => p.key) } }; }

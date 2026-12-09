@@ -3922,6 +3922,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    takes the MR's URL, and `glab mr create`'s output is ownership evidence. What stays GitHub-only says "not on GitLab
    yet" where its control would be. Guarded by `tests/gitlab-writes.test.ts` ([docs/prs.md](docs/prs.md#acting-on-gitlab-merge-requests)).
 
+346. **A change reads with its forge's sigil** (`forge-refs`). Wherever a person reads a PR's reference (rows, chips,
+   cards, the new view, the PR sheet, Merge buttons and toasts, notifications, Overseer and brief text, a task's line)
+   it is built by shared/forge.ts: `refOf(repo, n)` / `prRef(key)` give `!49` for a GitLab merge request (on GitLab
+   `#49` is an issue) and `#49` for a GitHub PR, `fullRefOf` the same with its repository (`group/app!49`). Keys keep
+   `#` (`prKeyOf`). The short noun follows the same rule: `changeNoun(repos).short` is "MR" only when every change
+   counted is on GitLab ("Merge 2 MRs", "0 of 2 MRs merged"), else "PR". A bare `!49` in text links a tracked GitLab
+   MR and a bare `#49` a tracked GitHub PR (shared/links.ts). Agent-facing tool text may keep "PR" but carries the
+   right reference. Guarded by `tests/forge.test.ts`'s sweep: no display string builds `#${…}` outside
+   shared/forge.ts.
+
 ## Bugs
 
 Every bug is fixed for its whole class:

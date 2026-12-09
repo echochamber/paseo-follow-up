@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { SCALE } from "./scale";
-import { numberOfKey, parsePrRef as forgePrRef, repoOfKey } from "./forge";
+import { numberOfKey, parsePrRef as forgePrRef, repoOfKey, fullRefOf } from "./forge";
 
 /**
  * Wait for checks (docs/wait-for-checks.md): an agent asks Follow-up to tell it when a PR's checks finish, ends its
@@ -62,7 +62,7 @@ export const WATCH_HEADER = "Follow-up checks";
 
 /** The message (or the tool's immediate answer) for a verdict: one header line, then what happened and what to do. */
 export function verdictText(kind: VerdictKind, pr: WatchedPr, extra: { failed?: string[]; pending?: boolean; running?: boolean; none?: boolean } = {}): string {
-  const name = `${pr.repo}#${pr.number}`;
+  const name = fullRefOf(pr.repo, pr.number);
   const head = short(pr.snapshot?.head);
   const link = checksUrl(pr);
   switch (kind) {

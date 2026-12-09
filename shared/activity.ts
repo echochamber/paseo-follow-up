@@ -7,7 +7,7 @@ import { shortRefs } from "./attention";
 import { forgeMerges, prRefs } from "./pr-actions";
 import { answerLabel, answerStatus, closedLine } from "./questions";
 import { runActivity } from "./outside-run";
-import { numberOfKey } from "./forge";
+import { numberOfKey, refOf, prRef } from "./forge";
 
 export type ActivityTone = "merged" | "success" | "warning" | "danger" | "muted";
 export type Activity = { key: string; at: string; icon: string; tone: ActivityTone; text: string; detail: string | null; took: string | null;
@@ -59,11 +59,11 @@ export function activity(w: Workspace): Activity[] {
     else if (b.settledAt && ["blocked", "cancelled"].includes(b.state)) rows.push({ key: `stopped:${b.id}`, at: b.settledAt, icon: "OctagonAlert", tone: b.state === "blocked" ? "danger" : "muted", text: b.state === "blocked" ? `${n} didn't finish` : `${n} cancelled`, detail: b.result || null, took: duration(b.sentAt, b.settledAt) });
   }
   for (const p of w.prs) if (p.snapshot?.state === "MERGED" && p.snapshot.mergedAt)
-    rows.push({ key: `merged:${p.key}`, at: p.snapshot.mergedAt, icon: "GitMerge", tone: "merged", text: `#${p.number} merged`, detail: p.snapshot.title, took: null });
+    rows.push({ key: `merged:${p.key}`, at: p.snapshot.mergedAt, icon: "GitMerge", tone: "merged", text: `${refOf(p.repo, p.number)} merged`, detail: p.snapshot.title, took: null });
   for (const a of w.prActions) {
     // Say a merge once: when every PR it merged has its own "#N merged" row, the action's "Merged …" row would repeat it.
     if (a.kind === "merge" && a.merge === "merged" && a.prs.every(key => { const s = w.prs.find(p => p.key === key)?.snapshot; return s?.state === "MERGED" && !!s.mergedAt; })) continue;
-    const numbers = prRefs(a.prs.map(key => numberOfKey(key)!));
+    const numbers = prRefs(a.prs.map(prRef));
     const toggle = forgeMerges(w.prs.find(p => p.key === a.prs[0])?.snapshot) ? "Auto-merge" : "Merge when ready";
     // The same outcome the button and toast said (mergeWords): Merged only when GitHub merged.
     const what = a.kind === "merge" ? a.merge === "merged" ? `Merged ${numbers}` : a.merge === "queued" ? `Queued ${numbers.split(", ")[0]} to merge` : `Merge requested for ${numbers}` : a.kind === "request_reviewers" ? `Reviewers requested on ${numbers}` : a.kind === "enable_mwr" ? `${toggle} on for ${numbers}` : `${toggle} off for ${numbers}`;
@@ -108,7 +108,7 @@ function sentAgain(b: { id: string; tasks: readonly { key: string }[] }, w: Pick
  * Follow-up had changed GitHub.
  */
 export function changedOnGithub(b: { tasks: readonly { target: string }[] }, w: Pick<Workspace, "prs">): string {
-  const numbers = [...new Set(b.tasks.flatMap(t => { const pr = w.prs.find(p => p.key === t.target); return pr ? [`#${pr.number}`] : []; }))];
+  const numbers = [...new Set(b.tasks.flatMap(t => { const pr = w.prs.find(p => p.key === t.target); return pr ? [`${refOf(pr.repo, pr.number)}`] : []; }))];
   if (!numbers.length) return "What was sent changed on GitHub";
   const list = numbers.length === 1 ? numbers[0] : numbers.length === 2 ? `${numbers[0]} and ${numbers[1]}` : `${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
   return `${list} changed on GitHub`;

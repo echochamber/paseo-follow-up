@@ -13,7 +13,7 @@ import { BrowserBridge } from "./browser-bridge";
 import { allAssigned, configuredReviewers, noReviewers, reviewerLabel, sameLogin, withoutAuthor, type ReviewerEntry } from "../shared/reviewers";
 import { chooseMethod, GithubWriteError, ReviewRequestError } from "./github";
 import { errorText, plainError } from "../shared/errors";
-import { forgeOf, repoOfKey } from "../shared/forge";
+import { forgeOf, repoOfKey, refOf } from "../shared/forge";
 
 function active(w: Workspace) {
   if (!w.enable_tracking || w.archived) throw new Error("This workspace is not actively tracked.");
@@ -226,7 +226,7 @@ export class PrActions {
       } else {
         const reply = await this.browser.request(plan.kind, prs[0].repo, wire(prs));
         state = reply.outcome === "completed" ? "submitted" : reply.outcome;
-        const changed = prRefs(reply.applied);
+        const changed = prRefs(reply.applied.map(n => refOf(prs[0].repo, n)));
         result = reply.outcome === "completed" ? `Merge when ready ${plan.kind === "enable_mwr" ? "enabled" : "disabled"} for ${changed}.` : `${changed ? `Changed ${changed}. ` : ""}${reply.error || "Graphite could not confirm every selected PR."}`;
       }
     } catch (error) {
@@ -265,8 +265,9 @@ export class PrActions {
     if (!gh.merge || !gh.autoMerge || !gh.retarget) throw new Error(`${forge} merging isn't available here.`);
     // What happened so far, as numbers: said with prRefs, so a long stack's result stays one short paragraph.
     const retargeted: number[] = [], merged: number[] = [], toggled: number[] = []; let queued: number | null = null;
-    const progress = () => [retargeted.length ? `Retargeted ${prRefs(retargeted)} to ${prs[0].snapshot!.trunk}.` : "", merged.length ? `Merged ${prRefs(merged)}.` : "",
-      queued !== null ? `Added #${queued} to the merge queue.` : "", toggled.length ? `Auto-merge ${kind === "enable_mwr" ? "on" : "off"} for ${prRefs(toggled)}.` : ""].filter(Boolean).join(" ");
+    const refs = (ns: number[]) => prRefs(ns.map(n => refOf(prs[0].repo, n)));
+    const progress = () => [retargeted.length ? `Retargeted ${refs(retargeted)} to ${prs[0].snapshot!.trunk}.` : "", merged.length ? `Merged ${refs(merged)}.` : "",
+      queued !== null ? `Added ${refOf(prs[0].repo, queued)} to the merge queue.` : "", toggled.length ? `Auto-merge ${kind === "enable_mwr" ? "on" : "off"} for ${refs(toggled)}.` : ""].filter(Boolean).join(" ");
     const partial = (error: unknown) => { const message = error instanceof Error ? error.message : `${forge} action failed.`; const done = progress(); return done ? `${done} Then: ${message}` : message; };
     // GitLab names a method only when one is saved; GitHub falls back to what the repository allows.
     const method = (p: Pr) => onGitlab(p.repo) ? this.savedMethod(p.repo) : chooseMethod(p.snapshot!.repoMerge, this.savedMethod(p.repo));

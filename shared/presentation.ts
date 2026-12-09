@@ -5,7 +5,7 @@ import { deployed } from "./follow-up";
 export const graphitePrUrl = (pr: Pick<Pr, "repo" | "number">): string => `https://app.graphite.com/github/pr/${pr.repo}/${pr.number}`;
 
 /** A PR as a row links it: where one click opens it, and what a screen reader says. */
-export type PrLink = { key: string; number: number; url: string; label: string };
+export type PrLink = { key: string; number: number; ref: string; url: string; label: string };
 /**
  * Where a row's "Open #N" goes (a-row-that-names-a-pr-opens-it-in-one-click): Graphite for a PR its repository ships
  * through Graphite, else the PR on GitHub (the PR sheet's primary link). Every surface that names a PR links it through this, so they agree.
@@ -14,7 +14,7 @@ export function prLink(pr: Pick<Pr, "key" | "repo" | "number" | "snapshot">): Pr
   const s = pr.snapshot;
   // The PR sheet's rule: a read PR not in GitHub mode ships through Graphite (forgeMerges); unread, GitHub.
   const url = s && viaGraphite(pr) ? graphitePrUrl(pr) : s?.url || prUrl(pr.repo, pr.number);
-  return { key: pr.key, number: pr.number, url, label: `Open pull request #${pr.number}` };
+  return { key: pr.key, number: pr.number, ref: refOf(pr.repo, pr.number), url, label: `Open ${changeNoun([pr.repo]).one} ${refOf(pr.repo, pr.number)}` };
 }
 /**
  * A workspace's PRs by number, for linking a bare "#1630" in a row's text. A number two tracked repositories share is
@@ -29,7 +29,7 @@ export function prLinksByNumber(prs: readonly Pick<Pr, "key" | "repo" | "number"
 
 export { prPresentation, compactPrStatus } from "./pr-status";
 import { prPresentation } from "./pr-status";
-import { forgeOf, prUrl } from "./forge";
+import { forgeOf, prUrl, refOf, changeNoun } from "./forge";
 import { viaGraphite } from "./pr-actions";
 export function settledForDisplay(pr: Pr): boolean {
   // A closed PR never deploys, so only a merged one waits for its deploy check.

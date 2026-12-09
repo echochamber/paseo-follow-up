@@ -2,7 +2,7 @@ import { checksState } from "./pr-status";
 import { z } from "zod";
 import { idSchema, textSchema } from "./model";
 import type { ListPr as Pr, ListSnapshot as Snapshot, ListWorkspace as Workspace } from "./list";
-import { forgeOf, githubRepoSchema } from "./forge";
+import { forgeOf, githubRepoSchema, refOf, prRef } from "./forge";
 
 export const prActionKind = z.enum(["merge", "enable_mwr", "disable_mwr"]);
 export const actionPrSchema = z.object({ key: idSchema, repo: z.string(), number: z.number(), title: z.string(), head: z.string(), parent: idSchema.nullable(), base: z.string(), trunk: z.string(), blockers: z.array(z.string()) });
@@ -27,11 +27,12 @@ export function browserBatches<T>(items: readonly T[], size = BROWSER_BATCH): T[
 }
 /**
  * PR numbers for a sentence: the first `shown`, then "+N more", so a long stack never grows a result past its text cap
- * (invariant pr-scale-lists-batch-not-throw). `prRefs([1, 2, 3], 2)` is "#1, #2 +1 more".
+ * (invariant pr-scale-lists-batch-not-throw). `prRefs(["#1", "#2", "#3"], 2)` is "#1, #2 +1 more". Each ref is
+ * built by shared/forge.ts (`refOf`, `prRef`), so a GitLab stack reads "!1, !2".
  */
-export function prRefs(numbers: readonly (number | string)[], shown = 8): string {
-  const head = numbers.slice(0, shown).map(n => `#${n}`).join(", ");
-  return numbers.length > shown ? `${head} +${numbers.length - shown} more` : head;
+export function prRefs(refs: readonly string[], shown = 8): string {
+  const head = refs.slice(0, shown).join(", ");
+  return refs.length > shown ? `${head} +${refs.length - shown} more` : head;
 }
 export const browserCommandSchema = z.object({ id: idSchema, nonce: idSchema, expiresAt: z.string(), op: z.enum(["read", "enable_mwr", "disable_mwr"]), repo: githubRepoSchema(), prs: z.array(z.object({ number: z.number().int().positive(), head: z.string(), trunk: z.string() })).min(1).max(BROWSER_BATCH) });
 export type BrowserCommand = z.infer<typeof browserCommandSchema>;
@@ -168,7 +169,7 @@ export function mergeBlockers(pr: Pr): string[] {
 export function readinessChanged(before: Pick<ActionPlan, "blockers" | "prs">, after: Pick<ActionPlan, "blockers" | "prs">): string {
   const had = (key: string) => new Set(before.prs.find(p => p.key === key)?.blockers ?? []);
   const named = (only: boolean) => [
-    ...after.prs.flatMap(p => { const old = had(p.key); const list = p.blockers.filter(b => !only || !old.has(b)); return list.length ? [`#${p.number}: ${list.join(" · ")}`] : []; }),
+    ...after.prs.flatMap(p => { const old = had(p.key); const list = p.blockers.filter(b => !only || !old.has(b)); return list.length ? [`${prRef(p.key)}: ${list.join(" · ")}`] : []; }),
     ...after.blockers.filter(b => !only || !before.blockers.includes(b)),
   ];
   const changes = named(true).length ? named(true) : named(false);

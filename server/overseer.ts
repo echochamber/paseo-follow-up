@@ -20,6 +20,7 @@ import { isLoaded, type LoadSignals } from "../shared/agent-load";
 import { conversationGone } from "./agent-load";
 import { transcriptTail } from "./transcript";
 import { modelName } from "../shared/agent-settings";
+import { refOf } from "../shared/forge";
 
 type AgentSnapshot = LoadSignals & { id: string; workspaceId?: string | null; archivedAt?: string | null; title?: string | null; labels?: Record<string, string> };
 /** The slice of the plugin's Paseo API the Overseer uses. Typed loosely so tests can pass a fake. */
@@ -327,7 +328,7 @@ export class Overseer {
       workspace: lites.find(l => l.id === agent.workspaceId)?.name ?? w?.title ?? null,
       // Never wakes the agent: unloaded agents are read from their transcript on disk, else Follow-up's cache.
       source: read?.source ?? "cache",
-      ...(read ? {} : { goal: w?.goal ?? null, prs: (w?.prs ?? []).map(p => `#${p.number} ${p.snapshot?.title ?? ""}`.trim()) }),
+      ...(read ? {} : { goal: w?.goal ?? null, prs: (w?.prs ?? []).map(p => `${refOf(p.repo, p.number)} ${p.snapshot?.title ?? ""}`.trim()) }),
       steps: (read?.steps ?? []).map(x => ({ kind: x.kind, text: clip(x.text.replace(/\s+/g, " ").trim(), 300) })),
       openAsks: [...new Set(asks)],
       ...(loaded ? {} : { note: read?.source === "transcript" ? "Not loaded: steps come from its transcript on disk. Sending to it wakes it." : "Not loaded and no transcript: goal and PRs from Follow-up's cache. Sending to it wakes it." }),

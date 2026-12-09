@@ -58,8 +58,26 @@ export function numberOfKey(key: string): string | undefined {
   const at = key.lastIndexOf("#");
   return at < 0 ? undefined : key.slice(at + 1);
 }
-/** How text names a PR: `#123` for a key, the text itself when it isn't one. */
-export const prRef = (key: string) => key.includes("#") ? `#${numberOfKey(key)}` : key;
+/**
+ * The sigil before a change's number where a person reads it (`forge-refs`, invariant 346): `!` for a GitLab merge
+ * request (on GitLab `#49` is an issue), `#` for a GitHub pull request. Keys keep `#` (`prKeyOf`); only display changes.
+ */
+export const sigilOf = (repo: string) => forgeOf(repo) === "gitlab" ? "!" : "#";
+/** How a person reads a change: `!49` on GitLab, `#49` on GitHub. Every display reference is built here. */
+export const refOf = (repo: string, number: number | string) => `${sigilOf(repo)}${number}`;
+/** A number whose repository isn't known (Paseo's own PR field) or an issue (`#` on both forges): `#49`. */
+export const bareRef = (number: number | string) => `#${number}`;
+/** The same with its repository, for text that names changes across repositories: `group/app!49`, `owner/app#49`. */
+export const fullRefOf = (repo: string, number: number | string) => `${repo}${sigilOf(repo)}${number}`;
+/** A list of one repository's changes as people read them: `!48, !49`. */
+export const refsOf = (repo: string, numbers: readonly (number | string)[], join = ", ") => numbers.map(n => refOf(repo, n)).join(join);
+/** How text names a PR by key: `!123` (GitLab) or `#123` (GitHub), the text itself when it isn't one. */
+export const prRef = (key: string) => {
+  const p = parsePrKey(key);
+  return p ? refOf(p.repo, p.number) : key.includes("#") ? `#${numberOfKey(key)}` : key;
+};
+/** Whether `text` names change `number` of `repo` by its reference (`#49` or, on GitLab, `!49`), not as part of a longer number or path. */
+export const refIn = (text: string, repo: string, number: number | string) => new RegExp(`(^|[^\\w/])[${forgeOf(repo) === "gitlab" ? "!#" : "#"}]${number}(?!\\d)`).test(text);
 
 /** A GitLab repository's host and project path (`group/sub/app`). */
 export function gitlabParts(repo: string): { host: string; path: string } {
@@ -192,8 +210,8 @@ export const SUBMITTED_PR_URL = /https:\/\/(?:github\.com\/([\w.-]+)\/([\w.-]+)\
 export const PR_URLS_IN_TEXT = /https:\/\/(?:github\.com|app\.graphite\.(?:com|dev)\/github\/pr)\/([\w.-]+)\/([\w.-]+)\/(?:pull\/)?(\d+)(?=[/?#\s)\]"'.,;:<>}]|$)/g;
 
 /** What a change is called, in each form a sentence needs. */
-export type ChangeNoun = { one: string; many: string; One: string; Many: string };
-const GITHUB_NOUN: ChangeNoun = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests" };
-const GITLAB_NOUN: ChangeNoun = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests" };
+export type ChangeNoun = { one: string; many: string; One: string; Many: string; short: string; shorts: string };
+const GITHUB_NOUN: ChangeNoun = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests", short: "PR", shorts: "PRs" };
+const GITLAB_NOUN: ChangeNoun = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests", short: "MR", shorts: "MRs" };
 /** "merge request" only when there are repositories and every one is on GitLab; "pull request" otherwise (none or mixed). */
 export const changeNoun = (repos: readonly string[]): ChangeNoun => repos.length && repos.every(r => forgeOf(r) === "gitlab") ? GITLAB_NOUN : GITHUB_NOUN;

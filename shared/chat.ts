@@ -2,7 +2,7 @@ import { onBehalfOf } from "./actor";
 import { BRIDGE_TOOL, BRIDGE_SHELL_CALL, splitBatchText, isRecoveryText } from "./legacy";
 import { z } from "zod";
 import { toolResult } from "./tool-result";
-import { prRef } from "./forge";
+import { prOfUrl, prRef, refOf } from "./forge";
 
 /** Follow-up's own messages and tool calls, recognised in agent chats so they render as compact rows. */
 export const FOLLOW_TOOLS = ["workspace_status", "sync_workspace", "enroll_workspace", "register_pr", "exclude_stack", "update_obligation", "acknowledge_batch", "declare_done", "ask_question", "record_answer", "withdraw_question", "set_spec", "note_question", "show_card", "context_reply"] as const;
@@ -95,8 +95,11 @@ export function toolRow(tool: FollowTool, status: "running" | "completed" | "fai
     case "sync_workspace": return { ...base, state: "done", line: str(input.summary) ? `Synced Follow-up · ${firstLine(str(input.summary))}` : "Synced Follow-up", more: str(input.summary) || more };
     case "enroll_workspace": return { ...base, state: "done", line: `Goal: ${firstLine(str(input.goal) || str(result?.goal))}`, more };
     case "register_pr": {
-      const repo = str(input.repo), number = str(input.number), parent = input.parentNumber ? ` on #${str(input.parentNumber)}` : "";
-      return { ...base, state: "done", line: `Registered ${repo ? `${repo.split("/")[1]} ` : ""}#${number}${input.stack ? ` in ${str(input.stack)}` : ""}${parent}`, more };
+      // A GitLab MR is registered by its URL: its reference reads "!12" (forge-refs).
+      const linked = str(input.url) ? prOfUrl(str(input.url)) : null;
+      const repo = linked?.repo ?? str(input.repo), number = linked?.number ?? str(input.number);
+      const parent = input.parentNumber ? ` on ${refOf(repo, str(input.parentNumber))}` : "";
+      return { ...base, state: "done", line: `Registered ${repo ? `${repo.split("/").at(-1)} ` : ""}${refOf(repo, number)}${input.stack ? ` in ${str(input.stack)}` : ""}${parent}`, more };
     }
     case "exclude_stack": return { ...base, state: "done", tone: "warning", line: `Excluded stack ${str(input.stack)}`, more: str(input.reason) || more };
     case "update_obligation": {

@@ -243,7 +243,7 @@ test("When ready on a GitLab MR is GitLab's auto-merge, with no repository switc
     const reply = await f.actions.confirm(plan.id, "target");
     assert.equal(reply.state, "submitted", reply.result);
     assert.deepEqual(f.calls, ["auto on !18"]);
-    assert.match(reply.result, /Auto-merge on for #18/);
+    assert.match(reply.result, /Auto-merge on for !18/, "forge-refs: a GitLab MR reads !18");
   } finally { await f.close(); }
 });
 

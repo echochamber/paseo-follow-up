@@ -10,7 +10,7 @@ import { githubOffLine } from "../shared/github-setup";
 import { doneFoldWords, mergeQueued, prCountText, prTone, quietFold, stackOrder, type StackItem } from "../shared/attention";
 import { MAINTAINERS_FRAGMENT, reviewersMissing, whoMerges } from "../shared/pr-workflow";
 import { forgeMerges, forgeName } from "../shared/pr-actions";
-import { changeNoun } from "../shared/forge";
+import { changeNoun, refOf } from "../shared/forge";
 import { Card, FoldRow, text, type Theme } from "./kit";
 import { Spinner } from "./motion";
 import { mergedColor, tint, toneColor, type Colors } from "./theme";
@@ -58,9 +58,9 @@ export function PrRow({ pr, theme, first, last, workspaceRepo, onOpen, compact, 
   const titleStyle = [t.body, s?.state !== "OPEN" && s ? { color: c.foregroundMuted } : null];
   const title = hit ? <Marked numberOfLines={2} text={titleText} ranges={s?.title ? hit.ranges[0] : undefined} theme={theme} style={titleStyle} /> : <RichText plain numberOfLines={2} style={titleStyle}>{titleText}</RichText>;
   const ref = prReference(pr, workspaceRepo);
-  const offset = ref.length - `#${pr.number}`.length;
+  const offset = ref.length - `${refOf(pr.repo, pr.number)}`.length;
   const number = hit ? <Marked text={ref} ranges={hit.ranges[1]?.map(([start, end]) => [start + offset, end + offset])} theme={theme} style={null} /> : ref;
-  return <Pressable accessibilityRole="button" accessibilityLabel={`Pull request ${pr.number}: ${ref.startsWith("#") ? "" : `${pr.repo}. `}${s?.title ?? pr.stack}. ${label}. Open details`} onPress={() => onOpen(pr.key)}
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${changeNoun([pr.repo]).One} ${refOf(pr.repo, pr.number)}: ${/^[#!]/.test(ref) ? "" : `${pr.repo}. `}${s?.title ?? pr.stack}. ${label}. Open details`} onPress={() => onOpen(pr.key)}
     style={state => ({ flexDirection: "row", gap: 10, paddingHorizontal: 12, minHeight: compact ? 52 : 44, backgroundColor: state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     <View style={{ width: NODE, alignItems: "center" }}>
       <View style={{ width: 2, height: 10, backgroundColor: first ? "transparent" : line }} />
@@ -108,14 +108,14 @@ function StackRows({ name, prs, theme, open, toggle, onOpen, compact, workspaceR
   return <View style={{ borderTopWidth: 1, borderTopColor: c.border }}>
     <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, paddingHorizontal: 12, paddingTop: 9, paddingBottom: 3 }}>
       <Text numberOfLines={1} style={[t.label, { flex: 1, fontSize: 12, lineHeight: 17 }]}>{name}</Text>
-      <Text style={[t.small, { fontVariant: ["tabular-nums"] }]}>{settled ? `${prs.length} PR${prs.length === 1 ? "" : "s"}` : prCountText(counts, false)}</Text>
+      <Text style={[t.small, { fontVariant: ["tabular-nums"] }]}>{settled ? `${prs.length} ${prs.length === 1 ? changeNoun(prs.map(p => p.repo)).short : changeNoun(prs.map(p => p.repo)).shorts}` : prCountText(counts, false)}</Text>
     </View>
     {/* A stack's rows page (client/paged-list.tsx); the rail's ends are the stack's own, so it runs on across a page break. */}
     <PagedRows items={items} resetKey={hits ? "search" : ""} theme={theme} compact={compact} noun="PRs" row={(item, i) => {
       const first = i === 0, last = i === items.length - 1 && !fold;
       if (item.kind === "pr") return <PrRow key={item.pr.key} pr={item.pr} theme={theme} first={first} last={last} workspaceRepo={workspaceRepo} onOpen={onOpen} compact={compact} wide={wide} hit={hits?.get(item.pr)} />;
       const expanded = open(item.key), n = item.prs.length;
-      const range = `#${item.prs[0]!.number} to #${item.prs.at(-1)!.number}`;
+      const range = `${refOf(item.prs[0]!.repo, item.prs[0]!.number)} to ${refOf(item.prs.at(-1)!.repo, item.prs.at(-1)!.number)}`;
       return <Pressable key={item.key} accessibilityRole="button" aria-expanded={expanded} accessibilityState={{ expanded }} accessibilityLabel={`${expanded ? "Hide" : "Show"} ${n} PRs in review, ${range}, in ${name}`} onPress={() => toggle(item.key)}
         style={state => ({ flexDirection: "row", gap: 10, paddingHorizontal: 12, minHeight: compact ? 44 : 32, backgroundColor: state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
         {/* The node and the words sit on the row's middle (the rail runs through both ends), and the ring and chevron
@@ -128,7 +128,7 @@ function StackRows({ name, prs, theme, open, toggle, onOpen, compact, workspaceR
           <View style={{ width: 2, flex: 1, minHeight: 4, backgroundColor: last ? "transparent" : c.border }} />
         </View>
         <View style={{ flex: 1, justifyContent: "center", paddingVertical: 4 }}>
-          <Text style={[t.meta, { color: c.foreground, fontVariant: ["tabular-nums"] }]}>{expanded ? `Hide ${n} in review` : `+${n} in review`}<Text style={{ color: c.foregroundMuted }}>{` · #${item.prs[0]!.number}–#${item.prs.at(-1)!.number}`}</Text></Text>
+          <Text style={[t.meta, { color: c.foreground, fontVariant: ["tabular-nums"] }]}>{expanded ? `Hide ${n} in review` : `+${n} in review`}<Text style={{ color: c.foregroundMuted }}>{` · ${refOf(item.prs[0]!.repo, item.prs[0]!.number)}–${refOf(item.prs.at(-1)!.repo, item.prs.at(-1)!.number)}`}</Text></Text>
         </View>
       </Pressable>;
     }} />
@@ -175,7 +175,8 @@ export function StacksCard({ workspace: w, theme, compact, open, toggle, onOpen,
   // the stacks with a hit, so no page is empty.
   const stackRows = (list: typeof stacks, isSettled: boolean) => <PagedRows items={hits ? list.filter(s => s.prs.some(p => hits.has(p))) : list} size={STACKS_PER_PAGE} resetKey={search.query ?? ""} theme={theme} compact={compact} noun="stacks"
     row={s => <StackRows key={s.name} name={s.name} prs={s.prs} theme={theme} open={open} toggle={toggle} onOpen={onOpen} compact={compact} workspaceRepo={w.repo} settled={isSettled} wide={wide} hits={hits} />} />;
-  return <Card theme={theme} compact={compact} icon="GitPullRequest" title={changeNoun(w.prs.map(p => p.repo)).Many} count={openCount ? `${openCount} open` : undefined} right={search.button} search={search.header}
+  const heading = changeNoun(w.prs.map(p => p.repo)).Many;
+  return <Card theme={theme} compact={compact} icon="GitPullRequest" title={heading} count={openCount ? `${openCount} open` : undefined} right={search.button} search={search.header}
     fold={{ id: "prs", summary: prsFolded(stacks.length, w.prs.length, openCount) }}>
     {hits && !hits.size && <NoMatchRow section="prs" query={search.query!} theme={theme} compact={compact} />}
     {!hits && inFlight.map(a => <View key={a.id} style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.border }}>
