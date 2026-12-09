@@ -1464,17 +1464,21 @@ function Board(p: BoardProps) {
  */
 function useFitRows(base: number, total: number, reset: string) {
   const [n, setN] = useState(base);
+  // Rows of room left once every row shows: measured once, so what the tile opens with it can't take it back.
+  const [spare, setSpare] = useState<number | null>(null);
   const m = useRef({ frame: 0, content: 0, rows: 0 });
-  useEffect(() => { setN(base); m.current = { frame: 0, content: 0, rows: 0 }; }, [reset, base]);
+  useEffect(() => { setN(base); setSpare(null); m.current = { frame: 0, content: 0, rows: 0 }; }, [reset, base]);
   const shown = Math.min(n, total);
   const settle = () => {
     const { frame, content, rows } = m.current;
-    if (!frame || !content || !rows || shown >= total || !shown) return;
-    const per = rows / shown, spare = frame - content;
-    if (spare >= per) setN(Math.min(total, shown + Math.floor(spare / per)));
+    if (!frame || !content || !rows || !shown) return;
+    // The frame's own padding and border (about 24) are not room.
+    const per = rows / shown, room = frame - content - 24;
+    if (shown < total) { if (room >= per) setN(Math.min(total, shown + Math.floor(room / per))); return; }
+    setSpare(x => x ?? Math.max(0, Math.floor(room / per)));
   };
   const on = (k: "frame" | "content" | "rows") => (e: { nativeEvent: { layout: { height: number } } }) => { m.current[k] = e.nativeEvent.layout.height; settle(); };
-  return { shown, frame: on("frame"), content: on("content"), rows: on("rows") };
+  return { shown, spare, frame: on("frame"), content: on("content"), rows: on("rows") };
 }
 
 /** The main agent's latest turn and its reply box; on a stretched column its steps grow to the fold (no fixed height). */
@@ -1484,9 +1488,16 @@ function ChatTile({ p, agentId, lead, fit, grow }: { p: BoardProps; agentId: str
   const steps = lead && !compact ? 8 : 4;
   const base = stepsHeight(steps, compact);
   const [height, setHeight] = useState(base);
-  const m = useRef({ frame: 0, content: 0 });
-  useEffect(() => { setHeight(base); m.current = { frame: 0, content: 0 }; }, [fit, base]);
-  const settle = () => { const { frame, content } = m.current; if (grow && frame && content && frame - content > 4) setHeight(h => h + Math.floor(frame - content)); };
+  // Grown once per board size: the frame's own padding and border (10) are not room, or each layout would add to the last.
+  const m = useRef({ frame: 0, content: 0, done: false });
+  useEffect(() => { setHeight(base); m.current = { frame: 0, content: 0, done: false }; }, [fit, base]);
+  const settle = () => {
+    const { frame, content, done } = m.current;
+    if (!grow || done || !frame || !content) return;
+    m.current.done = true;
+    const spare = Math.floor(frame - content - 10);
+    if (spare > 0) setHeight(base + spare);
+  };
   return <View testID="follow-up-board-agent" onLayout={e => { m.current.frame = e.nativeEvent.layout.height; settle(); }} style={[tileFrame(c, compact, true), grow ? { flexGrow: 1 } : null]}>
     <View onLayout={e => { m.current.content = e.nativeEvent.layout.height; settle(); }}>
       <RecentSteps agentId={agentId} name="the main agent" theme={theme} compact={compact} steps={steps} height={grow ? height : undefined} place={place} reply={place !== "panel"} prs={w.prs} openAgent={p.openAgent} />
@@ -1629,6 +1640,9 @@ function PrTile(p: BoardProps & { waits: ReturnType<typeof overviewWaits>; fit: 
   const fit = useFitRows(TILE_ROWS.prs, waits.length, p.fit);
   const shown = waits.slice(0, fit.shown);
   const rest = waits.length - shown.length;
+  // With room for every PR, the stacks open on their own (all PRs show); a press then closes one.
+  const hidden = shown.reduce((k, r) => k + (r.kind === "pr" ? 0 : r.prs.length), 0);
+  const auto = !rest && hidden > 0 && fit.spare != null && fit.spare >= hidden;
   const prRow = (x: PrWait, inGroup = false) => <Pressable key={x.key} accessibilityRole="button" accessibilityLabel={`#${x.number} ${x.title}, ${x.words}`} onPress={() => onPick({ kind: "pr", key: x.key })}
     style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), flexDirection: "row", gap: 9, paddingVertical: compact ? 8 : 5, paddingHorizontal: 6, marginHorizontal: -6, paddingLeft: inGroup ? 30 : 6, borderRadius: 6, backgroundColor: (s as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     <View style={{ paddingTop: 2 }}><Icon name={x.tone === "draft" ? "GitPullRequestDraft" : "GitPullRequest"} size={14} color={toneColor(c, x.tone)} /></View>
@@ -1646,9 +1660,9 @@ function PrTile(p: BoardProps & { waits: ReturnType<typeof overviewWaits>; fit: 
     <View onLayout={fit.rows}>
       {shown.map(r => {
         if (r.kind === "pr") return prRow(r);
-        const on = openGroups.includes(r.key);
+        const on = auto !== openGroups.includes(r.key);
         return <View key={r.key}>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${r.words}. ${on ? "Hide" : "Show"} them`} onPress={() => setOpenGroups(g => on ? g.filter(k => k !== r.key) : [...g, r.key])}
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${r.words}. ${on ? "Hide" : "Show"} them`} onPress={() => setOpenGroups(g => g.includes(r.key) ? g.filter(k => k !== r.key) : [...g, r.key])}
             style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), flexDirection: "row", gap: 9, paddingVertical: compact ? 8 : 5, paddingHorizontal: 6, marginHorizontal: -6, borderRadius: 6, backgroundColor: (s as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
             <View style={{ paddingTop: 2 }}><Icon name="Layers" size={14} color={toneColor(c, r.tone)} /></View>
             <RichText plain numberOfLines={2} style={[t.label, { flex: 1, fontWeight: "400" }]}>{r.words}</RichText>
