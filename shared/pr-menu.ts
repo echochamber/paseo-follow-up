@@ -21,9 +21,15 @@ export type PrMenuInput = {
   dispatch: boolean;
 };
 
-/** What Send to an agent puts in Dispatch's note: fix the comments on your own PR, review someone else's. */
+/**
+ * What Send to an agent puts in Dispatch's note: review someone else's PR; on your own, fix the review comments when
+ * there are some to fix (unresolved threads or changes requested), else just work on it.
+ */
 export function sendWords(row: Row): string {
-  return row.mine ? "Fix review comments" : `Review this ${changeNoun([row.pr.repo]).short}`;
+  const short = changeNoun([row.pr.repo]).short;
+  if (!row.mine) return `Review this ${short}`;
+  const p = row.pr;
+  return p.decision === "changes" || p.threads.total > p.threads.resolved ? "Fix review comments" : `Work on this ${short}`;
 }
 
 /** Copy stack: one `#N title` line per PR, head first as the rail draws it (refOf's sigil: GitLab reads `!N`). */

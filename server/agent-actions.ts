@@ -640,7 +640,8 @@ export class AgentActions {
    */
   /**
    * The Pull requests page's Send to an agent (invariant 371, `prs-row-menu`): the PR's link as Dispatch's source and
-   * the page's words as its note ("Fix review comments" on the developer's own, "Review this PR" on someone else's),
+   * the page's words as its note (sendWords: "Fix review comments" on the developer's own with comments to fix, "Work
+   * on this PR" with none, "Review this PR" on someone else's),
    * unless the agent gives its own. The dry run and confirm are dispatch's, so it starts only on confirm: true.
    */
   private async planSendPr(caller: string, args: DispatchToolInput & { key: string }) {
