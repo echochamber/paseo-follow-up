@@ -568,8 +568,9 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
         {s.word && leads(s.group) ? <Text style={{ color, fontWeight: "600" }}>{s.word}</Text> : null}{s.word && leads(s.group) && s.line ? " · " : ""}{line}
       </Text></Marked>}
       {!!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={12} lines={2} />}
-      {/* a-phone-row-says-what-the-desktop-row-says (invariant 342): the rail's own chips, badges and the PR, as text. */}
-      {(detail?.meta || metaChips(rail, "touch").length > 0) && <MetaLine d={detail} chips={metaChips(rail, "touch")} c={c} touch dim={older} />}
+      {/* a-phone-row-says-what-the-desktop-row-says (invariant 342): the rail's own chips, badges and the PR, as text. A
+          compact sidebar row (dense and touch) keeps the PR alone, like the sidebar's rows everywhere. */}
+      {(() => { const meta = metaChips(rail, dense ? "dense" : "touch"); return (detail?.meta || meta.length > 0) && <MetaLine d={detail} chips={meta} c={c} touch dim={older} />; })()}
       {sendNow && <View style={{ flexDirection: "row", marginTop: 6 }}>{sendNow}</View>}
       {chips && <ChipLine s={s} theme={theme} layout="touch" onChip={onChip!} anchor={anchor} top={8} above={20 + (via || ((!!s.word || !!s.line || !!s.lead) && !generic) ? 20 : 0)} />}
     </View> : dense ? <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
