@@ -1,3 +1,4 @@
+import { realPrError } from "../shared/pr-error";
 import type { Pr, Workspace } from "../shared/model";
 import { prOfUrl, SUBMITTED_PR_URL, prKeyOf } from "../shared/forge";
 
@@ -66,8 +67,8 @@ export function submittedPrs(items: readonly unknown[], agentId: string, reposit
 export function reconcileSubmittedStacks(w: Workspace): void {
   for (const p of w.prs.filter(p => p.discoveredFromSubmission)) {
     const s = p.snapshot;
-    if (p.error || !s?.complete || !s.headBranch || !s.base) continue;
-    const parents = w.prs.filter(row => row.key !== p.key && row.repo === p.repo && !row.error && row.snapshot?.complete && row.snapshot.headBranch && row.snapshot.headBranch !== row.snapshot.trunk && row.snapshot.headBranch === s.base);
+    if (realPrError(p.error) || !s?.complete || !s.headBranch || !s.base) continue;
+    const parents = w.prs.filter(row => row.key !== p.key && row.repo === p.repo && !realPrError(row.error) && row.snapshot?.complete && row.snapshot.headBranch && row.snapshot.headBranch !== row.snapshot.trunk && row.snapshot.headBranch === s.base);
     const parent = parents.length === 1 ? parents[0] : null;
     let cursor: Pr | undefined = parent ?? undefined;
     const seen = new Set([p.key]); let cycle = false;
@@ -75,7 +76,7 @@ export function reconcileSubmittedStacks(w: Workspace): void {
     if (!cycle) p.parent = parent?.key ?? null;
   }
   for (const p of w.prs.filter(p => p.discoveredFromSubmission && !p.parent)) {
-    if (!p.error && p.snapshot?.complete && p.snapshot.headBranch) p.stack = p.snapshot.headBranch;
+    if (!realPrError(p.error) && p.snapshot?.complete && p.snapshot.headBranch) p.stack = p.snapshot.headBranch;
   }
   for (const p of w.prs.filter(p => p.discoveredFromSubmission)) {
     let root = p; const seen = new Set([p.key]);

@@ -216,7 +216,8 @@ test("pause-gates-read-the-real-error: during a GitLab pause the Add reviewers b
   const plan = await f.agent.run("orchestrator", "add_reviewers", { prs: [key] }) as any;
   assert.deepEqual(plan.rows[0].blockers, [], "no 'Reviewer status is unavailable' during a pause");
   const reply = await f.prActions.requestReviewers("workspace", key, ["reviewer-a"]);
-  assert.equal(reply.state, "submitted", reply.result);
+  // Asked, never "already assigned"; the confirm read during a pause is the last status, so it stays to be checked.
+  assert.equal(reply.state, "uncertain", reply.result);
   assert.notEqual(reply.result, "Reviewers already assigned.");
   assert.deepEqual(f.writes, [{ key, logins: ["reviewer-a"] }], "someone is asked");
   const broken = await fixture(t, lab().map(p => ({ ...p, error: "Merge request unavailable" })), "Merge request unavailable");

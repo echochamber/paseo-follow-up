@@ -1,3 +1,4 @@
+import { realPrError } from "./pr-error";
 import { CHECKS_NOT_STARTED, checksState } from "./pr-status";
 import { prLink } from "./presentation";
 import { z } from "zod";
@@ -384,14 +385,14 @@ export function collapsedLine(b: Pick<Brief, "state" | "source" | "outcome" | "a
 /** Facts for the agent's newest open PR in a tracked workspace. No PR, no facts. */
 export function prState(w: Pick<Workspace, "prs" | "mainAgentId"> | null | undefined, agentId: string, event: string | null = null): PrState | null {
   if (!w) return null;
-  const owned = w.prs.filter(p => (p.registeredAgentId ?? w.mainAgentId) === agentId && p.snapshot?.complete && !p.error);
+  const owned = w.prs.filter(p => (p.registeredAgentId ?? w.mainAgentId) === agentId && p.snapshot?.complete && !realPrError(p.error));
   const pr: Pr | undefined = owned.filter(p => p.snapshot!.state === "OPEN").at(-1);
   return pr ? prFactsOf(pr, event) : null;
 }
 
 /** Every readable open PR in the workspace with its own facts, for briefs that link one (`BriefSources.prs`). */
 export function prStates(w: Pick<Workspace, "prs"> | null | undefined): PrState[] {
-  return (w?.prs ?? []).filter(p => p.snapshot?.complete && !p.error && p.snapshot.state === "OPEN").map(p => prFactsOf(p, null));
+  return (w?.prs ?? []).filter(p => p.snapshot?.complete && !realPrError(p.error) && p.snapshot.state === "OPEN").map(p => prFactsOf(p, null));
 }
 
 function prFactsOf(pr: Pr, event: string | null): PrState {

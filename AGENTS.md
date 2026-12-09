@@ -3896,8 +3896,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `server/http-status.ts`, which `glabStatus` and the report's error codes (`server/report-issue-adapter.ts`, which must
    not import `server/gitlab.ts`) both read through (`report-error-status-only-from-the-tool`). A 429 pauses that host like GitHub's out-of-budget
    (`gitlab-rate-limit-pauses-the-host`): last snapshot kept with "GitLab is rate-limiting requests; status as of
-   HH:MM UTC" (a Refresh answers at once with it), no read there until the pause ends (one
-   minute, doubling to 15, at least GitLab's Retry-After when glab prints one). A Refresh costs three calls an MR and
+   HH:MM UTC" (a Refresh answers at once with it; the line stays in the store, so Home shows it), no read there until
+   the pause ends (one
+   minute, doubling to 15, at least GitLab's Retry-After when glab prints one). The line is never an unread status
+   (`pause-gates-read-the-real-error`): every PR gate (Merge-ready and Needs you, Add reviewers and `noReviewers`, the
+   action gates, repairs, sends, triggers, the agent tools' PR rows and the status invariants that mirror them) reads
+   `realPrError` (shared/pr-error.ts, no imports) instead of the raw `error`, so during a pause the known status stands
+   as on GitHub's out-of-budget; with no pause it is the raw error, so GitHub's output can't move. Display and copies
+   keep the raw error. Guarded by `tests/gitlab-writes.test.ts`'s sweep of the action and readiness modules. A Refresh costs three calls an MR and
    one within 30 s of an MR's last read reuses it (`gitlab-refresh-reuses-a-recent-read`). Each GitLab host has its own pace in GitHub's budgets map (one
    governor, keyed per forge host: `paceKey`, shared/poll.ts `Pace`; `gitlab-reads-are-paced-per-host`): 60 calls a
    minute to start, spent a tick at a time; a 429 halves it, quiet minutes that held reads back grow it by a quarter.

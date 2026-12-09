@@ -1,3 +1,4 @@
+import { realPrError } from "./pr-error";
 import { finishedPr, finishedTask } from "./finished";
 import { sendItems } from "./send-words";
 import { GITHUB_OFF } from "./github-setup";
@@ -414,7 +415,7 @@ export function completionGate(w: ListWorkspace, now = Date.now()): CompletionGa
       else if (deploy === "unconfirmed") unconfirmed.push(ref);
       continue;
     }
-    if (pr.error || !pr.snapshot?.complete || !pr.snapshot.observedAt || now - Date.parse(pr.snapshot.observedAt) > OBSERVATION_FRESH_MS) { add("wait", `Refresh status for ${ref}`); continue; }
+    if (realPrError(pr.error) || !pr.snapshot?.complete || !pr.snapshot.observedAt || now - Date.parse(pr.snapshot.observedAt) > OBSERVATION_FRESH_MS) { add("wait", `Refresh status for ${ref}`); continue; }
     add("developer", `Settle ${ref}`);
   }
   for (const o of followUpObligations(w).filter(o => !finishedTask(o))) add(waitsOnDeveloper(o, w.questions ?? []) ? "developer" : "agent", o.title);

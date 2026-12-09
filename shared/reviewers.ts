@@ -1,3 +1,4 @@
+import { realPrError } from "./pr-error";
 import { z } from "zod";
 import type { ListPr as Pr } from "./list";
 
@@ -94,5 +95,5 @@ export function configuredReviewers(repo: string): ReviewerEntry[] { return reso
 
 export function noReviewers(pr: Pr): boolean {
   const s = pr.snapshot;
-  return !pr.error && !!s?.complete && s.state === "OPEN" && !!s.reviewers?.complete && !s.reviewers.requested.length && !s.reviewers.teams.length && !s.reviewers.reviewed.length;
+  return !realPrError(pr.error) && !!s?.complete && s.state === "OPEN" && !!s.reviewers?.complete && !s.reviewers.requested.length && !s.reviewers.teams.length && !s.reviewers.reviewed.length;
 }

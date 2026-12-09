@@ -1,3 +1,4 @@
+import { realPrError } from "../shared/pr-error";
 import { withLiveStatus } from "../shared/agent-load";
 import { prLink } from "../shared/presentation";
 import { DEVELOPER, ledgerBy, onBehalfLine, type Actor } from "../shared/actor";
@@ -1410,7 +1411,7 @@ export function liveFacts(follow: FollowState, events: { agentId: string; event:
   const out = new Map<string, Reason[] | null>();
   for (const w of follow.workspaces.filter(w => w.enable_tracking && !w.archived)) for (const pr of w.prs) {
     const agentId = pr.registeredAgentId ?? w.mainAgentId;
-    if (!pr.snapshot?.complete || pr.error) out.set(agentId, null);
+    if (!pr.snapshot?.complete || realPrError(pr.error)) out.set(agentId, null);
     else if (!out.has(agentId)) out.set(agentId, []);
   }
   for (const { agentId, event } of events) {
@@ -1427,7 +1428,7 @@ export function followUpEvents(follow: FollowState, enablePrClosed: boolean): { 
     const automatic = repairsGoToAgent(w);
     for (const pr of w.prs) {
       const s = pr.snapshot;
-      if (!s?.complete || pr.error) continue;
+      if (!s?.complete || realPrError(pr.error)) continue;
       const agentId = pr.registeredAgentId ?? w.mainAgentId;
       // The agent is already repairing: its own turn end will flag when it's done.
       const repairing = w.batches.some(b => (b.recipientAgentId ?? w.mainAgentId) === agentId && ["sending", "sent"].includes(b.state) && !b.settledAt);

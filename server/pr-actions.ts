@@ -73,7 +73,7 @@ export class PrActions {
     if (!browser.ready || realPrError(p.error) || !p.snapshot?.complete || p.snapshot.state !== "OPEN") return { browser, pr: null, error: null };
     const cached = this.browser.cached(p.repo, p.number, p.snapshot.head);
     if (cached) return { browser, pr: cached, error: null };
-    const rows = w.prs.filter(row => row.repo === p.repo && !row.error && row.snapshot?.complete && row.snapshot.state === "OPEN");
+    const rows = w.prs.filter(row => row.repo === p.repo && !realPrError(row.error) && row.snapshot?.complete && row.snapshot.state === "OPEN");
     const readKey = `${w.id}:${identity(rows)}`;
     if (!this.reads.has(readKey)) this.reads.set(readKey, this.read(rows).finally(() => this.reads.delete(readKey)));
     try { return { browser, pr: (await this.reads.get(readKey)!).find(row => row.number === p.number) ?? null, error: null }; }
@@ -169,6 +169,7 @@ export class PrActions {
       const observed = (await this.github.observe([pr])).get(key);
       if (observed) await this.store.mutate(saved => { const p = findWorkspace(saved, workspaceId).prs.find(p => p.key === key)!; p.error = observed.error; if (observed.snapshot) p.snapshot = observed.snapshot; });
       const assigned = observed?.snapshot?.reviewers;
+      // The raw error on purpose: a confirm read during a rate-limit pause is the last status, never a confirmation.
       if (!observed?.error && assigned?.complete && allAssigned(reviewers.map(r => r.login), assigned)) {
         state = "submitted"; result = `Requested ${names(reviewers.map(reviewerLabel))}.`;
       }

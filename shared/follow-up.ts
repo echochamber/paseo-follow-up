@@ -1,3 +1,4 @@
+import { realPrError } from "./pr-error";
 import type { ListObligation as Obligation, ListPr as Pr, ListWorkspace as Workspace, ListBatch as Batch } from "./list";
 import { REF_SOURCE } from "./forge";
 
@@ -28,7 +29,7 @@ export function deployState(pr: Pr, now = Date.now()): DeployState {
   const fresh = age >= 0 && age <= DEPLOY_FRESH_MS;
   if (d && fresh && (d.state === "pending" || d.state === "partial")) return "not-deployed";
   if (s.mergeCommit && pr.deploymentAnchor?.mergeCommit === s.mergeCommit) return "deployed";
-  if (!pr.error && s.complete && d?.state === "deployed" && fresh) return "deployed";
+  if (!realPrError(pr.error) && s.complete && d?.state === "deployed" && fresh) return "deployed";
   return d?.environment ? "unconfirmed" : "none";
 }
 export function deployed(pr: Pr, now = Date.now()): boolean {

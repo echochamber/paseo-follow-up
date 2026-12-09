@@ -1,3 +1,4 @@
+import { realPrError } from "./pr-error";
 import { z } from "zod";
 import { SCALE } from "./scale";
 import { numberOfKey, parsePrRef as forgePrRef, repoOfKey, fullRefOf } from "./forge";
@@ -99,7 +100,7 @@ export function watchVerdict(watch: CheckWatch, pr: WatchedPr | undefined, now: 
   if (!pr) return { fire: { kind: "gone", prKey: watch.prKey, head: null, failed: [], text: verdictText("gone", { key: watch.prKey, repo: repoOfKey(watch.prKey), number: Number(numberOfKey(watch.prKey)) || 0, error: null, snapshot: null }) }, next: watch };
   const s = pr.snapshot;
   if (now >= Date.parse(watch.until)) return end("expired", pr);
-  if (!s || pr.error || !s.complete) return keep();
+  if (!s || realPrError(pr.error) || !s.complete) return keep();
   if (Date.parse(s.observedAt) < Date.parse(watch.createdAt)) return keep();
   if (s.state === "MERGED") return end("merged", pr);
   if (s.state === "CLOSED") return end("closed", pr);

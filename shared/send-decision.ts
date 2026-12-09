@@ -1,3 +1,4 @@
+import { realPrError } from "./pr-error";
 import { completionCheck, type Task, type Batch as StoredBatch } from "./model";
 import type { ListBatch as Batch, ListPr, ListWorkspace as Workspace } from "./list";
 import { finishedTask } from "./finished";
@@ -154,7 +155,7 @@ export function sendDecision(w: Workspace, now: number, o: { settleMs?: number; 
   const settleMs = o.settleMs ?? SETTLE_MS;
   const b = o.batch ?? w.batches.find(b => b.state === "pending" && !recoveryBatch(b));
   // What the developer's own Send (Engine.sendPending/dispatch) refuses, checked in the same order.
-  const prUnread = b && needsPrObservations(w, b) ? w.prs.find(p => p.error || !p.snapshot?.complete) : undefined;
+  const prUnread = b && needsPrObservations(w, b) ? w.prs.find(p => realPrError(p.error) || !p.snapshot?.complete) : undefined;
   const openBatch = !!b && w.batches.some(x => x.id !== b.id && !recoveryBatch(x) && holdsQueue(x));
   // The developer's Send is taken while the main agent is busy: it goes the moment the main agent is free (Q96).
   const canSendNow = !!b && b.state === "pending" && !recoveryBatch(b) && !w.archived && w.enable_tracking && !w.hold && !w.goneAgent &&
@@ -284,11 +285,11 @@ export const stuckBatch = (b: Pick<Batch, "state" | "movedOn">) => ["blocked", "
 function conditionKnown(w: Pick<Workspace, "prs">, t: Pick<Task, "kind" | "target">): boolean {
   if (t.kind === "obligation") return true;
   const pr = w.prs.find(p => p.key === t.target);
-  return !pr || !!pr.snapshot?.complete && !pr.error;
+  return !pr || !!pr.snapshot?.complete && !realPrError(pr.error);
 }
 
 /** A PR Follow-up repairs: GitHub answered in full and it is open and not a draft (server/tasks.ts tasksFor). */
-export const repairable = (pr: Pick<ListPr, "snapshot" | "error">) => !!pr.snapshot?.complete && !pr.error && pr.snapshot.state === "OPEN" && !pr.snapshot.draft;
+export const repairable = (pr: Pick<ListPr, "snapshot" | "error">) => !!pr.snapshot?.complete && !realPrError(pr.error) && pr.snapshot.state === "OPEN" && !pr.snapshot.draft;
 /**
  * The review asks for something: open threads, or a change request the PR hasn't answered yet. A change request with
  * no open thread is answered once the head moved past the commit its review was on (invariant 305,

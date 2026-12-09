@@ -1,3 +1,4 @@
+import { realPrError } from "./pr-error";
 import { boundHistory } from "./history";
 import { leadsWithQuestionNumber } from "./question-title";
 import { questionFields } from "./section-search";
@@ -282,7 +283,7 @@ export const INVARIANTS: Invariant[] = [
     id: "checks-say-what-they-are-doing",
     why: "2026-11-27: the panel's agent line read \"Waiting on CI for #9602\", an upstream fork PR whose required checks never start. checksPending (a required check missing or running) is the merge gate; display read it as running. One helper (checksState) says what the checks are doing, and a required check that hasn't reported, with nothing running, is never \"running\".",
     check(w, now) {
-      const open = w.prs.filter(p => p.snapshot?.state === "OPEN" && p.snapshot.complete && !p.error);
+      const open = w.prs.filter(p => p.snapshot?.state === "OPEN" && p.snapshot.complete && !realPrError(p.error));
       for (const p of open) {
         if (checksState(p.snapshot!) !== "not-started") continue;
         if (/running|checking/i.test(prPresentation(p).label) || /running|checking/i.test(compactPrStatus(p).label)) return `${refOf(p.repo, p.number)}: its required checks never started, but its row says they are running`;
@@ -507,7 +508,7 @@ export const INVARIANTS: Invariant[] = [
     why: "2026-11-18 (2.2.0): a repair batch the agent acknowledged blocked stayed in Needs you as \"The tasks didn't finish\" two hours after its only PR merged; a stuck batch never re-checked what it asked for, while a queued one did. A stuck batch settles once nothing it asked for still applies (every PR merged or closed, or each condition gone).",
     check(w) {
       if (!w.enable_tracking || w.archived) return null;
-      const ended = (key: string) => { const p = w.prs.find(p => p.key === key); return !!p && !p.error && !!p.snapshot?.complete && (p.snapshot.state === "MERGED" || p.snapshot.state === "CLOSED"); };
+      const ended = (key: string) => { const p = w.prs.find(p => p.key === key); return !!p && !realPrError(p.error) && !!p.snapshot?.complete && (p.snapshot.state === "MERGED" || p.snapshot.state === "CLOSED"); };
       const moot = w.batches.find(b => stuckRepair(b) && b.tasks.every(t => t.kind !== "obligation" && ended(t.target)));
       return moot ? `${moot.id} is ${moot.state} though every PR it was about has merged or closed` : null;
     },
@@ -819,7 +820,7 @@ export const INVARIANTS: Invariant[] = [
       const ended = endedPrs([w]);
       const ask = { state: "open" as const, source: "agent" as const, kind: "action" as const, questionIds: [],
         links: [{ label: "PR", url: null, path: null, pr: pr.key }], at: "1970-01-02T00:00:00.000Z" };
-      const known = w.enable_tracking && !w.archived && !pr.error && !!pr.snapshot?.complete && (pr.snapshot.state === "MERGED" || pr.snapshot.state === "CLOSED")
+      const known = w.enable_tracking && !w.archived && !realPrError(pr.error) && !!pr.snapshot?.complete && (pr.snapshot.state === "MERGED" || pr.snapshot.state === "CLOSED")
         && Date.parse(pr.snapshot.closedAt ?? "") > Date.parse(ask.at);
       if (askExpired(ask, ended) !== known) return `${refOf(pr.repo, pr.number)}: its linked ask ${known ? "still asks after it ended" : "expired while it may be open"}`;
       if (askExpired({ ...ask, askedAt: "9999-01-01T00:00:00.000Z" }, ended)) return `${refOf(pr.repo, pr.number)}: an ask made after it ended expired`;
@@ -1281,7 +1282,7 @@ export function factFlagViolations(rows: Pick<InboxRow, "agentId" | "needs">[], 
     const flag = row.needs?.reasons.find(r => r.reason === "reviewers");
     if (!flag) continue;
     const prs = workspaces.filter(w => w.enable_tracking && !w.archived).flatMap(w => w.prs.filter(p => (p.registeredAgentId ?? w.mainAgentId) === row.agentId).map(p => ({ p, w })));
-    if (prs.some(({ p }) => p.error || !p.snapshot?.complete)) continue;
+    if (prs.some(({ p }) => realPrError(p.error) || !p.snapshot?.complete)) continue;
     if (!prs.some(({ p, w }) => p.snapshot!.state === "OPEN" && reviewersAskStands(p, w))) out.push({ id: "outside-fact-is-live", detail: `${row.agentId} still flags "Add reviewers ${flag.detail}" but none of its PRs asks for reviewers` });
   }
   return out;
