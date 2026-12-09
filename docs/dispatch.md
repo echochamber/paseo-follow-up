@@ -39,7 +39,8 @@ whose every placeholder is empty is dropped, so typed text without a key or URL 
 "Read {key} yourself" line. The developer's note goes after the instructions as "Note from the developer: …".
 
 Built-ins, in order: Create PR, Plan as artifact, Investigate, Just open (hidden by default; the project folder), and
-Check out PR (offered only for a PR link). A built-in can be edited, hidden, moved or reset, never deleted. The saved
+Check out PR (offered only for a GitHub PR link: a GitLab merge request link is a plain link until Paseo checks out
+GitLab merge requests). A built-in can be edited, hidden, moved or reset, never deleted. The saved
 list is `null` until the developer changes something, so new built-ins reach everyone.
 
 `a-prompt-says-each-thing-once` (invariant 117): the first message never carries the same text twice. A text value
