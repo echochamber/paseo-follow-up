@@ -75,7 +75,8 @@ status, state, target), on Refresh (a fresh read), or when the last full read is
 approval or a resolve shows at the next tick. A Refresh costs three calls an MR (the MR, approvals, discussions; a
 finished pipeline's jobs and the project's default branch stand), and a Refresh within `REFRESH_REUSE_MS` (30 s) of an
 MR's last read reuses that read (`gitlab-refresh-reuses-a-recent-read`), so pressing it again and again can't spend the
-host's pace or get a write rate-limited. An action's own reads always read.
+host's pace or get a write rate-limited. An action's own reads read, except during a rate-limit pause, when they use
+the last status without the rate-limit line, so the pause never blocks Merge or When ready (`gitlab-pause-spares-actions`).
 A failed read keeps what is known; a 404 says the merge request is
 unavailable; no glab says so. A rate limit (HTTP 429, `gitlab-rate-limit-pauses-the-host`) pauses reads on that host,
 like GitHub's out-of-budget: each MR keeps its last snapshot with a plain line, "GitLab is rate-limiting requests; status as of HH:MM UTC" (a
@@ -131,7 +132,7 @@ repository):
 | Action | glab (an argument array, `--repo <project URL> --yes`) |
 | --- | --- |
 | Merge | `glab api --method PUT …/merge_requests/<iid>/merge -f sha=<head>` (`-F squash=true` when chosen), bottom to top like GitHub mode |
-| When ready on | the same call with `-F auto_merge=true -F merge_when_pipeline_succeeds=true` (the older key for self-managed GitLab before `auto_merge`): merge when the pipeline succeeds. Never `glab mr merge --auto-merge`: glab 1.132.0 asks for auto-merge only while the deprecated `pipeline` field runs, which gitlab.com leaves null, so it merged at once. GitLab itself merges at once when no pipeline runs, so When ready is refused up front without a running pipeline (`GITLAB_NO_PIPELINE`; readiness reads `checksPending`, and `Gitlab.autoMerge` reads the MR fresh before the call) |
+| When ready on | the same call with `-F auto_merge=true -F merge_when_pipeline_succeeds=true` (the older key for self-managed GitLab before `auto_merge`): merge when the pipeline succeeds. Never `glab mr merge --auto-merge`: glab 1.132.0 asks for auto-merge only while the deprecated `pipeline` field runs, which gitlab.com leaves null, so it merged at once. GitLab itself merges at once when no pipeline runs, so When ready is refused up front without a pipeline running on the MR's head; one on an older commit counts as none (`GITLAB_NO_PIPELINE`, `gitlabPipelineOnHead`, `gitlab-when-ready-needs-the-head-pipeline`; `Gitlab.autoMerge` reads the MR fresh before the call). Should GitLab merge it at once anyway, that counts as a merge ("Merged !N.") and a stack's next MR still gets When ready (`gitlab-merged-at-once-is-a-merge`) |
 | When ready off | `glab api --method POST projects/<id>/merge_requests/<iid>/cancel_merge_when_pipeline_succeeds` |
 | Retarget a stacked MR | `glab mr update <iid> --target-branch <trunk>` after its parent merges, when GitLab didn't |
 | Add reviewers | `glab mr update <iid> --reviewer +<username>` (usernames only; GitLab has no team reviewers) |
@@ -141,7 +142,11 @@ so the project's own merge method and squash setting apply. Auto-merge needs no 
 certain and quotes GitLab ("GitLab refused it: …"); a timeout is uncertain (check before retrying), as on GitHub.
 A 429 (`glab: … (HTTP 429)`) on any write is certain too, since GitLab refused before doing anything: "GitLab is
 rate-limiting requests right now; nothing was merged. Try again in a minute." It also starts the host's read pause
-(`gitlab-rate-limit-pauses-the-host`). A glab killed on the timeout stays uncertain whatever it printed. The
+(`gitlab-rate-limit-pauses-the-host`), and a stack's child merge isn't retried into the pause. A glab killed on the
+timeout stays uncertain whatever it printed, and so do a 502/504 from GitLab's gateway and glab's "context deadline
+exceeded": the write may have gone through, so the action is rechecked (`gitlab-merge-gateway-is-uncertain`). A host
+that doesn't resolve ("no such host") is certain but GitLab never saw it: "Couldn't reach <host> (no such host), so
+nothing was merged." (`gitlab-write-error-words`). The
 reader fills `reviewers` (asked, approved, the author), so Add reviewers is confirmed from the MR and a team-review
 repository's MR with nobody asked shows Add reviewers. Reviewer suggestions stay GitHub-only: the picker takes typed
 GitLab usernames and says "Suggestions aren't on GitLab yet."
