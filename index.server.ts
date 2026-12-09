@@ -30,7 +30,6 @@ import { ContextRequests, contextRecipient, questionRecipient } from "./server/c
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, needsSource, type ContextVia } from "./shared/catch-up";
 import { briefPane, buildHome, lastWorkdayEnd, raisedLeads } from "./shared/home";
-import { dailyBrief } from "./shared/daily-brief";
 import { workspaceNow } from "./shared/now";
 import { needsYou } from "./shared/attention";
 import type { SortMode } from "./shared/sort";
@@ -1657,22 +1656,6 @@ export default function contribute(server: PluginServerContext) {
       return { key: c.key, kind: c.kind, workspaceId: c.s.workspaceId, agentId: c.s.agentId, title: c.s.title, line: c.s.line, questionId: c.questionId ?? null,
         item: c.item && "title" in c.item ? String((c.item as { title?: unknown }).title ?? "") || null : null, context: r ? { id: r.id, state: r.state, target: r.target } : null };
     }) };
-  });
-  // The daily brief (invariant 197, the-brief-is-one-model): the same dailyBrief() Home's pane draws, over the same
-  // inputs. Its meetings are the ones the morning read kept (ranker.json `calendar`): no calendar read of its own.
-  handle(rpc.dailyBriefRpc, async () => {
-    await requireReady();
-    const now = Date.now();
-    const [state, list, paseoList, priorities, settings, context, queue, kept, clock] = await Promise.all([store.snapshot(), inbox.list(), paseoWorkspaces(), priorityStore.read(), inboxSettings(),
-      contextRequests.list(), nobodyOnIt().catch(() => undefined), ranker?.calendarToday(now).catch(() => null) ?? Promise.resolve(null), briefClock()]);
-    const tracked = state.workspaces.filter(w => w.enable_tracking);
-    // Invariant 311: Home-level rows count and lead here as on Home (other plugins' asks, then Nobody's on it).
-    const home = await homeAlerts().catch(() => []);
-    const raised = raisedLeads(home, queue?.needs ?? []);
-    const model = buildHome({ rows: list.rows, tracked, paseo: paseoList, now, sort: (settings as { home_sort?: SortMode }).home_sort, priorities, questions: context, raised: raised.length });
-    const meetings = kept?.events ?? null;
-    return { meetings, meetingsAt: kept?.at ?? null, timeZone: clock.timeZone,
-      brief: dailyBrief({ model, pane: briefPane({ model, rows: list.rows, tracked, now, raised }), alerts: home, nobody: queue?.needs ?? [], meetings, now, timeZone: clock.timeZone }) };
   });
   // The daily message (invariant 323): the file the row, the card and daily_message read; opened marks it host-wide.
   handle(rpc.dailyMessageRpc, async () => {

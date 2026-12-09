@@ -91,7 +91,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
-| The daily brief: the day's headline, today's meetings on a line, Needs you today (`follow.daily-brief`, no screen since 2.8.0) | `shared/daily-brief.ts` | [morning-brief](docs/morning-brief.md#the-daily-brief) |
+| The day line: today's meetings on a line and the day's headline, which the daily message draws | `shared/daily-brief.ts` | [morning-brief](docs/morning-brief.md#the-day-line) |
 | The daily message: the Overseer's page for today (title by date and content, Since yesterday, main tasks, action items, the day), its build once a workday and on Regenerate, the Overseer row's line and dot, its chat card (`daily_message`, `regenerate_day`) | `shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx` | [morning-brief](docs/morning-brief.md#the-daily-message) |
 | The Overseer panel: one component for Home's detail pane, the sidebar's Overseer row (full width) and phones; today's message, What's moving, the conversation | `shared/overseer-panel.ts`, `client/overseer-panel.tsx` | [morning-brief](docs/morning-brief.md#the-overseer-panel) |
 | Settings → Compass (was Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
@@ -885,7 +885,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2.2.0-beta.4 in the phone app: tapping More context in Catch up crashed Paseo; its sheet (`MoveResult`) was
    `accessibilityRole="dialog"`. Guarded by `tests/native-roles.test.ts` (every client file, the enum read from
    react-native's source) and `tests/native-render.test.ts` (Catch up's More context and Later sheets, the end screen,
-   every context answer and the keys sheet; add a phone path there when you add one) and `tests/phone-tab.test.ts`
+   every context answer and the keys sheet, today's message and the Overseer panel; add a phone path there when you add one) and `tests/phone-tab.test.ts`
    (the workspace view's tab with every sheet it keeps open). The stand-in follows React Native where React does: an empty
    string child draws nothing (React makes no text node for it), `useTabState` is Paseo's `(tab, schema, default)`, and
    `Image.getSize` exists.
@@ -2599,17 +2599,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    follow-up stuff, when creating a custom panel for example, or user questions, I really like the new agent and new
    workspace timeline items". Guarded by `tests/moment-cards.test.ts`, `tests/chat-grouping.test.ts` and
    `scripts/check-moment-cards.mjs` (renders).
-197. **The brief is one model** (`the-brief-is-one-model`). Since 2.8.0 no screen draws the brief: the Overseer panel
-   (invariant 338) and its daily message (invariant 323) replaced Home's brief pane, and `daily_brief` is an alias of
-   `daily_message`. What follows holds for `follow.daily-brief` until it goes. It reads one pure function,
-   `dailyBrief` (`shared/daily-brief.ts`), over the same inputs: Home's model (its Needs you, in Home's order), the
-   "Nobody's on it" rows the worker already pushes, and today's meetings. Every line names where it goes (a Home row,
-   or Start… for an issue nobody's on) and the agent tool that acts on it, so nothing on the brief is human-only. The
-   meetings are the ones the ranker's morning read already fetched, kept in `ranker.json` (`calendar`, today's only):
-   the brief reads no calendar of its own and has no timer (the-brief-has-one-timer); the client re-reads them when the
-   queue or a ranking moves. No calendar read today means no day line, never an empty one. 2026-12-01, the developer:
-   "Better daily brief, with what I need to do today ... more like the daily brief schedule I had, connected well to
-   all the other related follow-up features". Guarded by `tests/daily-brief.test.ts`.
+197. **The brief is one model** (`the-brief-is-one-model`). Since 2.8.0 no screen draws the brief and nothing answers
+   `follow.daily-brief`: the Overseer panel (invariant 338) and its daily message (invariant 323) replaced Home's brief
+   pane, and `daily_brief` is an alias of `daily_message` (`follow.daily-message`). What stays is the day line
+   (`dayLine`, `dayHeadline`, `shared/daily-brief.ts`), which the message draws: pure, over the meetings the ranker's
+   morning read already fetched and kept in `ranker.json` (`calendar`, today's only), so it reads no calendar of its own
+   and has no timer (the-brief-has-one-timer). No calendar read today means no day line, never an empty one.
+   2026-12-01, the developer: "Better daily brief, with what I need to do today ... more like the daily brief schedule
+   I had, connected well to all the other related follow-up features". Guarded by `tests/daily-brief.test.ts`.
 
 198. **Reads kept for the session follow the installed version** (`install-scoped-reads-follow-the-installed-version`).
    Paseo re-evaluates a plugin's client on its catalog event, but an app that misses that event (its connection drops
@@ -3764,17 +3761,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 
 311. **The brief counts and lists what Needs you lists** (`the-brief-counts-and-lists-what-needs-you-lists`). Since 2.8.0
    Home's brief pane is gone (invariant 338); the daily message's Catch up counts the same Needs-you rows. The headline
-   (and `follow.daily-brief`'s, from the same `briefPane`) starts where Needs you starts and counts the same rows: Home-level
+   (`briefPane`) starts where Needs you starts and counts the same rows: Home-level
    rows with no workspace (another plugin's ask, an agent's request for approval, an issue nobody's on; `raisedLeads`,
    in the order they head the group) lead it ("Start with Disk at 97%. It's urgent."), then the first workspace row, and
    "N other things after that" is the strip's one Needs-you number. It never says "Nothing needs you" while Needs you
    counts a row; a count it has no row for reads "1 thing needs you." 2026-12-07, renders of an agent's approval
    request: the strip read "1 Needs you" and listed the row while the pane said "Nothing needs you.", since `briefPane`
-   read workspace rows only. The brief's Needs you today list (phones, `follow.daily-brief`; `dailyBrief`) lists the same rows
-   in the same order: Home-level rows first (other plugins' asks and approval requests as Home holds them, then issues
-   nobody's on), then the workspace rows, so its lines plus "+N more" equal the headline's count. `dailyBrief` takes the
-   `alerts` as a required input, so no caller can leave them out; an approval request's line names tool `none` (only the
-   developer acts). Same day: the list had left out other plugins' asks and approval requests. Guarded by
+   read workspace rows only. (The brief's Needs you today list went with `follow.daily-brief` in 2.8.0.) Guarded by
    `tests/brief-counts-raised.test.ts`.
 
 312. **Daemon clients use the local credential** (`daemon-clients-use-the-local-credential`). Every `DaemonClient`

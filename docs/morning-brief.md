@@ -116,8 +116,8 @@ elsewhere) unless Settings picks the days. The ranker's automatic runs use the s
 Since 2.8.0 there is no brief pane: the queue's changes are the daily message's Since yesterday lines, which the worker
 builds from the same `sinceBlock` (words from `shared/brief-since.ts`), and the Overseer panel (below) shows them.
 Showing a message that read Linear is the developer's read: the panel's one `follow.linear-queue` call per mount passes
-`open: true` (`a-change-is-against-what-you-last-saw`); nothing else does. Since yesterday ends with "Your Linear
-queue", which opens the queue screen. What follows describes the Since block's lines (`client/brief-since.tsx` still
+`open: true` (`a-change-is-against-what-you-last-saw`); nothing else does. The message's footer has a "Your Linear
+queue" link beside Regenerate, which opens the queue screen (a link, not a Since line: it isn't something that happened). What follows describes the Since block's lines (`client/brief-since.tsx` still
 draws them for the queue screen).
 
 - **The Since block:** "Since Friday · your Linear queue" (`sinceWords`: a time today, yesterday, a weekday this week,
@@ -217,59 +217,25 @@ Catch up covers those), none that Your main tasks or an action item names, none 
 The selected row's title and the message's headline both show on desktop: kept, since the panel also opens on its own
 (the sidebar, a phone, the chat card), where the headline is the only title.
 
-## The daily brief
+## The day line
 
-No screen draws the daily brief since 2.8.0: the Overseer panel replaced Home's brief pane, and `daily_brief` is an
-alias of `daily_message`. `follow.daily-brief` still answers from `dailyBrief` (`shared/daily-brief.ts`, invariant 197,
-`the-brief-is-one-model`) until it goes; its day line (`DayLineView`) now lives in `client/daily-message.tsx`. What the
-pane drew, top to bottom:
+Since 2.8.0 no screen draws the daily brief and `follow.daily-brief` is gone: the Overseer panel replaced Home's brief
+pane, and `daily_brief` is an alias of `daily_message`. What stays is the day line (`shared/daily-brief.ts`, invariant
+197, `the-brief-is-one-model`), which the daily message draws (`DayLineView`, `client/daily-message.tsx`):
 
-- **The date and one headline** about the day (`dayHeadline`). Before the first meeting it says the day's shape
-  ("2 meetings before 11:30, then the day is yours.", "A full day: 6 meetings, about 5 hours of them."); once the day
-  has started it counts from now ("In Pricing review until 12:00, then Platform sync at 16:30.", "Free until 16:30,
-  then Platform sync.", "No more meetings today."). It observes and never commands. With no calendar read today, the
-  headline is Home's ("Start with acme-billing. …").
-- **The day line** (`dayLine`): today's meetings from 08:00 to 19:00 in the brief's zone (wider when a meeting falls
+- **One headline** about the day (`dayHeadline`). Before the first meeting it says the day's shape ("2 meetings before
+  11:30, then the day is yours.", "A full day: 6 meetings, about 5 hours of them."); once the day has started it counts
+  from now ("In Pricing review until 12:00, then Platform sync at 16:30.", "Free until 16:30, then Platform sync.", "No
+  more meetings today."). It observes and never commands.
+- **The line** (`dayLine`): today's meetings from 08:00 to 19:00 in the brief's zone (wider when a meeting falls
   outside) as solid marks in muted ink, the longest open stretch still ahead as a quiet fill, and now as a thin ink
   rule. No status colour (DESIGN.md: green and amber mean done and needs you). A meeting with no end reads as half an
   hour; another day's events and all-day events are left out. A screen reader hears every meeting, now and the stretch.
-- **Catch up** stays the pane's one filled button, with no number (`MODE.buttonPlain`): the deck counts asks and the
-  list counts workspaces, so "Catch up · 6 asks" beside "Needs you today · 5" read as a mismatch. Home's strip and a
-  phone's list keep the counted button. The old "Open <workspace>" fallback is gone: the first Needs-you row is that move.
-- **Needs you today** (`TodayList`): one numbered list of exactly the rows Needs you lists (invariant 311), in Home's
-  order: other plugins' asks and agents' approval requests first, then issues nobody's on, then the workspace rows; at
-  most `TODAY_MAX` (7) lines, the rest "+N more in Needs you". Phones only, where the brief is its own screen: on
-  desktop Home's own Needs you sits right beside the pane in the same order, so the pane doesn't say it again
-  (`follow.daily-brief` still returns the list). Each line is a title, why it's here (the row's word and line, the raise and
-  its source, or the plugin's detail) and where it goes: a Needs-you line selects its row, which opens the workspace
-  view in Home's pane (`section` names the card it's about, as the redesigned view's `CardKey`: `needs`, or `work` for
-  a merge or reviewers line, for the view to open at); an issue opens New on it (Start…); another plugin's ask or an
-  approval request opens Needs you, where its buttons are. Each line carries its tool
-  (`answer_question`, `merge`, `sign_off`, `dispatch`, `alert_action`, …), so every click has its agent action; an
-  approval request's is `none`, since only the developer answers it (invariant 310).
-- **Since** (the Linear queue's block), unchanged.
-- **Already sorted**: one block for what used to be three (Cleared, Done while away, Waiting on others): what cleared
-  since the last workday ended, one line for what Follow-up did on its own with View log, and "N waiting on others":
-  a count, not the group's rows, that opens Home's Waiting on others group (desktop filters the list beside it; a
-  phone goes back to Home's list, filtered, `?group=waiting`).
-- **Sources**: one quiet line at the end (Paseo, GitHub), no heading.
 
-| Before (the brief pane to 2.6) | After |
-| --- | --- |
-| Headline "Start with X. …" | The day's shape when the calendar was read today; else "Start with X" as before. X is line 1 of the list |
-| Catch up · N asks, or Open X | Catch up, no number (the list beside it counts workspaces) |
-| — | The day line |
-| — | Phones: Needs you today, numbered, each line opening its row, Needs you, or Start…. Desktop: none (Home's Needs you is beside it) |
-| Since block | Since block |
-| Waiting on others · Cleared since · Done while away (header, 4 log rows, a note) | Already sorted: three short lines and View log; waiting is "N waiting on others", a tap to that group |
-| Sources (header and dots) | One line of dots |
-
-**Where the meetings come from.** The ranker's run already reads the calendar for its inputs. It now keeps what it
-read in `ranker.json` (`calendar`: the developer's date, when, and each meeting's title, start, end and link), and the
-ranking still reads the meetings without their ends, so its input hash doesn't move. `follow.daily-brief` returns
-today's kept meetings (`Ranker.calendarToday`; another day's are not today's) with the worker's own build of the brief;
-the pane reads it on mount and again when the queue's revision or the last ranking moves, and builds the list from
-Home's live model, so answering a question moves its line at once. Nothing reads a calendar for the brief.
+**Where the meetings come from.** The ranker's run already reads the calendar for its inputs. It keeps what it read in
+`ranker.json` (`calendar`: the developer's date, when, and each meeting's title, start, end and link), and the ranking
+still reads the meetings without their ends, so its input hash doesn't move. The message's build takes today's kept
+meetings (`Ranker.calendarToday`; another day's are not today's). Nothing reads a calendar for the day line.
 
 ## Settings
 

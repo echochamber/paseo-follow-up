@@ -93,7 +93,7 @@ export function LineRow({ theme, compact, icon, iconColor, title, meta, onPress,
 }
 
 /** Open a workspace (Dispatch's first action, the same toast and Undo as the rest of Follow-up) and ⋯ (the Dispatch dialog). */
-function ActionRow({ theme, compact, a, first, navigation, onRow }: { theme: Theme; compact: boolean; a: ActionItem; first: boolean; navigation: Nav; onRow: (key: string) => void }) {
+function ActionRow({ theme, compact, under, a, first, navigation, onRow }: { theme: Theme; compact: boolean; under: boolean; a: ActionItem; first: boolean; navigation: Nav; onRow: (key: string) => void }) {
   const c = theme.colors; const t = text(c, compact);
   const send = useRpc(dispatchRpc), readActions = useRpc(dispatchActionsRpc), readRecords = useRpc(dispatchRecordsRpc), undo = useRpc(dispatchUndoRpc);
   const dispatchOn = useFeatureOn("dispatch");
@@ -117,9 +117,9 @@ function ActionRow({ theme, compact, a, first, navigation, onRow }: { theme: The
     finally { setBusy(false); }
   };
   const buttons = a.workspace
-    ? <Button theme={theme} compact={compact} grow={compact} icon="SquareArrowOutUpRight" title={a.workspace.title} accessibilityLabel={`Open ${a.workspace.title}`} onPress={() => onRow(a.workspace!.key)} />
+    ? <Button theme={theme} compact={compact} icon="SquareArrowOutUpRight" title={a.workspace.title} accessibilityLabel={`Open ${a.workspace.title}`} onPress={() => onRow(a.workspace!.key)} />
     : dispatchOn ? <>
-        <Button theme={theme} compact={compact} grow={compact} icon="Plus" title={busy ? "Opening…" : "Open a workspace"} loading={busy} accessibilityLabel={`Open a workspace for ${a.title}`} onPress={() => void start()} />
+        <Button theme={theme} compact={compact} icon="Plus" title={busy ? "Opening…" : "Open a workspace"} loading={busy} accessibilityLabel={`Open a workspace for ${a.title}`} onPress={() => void start()} />
         <IconButton theme={theme} compact={compact} icon="Ellipsis" label={`More ways to start ${a.title}`} onPress={() => openNew({ source: a.source })} />
       </> : null;
   return <View style={{ gap: 6, paddingVertical: compact ? 12 : 10, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
@@ -133,9 +133,10 @@ function ActionRow({ theme, compact, a, first, navigation, onRow }: { theme: The
           <Text style={[t.meta, { color: c.foreground }]}>{`“${a.quote}”`}</Text>
         </Pressable>}
       </View>
-      {!compact && buttons && <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>{buttons}</View>}
+      {!under && buttons && <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>{buttons}</View>}
     </View>
-    {compact && buttons && <View style={{ flexDirection: "row", gap: 8, paddingLeft: 26 }}>{buttons}</View>}
+    {/* Under the text on phones and in a narrow pane (the renders, fix 5): a normal button and ⋯, never full width. */}
+    {under && buttons && <View style={{ flexDirection: "row", gap: 8, alignItems: "center", paddingLeft: 26 }}>{buttons}</View>}
   </View>;
 }
 
@@ -152,11 +153,13 @@ export function readWords(m: Pick<DailyMessage, "readAt" | "sources">, timeZone:
  * Today's message: date and what's in it, Catch up on what Needs you lists, then what to do first and what happened:
  * Action items, Your main tasks, Since yesterday, the day; and its footer (Regenerate · when it was updated and from what). Zero sources: the card that says what connecting adds.
  */
-export function DailyMessageView({ theme, compact, view, regenerate, navigation, onRow, onSetup, catchUp, openQueue }: {
-  theme: Theme; compact: boolean; view: DayView; regenerate: () => void; navigation: Nav; onRow: (key: string) => void; onSetup?: () => void;
+export function DailyMessageView({ theme, compact, narrow = false, view, regenerate, navigation, onRow, onSetup, catchUp, openQueue }: {
+  theme: Theme; compact: boolean;
+  /** A narrow pane (Home's detail pane): action items put their buttons under the text, as on phones. */
+  narrow?: boolean; view: DayView; regenerate: () => void; navigation: Nav; onRow: (key: string) => void; onSetup?: () => void;
   /** "Catch up on N that need you": the workspaces Needs you lists, which Your main tasks leaves out. */
   catchUp?: { count: number; onPress: () => void } | null;
-  /** The queue screen (`?view=queue`): Since yesterday's last line, when the round read Linear. */
+  /** The queue screen (`?view=queue`): a link in the footer beside Regenerate, when the round read Linear. */
   openQueue?: () => void;
 }) {
   const c = theme.colors; const t = text(c, compact);
@@ -174,7 +177,7 @@ export function DailyMessageView({ theme, compact, view, regenerate, navigation,
     </View>
     {catchUp && catchUp.count > 0 && <CatchUpButton theme={theme} compact={compact} count={catchUp.count} onPress={catchUp.onPress} rows />}
     {!!m.actions?.length && <Section theme={theme} compact={compact} title="Action items" count={m.actions.length}>
-      <View>{m.actions.map((a, i) => <ActionRow key={a.id} theme={theme} compact={compact} a={a} first={i === 0} navigation={navigation} onRow={onRow} />)}</View>
+      <View>{m.actions.map((a, i) => <ActionRow key={a.id} theme={theme} compact={compact} under={compact || narrow} a={a} first={i === 0} navigation={navigation} onRow={onRow} />)}</View>
     </Section>}
     {m.tasks.length > 0 && <Section theme={theme} compact={compact} title="Your main tasks" count={m.tasks.length}>
       {m.tasks.map((k, i) => <LineRow key={k.id} theme={theme} compact={compact} title={k.title} meta={k.why || null} onPress={opener(k.open, onRow, dispatchOn)}
@@ -182,7 +185,6 @@ export function DailyMessageView({ theme, compact, view, regenerate, navigation,
     </Section>}
     {m.since.length > 0 && <Section theme={theme} compact={compact} title="Since yesterday" count={m.since.length}>
       {m.since.map((l: MessageLine) => <LineRow key={l.id} theme={theme} compact={compact} icon={l.icon} iconColor={l.warn ? c.statusWarning : undefined} title={l.title} meta={l.meta} onPress={opener(l.open, onRow, dispatchOn)} />)}
-      {openQueue && m.sources.includes("Linear") && <LineRow theme={theme} compact={compact} icon="ListOrdered" title="Your Linear queue" meta="Every issue by priority" onPress={openQueue} />}
     </Section>}
     {m.day_line && <Section theme={theme} compact={compact} title="The day" open={!compact}>
       <DayLineView day={m.day_line} theme={theme} compact={compact} />
@@ -199,6 +201,7 @@ export function DailyMessageView({ theme, compact, view, regenerate, navigation,
         </View>
       : <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", paddingTop: 8, borderTopWidth: 1, borderTopColor: c.border }}>
           <Button theme={theme} compact={compact} icon="RefreshCw" title={view.running ? "Reading…" : "Regenerate"} loading={view.running} onPress={regenerate} />
+          {openQueue && m.sources.includes("Linear") && <Button theme={theme} compact={compact} kind="ghost" icon="ListOrdered" title="Your Linear queue" accessibilityHint="Every issue by priority" onPress={openQueue} />}
           <Text style={[t.meta, { flex: 1, minWidth: 160 }]}>{readWords(m, view.timeZone)}</Text>
           {onSetup && <Button theme={theme} compact={compact} kind="ghost" icon="Plug" title="Connect more" onPress={onSetup} />}
         </View>}

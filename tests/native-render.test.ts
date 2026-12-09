@@ -433,3 +433,45 @@ test("the Overseer row's unread dot is ink, not the accent", async () => {
   assert.ok(dots.length >= 1);
   for (const d of dots) assert.equal(d, "c.foreground", "green already means running or finished in these lists");
 });
+
+test("the Overseer panel on a phone renders under the phone's rules: header, today's message, What's moving, the conversation and its reply box", async () => {
+  const { QueryClientProvider } = await import("@tanstack/react-query");
+  const { OverseerPanel } = await import("../client/overseer-panel");
+  const { buildDailyMessage } = await import("../shared/daily-message");
+  const { buildHome } = await import("../shared/home");
+  const client = await import("@getpaseo/plugin/client" as string) as { rpc: { reply: (name: string, input: unknown) => unknown }; paseoHost: { set(api: unknown): void } };
+  const message = buildDailyMessage({ now: Date.parse("2026-03-03T09:02:00Z"), timeZone: "UTC", trigger: "morning", linear: [], reviews: [], needs: [], others: [],
+    merged: [{ title: "Saved views", number: 205, repo: "example/app", url: null, at: "2026-03-02T17:40:00Z" }], cleared: { line: null, titles: [] }, nobody: [],
+    meetings: [{ title: "Standup", start: "2026-03-03T09:30:00Z", url: null }], chatLabel: "Slack", sources: ["Linear", "Slack"], readAt: "2026-03-03T09:00:00Z",
+    asks: [{ id: "chat:c1", kind: "chat", title: "Take the retry bug", who: "Dana · DM", quote: "can you take the retry bug?", url: null, source: "can you take the retry bug?", workspace: null }] });
+  const before = client.rpc.reply;
+  client.rpc.reply = name => name === "follow.daily-message" ? { message, running: false, timeZone: "UTC", lastRegenAt: null }
+    : name === "follow.agent-turn" ? { turn: { rows: [{ kind: "you", text: "What's blocked right now?" }, { kind: "agent", text: "Billing retries needs your pick." }], empty: false }, at: "2026-03-03T08:58:00Z" } : {};
+  // An unloaded Overseer (invariant 1): the panel reads its saved transcript, never its timeline.
+  client.paseoHost.set({ agents: { ref: () => ({ status: null, pendingPermissions: [], refresh: async () => {}, current: () => null, subscribe: () => () => {}, timeline: {} }) } });
+  const noop = () => {};
+  const inbox = { subscribe: () => noop, version: () => 0, overseer: () => null };
+  const DAY = { key: "2026-03-03", dot: false }; // a stable snapshot, as the store keeps one
+  const extras = { subscribe: () => noop, day: () => DAY, seenDay: async () => {}, restartOverseer: async () => null, startOverseer: async () => {} };
+  const model = buildHome({ now: Date.parse("2026-03-03T09:02:00Z"), rows: [], tracked: [], paseo: [] });
+  const deps = { sources: { inbox, extras }, openSettings: noop, openQueue: noop } as never;
+  try {
+    for (const o of [{ state: "idle" }, null]) {
+      const out = await render(createElement(QueryClientProvider, { client: testQueryClient() }, createElement(OverseerPanel, { theme, compact: true, o: o as never, model,
+        onRow: noop, agentId: o ? "overseer-1" : null, agentModel: "Fixture · fast", restartWith: null, configured: null, deps, navigation: { openAgent: noop } as never })));
+      try {
+        assert.equal(out.error, null, `the panel crashed on a phone (${o ? "with" : "without"} the Overseer): ${(out.error as Error)?.message}`);
+        const texts = out.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.children === "string").map(n => n.props.children as string);
+        assert.ok(texts.includes("Overseer"), "the header");
+        assert.ok(texts.includes(message.headline), "today's message inside the panel");
+        assert.ok(texts.includes("Your Linear queue"), "the queue link sits in the message's footer");
+        const labels = out.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.accessibilityLabel === "string").map(n => n.props.accessibilityLabel as string);
+        assert.ok(labels.includes("Open a workspace for Take the retry bug"), "an action item's button");
+        if (o) assert.ok(out.r!.root.findAll(n => typeof n.props.placeholder === "string" && n.props.placeholder === "Ask, or give a task").length > 0, "the reply box");
+        const all = out.r!.root.findAll(n => typeof n.type === "string").flatMap(n => [n.props.children].flat(9)).filter((x): x is string => typeof x === "string");
+        if (o) assert.ok(all.includes("What's blocked right now?"), "the conversation, from the saved transcript");
+        else assert.ok(!all.includes("Conversation"), "no conversation with the Overseer off");
+      } finally { await act(async () => { (out.r as unknown as { unmount(): void } | undefined)?.unmount(); }); }
+    }
+  } finally { client.rpc.reply = before; client.paseoHost.set({}); }
+});
