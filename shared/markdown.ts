@@ -8,8 +8,8 @@
  * shared/links.ts, inside each plain span.
  */
 
-/** `image`: the source of a `![alt](src)` span (`text` is its alt, or "Image" when it has none). */
-export type MdSpan = { text: string; code?: true; bold?: true; italic?: true; strike?: true; url?: string; image?: string };
+/** `image`: the source of a `![alt](src)` span (`text` is its alt, or "Image" when it has none). `file`: local `file://` path with optional `:line` suffix. */
+export type MdSpan = { text: string; code?: true; bold?: true; italic?: true; strike?: true; url?: string; file?: string; image?: string };
 export type MdBlock =
   | { kind: "paragraph"; spans: MdSpan[] }
   | { kind: "heading"; spans: MdSpan[] }
@@ -86,6 +86,12 @@ export function parseMarkdown(source: string): MdBlock[] {
 function spansSource(spans: MdSpan[]): string {
   return spans.map(s => {
     if (s.image) return `![${s.text.replace(/[\\\]]/g, "\\$&")}](${s.image.replace(/[\\()]/g, "\\$&")})`;
+    if (s.file) {
+      const m = /^(.*?):(\d+)(?:-(\d+))?$/.exec(s.file);
+      const path = m ? `${m[1]}#L${m[2]}${m[3] ? `-L${m[3]}` : ""}` : s.file;
+      const uri = (path.startsWith("/") ? `file://${path}` : `file:///${path}`).replace(/ /g, "%20");
+      return `[${s.text.replace(/[\\\]]/g, "\\$&")}](${uri.replace(/[\\()]/g, "\\$&")})`;
+    }
     let t = s.code ? `\`${s.text}\`` : s.text;
     if (s.url && s.url !== s.text) t = `[${t}](${s.url})`;
     if (s.strike) t = `~~${t}~~`;
@@ -97,6 +103,26 @@ function spansSource(spans: MdSpan[]): string {
 
 type Style = Omit<MdSpan, "text">;
 const SAFE_URL = /^(https?:\/\/|mailto:)/i;
+const FILE_URL = /^file:\/\/\//i;
+
+function formatFileChip(rawLabel: string, rawHref: string): { text: string; file: string } {
+  const withoutScheme = rawHref.replace(/^file:\/\//i, "");
+  const split = /^([^#]*?)(?:#L(\d+)(?:-L?(\d+))?)?$/i.exec(withoutScheme);
+  let rawPath = split?.[1] ?? withoutScheme;
+  if (/^\/[A-Za-z]:[\\/]/.test(rawPath)) rawPath = rawPath.slice(1);
+  let decoded = rawPath;
+  try { decoded = decodeURIComponent(rawPath); } catch { /* keep raw if percent-encoding is malformed */ }
+  const lineSuffix = split?.[2] ? (split[3] ? `${split[2]}-${split[3]}` : split[2]) : "";
+  const file = lineSuffix ? `${decoded}:${lineSuffix}` : decoded;
+  const clean = rawLabel.trim().replace(/^`([^`]+)`$/, "$1").replace(/\\(.)/g, "$1").trim();
+  const labelPath = clean.replace(/(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)$/i, "");
+  const rawish = !clean || /^file:\/\//i.test(clean) || labelPath === decoded || ((clean.match(/[\\/]/g)?.length ?? 0) >= 3 && (clean.startsWith("/") || clean.length > 48));
+  const base = decoded.split(/[\\/]/).filter(Boolean).pop() ?? decoded;
+  const stem = rawish ? base : clean;
+  const hasLine = /(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)$/i.test(stem);
+  const text = lineSuffix && !hasLine ? `${stem}:${lineSuffix}` : stem;
+  return { text, file };
+}
 
 /**
  * Inline Markdown to spans. Code spans first (nothing inside them is Markdown), then links, then emphasis. Markers
@@ -140,6 +166,12 @@ export function parseInline(text: string, style: Style = {}): MdSpan[] {
         for (const s of parseInline(m[1]!, { ...style, url: m[2]! })) push(s.text, s);
         i += m[0].length; continue;
       }
+      if (m && FILE_URL.test(m[2]!)) {
+        emit();
+        const chip = formatFileChip(m[1]!, m[2]!);
+        out.push({ text: chip.text, ...style, file: chip.file });
+        i += m[0].length; continue;
+      }
     }
     const em = emphasis(text, i);
     if (em) {
@@ -155,7 +187,7 @@ export function parseInline(text: string, style: Style = {}): MdSpan[] {
 }
 
 function sameStyle(a: Style, b: Style): boolean {
-  return !a.image && !b.image && !!a.code === !!b.code && !!a.bold === !!b.bold && !!a.italic === !!b.italic && !!a.strike === !!b.strike && a.url === b.url;
+  return !a.image && !b.image && !a.file && !b.file && !!a.code === !!b.code && !!a.bold === !!b.bold && !!a.italic === !!b.italic && !!a.strike === !!b.strike && a.url === b.url;
 }
 
 /**

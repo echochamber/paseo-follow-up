@@ -219,3 +219,34 @@ test("one inline Markdown parser: only rich-text.tsx and card-md.ts read Markdow
   assert.match(card, /parseInline\(/, "card text reads its inline marks with parseInline");
   assert.doesNotMatch(card, /\\\*\\\*/, "no second bold regex");
 });
+
+test("inline file:// links become compact file chips with full path metadata while SAFE_URL stays strict", () => {
+  assert.deepEqual(parseInline("See [rich-text.tsx](file:///work/app/client/rich-text.tsx#L41-L67)."), [
+    { text: "See " },
+    { text: "rich-text.tsx:41-67", file: "/work/app/client/rich-text.tsx:41-67" },
+    { text: "." },
+  ]);
+  assert.deepEqual(parseInline("Open [`foo.ts`](file:///work/app/src/foo.ts#L10)"), [
+    { text: "Open " },
+    { text: "foo.ts:10", file: "/work/app/src/foo.ts:10" },
+  ]);
+  assert.deepEqual(parseInline("[/work/app/deep/nested/dir/file.ts](file:///work/app/deep/nested/dir/file.ts)"), [
+    { text: "file.ts", file: "/work/app/deep/nested/dir/file.ts" },
+  ]);
+  const [list] = parseMarkdown("- See [foo.ts](file:///work/app/src/foo.ts#L10)\n  wrapped") as Extract<MdBlock, { kind: "list" }>[];
+  assert.equal(list.items[0]!.spans[1]!.file, "/work/app/src/foo.ts:10");
+  assert.ok(parseInline("[bad](javascript:alert(1))").every(s => !s.url && !s.file));
+});
+
+test("RichText renders file:// spans as copyable button chips and inert monospace text in plain mode", async () => {
+  const md = "Edited [rich-text.tsx](file:///work/app/client/rich-text.tsx#L41-L67) today";
+  const { r, text } = await render(md);
+  assert.equal(text, "Edited rich-text.tsx:41-67 today");
+  const chips = r.root.findAll(n => n.props.accessibilityRole === "button" && n.props.accessibilityLabel === "Copy path /work/app/client/rich-text.tsx:41-67");
+  assert.ok(chips.length >= 1, "rendered a copyable file chip");
+  assert.equal(r.root.findAll(n => n.props.accessibilityRole === "link").length, 0, "file:// does not open as a browser URL link");
+  const plain = await render(md, { markdown: undefined, plain: true, numberOfLines: 1 });
+  assert.equal(plain.text, "Edited rich-text.tsx:41-67 today");
+  assert.equal(plain.r.root.findAll(n => n.props.accessibilityRole === "button").length, 0, "plain mode stays non-interactive");
+});
+

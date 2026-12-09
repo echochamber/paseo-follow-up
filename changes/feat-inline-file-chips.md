@@ -1,0 +1,1 @@
+- Render local `file://` markdown links as compact clickable monospace chips that copy the file path instead of displaying raw file URIs.
