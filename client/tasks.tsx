@@ -18,6 +18,7 @@ import { RichText } from "./rich-text";
 import { runAction } from "./toasts";
 import { DeliveryGlyph } from "./messages";
 import { Field } from "./field";
+import { DialogFrame } from "./dialog-frame";
 
 // The agent's tasks, as the developer sees them (invariant tasks-are-the-agent-s, shared/task-view.ts): one collapsed
 // line by default, a row per open task saying what moves it, stale and due first, finished tasks in Activity.
@@ -216,36 +217,44 @@ function ScheduleSheet({ o, w, theme, compact, onClose }: { o: Obligation | null
  * waived, the other tasks stay open, and no agent gets a message (an agent tool too: waive_task).
  */
 function NotNeededSheet({ o, w, theme, compact, onClose }: { o: Obligation | null; w: Workspace; theme: Theme; compact: boolean; onClose: () => void }) {
+  return <Modal title="Not needed" icon={<Icon name="CircleSlash" size={18} color={theme.colors.foreground} />} open={!!o} onOpenChange={next => { if (!next) onClose(); }}>
+    {/* Mounted only while open, so a closed sheet costs the card no hooks (the panel draws before its client is ready). */}
+    {o && <NotNeededBody key={`${o.id}:${o.revision}`} o={o} w={w} theme={theme} compact={compact} onClose={onClose} />}
+  </Modal>;
+}
+
+function NotNeededBody({ o, w, theme, compact, onClose }: { o: Obligation; w: Workspace; theme: Theme; compact: boolean; onClose: () => void }) {
   const c = theme.colors; const t = text(c);
   const [reason, setReason] = useState("");
   const rpc = useRpc(waiveTaskRpc); const cache = useQueryClient(); const toast = useToast();
   const valid = reason.trim().length > 0;
   const save = () => {
-    if (!o || !valid) return;
-    const task = o;
-    onClose(); setReason("");
+    if (!valid) return;
+    const words = reason.trim();
+    onClose();
     // Quick action: the sheet closes at once; a toast confirms it, or says what failed with Retry.
     void runAction({
-      label: "Not needed", toast, run: () => rpc({ workspaceId: w.id, obligationId: task.id, expectedRevision: task.revision, reason: reason.trim() }),
+      label: "Not needed", toast, run: () => rpc({ workspaceId: w.id, obligationId: o.id, expectedRevision: o.revision, reason: words }),
       success: () => ({ message: "Marked not needed" }), onSuccess: () => { void cache.invalidateQueries(); }, onError: () => { void cache.invalidateQueries(); },
-      failure: `${task.title} not marked`,
+      failure: `${o.title} not marked`,
     });
   };
-  return <Modal title="Not needed" icon={<Icon name="CircleSlash" size={18} color={c.foreground} />} open={!!o} onOpenChange={next => { if (!next) { onClose(); setReason(""); } }}>
-    <Modal.Content contentContainerStyle={{ padding: compact ? 16 : 20, gap: 14 }}>
-      {o && <SubmitScope enabled={valid} onSubmit={save} style={{ gap: 12 }}>
-        <RichText selectable style={[t.title, { fontSize: 16, lineHeight: 22 }]}>{o.title}</RichText>
-        <Text style={t.meta}>Only this task closes. The other tasks stay open, and no agent gets a message.</Text>
-        <View style={{ gap: 6 }}>
-          <Text style={t.label}>Why isn't it needed?</Text>
-          <Field accessibilityLabel={`Why ${o.title} isn't needed`} value={reason} onChangeText={setReason} placeholder="Done another way" maxLength={500} autoFocus
-            style={{ minHeight: compact ? 44 : 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface1, fontSize: 13 }} />
-          <Text style={t.meta}>Kept in Activity.</Text>
-        </View>
-        <Button shortcut title="Mark not needed" kind="primary" accessibilityLabel={`Mark ${o.title} not needed`} disabled={!valid} onPress={save} theme={theme} compact={compact} />
-      </SubmitScope>}
-    </Modal.Content>
-  </Modal>;
+  const pad = compact ? 16 : 20;
+  // Mark not needed stays under the body in a short window (invariant 43, DialogFrame).
+  return <DialogFrame compact={compact} edge={c.border} scope={inner => <SubmitScope enabled={valid} onSubmit={save}>{inner}</SubmitScope>}
+    contentContainerStyle={{ padding: pad, gap: 12 }}
+    footer={<View style={{ flexDirection: "row", paddingHorizontal: pad, paddingBottom: pad }}>
+      <Button shortcut title="Mark not needed" kind="primary" accessibilityLabel={`Mark ${o.title} not needed`} disabled={!valid} onPress={save} theme={theme} compact={compact} />
+    </View>}>
+    <RichText selectable style={[t.title, { fontSize: 16, lineHeight: 22 }]}>{o.title}</RichText>
+    <Text style={t.meta}>Only this task closes. The other tasks stay open, and no agent gets a message.</Text>
+    <View style={{ gap: 6 }}>
+      <Text style={t.label}>Why isn't it needed?</Text>
+      <Field accessibilityLabel={`Why ${o.title} isn't needed`} value={reason} onChangeText={setReason} placeholder="Done another way" maxLength={500} autoFocus
+        style={{ minHeight: compact ? 44 : 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface1, fontSize: 13 }} />
+      <Text style={t.meta}>Kept in Activity.</Text>
+    </View>
+  </DialogFrame>;
 }
 
 export function TasksCard({ workspace: w, theme, compact, open, toggle, onOpenQuestion, openAgent, onShowActivity, now = Date.now() }: { workspace: Workspace; theme: Theme; compact: boolean; open: (key: string) => boolean; toggle: (key: string) => void; onOpenQuestion?: (id: string) => void; openAgent?: (agentId: string) => void; /** The footer's "in Activity": scrolls to the Activity card, where finished tasks are. */ onShowActivity?: () => void; now?: number }) {
