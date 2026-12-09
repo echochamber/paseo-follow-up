@@ -14,6 +14,8 @@ import type { NewKey } from "./search-key";
 import { subscribeDisplay } from "./display";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { NEW_NAME } from "../shared/new-name";
+import { useActionKeys, useKeyBadge } from "./key-badge";
+import { NEW_ACTION } from "./anywhere-actions";
 
 /**
  * The sidebar's New row (`addSidebarHeaderItem`, id "new"): a + and "New", with New's key on the right on desktop web.
@@ -23,9 +25,11 @@ import { NEW_NAME } from "../shared/new-name";
 export function NewSidebarRow(key: NewKey, enter: (openScreen: PluginSidebarItemProps["openScreen"]) => void) {
   return function FollowNewRow({ openScreen, theme }: PluginSidebarItemProps) {
     const label = useSyncExternalStore(key.subscribe, key.label, key.label);
+    // Paseo 0.20: Paseo's badge (keys-are-paseo-actions-on-0-20), which follows Settings → Shortcuts.
+    const badge = useKeyBadge(NEW_ACTION);
     const open = useNewOpen();
     return <SidebarRow icon="Plus" label={NEW_NAME} active={open} onPress={() => enter(openScreen)}
-      trailing={label && Platform.OS === "web" ? <Text accessibilityElementsHidden importantForAccessibility="no" style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>{label}</Text> : undefined} />;
+      trailing={badge && Platform.OS === "web" ? badge : label && Platform.OS === "web" ? <Text accessibilityElementsHidden importantForAccessibility="no" style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>{label}</Text> : undefined} />;
   };
 }
 
@@ -50,7 +54,9 @@ export function contributeNewRow(client: Pick<PluginClientContext, "addSidebarHe
 export function useNewRowSetting() {
   const display = useSettings(displayPreferences); const toast = useToast();
   const ready = display.status === "ready";
-  const key = ready && Platform.OS === "web" ? shortcutLabel(newShortcutPreset(display.values.new_shortcut, isDesktopApp()), isMac()) : null;
+  // Paseo 0.20: the key is Paseo's (Settings → Shortcuts), so the hint doesn't name one that may have changed.
+  const paseoKeys = useActionKeys(NEW_ACTION);
+  const key = ready && Platform.OS === "web" && !paseoKeys ? shortcutLabel(newShortcutPreset(display.values.new_shortcut, isDesktopApp()), isMac()) : null;
   return {
     value: ready ? display.values.enable_new_sidebar_row : null,
     saving: ready ? display.saving : false,
