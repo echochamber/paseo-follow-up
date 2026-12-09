@@ -318,7 +318,9 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
   `tests/support/fake-stats-github.ts` and the Pull requests page's `repoApi` stub. `RepoApi.graphql` sends every
   variable as a string, so a number goes into the query text (`detailQuery`); `tests/graphql-string-vars.test.ts`
   scans `server/` for any other declaration. 2026-12-09: the page's description query sent `$number: Int!` as "631",
-  every fake answered it, and real GitHub refused it.
+  every fake answered it, and real GitHub refused it. A test's own `graphql` or `graphqlAs` stub goes through
+  `checkedApi` (`tests/support/checked-graphql.ts`), which checks the same way; `tests/graphql-stubs-checked.test.ts`
+  fails on a test file that stubs GraphQL without it.
 - **Take a slot.** Every script that starts a Paseo daemon or a browser calls `await harness()` from
   `scripts/harness.mjs` before its heavy work, and starts daemons with `spawnDaemon`. `tests/harness.test.ts` fails
   when a script skips either. `harness()`:
