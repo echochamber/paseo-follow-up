@@ -13,6 +13,7 @@ import { useUpdates, VersionMark } from "./updates";
 import { StackBar, STALE_MS } from "./header";
 import { queuedFix } from "../shared/overview-waits";
 import { useAutoSendHold } from "./send-hold";
+import { prTally, prTallyText } from "../shared/view-r";
 
 /**
  * The new workspace view's one header (client/view-r.tsx, invariant 220). The Follow-up bar (Home, version, settings) and the workspace head
@@ -50,7 +51,10 @@ export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, on
   // A queued fix and why it waits (invariant 295): Home's Sending words, the governor's hold included, under the status.
   const hold = useAutoSendHold(!!queuedFix(w, now, null));
   const queued = queuedFix(w, now, hold);
-  const parts = headline(w, now, needs).filter(p => p.landed === undefined || p.landed > 0 && (!wide || width >= HEAD_COUNT_MIN));
+  // The PR count is the view's one tally (prTally, invariant 343): "14 open, 3 merged", the number the index and the
+  // Overview say, never the stack bar's "3 of 17".
+  const tally = prTally(w);
+  const parts = headline(w, now, needs).flatMap(p => p.landed === undefined ? [p] : wide && width < HEAD_COUNT_MIN ? [] : [{ ...p, text: prTallyText(tally), landed: undefined }]);
   const checked = w.prs.map(p => p.snapshot?.observedAt).filter((v): v is string => !!v).sort().at(-1);
   const stale = !!checked && w.prs.some(p => p.snapshot?.state === "OPEN") && now - Date.parse(checked) > STALE_MS;
   const checkedText = w.githubOff ? "Not checking GitHub" : checked ? `Checked ${ago(checked, now)}${stale ? " · may be out of date" : ""}` : "Checks GitHub every 15s";

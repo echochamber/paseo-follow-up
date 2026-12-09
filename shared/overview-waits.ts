@@ -3,7 +3,7 @@ import { prTone, type PrTone } from "./attention";
 import { checksState, compactPrStatus } from "./pr-status";
 import { whoMerges } from "./pr-workflow";
 import { taskSchedule } from "./task-trigger";
-import { finishedTask } from "./finished";
+import { finishedPr, finishedTask } from "./finished";
 import { lowerLead } from "./now";
 import { HELD_REASON, sendingOf } from "./sending";
 import { reviewAsks } from "./send-decision";
@@ -98,6 +98,23 @@ const GROUP_WORDS: Partial<Record<Why["code"], string>> = {
   maintainers: "waiting for its maintainers to merge them",
 };
 const RANK: Record<Why["code"], number> = { fix: 0, threads: 1, queued: 2, agent: 3, running: 4, draft: 5, task: 6, reviewers: 7, "not-started": 8, maintainers: 9, "maintainers-checks": 10 };
+
+/**
+ * The Overview's PR tile (invariant 343, a count lists what it counts): every open PR (prTally's open, finishedPr) as a
+ * row: the waits first (overviewWaits), then the ones that wait on nothing here (approved, or not read yet) under one
+ * "ready" row once there are GROUP_MIN of them.
+ */
+export function overviewPrRows(w: Workspace, now: number, o: { hold?: string | null } = {}): WaitRow[] {
+  const waits = overviewWaits(w, now, o);
+  const seen = new Set(waits.flatMap(r => r.kind === "pr" ? [r.key] : r.prs.map(x => x.key)));
+  const rest = w.prs.filter(p => !finishedPr(p) && !seen.has(p.key)).map(p => {
+    const x = prWait(p, w, now, o);
+    return prTone(p) === "approved" ? { ...x, tone: "approved" as PrTone, words: "approved · ready to merge" } : x;
+  });
+  if (rest.length < GROUP_MIN) return [...waits, ...rest.map(x => ({ kind: "pr" as const, ...x }))];
+  const ready = rest.filter(x => x.tone === "approved").length;
+  return [...waits, { kind: "group", key: "group:ready", repo: rest[0]!.repo, tone: "approved", prs: rest, words: ready === rest.length ? `${rest.length} PRs approved · ready to merge` : `${rest.length} PRs waiting on nothing here` }];
+}
 
 /** The Overview's PR rows: open and not approved, alike ones grouped, what needs action first. */
 export function overviewWaits(w: Workspace, now: number, o: { hold?: string | null } = {}): WaitRow[] {
