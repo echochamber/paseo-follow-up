@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { PrInbox, detailQuery, type PrInboxDeps } from "../server/pr-inbox";
-import { filesForAgent, patchForAgent, patchLines, fileName, prDetailSchema, FILES_PAGE, PATCH_LINES, AGENT_PATCH_CHARS } from "../shared/pr-inbox";
+import { filesForAgent, patchForAgent, patchLines, patchGutter, gutterDigits, fileName, prDetailSchema, FILES_PAGE, PATCH_LINES, AGENT_PATCH_CHARS } from "../shared/pr-inbox";
 
 // Invented data only: the pane's changed files and their patches (invariant 331).
 const NOW = Date.parse("2026-03-10T12:00:00Z");
@@ -130,4 +130,19 @@ test("a patch draws as lines, and an agent reads files and patches bounded", () 
   assert.equal(big.patch!.length, AGENT_PATCH_CHARS + 1);
   assert.equal(big.clipped, true);
   assert.deepEqual(patchForAgent({ key: KEY, path: "a.ts", patch: null, why: "No patch." }), { key: KEY, path: "a.ts", patch: null, why: "No patch." });
+});
+
+test("a patch's gutter: old | new on desktop, new with a removed line's old dimmed on a phone", () => {
+  // A hunk where old and new numbers drift apart, so a single mixed column would read 29, 21, 30.
+  const lines = patchLines("@@ -17,4 +28,5 @@\n ctx a\n-gone one\n+new one\n+new two\n ctx b\n\\ No newline at end of file");
+  const two = lines.map(l => patchGutter(l, "two").map(c => c.text));
+  assert.deepEqual(two, [["", ""], ["17", "28"], ["18", ""], ["", "29"], ["", "30"], ["19", "31"], ["", ""]],
+    "context lines show both numbers, a removed line only its old, an added line only its new");
+  assert.ok(lines.flatMap(l => patchGutter(l, "two")).every(c => !c.dim), "desktop dims nothing");
+  const one = lines.map(l => patchGutter(l, "one"));
+  assert.deepEqual(one.map(c => c.map(x => x.text)), [[""], ["28"], ["18"], ["29"], ["30"], ["31"], [""]],
+    "a phone's one gutter is the new numbers, a removed line its old one");
+  assert.deepEqual(one.map(c => c[0].dim), [false, false, true, false, false, false, false], "only the removed line's old number is dimmed");
+  assert.equal(gutterDigits(lines, "old"), 2);
+  assert.equal(gutterDigits(patchLines("@@ -998,2 +1000,2 @@\n-a\n+b\n c"), "new"), 4, "a gutter is as wide as its biggest number");
 });
