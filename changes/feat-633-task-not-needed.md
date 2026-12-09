@@ -1,0 +1,1 @@
+- A task you know no longer matters can be marked Not needed from its row, with a short reason. Only that task closes, the reason shows in Activity, and no agent gets a message.

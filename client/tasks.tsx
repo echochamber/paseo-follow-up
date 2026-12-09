@@ -6,7 +6,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Obligation, Workspace } from "../shared/model";
 import { atChoices, atProblem, clockLabel, DIDNT_GO_OUT, localTimeText, parseLocalTime, TRIGGER_HELP, type TaskTrigger } from "../shared/task-trigger";
-import { taskTriggerRpc } from "../shared/contracts";
+import { taskTriggerRpc, waiveTaskRpc } from "../shared/contracts";
 import { linkedQuestion, type TaskStatus } from "../shared/task-status";
 import { finishedParts, summaryParts, taskSummary, taskViewRows, type TaskViewRow } from "../shared/task-view";
 import { Button, Card, text, type Theme, SubmitScope } from "./kit";
@@ -154,7 +154,7 @@ function Note({ text: note, theme, full }: { text: string; theme: Theme; full: b
   </View>;
 }
 
-function TaskRow({ row, w, theme, compact, open, onPress, openAgent, onSchedule }: { row: TaskViewRow; w: Workspace; theme: Theme; compact: boolean; open: boolean; onPress: () => void; openAgent?: (agentId: string) => void; onSchedule: () => void }) {
+function TaskRow({ row, w, theme, compact, open, onPress, openAgent, onSchedule, onNotNeeded }: { row: TaskViewRow; w: Workspace; theme: Theme; compact: boolean; open: boolean; onPress: () => void; openAgent?: (agentId: string) => void; onSchedule: () => void; onNotNeeded: () => void }) {
   const c = theme.colors; const t = text(c);
   const o = row.o;
   const inNeeds = row.kind === "needs-you";
@@ -187,6 +187,12 @@ function TaskRow({ row, w, theme, compact, open, onPress, openAgent, onSchedule 
             style={state => ({ borderRadius: 4, opacity: state.pressed ? 0.6 : 1, ...((state as { hovered?: boolean }).hovered ? { textDecorationLine: "underline" } : {}) } as object)}>
             <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17 }}>Send on a schedule…</Text>
           </Pressable></>}
+        {/* a-developer-can-retire-one-task (#633): the developer's own waive, for this task only. */}
+        <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17 }} accessibilityElementsHidden importantForAccessibility="no">{(row.status.agentId && openAgent) || o.status !== "working" ? "·" : ""}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Mark ${o.title} not needed`} hitSlop={compact ? 12 : 6} onPress={onNotNeeded}
+          style={state => ({ borderRadius: 4, opacity: state.pressed ? 0.6 : 1, ...((state as { hovered?: boolean }).hovered ? { textDecorationLine: "underline" } : {}) } as object)}>
+          <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17 }}>Not needed…</Text>
+        </Pressable>
       </View>
     </View>}
   </View>;
@@ -205,9 +211,47 @@ function ScheduleSheet({ o, w, theme, compact, onClose }: { o: Obligation | null
   </Modal>;
 }
 
+/**
+ * a-developer-can-retire-one-task (#633): Not needed on one task. A short reason, kept in Activity; only this task is
+ * waived, the other tasks stay open, and no agent gets a message (an agent tool too: waive_task).
+ */
+function NotNeededSheet({ o, w, theme, compact, onClose }: { o: Obligation | null; w: Workspace; theme: Theme; compact: boolean; onClose: () => void }) {
+  const c = theme.colors; const t = text(c);
+  const [reason, setReason] = useState("");
+  const rpc = useRpc(waiveTaskRpc); const cache = useQueryClient(); const toast = useToast();
+  const valid = reason.trim().length > 0;
+  const save = () => {
+    if (!o || !valid) return;
+    const task = o;
+    onClose(); setReason("");
+    // Quick action: the sheet closes at once; a toast confirms it, or says what failed with Retry.
+    void runAction({
+      label: "Not needed", toast, run: () => rpc({ workspaceId: w.id, obligationId: task.id, expectedRevision: task.revision, reason: reason.trim() }),
+      success: () => ({ message: "Marked not needed" }), onSuccess: () => { void cache.invalidateQueries(); }, onError: () => { void cache.invalidateQueries(); },
+      failure: `${task.title} not marked`,
+    });
+  };
+  return <Modal title="Not needed" icon={<Icon name="CircleSlash" size={18} color={c.foreground} />} open={!!o} onOpenChange={next => { if (!next) { onClose(); setReason(""); } }}>
+    <Modal.Content contentContainerStyle={{ padding: compact ? 16 : 20, gap: 14 }}>
+      {o && <SubmitScope enabled={valid} onSubmit={save} style={{ gap: 12 }}>
+        <RichText selectable style={[t.title, { fontSize: 16, lineHeight: 22 }]}>{o.title}</RichText>
+        <Text style={t.meta}>Only this task closes. The other tasks stay open, and no agent gets a message.</Text>
+        <View style={{ gap: 6 }}>
+          <Text style={t.label}>Why isn't it needed?</Text>
+          <Field accessibilityLabel={`Why ${o.title} isn't needed`} value={reason} onChangeText={setReason} placeholder="Done another way" maxLength={500} autoFocus
+            style={{ minHeight: compact ? 44 : 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface1, fontSize: 13 }} />
+          <Text style={t.meta}>Kept in Activity.</Text>
+        </View>
+        <Button shortcut title="Mark not needed" kind="primary" accessibilityLabel={`Mark ${o.title} not needed`} disabled={!valid} onPress={save} theme={theme} compact={compact} />
+      </SubmitScope>}
+    </Modal.Content>
+  </Modal>;
+}
+
 export function TasksCard({ workspace: w, theme, compact, open, toggle, onOpenQuestion, openAgent, onShowActivity, now = Date.now() }: { workspace: Workspace; theme: Theme; compact: boolean; open: (key: string) => boolean; toggle: (key: string) => void; onOpenQuestion?: (id: string) => void; openAgent?: (agentId: string) => void; /** The footer's "in Activity": scrolls to the Activity card, where finished tasks are. */ onShowActivity?: () => void; now?: number }) {
   const c = theme.colors; const t = text(c);
   const [schedule, setSchedule] = useState<string | null>(null);
+  const [waive, setWaive] = useState<string | null>(null);
   // Live state of the agents working tasks name: the engine stores it with runtimeBusy (directory metadata, wakes
   // nothing), so the row, the live line and Home all read the same states.
   const rows = taskViewRows(w, w.taskAgents ?? {}, now);
@@ -224,7 +268,7 @@ export function TasksCard({ workspace: w, theme, compact, open, toggle, onOpenQu
   return <Card theme={theme} compact={compact} icon="ListTodo" title="Agent's tasks" fold={{ id: "tasks", defaultOpen: false, summary: line, openSummary: line, label }}>
     {page.shown.map(r => {
       const q = linkedQuestion(r.o, w);
-      return <TaskRow key={r.o.id} row={r} w={w} theme={theme} compact={compact} open={open(`task:${r.o.id}`)} openAgent={openAgent} onSchedule={() => setSchedule(r.o.id)}
+      return <TaskRow key={r.o.id} row={r} w={w} theme={theme} compact={compact} open={open(`task:${r.o.id}`)} openAgent={openAgent} onSchedule={() => setSchedule(r.o.id)} onNotNeeded={() => setWaive(r.o.id)}
         onPress={() => r.kind === "needs-you" && q && onOpenQuestion ? onOpenQuestion(q.id) : toggle(`task:${r.o.id}`)} />;
     })}
     {page.footer}
@@ -243,5 +287,6 @@ export function TasksCard({ workspace: w, theme, compact, open, toggle, onOpenQu
         <Text style={[t.meta, { fontVariant: ["tabular-nums"] }]}>{footer.text}</Text>
       </View>)}
     <ScheduleSheet o={w.obligations.find(o => o.id === schedule) ?? null} w={w} theme={theme} compact={compact} onClose={() => setSchedule(null)} />
+    <NotNeededSheet o={w.obligations.find(o => o.id === waive) ?? null} w={w} theme={theme} compact={compact} onClose={() => setWaive(null)} />
   </Card>;
 }

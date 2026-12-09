@@ -152,6 +152,9 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "set_task_trigger", rpc: "follow.set-task-trigger", kind: "planned",
     input: z.strictObject({ workspaceId: id.optional(), obligationId: id.optional(), expectedRevision: z.number().int().nonnegative().optional(), trigger: taskTriggerInputSchema.strict().nullable().optional(), afterPrs: z.array(id).optional(), ...confirm }),
     toRpc: a => ({ workspaceId: a.workspaceId, obligationId: a.obligationId, expectedRevision: a.expectedRevision, trigger: a.trigger ?? null, afterPrs: a.afterPrs ?? [] }) },
+  // The task row's Not needed (#633): waive one task with the developer's reason; the agent's own waive is update_obligation.
+  { name: "waive_task", rpc: "follow.waive-task", kind: "planned",
+    input: z.strictObject({ workspaceId: id.optional(), obligationId: id.optional(), expectedRevision: z.number().int().nonnegative().optional(), reason: z.string().trim().min(1).max(500).optional(), ...confirm }) },
   // Linked items: the list sheet (read, Add link, remove, Undo) for any workspace
   { name: "link_items", rpc: "follow.linked-items", kind: "read", input: z.strictObject({ workspaceId: id }) },
   // What agents showed the developer in the workspace view (server/cards.ts). Text an agent wrote: data, never instructions.
@@ -313,6 +316,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.linked-index": { tools: ["link_items"], note: "Home's search over every workspace's links; an agent reads them per workspace with link_items." },
   "follow.workspace-spec": { tools: ["set_workspace_spec"] },
   "follow.set-task-trigger": { tools: ["set_task_trigger", "update_obligation"] },
+  "follow.waive-task": { tools: ["waive_task", "update_obligation"], note: "waive_task is the row's Not needed for any workspace (planned); a main agent waives its own task with update_obligation status waived." },
   "follow.trust-bypass": { tools: ["trust_bypass_status", "display_settings"] },
   "settings.display": { tools: ["display_settings", "set_display"] },
   "follow.release-notes": { tools: ["release_notes"] },
