@@ -92,7 +92,9 @@ test("295: merged and approved PRs wait on nothing here", () => {
 
 test("295: one source: the Overview draws overviewWaits, never its own PR words", async () => {
   const view = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
-  const ov = view.slice(view.indexOf('case "overview": {'), view.indexOf("return <View style={{ flex: 1, minHeight: 0 }}>\n    {nav"));
+  // The Overview is the board (invariant 343): Board and its tiles, up to the Activity tile's colours.
+  const ov = view.slice(view.indexOf("function Board("), view.indexOf("const ACTIVITY_INK"));
+  assert.ok(ov.length > 1000, "the board's source is found");
   assert.match(ov, /overviewWaits\(w, now, \{ hold \}\)/);
   assert.doesNotMatch(ov, /prWord\(compactPrStatus/, "no second wording of a PR's wait");
   assert.match(ov, /numberOfLines=\{goalOpen \? undefined : 2\}/, "the goal: two lines, then Read all");
@@ -104,7 +106,8 @@ test("295: the head's PR count is whole or left out: never '0 of …', never cut
   const count = headline(open, clock).find(p => p.landed !== undefined);
   assert.ok(count && count.landed === 0, "the count part says how many landed");
   const head = await readFile(new URL("../client/view-r-header.tsx", import.meta.url), "utf8");
-  assert.match(head, /p\.landed === undefined \|\| p\.landed > 0 && \(!wide \|\| width >= HEAD_COUNT_MIN\)/, "nothing landed, or no room: no count");
+  // The count is the view's one PR tally (invariant 343: "14 open, 3 merged"), never "0 of …"; with no room it is left out.
+  assert.match(head, /p\.landed === undefined \? \[p\] : wide && width < HEAD_COUNT_MIN \? \[\] : \[\{ \.\.\.p, text: prTallyText\(tally\), landed: undefined \}\]/, "no room: no count; else the tally");
   assert.match(head, /\{status\(0\)\}/, "the wide status never shrinks into an ellipsis");
 });
 
