@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { checkedApi } from "./support/checked-graphql";
 import { PrInbox, detailQuery, type PrInboxDeps } from "../server/pr-inbox";
 import { filesForAgent, patchForAgent, patchLines, patchGutter, gutterDigits, fileName, prDetailSchema, FILES_PAGE, PATCH_LINES, AGENT_PATCH_CHARS } from "../shared/pr-inbox";
 
@@ -24,18 +25,18 @@ function deps(o: { calls: Call[]; head?: () => string; files?: unknown[]; more?:
     dir: "", now: () => NOW, on: () => true, workspaceOf: async () => null,
     api: { accounts: async () => ["kai-dev"] },
     act: async () => ({ state: "submitted", result: "ok" }),
-    repoApi: {
-      graphql: async (_repo, query, variables) => {
+    repoApi: checkedApi({
+      graphql: async (_repo: string, query: string, variables: Record<string, string>) => {
         o.calls.push({ kind: "graphql", query, variables });
         if (variables.filesAfter) return detailReply(o.head?.() ?? "abc1234", [fileNode("src/z/later.ts")]);
         return detailReply(o.head?.() ?? "abc1234", o.files ?? FILES, o.more ?? false);
       },
-      rest: async (_repo, path) => {
+      rest: async (_repo: string, path: string) => {
         o.calls.push({ kind: "rest", query: path });
         const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
         return o.pages?.[page] ?? (page === 1 ? [restFile("src/webhooks/retry.ts", PATCH), restFile("src/webhooks/queue.ts", "@@ -0,0 +1 @@\n+export {};"), restFile("docs/old.md")] : []);
       },
-    },
+    }),
   };
 }
 
