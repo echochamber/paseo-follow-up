@@ -1,7 +1,7 @@
 import { countedAlerts, isInvite } from "../shared/source-setup";
 import * as sdk from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/client";
-import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
 import { AlertRows } from "./alert-rows";
 import { Platform, View } from "react-native";
 import { displayValues } from "./display";
@@ -16,6 +16,7 @@ import { sidebarSelected, withAlpha } from "./theme";
 import { BADGE_TUCK, DisplayMenu, FilterAgainLine, FilterField, filterKey, FilterLine, LayoutNotice, OVERSEER_FIRST, StatusBadges, useListFilter } from "./home-chrome";
 import { searchFooter } from "../shared/search";
 import { homeViewFiltered, type ActiveWindow } from "../shared/home-arrange";
+import { focusName } from "../shared/focus";
 import type { HomeGroupId } from "../shared/home";
 import { useArranged, useHomeCounts, useHomeModel, type HomeSources } from "./home-data";
 import { useRowMenu } from "./row-actions";
@@ -90,11 +91,15 @@ export function inboxSidebarView(sources: HomeSources, openOverseer: () => void,
     const model = full;
     const [filterFocused, setFilterFocused] = useState(false);
     // Display's Pinned (Paseo's own pins), grouping and filters, the same arrangement as Home (shared/home-arrange.ts).
-    const { arranged, view: display, facts, within } = useArranged(sources, model, "sidebar");
+    // A peek at everything while Focus stays on: this list's own, until Back to focus (Home keeps its focus).
+    const [peek, setPeek] = useState(false);
+    const { arranged, view: display, facts, within } = useArranged(sources, model, "sidebar", peek);
     const setActive = useCallback((w: ActiveWindow) => sources.extras.setActive("sidebar", w), [sources.extras]);
+    const focusKey = focusName(display);
+    useEffect(() => { setPeek(false); }, [focusKey]);
     // The status badges: counts as the list shows them, and the one-group filter Home's strip sets.
     const [status, setStatus] = useState<HomeGroupId | null>(null);
-    const counts = useHomeCounts(sources, model, "sidebar");
+    const counts = useHomeCounts(sources, model, "sidebar", peek);
     const rank = useSyncExternalStore(sources.extras.subscribe, sources.extras.rank, sources.extras.rank);
     const agents = refs.useAgents({});
     const workspaces = refs.useWorkspaces({});
@@ -159,7 +164,7 @@ export function inboxSidebarView(sources: HomeSources, openOverseer: () => void,
           <DisplayMenu theme={view.theme} mode={full.sort} onSort={sources.extras.setSidebarSort} view={display} onView={sources.extras.setView} projects={arranged.projects} labels={arranged.labels} rankedAt={full.rankedAt} touch={touch} rank={rank} onRerank={sources.extras.rankNow} active={within} onActive={setActive} /></View>
           <FilterAgainLine theme={view.theme} keyLabel={filterKey(touch, sources.extras.filterStep, keyLabel)} shown={filterFocused} />
           {/* As on Home, a search lists past Display's filters, so their line steps aside while it shows. */}
-          {!filter.results && <FilterLine theme={view.theme} view={display} onView={sources.extras.setView} touch={touch} active={within} inactive={arranged.inactive} onActive={setActive} />}
+          {!filter.results && <FilterLine theme={view.theme} view={display} onView={sources.extras.setView} touch={touch} active={within} inactive={arranged.inactive} onActive={setActive} outside={arranged.outsideFocus} peek={peek} onPeek={setPeek} />}
           <LayoutNotice theme={view.theme} query={filter.layoutHint} dense={touch} />
           {/* Home hides its status strip while search results show; so does the sidebar. */}
           {!filter.results && <StatusBadges theme={view.theme} counts={counts} filter={status} onFilter={setStatus} touch={touch} />}

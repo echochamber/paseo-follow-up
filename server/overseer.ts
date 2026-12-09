@@ -82,6 +82,8 @@ export type OverseerDeps = {
    * only when the digest is. The Overseer never reads a Compass source.
    */
   compass?: () => Promise<string[]>;
+  /** The developer's focus in words (shared/focus.ts focusName), null when Focus is off: one line of the digest. */
+  focus?: () => Promise<string | null>;
   /** Re-rank Home's Priority sort now (the ranker); Tom asked the Overseer for it. */
   rerank?: () => Promise<unknown>;
   now?: () => number;
@@ -310,7 +312,7 @@ export class Overseer {
       this.written = prior?.hash ?? ""; this.writtenAt = prior?.at ?? null;
     }
     const now = this.now();
-    const file = digestFile(s.agentId, await this.workstreams(), now, await this.d.compass?.().catch(() => []) ?? []);
+    const file = digestFile(s.agentId, await this.workstreams(), now, await this.d.compass?.().catch(() => []) ?? [], await this.d.focus?.().catch(() => null) ?? null);
     this.builtAt = now; this.digestBuilds++;
     const same = file.hash === this.written;
     if (same && !options.turn) return "same";
