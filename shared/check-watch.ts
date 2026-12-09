@@ -129,9 +129,6 @@ export function coveredByRepair(w: { mainAgentId: string; enable_auto_sends: boo
 
 /**
  * A PR reference from the tool: a URL, a key, or a bare number (in the agent's own workspace), read by
- * `parsePrRef` (shared/forge.ts). A GitLab merge request reads as `other` until Follow-up reads GitLab.
+ * `parsePrRef` (shared/forge.ts). GitHub PRs and GitLab merge requests are followed; any other forge is `other`.
  */
-export function parsePrRef(ref: string): { repo: string | null; number: number; forge: "github" | "other" } | null {
-  const parsed = forgePrRef(ref);
-  return parsed && { ...parsed, forge: parsed.forge === "github" ? "github" : "other" };
-}
+export const parsePrRef = (ref: string) => forgePrRef(ref);

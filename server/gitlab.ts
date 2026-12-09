@@ -1,0 +1,389 @@
+import { execFile } from "node:child_process";
+import { tmpdir } from "node:os";
+import type { Pr, Snapshot } from "../shared/model";
+import { cadence, dueForRead, paceKey, paceLimited, paceNow, PACE_PAUSE_MAX_MS, PACE_PAUSE_MS, type Budget } from "../shared/poll";
+import { cacheAge } from "../shared/cache-age";
+import { gitlabMrApi, gitlabParts, gitlabProjectApi } from "../shared/forge";
+import type { Observation } from "./github";
+import { httpStatusOf } from "./http-status";
+
+/**
+ * GitLab merge requests, read through `glab api` (invariant 335, `gitlab-reads-load-on-demand`). Loaded only by a
+ * dynamic import from `Github.observe` when a tracked PR is a GitLab one, so a GitHub-only host never loads it. Each MR
+ * maps onto the same Snapshot GitHub's reader fills, so every surface, repair and wait reads it unchanged:
+ * state, head (sha), base (target_branch), draft, conflicts, approvals (reviewDecision), unresolved resolvable
+ * discussions (threads), the head pipeline's jobs (failedChecks; an allow_failure job is optional, otherFailedChecks),
+ * detailed_merge_status (mergeStateStatus) and `prWorkflow: "gitlab"`. Auth is glab's own, per host (`glab auth login`,
+ * or GITLAB_TOKEN with GITLAB_HOST); `FOLLOW_UP_GLAB_BIN` names another glab (the tests' fake).
+ *
+ * Cost (`gitlab-hot-reads-cost-two-calls`): the backoff is GitHub's (shared/poll.ts `dueForRead`). A due MR, hot or
+ * not, costs the MR and its approvals (two calls: gitlab.com moves no MR field on an approval, checked live). Its head
+ * pipeline's jobs are read again only while it runs or when it moved (`pipelinePrint`: head, id, status); its
+ * discussions only while the last read had an unresolved one (a resolve moves no MR field either), when what tells of a
+ * new one moved (`notesPrint`: user_notes_count, updated_at, head, merge status, state, target), on a fresh read
+ * (Refresh), or when the last full read is FULL_READ_MS (10 min) old.
+ *
+ * Pace (`gitlab-reads-are-paced-per-host`, shared/poll.ts `Pace`): each host's calls a minute live in the same budgets
+ * map as GitHub's accounts (Github passes its own). A tick reads the developer's Refresh and foreground reads first and
+ * never holds them back, then hot MRs, then settled ones, longest unread first, while the host's window has calls left
+ * for the MR's likely cost (`likelyCost`); an MR held back keeps its last snapshot, whose age shows as GitHub's does.
+ *
+ * Rate limits (HTTP 429, `gitlab-rate-limit-pauses-the-host`): the pace halves, and like GitHub's out-of-budget nothing
+ * more is read on that host until the pause ends; each MR keeps its last snapshot, with a plain line ("GitLab is
+ * rate-limiting requests; status as of HH:MM UTC", not a failed read: it never makes an MR hot or forces a full read),
+ * nothing blanked, and an MR never read yet says when reads resume. glab 1.132.0 prints only `glab: HTTP 429` (no
+ * Retry-After), so the pause is GitLab.com's one-minute window, doubling while 429s repeat, up to 15 minutes; a
+ * successful read ends the doubling.
+ */
+export type GlabApi = (host: string, path: string) => Promise<unknown>;
+type Node = Record<string, any>;
+
+export class GlabError extends Error {
+  constructor(message: string, readonly status: number | null, readonly missing = false, readonly retryAfterMs: number | null = null) { super(message); }
+}
+/**
+ * GitLab's Retry-After, as glab prints it when the 429 carries RateLimit headers: `glab: rate limited by <name>, retry
+ * after 42s` (checked against glab 1.132.0; gitlab.com's edge 429 carries none and prints only `glab: HTTP 429`).
+ */
+export const glabRetryAfterMs = (stderr: string): number | null => { const m = /retry after (\d+)\s*s\b/i.exec(stderr); return m ? Number(m[1]) * 1000 : null; };
+const TIMEOUT_MS = 25_000;
+/**
+ * The arguments and environment for `glab api` against `host` (checked against glab 1.132.0): `--hostname` names a host
+ * explicitly, but glab refuses one with a port, so a `host:port` goes in `GITLAB_HOST` instead. glab's own update check
+ * (a request to gitlab.com) is off, so is its usage telemetry (otherwise a POST to the host's /usage_data/track_event on
+ * every call, outside the project), and the worker's directory is never glab's git context. Prompts are off with
+ * GLAB_NO_PROMPT (1.132.0 deprecates NO_PROMPT and prints a warning ahead of every error for it).
+ */
+export function glabArgs(host: string, path: string, env: NodeJS.ProcessEnv): { args: string[]; env: NodeJS.ProcessEnv } {
+  const ported = host.includes(":");
+  return {
+    args: ["api", ...(ported ? [] : ["--hostname", host]), path],
+    env: { ...env, ...(ported ? { GITLAB_HOST: host } : {}), GLAB_CHECK_UPDATE: "false", GLAB_SEND_TELEMETRY: "false", NO_COLOR: "1", GLAB_NO_PROMPT: "1" },
+  };
+}
+/** The HTTP status in glab's error text: `HTTP nnn` or a status leading a line, never a number in a URL (server/http-status.ts). */
+export const glabStatus = (stderr: string): number | null => httpStatusOf(stderr);
+/** `glab api`, parsed as JSON. An argument array, never a shell. Paging is ours: glab's `--paginate` prints one array per page back to back. */
+export function glabApi(env: NodeJS.ProcessEnv = process.env): GlabApi {
+  const bin = env.FOLLOW_UP_GLAB_BIN || "glab";
+  return (host, path) => new Promise((resolve, reject) => {
+    const run = glabArgs(host, path, env);
+    execFile(bin, run.args, { env: run.env, cwd: tmpdir(), timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+      if (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        const text = String(stderr ?? "");
+        reject(new GlabError(text.trim().split("\n")[0] || error.message, glabStatus(text), code === "ENOENT", glabRetryAfterMs(text)));
+        return;
+      }
+      try { resolve(JSON.parse(stdout)); } catch { reject(new GlabError("glab returned something that isn't JSON", null)); }
+    });
+  });
+}
+
+/** Jobs that still run (or wait to): their pipeline isn't done. */
+const RUNNING_JOB = new Set(["created", "pending", "running", "preparing", "waiting_for_resource", "waiting_for_callback", "scheduled", "canceling"]);
+/** Jobs that never ran and won't on their own: they count as nothing reported, like a skipped GitHub check. */
+const NOT_RUN = new Set(["skipped", "manual"]);
+const FAILED_JOB = new Set(["failed", "canceled"]);
+const RUNNING_PIPELINE = new Set(["created", "pending", "running", "preparing", "waiting_for_resource", "scheduled", "canceling"]);
+/** GitLab's detailed_merge_status in GitHub's mergeStateStatus words (shared/poll.ts and the merge blockers read those). */
+const MERGE_STATE: Record<string, string> = {
+  mergeable: "CLEAN", conflict: "DIRTY", broken_status: "DIRTY", need_rebase: "BEHIND", draft_status: "DRAFT",
+  checking: "UNKNOWN", unchecked: "UNKNOWN", preparing: "UNKNOWN", approvals_syncing: "UNKNOWN",
+};
+const MERGE_STATUS: Record<string, string> = { can_be_merged: "CLEAN", cannot_be_merged: "DIRTY", cannot_be_merged_recheck: "UNKNOWN", checking: "UNKNOWN", unchecked: "UNKNOWN", cannot_be_merged_rechecking: "UNKNOWN" };
+export function mergeState(mr: Node): string {
+  const detailed = typeof mr.detailed_merge_status === "string" ? mr.detailed_merge_status : null;
+  if (detailed) return MERGE_STATE[detailed] ?? "BLOCKED";
+  return MERGE_STATUS[mr.merge_status] ?? "UNKNOWN";
+}
+const STATE: Record<string, Snapshot["state"]> = { opened: "OPEN", locked: "OPEN", merged: "MERGED", closed: "CLOSED" };
+/** Approvals in GitHub's reviewDecision words: approved, review required, changes requested, or nothing asked. */
+export function reviewDecision(mr: Node, approvals: Node | null): string {
+  if (mr.detailed_merge_status === "requested_changes") return "CHANGES_REQUESTED";
+  if (!approvals) return "";
+  if (approvals.approved === true && (approvals.approved_by ?? []).length > 0) return "APPROVED";
+  if (Number(approvals.approvals_left) > 0) return "REVIEW_REQUIRED";
+  return "";
+}
+/** Unresolved resolvable discussions, as threads (id, when their last note changed). */
+export function threadsOf(discussions: Node[], observedAt: string): Snapshot["threads"] {
+  return discussions.flatMap(d => {
+    const notes: Node[] = Array.isArray(d.notes) ? d.notes : [];
+    const resolvable = notes.filter(n => n.resolvable);
+    if (!resolvable.length || resolvable.every(n => n.resolved)) return [];
+    const at = notes.map(n => n.updated_at ?? n.created_at).filter((t): t is string => typeof t === "string").sort().at(-1);
+    return [{ id: String(d.id), updatedAt: at ?? observedAt }];
+  });
+}
+/** The head pipeline's jobs as checks. Results for a pipeline on another commit count as nothing reported on the head yet. */
+export function checksOf(mr: Node, jobs: Node[]): Pick<Snapshot, "failedChecks" | "otherFailedChecks" | "checksPending" | "checksRunning" | "checksSeen"> & { checksHead?: string } {
+  const pipeline = mr.head_pipeline;
+  if (!pipeline) return { failedChecks: [], otherFailedChecks: [], checksPending: false, checksRunning: false, checksSeen: 0 };
+  const checksHead: string | undefined = typeof pipeline.sha === "string" ? pipeline.sha : undefined;
+  if (checksHead && checksHead !== mr.sha) return { failedChecks: [], otherFailedChecks: [], checksPending: true, checksRunning: true, checksSeen: 0, checksHead };
+  const failedChecks: string[] = []; const otherFailedChecks: string[] = [];
+  let checksPending = false, checksRunning = false, checksSeen = 0;
+  for (const job of jobs) {
+    const name = String(job.name ?? job.id);
+    if (NOT_RUN.has(job.status)) continue;
+    checksSeen++;
+    if (RUNNING_JOB.has(job.status)) { checksRunning = true; if (!job.allow_failure) checksPending = true; continue; }
+    if (FAILED_JOB.has(job.status)) (job.allow_failure ? otherFailedChecks : failedChecks).push(name);
+  }
+  // A pipeline that started but has no job listed yet is running, like a push before CI has created its runs.
+  if (!jobs.length && RUNNING_PIPELINE.has(pipeline.status)) { checksRunning = true; checksPending = true; }
+  return { failedChecks: [...new Set(failedChecks)], otherFailedChecks: [...new Set(otherFailedChecks)], checksPending, checksRunning, checksSeen, ...(checksHead ? { checksHead } : {}) };
+}
+/** One merge request as a Snapshot. `complete`: every list came back whole, and GitLab knew whether it can merge. */
+export function parseMr(mr: Node, parts: { trunk: string; approvals: Node | null; threads: Snapshot["threads"]; jobs: Node[]; whole: boolean; observedAt: string }): Snapshot {
+  const state = STATE[mr.state] ?? "OPEN";
+  const mergeStateStatus = mergeState(mr);
+  const open = state === "OPEN";
+  return {
+    title: String(mr.title ?? ""), url: String(mr.web_url ?? ""), state, head: String(mr.sha ?? ""), base: String(mr.target_branch ?? ""), headBranch: String(mr.source_branch ?? ""),
+    trunk: parts.trunk, draft: !!(mr.draft ?? mr.work_in_progress), conflict: mr.has_conflicts === true || mergeStateStatus === "DIRTY",
+    graphiteMergeStatus: null, reviewDecision: reviewDecision(mr, parts.approvals), changesRequested: null,
+    mergeWhenReady: open ? (mr.merge_when_pipeline_succeeds || mr.auto_merge_enabled ? "on" : "off") : "unknown",
+    threads: parts.threads, ...checksOf(mr, parts.jobs),
+    mergeCommit: mr.merge_commit_sha ?? mr.squash_commit_sha ?? null, mergedAt: mr.merged_at ?? null, closedAt: mr.closed_at ?? mr.merged_at ?? null,
+    complete: parts.whole && (!open || mergeStateStatus !== "UNKNOWN"), observedAt: parts.observedAt,
+    prWorkflow: "gitlab", mergeStateStatus,
+  };
+}
+/**
+ * What, on the MR itself, tells that its approvals or discussions may have moved: unchanged means the last full read's
+ * approvals and threads stand. updated_at, the head and user_notes_count, plus the merge status and
+ * blocking_discussions_resolved, since an approval or a resolved thread need not move the others (system notes aren't
+ * user notes).
+ */
+export function notesPrint(mr: Node): string {
+  return JSON.stringify([mr.updated_at ?? null, mr.sha, mr.user_notes_count ?? null, mr.detailed_merge_status ?? mr.merge_status ?? null, mr.blocking_discussions_resolved ?? null, mr.state, mr.target_branch]);
+}
+/** The head pipeline as the MR shows it: its jobs are read again when this moves, or while it runs. */
+export function pipelinePrint(mr: Node): string {
+  const p = mr.head_pipeline;
+  return JSON.stringify([mr.sha, p?.id ?? null, p?.status ?? null, p?.sha ?? null]);
+}
+const pipelineRunning = (mr: Node) => !!mr.head_pipeline && RUNNING_PIPELINE.has(mr.head_pipeline.status);
+
+const PAGE = 100;
+const MAX_PAGES = 10;
+/** MRs read at once; each runs up to four glab calls. */
+const PARALLEL = 4;
+/** How long a project's default branch is trusted. */
+export const TRUNK_TTL_MS = 60 * 60_000;
+/** The backstop: approvals and discussions are read in full at least this often, whatever the MR shows. */
+export const FULL_READ_MS = 10 * 60_000;
+const UNAVAILABLE = "GitLab status unavailable; check glab authentication and project access";
+const MISSING = "GitLab status unavailable: glab isn't installed on this machine";
+const GONE = "Merge request unavailable; check access and its number";
+/** The first pause after a 429, and the longest (it doubles while 429s repeat). */
+export const LIMIT_PAUSE_MS = PACE_PAUSE_MS;
+export const LIMIT_PAUSE_MAX_MS = PACE_PAUSE_MAX_MS;
+/** The most one MR read costs: the MR, approvals, discussions, the pipeline's jobs and the project's default branch. */
+const FULL_COST = 5;
+/** What a known MR says during a 429 pause; not a failed read (it never forces a full read once the pause ends). */
+const LIMITED = "GitLab is rate-limiting requests; status as of";
+const limitedLine = (observedAt: string) => `${LIMITED} ${observedAt.slice(11, 16)} UTC`;
+const realError = (error: string | null | undefined): string | null => error && !error.startsWith(LIMITED) ? error : null;
+const PACED = "GitLab status not read yet; Follow-up spreads its GitLab reads over the next minute";
+/** A Refresh within this long of an MR's last read reuses that read (`gitlab-refresh-reuses-a-recent-read`). */
+export const REFRESH_REUSE_MS = 30_000;
+/** One read's glab calls, to settle what it reserved from the host's pace. */
+type Spend = { calls: number };
+const hostOf = (p: Pr) => gitlabParts(p.repo).host;
+const finalMerged = (p: Pr) => (p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED") && !!p.snapshot.complete;
+
+export class Gitlab {
+  private last = new Map<string, Observation>();
+  private readAt = new Map<string, number>();
+  private changedAt = new Map<string, number>();
+  private seenAt = new Map<string, number>();
+  private prints = new Map<string, string>();
+  /** The last full read of each MR: its print, when, and the parts a lone MR read can't see. */
+  private full = new Map<string, { notes: string; pipe: string; at: number; approvals: Node | null; threads: Snapshot["threads"]; whole: boolean; jobs: Node[]; jobsWhole: boolean }>();
+  private trunks = new Map<string, { until: number; branch: Promise<string> }>();
+  /**
+   * glab calls made, for tests and the poll-cost harness. `reused`: MRs whose lone read settled them; `held`: due MRs the
+   * host's pace held back to a later tick.
+   */
+  readonly stats = { calls: 0, skipped: 0, reused: 0, limited: 0, held: 0, coalesced: 0 };
+  /** `budgets`: the read budgets keyed per forge host, shared with Github's (one governor); each host's pace is `paceKey(host)`. */
+  constructor(private api: GlabApi = glabApi(), private now = Date.now, private budgets = new Map<string, Budget>()) {}
+
+  private call(repo: string, path: string, spend?: Spend): Promise<unknown> {
+    this.stats.calls++;
+    if (spend) spend.calls++;
+    else this.spend(gitlabParts(repo).host, 1);
+    return this.api(gitlabParts(repo).host, path);
+  }
+  /** The host's pace now (shared/poll.ts `paceNow`), stored. */
+  private pace(host: string) { const b = paceNow(this.budgets.get(paceKey(host)), this.now()); this.budgets.set(paceKey(host), b); return b; }
+  /** Counts `calls` against the host's pace (a negative count gives back what a read reserved and didn't use). */
+  private spend(host: string, calls: number): void { const b = this.pace(host); b.remaining -= calls; }
+  /** The host's pace, for tests and the poll-cost harness. */
+  paceOf(host: string): Budget { return this.pace(host); }
+  /**
+   * What reading this MR likely costs: the MR and its approvals, its jobs while the pipeline runs, its discussions while
+   * a thread is open; a first or fresh read, or one due for the backstop, all five.
+   */
+  private likelyCost(p: Pr, fresh: boolean): number {
+    const before = this.full.get(p.key), last = this.last.get(p.key);
+    if (!before || !last?.snapshot || realError(last.error) || cacheAge(this.now(), before.at) >= FULL_READ_MS) return FULL_COST;
+    return 2 + (last.snapshot.checksRunning ? 1 : 0) + (before.threads.length || fresh ? 1 : 0);
+  }
+  /** A Refresh this soon after an MR's last read reuses it: mashing Refresh can't spend the host's pace (or 429 a write). */
+  private recent(p: Pr): boolean {
+    const last = this.last.get(p.key), at = this.readAt.get(p.key);
+    return at !== undefined && cacheAge(this.now(), at) < REFRESH_REUSE_MS && !!last?.snapshot && !last.error && !realError(p.error);
+  }
+  private async pages(repo: string, path: string, spend?: Spend): Promise<{ items: Node[]; whole: boolean }> {
+    const items: Node[] = [];
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const got = await this.call(repo, `${path}${path.includes("?") ? "&" : "?"}per_page=${PAGE}&page=${page}`, spend);
+      if (!Array.isArray(got)) throw new GlabError("GitLab returned an unexpected list", null);
+      items.push(...got);
+      if (got.length < PAGE) return { items, whole: true };
+    }
+    return { items, whole: false };
+  }
+  private trunk(repo: string, spend?: Spend): Promise<string> {
+    const hit = this.trunks.get(repo);
+    if (hit && hit.until > this.now()) return hit.branch;
+    const branch = this.call(repo, gitlabProjectApi(repo), spend).then(p => { const b = (p as Node)?.default_branch; if (typeof b !== "string" || !b) throw new GlabError("Project unavailable", null); return b; });
+    this.trunks.set(repo, { until: this.now() + TRUNK_TTL_MS, branch });
+    void branch.catch(() => this.trunks.delete(repo));
+    return branch;
+  }
+
+  /** Whether a PR must be read every tick (shared/poll.ts cadence), from this reader's last observation. */
+  hot(p: Pr): boolean {
+    const last = this.last.get(p.key);
+    return cadence(last?.snapshot, realError(p.error) || realError(last?.error), this.changedAt.get(p.key) ?? null, this.now()) !== "idle";
+  }
+
+  /** The same contract as `Github.observe`: every PR gets an observation; a failed read never blanks a known one. */
+  async observe(prs: Pr[], o: { background?: boolean; fresh?: Set<string>; hot?: Set<string>; watched?: ReadonlyMap<string, number> } = {}): Promise<Map<string, Observation>> {
+    const result = new Map<string, Observation>();
+    const targets = [...new Map(prs.map(p => [p.key, p])).values()];
+    const due: Pr[] = [];
+    for (const repo of new Set(targets.map(p => p.repo))) {
+      const inRepo = targets.filter(p => p.repo === repo);
+      const repoUrgent = inRepo.some(p => o.hot?.has(p.key) || o.fresh?.has(p.key) || this.hot(p));
+      for (const p of inRepo) {
+        const isDue = finalMerged(p) ? !!o.fresh?.has(p.key)
+          : !o.background || !this.last.has(p.key) || !!o.fresh?.has(p.key) || !!o.hot?.has(p.key)
+            || dueForRead({ snapshot: this.last.get(p.key)!.snapshot, error: realError(p.error) || realError(this.last.get(p.key)!.error), changedAt: this.changedAt.get(p.key) ?? null, readAt: this.readAt.get(p.key) ?? 0, now: this.now(), tier: "normal", repoUrgent, since: this.changedAt.get(p.key) ?? this.seenAt.get(p.key) ?? null, watchedSince: o.watched?.get(p.key) ?? null });
+        if (isDue) due.push(p);
+        else { this.stats.skipped++; result.set(p.key, finalMerged(p) ? { snapshot: { ...p.snapshot! }, error: null } : this.standIn(p)); }
+      }
+    }
+    // Who goes first (gitlab-reads-are-paced-per-host): the developer's Refresh and foreground reads, then hot MRs (never
+    // read, moving, busy or watched), then settled ones; longest unread first within each.
+    const exempt = (p: Pr) => !o.background || !!o.fresh?.has(p.key);
+    const rank = (p: Pr) => exempt(p) ? 0 : !this.last.has(p.key) || o.hot?.has(p.key) || o.watched?.has(p.key) || this.hot(p) ? 1 : 2;
+    due.sort((a, b) => rank(a) - rank(b) || (this.readAt.get(a.key) ?? 0) - (this.readAt.get(b.key) ?? 0));
+    for (let i = 0; i < due.length; i += PARALLEL) {
+      // A host that answered 429 is read no more until its pause ends, even within this pass (no tight loop). Otherwise
+      // a background read goes only while the host's window has its likely cost left; exempt reads always go.
+      const read = await Promise.all(due.slice(i, i + PARALLEL).map(async p => {
+        const host = hostOf(p);
+        if (this.paused(host)) return [p, this.waiting(p)] as const;
+        // The developer's Refresh (a background pass that names it fresh) right after a read: that read stands.
+        if (o.background && o.fresh?.has(p.key) && this.recent(p)) { this.stats.coalesced++; return [p, this.standIn(p)] as const; }
+        const fresh = exempt(p);
+        const cost = this.likelyCost(p, fresh);
+        const pace = this.pace(host);
+        if (!fresh && pace.remaining < cost) { pace.pace.held = true; this.stats.held++; return [p, this.standIn(p, this.last.has(p.key) || p.snapshot?.complete ? undefined : PACED)] as const; }
+        pace.remaining -= cost;
+        const spend: Spend = { calls: 0 };
+        try { return [p, await this.read(p, fresh, spend)] as const; }
+        finally { if (!this.paused(host)) this.spend(host, spend.calls - cost); }
+      }));
+      for (const [p, value] of read) result.set(p.key, value);
+    }
+    for (const [key, value] of result) this.remember(key, value);
+    return result;
+  }
+
+  private async read(p: Pr, fresh: boolean, spend?: Spend): Promise<Observation> {
+    // A read counts from when it was asked, never answered (checks-belong-to-the-current-head).
+    const askedAt = new Date(this.now()).toISOString();
+    try {
+      const mr = await this.call(p.repo, gitlabMrApi(p.repo, p.number), spend) as Node;
+      if (!mr || typeof mr !== "object" || typeof mr.sha !== "string") throw new GlabError("Merge request unavailable", 404);
+      this.readAt.set(p.key, this.now());
+      this.pace(hostOf(p)).pace.pauseMs = 0; // the host answers again: a later 429 starts from the first pause
+      // Hot, settled or fresh, a read costs the MR and its approvals, plus the head pipeline's jobs only while it runs or
+      // it moved (head, id, status), and discussions while one is open, when what tells of a new one moved (`notesPrint`),
+      // or on a fresh read (Refresh: an unresolve moves nothing either). Everything is read again when the last full read
+      // is FULL_READ_MS old (gitlab-hot-reads-cost-two-calls, gitlab-refresh-reuses-a-recent-read).
+      const before = this.full.get(p.key);
+      const last = this.last.get(p.key);
+      const notes = notesPrint(mr), pipe = pipelinePrint(mr);
+      const settledOk = !!before && cacheAge(this.now(), before.at) < FULL_READ_MS && !!last?.snapshot && !realError(last.error);
+      const keep = settledOk && before!.notes === notes;
+      const pipelineId = mr.head_pipeline?.sha === mr.sha ? mr.head_pipeline?.id : null;
+      const jobsMoved = !settledOk || before!.pipe !== pipe || pipelineRunning(mr);
+      const jobs = !jobsMoved ? { items: before!.jobs, whole: before!.jobsWhole }
+        : pipelineId ? await this.pages(p.repo, gitlabProjectApi(p.repo, `/pipelines/${pipelineId}/jobs`), spend) : { items: [], whole: true };
+      // gitlab.com moves no MR field on an approval or a resolved thread (checked live, 12-08): approvals are read every
+      // time, discussions whenever the last read had an unresolved one (only then can a resolve change anything; a new
+      // thread moves user_notes_count).
+      const approvalsRead = this.call(p.repo, gitlabMrApi(p.repo, p.number, "/approvals"), spend) as Promise<Node>;
+      if (keep) {
+        const reread = before!.threads.length > 0 || fresh;
+        const [approvals, discussions] = await Promise.all([approvalsRead, reread ? this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions"), spend) : Promise.resolve(null)]);
+        const threads = discussions ? threadsOf(discussions.items, askedAt) : before!.threads;
+        const whole = discussions ? discussions.whole : before!.whole;
+        if (!jobsMoved && !reread) this.stats.reused++;
+        this.full.set(p.key, { ...before!, pipe, approvals, threads, whole, jobs: jobs.items, jobsWhole: jobs.whole });
+        return { snapshot: parseMr(mr, { trunk: last!.snapshot!.trunk, approvals, threads, jobs: jobs.items, whole: whole && jobs.whole, observedAt: askedAt }), error: null };
+      }
+      const [trunk, approvals, discussions] = await Promise.all([
+        this.trunk(p.repo, spend), approvalsRead, this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions"), spend),
+      ]);
+      const threads = threadsOf(discussions.items, askedAt);
+      // Notes moved but the pipeline didn't: its jobs stand, and so does the full read's age (the backstop still comes).
+      this.full.set(p.key, { notes, pipe, at: jobsMoved ? this.now() : before!.at, approvals, threads, whole: discussions.whole, jobs: jobs.items, jobsWhole: jobs.whole });
+      return { snapshot: parseMr(mr, { trunk, approvals, threads, jobs: jobs.items, whole: discussions.whole && jobs.whole, observedAt: askedAt }), error: null };
+    } catch (error) {
+      const e = error as GlabError;
+      if (e?.status === 429) { this.limit(hostOf(p), e.retryAfterMs); return this.waiting(p); }
+      if (e?.missing) return this.standIn(p, MISSING);
+      if (e?.status === 404) return { snapshot: null, error: GONE };
+      return this.standIn(p, UNAVAILABLE);
+    }
+  }
+
+  /** What is known without a read: the last observation, else the stored snapshot, else `why`. */
+  private standIn(p: Pr, why?: string): Observation {
+    const last = this.last.get(p.key);
+    if (last?.snapshot) return { snapshot: { ...last.snapshot }, error: why ?? last.error };
+    if (p.snapshot?.complete) return { snapshot: { ...p.snapshot }, error: why ?? null };
+    return { snapshot: null, error: why ?? last?.error ?? UNAVAILABLE };
+  }
+  private paused(host: string): boolean { return this.pace(host).pace.pausedUntil > this.now(); }
+  /** A 429 from the host: its pace halves and it pauses (shared/poll.ts `paceLimited`). */
+  private limit(host: string, retryAfterMs?: number | null): void { this.budgets.set(paceKey(host), paceLimited(this.budgets.get(paceKey(host)), this.now(), retryAfterMs)); }
+  /** During a pause: the last observation with how old it is (or its own real error), else when reads resume. */
+  private waiting(p: Pr): Observation {
+    this.stats.limited++;
+    const last = this.last.get(p.key);
+    // The known status stays, with a plain line saying how old it is (stable through the pause: it names the read's
+    // time). A Refresh during a pause answers at once with this: no call is made.
+    if (last?.snapshot) return { snapshot: { ...last.snapshot }, error: realError(last.error) ?? limitedLine(last.snapshot.observedAt) };
+    if (p.snapshot?.complete) return { snapshot: { ...p.snapshot }, error: limitedLine(p.snapshot.observedAt) };
+    const until = this.pace(hostOf(p)).pace.pausedUntil || this.now();
+    return { snapshot: null, error: `GitLab's API limit for this account is reached; Follow-up reads again after ${new Date(until).toISOString().slice(11, 16)} UTC` };
+  }
+  private remember(key: string, value: Observation): void {
+    const { observedAt: _, ...content } = value.snapshot ?? ({} as Partial<Snapshot>);
+    const print = JSON.stringify([value.error, value.snapshot ? content : null]);
+    const previous = this.prints.get(key);
+    if (previous !== print) { if (previous !== undefined) this.changedAt.set(key, this.now()); this.prints.set(key, print); }
+    this.last.set(key, value);
+    if (!this.seenAt.has(key)) this.seenAt.set(key, this.now());
+  }
+}
