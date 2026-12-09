@@ -4927,7 +4927,10 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
       const index = page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
       await index.waitFor({ timeout: 60_000 });
-      await index.getByRole("button", { name: new RegExp(TASK) }).first().click();
+      const taskRow = index.getByRole("button", { name: new RegExp(TASK) }).first();
+      // The index folds Tasks at some widths: unfold it first.
+      if (!(await taskRow.isVisible())) await index.getByRole("button", { name: /^Tasks(,|$)/ }).first().click();
+      await taskRow.click();
       if (size) await page.setViewportSize(size);
       const button = page.getByRole("button", { name: `Mark ${TASK} not needed` }).filter({ visible: true }).first();
       await button.waitFor({ timeout: 30_000 }); await button.scrollIntoViewIfNeeded();
