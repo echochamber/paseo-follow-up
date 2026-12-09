@@ -1,1 +1,1 @@
-- The new workspace view opens on an Overview that shows the whole workspace at a glance: the goal and resources, Needs you as one card you browse and answer in place, the main agent's latest turn, pull requests, tasks, agents and cards, in more columns on a wider screen.
+- The new workspace view opens on an Overview of the whole workspace: goal, resources, Needs you as one card you answer in place, the main agent's chat, PRs, tasks and agents, filling a wide screen.
