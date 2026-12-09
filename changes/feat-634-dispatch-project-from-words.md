@@ -1,0 +1,1 @@
+- When the task you type in New names one of your projects (its name, folder or repository), New suggests that project instead of the last one you used. Name several and it asks which, with those first.

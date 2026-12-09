@@ -6157,6 +6157,22 @@ async function newShots({ shoot, call, out, home, billing }) {
       check(`${device} ${theme}: a pasted key in the list selects that row`, await dialog(page).getByText("From your link").count() > 0);
       if (phone) await pick(page, /^WEB-31 /); else await preview(page); });
     await shoot(name("text"), vp, theme, async page => { await startWords(page, vp, "Add a CSV export to the audit log page. The finance team asked for it."); });
+    // the-words-name-the-project (#634): words that name one project guess it ("From your words: web", dashed, one tap
+    // to change); words that name two ask, those two first and tagged "in your words".
+    await shoot(name("words"), vp, theme, async page => {
+      await openFromHome(page, vp); await type(page, "Fix the date picker in web: it drops the time zone on save.");
+      if (phone) await row(page, /^Start from your words/).click();
+      await preview(page);
+      await dialog(page).getByText("From your words: web").filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      check(`${device} ${theme}: words naming one project guess it`, await dialog(page).getByText("From your words: web").count() > 0);
+    });
+    await shoot(name("words-several"), vp, theme, async page => {
+      await openFromHome(page, vp); await type(page, "Move the date helpers from web into app so both use one copy.");
+      if (phone) await row(page, /^Start from your words/).click();
+      await preview(page);
+      await dialog(page).getByText(/^Your words name /).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      check(`${device} ${theme}: words naming two projects ask, both tagged`, await dialog(page).getByText("in your words").count() >= 2);
+    });
     // A real task's worth of words: the field grows with them (to about seven lines), the preview stays put while
     // typing (preview-stays-while-typing) and its first message says the words once (a-prompt-says-each-thing-once).
     await shoot(name("long"), vp, theme, async page => {
