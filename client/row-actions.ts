@@ -16,6 +16,7 @@ import { confirmRemoval, dropRemoval, hideNow, restoreNow } from "./pending-remo
 import { cardRemoval, type ShownCard } from "../shared/optimistic-removals";
 import type { HomeSources } from "./home-data";
 import { textNow } from "./i18n";
+import { openNew } from "./new";
 
 /** What the surface showing the menu does for the moves that leave the list (open, answer, ask). */
 export type RowMenuHost = {
@@ -181,6 +182,30 @@ export function runResourceAction(item: Pick<RowMenuItem, "action">, r: Resource
     case "resource_copy": return runAction({ label: "Copy link", run: () => r.copy(), success: "Link copied", failure: "Couldn't copy the link" });
     case "resource_pin": return runAction({ label: "Pin", run: async () => r.pin(), success: null });
     case "resource_unpin": return runAction({ label: "Unpin", run: async () => r.unpin(), success: null });
+    default: return Promise.resolve(false);
+  }
+}
+
+/** What a Pull requests row's menu acts on (client/prs.tsx): the page's own handlers, each its button's path. */
+export type PrMenuTarget = {
+  url: string; title: string; openLink: (url: string) => void; openWorkspace?: () => void;
+  /** follow.pr-batch, the path the row's buttons and pr_batch run. */ act: (action: "auto_merge" | "auto_merge_off" | "draft") => void;
+  /** Opens the pane on the PR with the reviewer picker showing. */ pickReviewers: () => void;
+};
+
+/**
+ * A Pull requests row's menu (invariant 371): the same runAction as a row's. Send to an agent opens Dispatch's form
+ * with the PR as the source and the page's words as the note; it never starts anything by itself (docs/dispatch.md).
+ */
+export function runPrAction(item: Pick<RowMenuItem, "action" | "arg">, p: PrMenuTarget): Promise<boolean> {
+  switch (item.action) {
+    case "pr_open": return runAction({ label: "Open", run: async () => p.openLink(p.url), success: null });
+    case "pr_copy_link": return runAction({ label: "Copy link", run: () => copyText(p.url), success: "Link copied", failure: "Couldn't copy the link" });
+    case "pr_send_agent": return runAction({ label: "Send to an agent", run: async () => openNew({ source: p.url, note: item.arg }), success: null });
+    case "pr_open_workspace": return runAction({ label: "Open workspace", run: async () => p.openWorkspace?.(), success: null });
+    case "pr_auto_merge": return runAction({ label: item.arg === "auto_merge_off" ? "Turn off auto-merge" : "Auto-merge", run: async () => p.act(item.arg === "auto_merge_off" ? "auto_merge_off" : "auto_merge"), success: null });
+    case "pr_draft": return runAction({ label: "Mark as draft", run: async () => p.act("draft"), success: null });
+    case "pr_pick_reviewers": return runAction({ label: "Pick reviewers", run: async () => p.pickReviewers(), success: null });
     default: return Promise.resolve(false);
   }
 }

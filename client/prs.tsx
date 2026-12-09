@@ -19,6 +19,19 @@ import { useHoverWithin } from "./hover-within";
 import { changeNoun, forgeOf, numberOfKey, parsePrKey, refOf, prRef } from "../shared/forge";
 import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prPatchRpc, prSeenRpc, prThreadRpc, setPrSectionsRpc } from "../shared/contracts";
 import { Field } from "./field";
+import { copyText } from "@getpaseo/plugin/client/ui";
+import { RowMenu, useRowMenuTrigger, type DomNode, type MenuAnchor, type RowMenuOpen } from "./row-menu";
+import { runPrAction } from "./row-actions";
+import { pushToast, runAction } from "./toast-store";
+import { ToastHost } from "./toasts";
+import { UNDO_MS, undoToast } from "../shared/pr-undo";
+import { openNew } from "./new";
+import { ReviewerPicker, reviewerSettingsKey } from "./reviewers";
+import { setReviewerConfig } from "../shared/reviewers";
+import { prRowMenu, retryReviewers, sendWords, stackLines } from "../shared/pr-menu";
+import { saveReviewersRpc } from "../shared/contracts";
+import type { RowMenuItem } from "../shared/row-menu";
+import type { Workstream } from "../shared/home";
 import { useKept } from "./kept";
 import {
   ago, age, batchOf, bodyMarkdown, forgeActs, pageNoun, buildInbox, conversation, conversationCount, countLine, initials, mergeState, outcomeWord, pageColumns, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine,
@@ -107,6 +120,12 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   /** The keyboard's row (invariant 370): J/K move it, X selects it, M and A act on it when nothing is selected. */
   const [cursor, setCursor] = useState<string | null>(null);
   const [keysOpen, setKeysOpen] = useState(false);
+  /** The row menu open now (invariant 371): its row, where it opens (null: the phone's sheet) and where focus goes back. */
+  const [menu, setMenu] = useState<{ key: string; anchor: MenuAnchor; returnTo: DomNode | null; keyboard?: boolean } | null>(null);
+  /** Pick reviewers… shows the picker in this PR's pane (kept across the phone's list → PR screen). */
+  const [picking, setPicking] = useKept<string | null>("prs:pick-reviewers", null);
+  const dispatchOn = useFeatureOn("dispatch");
+  const saveReviewers = useRpc(saveReviewersRpc);
   /** Where a range select (⇧J/K, ⇧click) started, and what was selected then. */
   const range = useRef<{ anchor: string; base: string[] } | null>(null);
   const rootRef = useRef<View>(null);
@@ -122,12 +141,19 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const setView = (next: PrInboxView) => cache.setQueryData(PRS_KEY, next);
   const refresh = () => { setRefreshing(true); readFresh({ fresh: true }).then(setView, e => toast.error(errorText(e))).finally(() => setRefreshing(false)); };
   /** Runs one action on some PRs through follow.pr-batch: the rows read "Approving…" at once, then the server's outcome. */
-  const act = (action: BatchKind, keys: string[]) => {
+  /** The logins Pick reviewers… last asked per PR, so Retry asks the same people (never the saved list in their place). */
+  const pickedLogins = useRef<Record<string, string[]>>({});
+  const act = (action: BatchKind, keys: string[], reviewers?: string[], undoing = false) => {
+    if (action === "add_reviewers") for (const k of keys) { if (reviewers?.length) pickedLogins.current[k] = reviewers; else delete pickedLogins.current[k]; }
     const shown = OUTCOME_ACTION[action];
     if (shown) setPending(p => ({ ...p, ...Object.fromEntries(keys.map(k => [k, { action: shown, phase: "running" } as Outcome])) }));
     const clear = () => setPending(p => { const n = { ...p }; for (const k of keys) delete n[k]; return n; });
-    batch({ action, keys }).then(async r => {
+    batch({ action, keys, ...(reviewers?.length ? { reviewers } : {}) }).then(async r => {
       if (r.refused.length) toast.show(r.refused.length === 1 ? r.refused[0]!.why : `${r.refused.length} weren't changed: ${r.refused[0]!.why}`, { variant: "warning" });
+      // Undo (invariant 372): one toast for the whole batch, whose Undo runs the inverse through follow.pr-batch.
+      // An Undo's own run offers no Undo of its own.
+      const undo = undoing ? null : undoToast(action, r.results);
+      if (undo) pushToast("success", undo.message, [{ label: "Undo", onPress: () => { for (const run of undo.runs) act(run.action, run.keys, run.reviewers, true); } }], { durationMs: UNDO_MS, keep: true });
       // The server's outcome (follow.pr-inbox `outcomes`) takes over from the local "running" once it's read.
       await cache.invalidateQueries({ queryKey: PRS_KEY });
       clear();
@@ -173,7 +199,32 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const ctx: RowCtx = {
     theme, compact, now, inbox, selected, outcomes, open, selecting: selecting || selected.length > 0, toggle, openRow, act, savePref,
     openLink, openWorkspace: deps.openWorkspace, cursor, extendTo,
+    retry: (row, action) => action === "add_reviewers" ? act("add_reviewers", [row.key], retryReviewers(action, pickedLogins.current[row.key])) : runPrimary(ctx, row, action),
+    dispatchOn, menuKey: menu?.key ?? null,
+    openMenu: (key, anchor, returnTo, keyboard) => setMenu({ key, anchor: compact ? null : anchor, returnTo, keyboard }),
+    picking, setPicking,
+    pickReviewers: (key, reviewers, remember) => {
+      setPicking(null);
+      const repo = parsePrKey(key)?.repo;
+      // Remember's saved list is what the next picker starts from, so the cache takes the reply (as Settings' list does).
+      if (remember && repo) saveReviewers({ repo, reviewers }).then(data => { cache.setQueryData(reviewerSettingsKey, data); setReviewerConfig(data.config); }, e => toast.error(errorText(e)));
+      act("add_reviewers", [key], reviewers.map(r => r.login));
+    },
   };
+  /** The open menu's items and what each runs: the page's own paths (follow.pr-batch, the pane, Dispatch's form). */
+  const menuRow = menu ? inbox.rows.get(menu.key) ?? null : null;
+  const menuItems = menuRow ? prRowMenu({ row: menuRow, workspace: !!menuRow.pr.workspace && !!deps.openWorkspace, dispatch: dispatchOn }) : [];
+  const pickItem = (item: RowMenuItem) => {
+    const row = menuRow; if (!row) return;
+    void runPrAction(item, {
+      url: row.pr.url, title: row.pr.title, openLink,
+      openWorkspace: row.pr.workspace && deps.openWorkspace ? () => deps.openWorkspace!(row.pr.workspace!) : undefined,
+      act: action => act(action, [row.key]),
+      pickReviewers: () => { setPicking(row.key); openRow(row.key); },
+    });
+  };
+  const menuOpen: RowMenuOpen | null = menuRow && menuItems.length ? { s: { key: menuRow.key, title: menuRow.pr.title } as unknown as Workstream, anchor: menu!.anchor, sections: [{ key: "pr", items: menuItems }], returnTo: menu!.returnTo, keyboard: menu!.keyboard } : null;
+  const rowMenu = menuOpen ? <RowMenu menu={menuOpen} theme={theme} onClose={() => setMenu(null)} onPick={pickItem} /> : null;
   const listOn = on && view === "list" && !compact && !!v && pageOffered(v);
   // The page's keys (desktop web, invariant 370): Home's walk (J/K, ↑/↓, Home/End, ↵/O, S) plus the page's own.
   useListKeys({
@@ -231,6 +282,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   // The phone's PR screen (params.item): the host's ← returns to the list.
   useEffect(() => { if (compact && params.item) markSeen(params.item); }, [compact, params.item, v === undefined]);
 
+  const toasts = <ToastHost theme={theme} compact={compact} />;
   const header = <PageHeader ctx={ctx} view={view} meta={metaLine(v, now, inbox.noun)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps}
     selecting={selecting} onSelecting={() => { setSelecting(s => !s); clearSelection(); }} refreshing={refreshing || !!v?.reading} onRefresh={refresh} onKeys={listOn && Platform.OS === "web" ? () => setKeysOpen(o => !o) : undefined} />;
   if (view === "stats") return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<View style={{ flex: 1 }}>{stats}</View></View>;
@@ -245,6 +297,8 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     const row = inbox.rows.get(params.item);
     return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
       {row ? <PrPane ctx={ctx} row={row} width={390} phone onSwitch={k => deps.openPr?.(k)} /> : <Text style={[text(c, true).body, { padding: 16 }]}>{`This ${inbox.noun.short} isn't in your list any more.`}</Text>}
+      {rowMenu}
+      {toasts}
     </View>;
   }
 
@@ -260,6 +314,8 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
       {empty ? <EmptyPage theme={theme} compact repos={inbox.repos} noun={inbox.noun} /> : shownSections.map(s => <PhoneSection key={s.id} ctx={ctx} section={s} />)}
     </ScrollView>
     {bar && <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface0, paddingHorizontal: 16, paddingTop: 10, ...bottomInset(true) }}>{bar}</View>}
+    {rowMenu}
+    {toasts}
   </View>;
 
   const list = (narrowCounts: boolean) => <ListColumn ctx={ctx} header={header} bar={bar} empty={empty} counts={narrowCounts} sections={shownSections} focusLine={focusLine} />;
@@ -272,6 +328,8 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
         {list(false)}
       </View>}
     {sheet}
+    {rowMenu}
+    {toasts}
   </View>;
 }
 
@@ -292,6 +350,14 @@ type RowCtx = {
   savePref: (id: string, patch: SectionPref) => void; openLink: (url: string) => void; openWorkspace?: (workspaceId: string) => void;
   /** The keyboard's row (desktop web). */ cursor?: string | null;
   /** ⇧click: select every row from where the range started to this one. */ extendTo?: (key: string) => void;
+  /** Dispatch is on: Send to an agent opens its form. */ dispatchOn: boolean;
+  /** The row whose menu is open (its ⋯ stays drawn). */ menuKey: string | null;
+  /** Opens a row's menu (invariant 371): the ⋯, right-click, the menu key, a long-press. */
+  openMenu: (key: string, anchor: MenuAnchor, returnTo: DomNode | null, keyboard?: boolean) => void;
+  /** The PR whose pane shows the reviewer picker (Pick reviewers…). */ picking: string | null; setPicking: (key: string | null) => void;
+  pickReviewers: (key: string, reviewers: { login: string; name: string | null }[], remember: boolean) => void;
+  /** A failed outcome's Retry: the same action, and for Add reviewers the logins Pick reviewers… asked. */
+  retry: (row: Row, action: Action) => void;
 };
 
 /** A press with Shift held (react-native-web hands the DOM event over; native has none). */
@@ -505,10 +571,11 @@ const HEADS: Partial<Record<Column, { label: string; align: "left" | "right" | "
 function ColumnHeads({ theme, cols, widths }: { theme: Theme; cols: Column[]; widths: Partial<Record<Column, number>> }) {
   const c = theme.colors;
   const style = { color: c.foregroundMuted, fontSize: 10, lineHeight: 14, fontWeight: "600" as const, letterSpacing: 0.5, textTransform: "uppercase" as const };
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: CELL_GAP, paddingHorizontal: 12, height: 26, borderBottomWidth: 1, borderBottomColor: c.border }}>
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: CELL_GAP, paddingLeft: 12, paddingRight: 6, height: 26, borderBottomWidth: 1, borderBottomColor: c.border }}>
     <View style={{ width: LEAD_W }} />
     <Text style={[style, { flex: 1 }]}>Title</Text>
     {cols.filter(k => widths[k]).map(k => <Text key={k} style={[style, { width: widths[k], textAlign: HEADS[k]!.align }]}>{HEADS[k]!.label}</Text>)}
+    <View style={{ width: DOTS_W }} />
   </View>;
 }
 
@@ -565,7 +632,7 @@ function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: boolean }
   if (o) {
     const w = outcomeWord(o);
     if (w.running) return <SmallButton theme={theme} compact={compact} title={w.text} spinning disabled onPress={() => undefined} />;
-    if (o.phase === "failed") return <SmallButton theme={theme} compact={compact} title="Retry" icon="RotateCcw" onPress={() => runPrimary(ctx, row, o.action)} />;
+    if (o.phase === "failed") return <SmallButton theme={theme} compact={compact} title="Retry" icon="RotateCcw" onPress={() => ctx.retry(row, o.action)} />;
     return <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: compact ? 44 : 28 }}>
       <Icon name={o.action === "merge" ? "GitMerge" : "Check"} size={13} color={toneInk(c, w.tone)} />
       <Text style={{ color: toneInk(c, w.tone), fontSize: 12, fontWeight: "600" }}>{w.text}</Text>
@@ -627,6 +694,26 @@ function MetaPart({ theme, lead, label, children }: { theme: Theme; lead: boolea
   </View>;
 }
 
+/**
+ * A row's menu (invariant 371): right-click, the menu key or Shift+F10 on the row, a long-press on touch, and the ⋯
+ * beside its action, drawn while the pointer or focus is on the row (or its menu is open), like the hover action.
+ */
+function usePrRowMenu(ctx: RowCtx, row: Row) {
+  const open = useMemo(() => (_s: Workstream, anchor: MenuAnchor, node: DomNode | null, keyboard?: boolean) => ctx.openMenu(row.key, anchor, node, keyboard), [ctx.openMenu, row.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return useRowMenuTrigger({ key: row.key, title: row.pr.title } as unknown as Workstream, open, ctx.compact);
+}
+/** The menu width the ⋯ slot holds on a desktop row, shown or not, so nothing moves when it appears. */
+const DOTS_W = 28;
+function MoreButton({ ctx, row, shown }: { ctx: RowCtx; row: Row; shown: boolean }) {
+  const ref = useRef<View>(null);
+  const on = shown || ctx.menuKey === row.key;
+  if (ctx.compact) return null;
+  const at = (): MenuAnchor => { const b = (ref.current as unknown as DomNode | null)?.getBoundingClientRect?.() as { right?: number; left: number; bottom: number } | undefined; return b ? { x: (b.right ?? b.left) - 220, y: b.bottom + 4 } : null; };
+  return <View ref={ref} collapsable={false} style={{ width: DOTS_W, alignItems: "center", opacity: on ? 1 : 0 }} pointerEvents={on ? "auto" : "none"}>
+    <IconButton theme={ctx.theme} icon="Ellipsis" label={`More for ${refOf(row.pr.repo, row.pr.number)}`} tooltip onPress={() => ctx.openMenu(row.key, at(), ref.current as unknown as DomNode | null)} />
+  </View>;
+}
+
 function WideRow({ ctx, row, first, cols, widths, hoverAction, section }: { ctx: RowCtx; row: Row; first: boolean; cols: Column[]; widths: Partial<Record<Column, number>>; hoverAction: boolean; section: string }) {
   // Invariant 287: the checkbox and the hover-only action are drawn while the pointer is anywhere in the row, its own
   // controls included (a nested Pressable would end the row's own hover).
@@ -641,6 +728,7 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction, section }: { ctx:
   // The hover action floats over the row's end: the cells under it (Changes, Updated) step aside while it shows, so
   // nothing reads half covered. Their words stay in the row's label and the pane.
   const floating = hoverAction && hw.shown && !!row.primary;
+  const trigger = usePrRowMenu(ctx, row);
   const cell = (k: Column, state: unknown): ReactNode => {
     switch (k) {
       case "reviewers": return <View key={k} style={{ width: COL.reviewers, flexDirection: "row", alignItems: "center", gap: 3 }}>
@@ -658,8 +746,9 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction, section }: { ctx:
       default: return null;
     }
   };
-  return <View {...hw.props}><Pressable {...rowKeys(row, section)} accessibilityRole="button" accessibilityLabel={rowLabel(row, now)} aria-selected={open === row.key} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : ctx.openRow(row.key)}
-    style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: CELL_GAP, paddingHorizontal: 12, minHeight: 48, paddingVertical: 6,
+  return <View ref={trigger.ref} collapsable={false} {...hw.props}><Pressable {...rowKeys(row, section)} accessibilityRole="button" accessibilityLabel={rowLabel(row, now)} aria-selected={open === row.key} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : ctx.openRow(row.key)}
+    onLongPress={trigger.onLongPress} delayLongPress={trigger.onLongPress ? 450 : undefined}
+    style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: CELL_GAP, paddingLeft: 12, paddingRight: 6, minHeight: 48, paddingVertical: 6,
       borderTopWidth: first ? 0 : 1, borderTopColor: withAlpha(c.border, 0.7), backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
     {state => <>
       <CursorMark ctx={ctx} row={row} />
@@ -676,7 +765,8 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction, section }: { ctx:
         {failed && <FailLine ctx={ctx} row={row} />}
       </View>
       {cols.map(k => cell(k, state))}
-      {floating && <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, justifyContent: "center", paddingLeft: 16, paddingRight: 12,
+      <MoreButton ctx={ctx} row={row} shown={hw.shown} />
+      {floating && <View style={{ position: "absolute", right: DOTS_W + 6 + CELL_GAP, top: 0, bottom: 0, justifyContent: "center", paddingLeft: 16, paddingRight: 4,
         backgroundColor: on ? c.surface1 : open === row.key ? c.surface2 : c.surface1 }}><ActionCell ctx={ctx} row={row} show /></View>}
     </>}
   </Pressable></View>;
@@ -714,8 +804,10 @@ function NarrowRow({ ctx, row, first, section }: { ctx: RowCtx; row: Row; first:
   const hw = useHoverWithin(!compact);
   const p = row.pr; const on = selected.includes(row.key);
   const merged = p.state === "MERGED";
-  return <View {...hw.props}><Pressable {...rowKeys(row, section)} accessibilityRole="button" accessibilityLabel={rowLabel(row, ctx.now)} aria-selected={open === row.key} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : ctx.openRow(row.key)}
-    style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: compact ? 12 : 10, paddingRight: compact ? 8 : 10, minHeight: compact ? 60 : 50, paddingVertical: compact ? 8 : 6,
+  const trigger = usePrRowMenu(ctx, row);
+  return <View ref={trigger.ref} collapsable={false} {...hw.props}><Pressable {...rowKeys(row, section)} accessibilityRole="button" accessibilityLabel={rowLabel(row, ctx.now)} aria-selected={open === row.key} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : ctx.openRow(row.key)}
+    onLongPress={trigger.onLongPress} delayLongPress={trigger.onLongPress ? 450 : undefined}
+    style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: compact ? 12 : 10, paddingRight: compact ? 8 : 4, minHeight: compact ? 60 : 50, paddingVertical: compact ? 8 : 6,
       borderTopWidth: first ? 0 : 1, borderTopColor: withAlpha(c.border, 0.7), backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
     {state => <>
       <CursorMark ctx={ctx} row={row} />
@@ -726,6 +818,7 @@ function NarrowRow({ ctx, row, first, section }: { ctx: RowCtx; row: Row; first:
         {ctx.outcomes[row.key]?.phase === "failed" && <FailLine ctx={ctx} row={row} />}
       </View>
       <ActionCell ctx={ctx} row={row} show={row.restful || hw.shown || compact} />
+      <MoreButton ctx={ctx} row={row} shown={hw.shown} />
     </>}
   </Pressable></View>;
 }
@@ -831,6 +924,8 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
     <Text accessibilityRole="header" style={compact ? t.title : t.headline}>{p.title}</Text>
     <Text numberOfLines={2} style={t.meta}>{`${p.author.name} · ${p.headRef} → ${p.baseRef} · `}{p.files + p.additions + p.deletions > 0 && <>{`${p.files} files · `}<Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text>{" "}<Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text>{" · "}</>}{age(p, now)}</Text>
     {!phone && <ActionsRow ctx={ctx} row={row} state={state} />}
+    {ctx.picking === row.key && <ReviewerPicker key={row.key} repo={p.repo} author={p.author.login} theme={theme} compact={compact} busy={ctx.outcomes[row.key]?.phase === "running"}
+      onCancel={() => ctx.setPicking(null)} onRequest={(picked, remember) => ctx.pickReviewers(row.key, picked, remember)} />}
   </View>;
   const rail = stack && stack.prs.length > 1 ? <StackRail ctx={ctx} row={row} prs={stack.prs} compact={compact} onSwitch={onSwitch} /> : null;
   const facts = <Facts ctx={ctx} row={row} state={state} compact={compact} folded={!wide} />;
@@ -1121,7 +1216,7 @@ type PaneButton = { title: string; icon?: string; primary?: boolean; run: () => 
 
 /** The pane's actions for the row's section, each the same follow.pr-batch path as the row's own button. */
 function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
-  const p = row.pr; const o = ctx.outcomes[row.key];
+  const p = row.pr;
   // An action the forge can't take here is left out (FORGE_ACTIONS): never a button that fails.
   const b: PaneButton[] = [];
   const add = (action: BatchKind, x: PaneButton) => { if (forgeActs(p.repo, action)) b.push(x); };
@@ -1131,8 +1226,6 @@ function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
   if (row.section === "ready" && row.primary?.action === "merge") add("merge", { title: row.primary.label, icon: "GitMerge", primary: true, run: () => ctx.act("merge", [row.key]) });
   if (row.section === "noreviewers") add("add_reviewers", { title: "Add reviewers", icon: "UserPlus", primary: true, run: () => ctx.act("add_reviewers", [row.key]) });
   if (row.section === "drafts") add("ready", { title: "Ready for review", primary: true, run: () => ctx.act("ready", [row.key]) });
-  // Undo for Ready for review: back to draft, while the page still shows it done.
-  if (o?.action === "ready" && o.phase === "done") add("draft", { title: "Back to draft", icon: "Undo2", run: () => ctx.act("draft", [row.key]) });
   return b;
 }
 
@@ -1141,7 +1234,10 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
   const p = row.pr;
   const buttons = paneButtons(ctx, row);
   const busy = ctx.outcomes[row.key]?.phase === "running";
-  const workspace = p.workspace && ctx.openWorkspace ? { title: "Open workspace", icon: "PanelRightOpen", run: () => ctx.openWorkspace!(p.workspace!) } : null;
+  // Open workspace when a tracked workspace owns the PR, else Send to an agent: Dispatch's form with the PR and the
+  // page's words, which starts nothing until the developer picks an action there (invariant 371).
+  const workspace = p.workspace && ctx.openWorkspace ? { title: "Open workspace", icon: "PanelRightOpen", run: () => ctx.openWorkspace!(p.workspace!) }
+    : ctx.dispatchOn ? { title: "Send to an agent", icon: "Bot", run: () => openNew({ source: p.url, note: sendWords(row) }) } : null;
   const stateWord = <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
     <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: toneInk(c, state.tone) }} />
     <Text style={{ color: toneInk(c, state.tone), fontSize: compact ? 13 : 12, fontWeight: "600" }}>{state.text}</Text>
@@ -1150,7 +1246,7 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
     {stateWord}
     {(buttons.length > 0 || workspace) && <View style={{ flexDirection: "row", gap: 8 }}>
       {buttons.slice(0, 2).map(b => <View key={b.title} style={{ flex: 1 }}><Button theme={theme} compact kind={b.primary ? "primary" : "secondary"} icon={b.icon} title={b.title} grow disabled={busy} onPress={b.run} /></View>)}
-      {workspace && <View style={{ flex: buttons.length ? undefined : 1 }}><Button theme={theme} compact kind="secondary" icon={workspace.icon} title={buttons.length ? "Workspace" : workspace.title} grow={!buttons.length} onPress={workspace.run} /></View>}
+      {workspace && <View style={{ flex: buttons.length ? undefined : 1 }}><Button theme={theme} compact kind="secondary" icon={workspace.icon} title={buttons.length ? (p.workspace ? "Workspace" : "Agent") : workspace.title} accessibilityLabel={workspace.title} grow={!buttons.length} onPress={workspace.run} /></View>}
     </View>}
   </View>;
   return <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, paddingTop: 2 }}>
@@ -1184,6 +1280,7 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
       <Icon name="Layers" size={13} color={c.foregroundMuted} />
       <Text style={{ flex: 1, color: c.foreground, fontSize: 13, fontWeight: "600" }}>{`Stack · ${open.length} open${merged ? `, ${merged} merged` : ""}`}</Text>
       {highest && <SmallButton theme={theme} compact={compact} title={count === open.length ? `Merge stack · ${count}` : `Merge ${count} of ${open.length}`} icon="GitMerge" kind="secondary" onPress={() => ctx.act("merge", [highest])} />}
+      <IconButton theme={theme} compact={compact} icon="Copy" label="Copy stack" tooltip onPress={() => void runAction({ label: "Copy stack", run: () => copyText(stackLines(prs)), success: "Stack copied", failure: "Couldn't copy the stack" })} />
     </View>
     {top.map((p, i) => {
       const key = prKey(p); const cur = key === row.key;

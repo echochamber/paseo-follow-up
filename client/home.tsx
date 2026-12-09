@@ -275,7 +275,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // It never navigates again: the request already brought Home here (new-opens-where-you-are).
   // Dispatch off (invariant 242): no + Dispatch, no empty-state button, no host for the dialog.
   const dispatchOn = useFeatureOn("dispatch");
-  useEffect(() => { if (params.new && dispatchOn) openNew(params.source ? { source: params.source } : {}, { navigate: null }); }, [params.new]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (params.new && dispatchOn) openNew({ ...(params.source ? { source: params.source } : {}), ...(params.note ? { note: params.note } : {}) }, { navigate: null }); }, [params.new]); // eslint-disable-line react-hooks/exhaustive-deps
   const newLabel = useSyncExternalStore(deps.newKey?.subscribe ?? noSubscribe, deps.newKey?.label ?? noLabel, deps.newKey?.label ?? noLabel);
   const dispatches = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.dispatches, deps.sources.extras.dispatches);
   // New closing may have started one: without the feed, Home reads them then (home-view refreshDispatches).

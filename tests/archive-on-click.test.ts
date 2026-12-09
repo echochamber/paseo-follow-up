@@ -16,7 +16,7 @@ const ARCHIVE_CALL = /\b(?:workspaces|workspace)\.archive\(|\barchiveWorkspace\(
 const ALLOWED: Record<string, string> = {
   "client/row-actions.ts": "The row menu's Archive pick, which RowMenu runs only from its confirm step.",
   "server/dispatch.ts": "Archives only a workspace New created: rolled back when its agent can't start (a-failed-dispatch-leaves-nothing-behind), or the developer's Undo within 10 minutes.",
-  "server/report-send.ts": "Report an issue's own workspace: rolled back when its agent can't start or it can't be followed, and archived once its one report is filed, cancelled or failed (a-report-runs-in-its-own-workspace).",
+  "server/report-issue/session.ts": "Report an issue's own workspace (vendored from paseo-plugin-kit, wired by server/report-send.ts): rolled back when its agent can't start or it can't be followed, and archived once its one report is filed, cancelled or failed (a-report-runs-in-its-own-workspace).",
 };
 
 async function sources(dir: string): Promise<string[]> {

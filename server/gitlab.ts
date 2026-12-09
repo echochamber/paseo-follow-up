@@ -142,6 +142,8 @@ export function glabMergeArgs(repo: string, iid: number, o: { method?: Method | 
 export const glabRetargetArgs = (repo: string, iid: number, base: string) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", "--target-branch", base];
 /** `glab mr update` adding reviewers (`+login` adds, never replaces who is already asked). */
 export const glabReviewerArgs = (repo: string, iid: number, logins: string[]) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", ...logins.flatMap(l => ["--reviewer", `+${l}`])];
+/** `glab mr update` taking review requests back (`-login` removes only that reviewer; Undo of Add reviewers). */
+export const glabRemoveReviewerArgs = (repo: string, iid: number, logins: string[]) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", ...logins.flatMap(l => ["--reviewer", `-${l}`])];
 /** What a rate-limited write says: GitLab refused it before doing anything, so it's certain. */
 export const gitlabRateLimited = (nothing: string) => `GitLab is rate-limiting requests right now; ${nothing}. Try again in a minute.`;
 /**
@@ -366,6 +368,15 @@ export class Gitlab {
     catch (error) {
       const e = this.writeFailed(pr.repo, error, "GitLab did not confirm the review request. Check state before retrying.", "no one was asked");
       throw new ReviewRequestError(e.uncertain ? e.message : `${e.message.replace(/^GitLab refused it: /, "GitLab refused the review request: ")}`, e.uncertain);
+    }
+  }
+  /** Take review requests back by GitLab username (the Pull requests page's Undo of Add reviewers). */
+  async removeReviewers(pr: Pick<Pr, "repo" | "number">, logins: string[]): Promise<void> {
+    if (!logins.length || logins.some(l => !GITLAB_USER.test(l))) throw new ReviewRequestError("GitLab takes reviewers back by username. Name GitLab usernames.", false);
+    try { await this.run(glabRemoveReviewerArgs(pr.repo, pr.number, logins), gitlabParts(pr.repo).host); }
+    catch (error) {
+      const e = this.writeFailed(pr.repo, error, "GitLab did not confirm taking the review request back. Check state before retrying.", "no request was taken back");
+      throw new ReviewRequestError(e.message, e.uncertain);
     }
   }
 
