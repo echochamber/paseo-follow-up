@@ -1,5 +1,5 @@
 import { changeNoun, refOf } from "./forge";
-import { forgeActs, type InboxPr, type Row } from "./pr-inbox";
+import { forgeActs, refuseWhy, type InboxPr, type Row } from "./pr-inbox";
 import type { RowMenuItem } from "./row-menu";
 
 /**
@@ -42,7 +42,8 @@ export function prRowMenu({ row, workspace, dispatch }: PrMenuInput): RowMenuIte
   else if (dispatch) items.push({ key: "send", action: "pr_send_agent", label: "Send to an agent", icon: "Bot", hint: sendWords(row), arg: sendWords(row) });
   if (!row.mine || p.state !== "OPEN") return items;
   const s = row.section;
-  if (s === "noreviewers" && !p.draft && forgeActs(p.repo, "add_reviewers")) items.push({ key: "reviewers", action: "pr_pick_reviewers", label: "Pick reviewers…", icon: "UserPlus" });
+  // A stacked child sits in its base's section but may have reviewers of its own: offer only what pr_batch takes.
+  if (s === "noreviewers" && refuseWhy("add_reviewers", row) === null) items.push({ key: "reviewers", action: "pr_pick_reviewers", label: "Pick reviewers…", icon: "UserPlus" });
   // Auto-merge is Waiting on others' own button; on No reviewers yet it's here while the forge can turn it on. Ready to
   // merge gets it only to turn off: a PR that can merge now merges (DESIGN.md: Auto-merge shows while Merge is waiting),
   // and pr_batch refuses auto_merge there ("ready now"), so the menu never offers what the batch refuses.

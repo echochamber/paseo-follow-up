@@ -557,6 +557,8 @@ export const mcpSource: string = [
   "  ask_question: { title: \"Cache for the export\", question: \"Which cache should the export use?\", options: [{ letter: \"A\", label: \"Redis\" }, { letter: \"B\", label: \"In memory\" }], recommend: \"A\" },",
   "  acknowledge_batch: { batchId: \"B7\", outcome: \"completed\", result: \"Fixed the failing lint check and pushed.\" },",
   "  sync_workspace: { summary: \"Export fix in review\", milestone: { now: \"Shipping the export fix\" } },",
+  "  // key is optional only for the confirm (confirm=true and planId), so the example to copy is the dry run with a key.",
+  "  pr_send_to_agent: { key: \"acme/app#42\" },",
   "};",
   "",
   "/** What a call of a tool that is off returns, so the agent stops rather than retries. */",
