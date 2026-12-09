@@ -188,12 +188,12 @@ export class PrActions {
    * mergeBlockers, the maintainers' refusal, the stack's bases, githubExecute's bottom-up merge, Graphite for Graphite
    * repositories. Approve is pinned to the head the row showed (`heads`), so a push since is refused, never approved.
    */
-  inboxAct(action: InboxAction, chain: Pr[], heads: Record<string, string>): Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; merge?: MergeStage }> {
-    const work = this.executeInbox(action, chain, heads); this.running.add(work);
+  inboxAct(action: InboxAction, chain: Pr[], heads: Record<string, string>, logins?: string[]): Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; merge?: MergeStage }> {
+    const work = this.executeInbox(action, chain, heads, logins); this.running.add(work);
     void work.finally(() => this.running.delete(work)).catch(() => undefined);
     return work;
   }
-  private async executeInbox(action: InboxAction, chain: Pr[], heads: Record<string, string>) {
+  private async executeInbox(action: InboxAction, chain: Pr[], heads: Record<string, string>, logins?: string[]) {
     if (!chain.length) throw new Error("Nothing to act on.");
     await this.needGithub(INBOX_WORDS[action], true);
     this.graphite.invalidate();
@@ -224,7 +224,9 @@ export class PrActions {
         case "add_reviewers": {
           if (!gh.requestReviewers) throw new Error("Requesting reviewers isn't available here.");
           if (s.draft) throw new Error("Request reviews on a PR that is ready for review.");
-          const chosen = this.reviewersFor(target.repo);
+          // Pick reviewers… (or an agent's reviewers) asks those logins, with the saved display names where there are any.
+          const saved = this.reviewersFor(target.repo);
+          const chosen: ReviewerEntry[] = logins?.length ? logins.map(login => saved.find(r => sameLogin(r.login, login)) ?? { login, name: null }) : saved;
           if (!chosen.length) throw new Error(`No reviewers set for ${target.repo}. Pick who to ask, or set them in Settings → Reviewers.`);
           const reviewers = s.reviewers ? withoutAuthor(chosen, s.reviewers.author) : chosen;
           if (!reviewers.length) throw new Error("Only the PR author was picked. Pick someone else to review.");

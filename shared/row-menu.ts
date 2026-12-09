@@ -54,6 +54,14 @@ export const ROW_ACTIONS = {
   resource_copy: { exempt: "Copies the resource's link to the clipboard and changes nothing." },
   resource_pin: { tool: "set_linked_items", note: "action: \"add\"; the workspace's own agents pin with link_item, the same LinkedItems.link." },
   resource_unpin: { tool: "set_linked_items", note: "action: \"remove\"; the workspace's own agents unpin with unlink_item. A spec is unpinned with set_workspace_spec remove, as the page's Unpin does." },
+  // The Pull requests page's row menu (shared/pr-menu.ts, invariant 371): the ⋯, right-click and long-press on a PR row.
+  pr_open: { exempt: "Navigation: opens the PR on its forge and changes nothing; pr_inbox gives agents each PR's url." },
+  pr_copy_link: { exempt: "Copies the PR's link to the clipboard and changes nothing; pr_inbox gives agents each PR's url." },
+  pr_send_agent: { tool: "pr_send_to_agent", note: "Its dry run is Dispatch's preview with the PR as the source and the same words; confirm: true starts it, as the form's Start does." },
+  pr_open_workspace: { exempt: "Navigation: opens the workspace that owns the PR and changes nothing." },
+  pr_auto_merge: { tool: "pr_batch", note: "action: \"auto_merge\" or \"auto_merge_off\"." },
+  pr_draft: { tool: "pr_batch", note: "action: \"draft\"." },
+  pr_pick_reviewers: { tool: "pr_batch", note: "action: \"add_reviewers\" with reviewers: the logins picked." },
 } as const satisfies Record<string, { tool: string; note?: string } | { exempt: string }>;
 export type RowActionId = keyof typeof ROW_ACTIONS;
 

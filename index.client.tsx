@@ -150,7 +150,7 @@ export default function contribute(host: PluginClientContext) {
   // set, whose host shows it (new-opens-where-you-are). The key toggles it.
   const newKey = createNewKey();
   let newToken = 0;
-  const homeWithNew = (r: NewRequest) => ({ screenId: OVERVIEW, params: { new: String(++newToken), ...(r.source ? { source: r.source } : {}) } });
+  const homeWithNew = (r: NewRequest) => ({ screenId: OVERVIEW, params: { new: String(++newToken), ...(r.source ? { source: r.source } : {}), ...(r.note ? { note: r.note } : {}) } });
   setNewFallback(r => client.openScreen(homeWithNew(r)));
   const enterNew = (openScreen: (t: { screenId: string; params?: Record<string, string> }) => void) => openNew({}, { navigate: r => openScreen(homeWithNew(r)) });
   const openNewAnywhere = () => { if (newShowing()) { closeNew(); return; } enterNew(t => client.openScreen(t)); };

@@ -162,7 +162,7 @@ export type PrInboxDeps = {
   /** The feature's switch: off reads nothing (invariant 242, 328). */
   on: () => boolean | Promise<boolean>;
   /** Runs one action on a chain (base first): the workspace's own path for a tracked PR, else PrActions.inboxAct. */
-  act: (action: InboxAction, chain: Pr[], heads: Record<string, string>, workspace: string | null) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
+  act: (action: InboxAction, chain: Pr[], heads: Record<string, string>, workspace: string | null, reviewers?: string[]) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
   fetchImage?: typeof fetch;
   /**
    * What agents do with a repository's review comments (Settings → Following → Shipping PRs, invariant 245): an
@@ -352,8 +352,9 @@ export class PrInbox {
    * Runs a batch: each run in order (a merge's stack base first), one stack after another; a failure stops only its
    * own stack. Approve is pinned to each row's head. Outcomes stay on the rows (keepInPlace) for 10 minutes.
    */
-  async batch(action: BatchKind, keys: readonly string[]): Promise<{ results: { key: string; state: string; result: string }[]; refused: BatchPlan["refused"] }> {
+  async batch(action: BatchKind, keys: readonly string[], reviewers?: string[]): Promise<{ results: { key: string; state: string; result: string }[]; refused: BatchPlan["refused"] }> {
     if (!BATCH_ACTIONS.includes(action)) throw new Error(`Unknown action ${action}.`);
+    if (reviewers?.length && action !== "add_reviewers") throw new Error("Reviewers go only with add_reviewers.");
     const v = await this.read({ wait: true });
     const inbox = buildInbox({ prs: v.prs, logins: v.logins, now: this.now() });
     const plan = batchPlan(action, keys, inbox);
@@ -369,7 +370,8 @@ export class PrInbox {
       const heads = Object.fromEntries(chain.map(r => [r.key, r.head]));
       for (const r of chain) this.outcomes.set(r.key, { action, state: "running", result: "", at: this.now() });
       const workspace = await this.d.workspaceOf(run.key).catch(() => null);
-      const out = await this.d.act(action, prs, heads, workspace).catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
+      const picked = action === "add_reviewers" && reviewers?.length ? [reviewers] as const : [] as const;
+      const out = await this.d.act(action, prs, heads, workspace, ...picked).catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
       for (const r of chain) { this.outcomes.set(r.key, { action, state: out.state, result: out.result, at: this.now() }); results.push({ key: r.key, state: out.state, result: out.result }); }
       if (out.state !== "submitted") failedStacks.add(stack);
     }
