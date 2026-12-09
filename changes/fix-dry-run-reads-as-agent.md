@@ -1,1 +1,1 @@
-- An agent's dry run of a planned action now shows what that agent's own confirm would meet, including when it would be refused.
+- An agent's dry run reads what it would change as that agent, so it never shows the agent something its own action couldn't read.

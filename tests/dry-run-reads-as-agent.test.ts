@@ -1,3 +1,4 @@
+// a-dry-run-reads-as-the-asking-agent (AGENTS.md invariant 345): a planned tool's dry run reads its before as the asking agent; a refused read is no before.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AgentActions, type AgentActionDeps } from "../server/agent-actions";
