@@ -200,7 +200,7 @@ export class PrActions {
     const observed = await this.github.observe(chain);
     const prs = chain.map(p => { const o = observed.get(p.key); return { ...p, error: o ? o.error : p.error, snapshot: o?.snapshot ?? p.snapshot }; });
     const target = prs.at(-1)!;
-    for (const p of prs) if (p.error || !p.snapshot?.complete) throw new Error(`${refOf(p.repo, p.number)}'s status couldn't be read. Refresh and try again.`);
+    for (const p of prs) if (realPrError(p.error) || !p.snapshot?.complete) throw new Error(`${refOf(p.repo, p.number)}'s status couldn't be read. Refresh and try again.`);
     for (const p of prs) if (heads[p.key] && p.snapshot!.head !== heads[p.key]) throw new Error(`New commits on ${refOf(p.repo, p.number)} since you looked. Look again first.`);
     const s = target.snapshot!;
     if (s.state !== "OPEN") throw new Error(s.state === "MERGED" ? "Already merged." : "This PR is closed.");
