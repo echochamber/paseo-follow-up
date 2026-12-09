@@ -76,7 +76,7 @@ export function scaleDiagReadings(logText) {
     const i = line.indexOf("scale-diag {"); if (i < 0) continue;
     let d; try { d = JSON.parse(line.slice(i + "scale-diag ".length)); } catch { continue; }
     if (typeof d.idleMedianMb !== "number") continue;
-    out.push({ idleMb: d.idleMedianMb, peakMb: d.judgedPeakMb ?? null, cpu: d.runner?.model ?? null });
+    out.push({ idleMb: d.idleMedianMb, peakMb: d.judgedPeakMb ?? null, cpu: d.runner?.model ?? null, ...(typeof d.cpuPct === "number" ? { cpuPct: d.cpuPct } : {}) });
   }
   return out;
 }
@@ -130,18 +130,28 @@ export function idleBudgetMb(value) {
  * #283's pre-fix head (28881bc4), the last large regression, read 412-413; 2026-11-28's #386 (+13 MB) is the small one.
  * tests/scale-budget.test.ts checks these constants against the fixture (drift over 1 MB fails).
  */
-export const CI_PEAK_P50_MB = 328;
-export const CI_PEAK_SD_MB = 4.1;
+export const CI_PEAK_P50_MB = 329;
+export const CI_PEAK_SD_MB = 4.7;
 /**
- * CI_PEAK_MEDIAN_SD_MB: the spread of the judged peak, the median of PEAK_COLD_STARTS starts (medianSpreadMb over the
- * fixture: 2.1 against one start's 4.1). The budget is SPREAD_SDS of it over the median (336.4), so noise still never
- * fails while a real step fails more runs, and sooner. With the fixture shifted by a step (stepFailRate), one start
- * against 344.4 or five against 336.4: +10 MB fails 4 % of runs → 76 %, +12 9 % → 94 %, +15 33 % → 99 %, +18 65 % →
- * all. medianSpreadMb takes the starts as independent; the 42 runs' own judged medians spread 2.8 (starts in one run
- * share a runner), so a steady main reaches 336.4 about once in several hundred runs (2026-12-06: the highest read 336).
+ * CI_PEAK_MEDIAN_SD_MB: the spread of the judged peak, the median of PEAK_COLD_STARTS starts, read from CI's judged
+ * medians (2026-12-09: 3.0; below). The budget is SPREAD_SDS of it over the median (341), so noise never fails. What one
+ * run catches (the judged fixture shifted by a step): +10 MB fails 15 % of runs, +12 41 %, +15 80 %, +18 94 %. The
+ * 2026-12-06 budget (336.4) claimed +12 → 94 % from independent starts, and paid for it with ~1 run in 150 failing on
+ * noise. A step smaller than one run's noise is peakDriftVerdict's: main's level, judged after every push to main.
  * 2026-11-28's real regression (+13 MB, one git spawn per project) failed 7 of 58 runs on one start.
  */
-export const CI_PEAK_MEDIAN_SD_MB = 2.1;
+/*
+ * 2026-12-09 re-derivation (gates-never-fail-their-own-readings): the judged median's spread is read from CI's judged
+ * medians themselves, not from one start's (tests/fixtures/ci-judged-peak.txt: 151 runs of main and PRs, every attempt,
+ * 2026-12-08 00:42 to 12-09 01:46 UTC; ci-peak-rss.txt: their 755 starts, median 329, SD 4.7). Starts in one run share
+ * their runner: within a run they spread 3.7, and the runs' own levels spread 2.3 on top, which more starts can't
+ * average away. So the judged medians spread 3.0, not medianSpreadMb's 2.4 (which takes starts as independent), and
+ * 336.4 sat 2.5 SD over main: #636's verify read 337 and then 326 on the same commit (2113d5f3). Not a regression: main
+ * read 322-331 those days, under the 2026-12-06 median. Main did step 328 → 333 on 2026-12-06 and back by 12-08,
+ * unnoticed until runs failed at 339: peakDriftVerdict now watches main's level, as idleDriftVerdict does.
+ * Earlier (2026-12-06): 210 starts, median 328, SD 4.1, judged spread 2.1 (medianSpreadMb), budget 336.4.
+ */
+export const CI_PEAK_MEDIAN_SD_MB = 3.0;
 export const REALISTIC_PEAK_BUDGET_MB = CI_PEAK_P50_MB + SPREAD_SDS * CI_PEAK_MEDIAN_SD_MB;
 /** One start's limit, for a probe that can read only one (scale-check --title-index): 4 sd of one start, 344.4. */
 export const ONE_START_PEAK_MB = CI_PEAK_P50_MB + SPREAD_SDS * CI_PEAK_SD_MB;
@@ -176,6 +186,32 @@ export function stepFailRate(readings, stepMb, k, budgetMb) {
   const choose = (a, b) => { let r = 1; for (let i = 1; i <= b; i++) r = r * (a - b + i) / i; return r; };
   let pass = 0; for (let j = need; j <= k; j++) pass += choose(k, j) * f ** j * (1 - f) ** (k - j);
   return 1 - pass;
+}
+/** peak-follows-main: main's latest DRIFT_WINDOW judged peaks against CI_PEAK_P50_MB (SE of their median ~1 MB: 1.25 × 3.0 / √15). */
+export const PEAK_DRIFT_LIMIT_MB = 4;
+export function peakDriftVerdict(judgedMb, { p50Mb = CI_PEAK_P50_MB, window = DRIFT_WINDOW, limitMb = PEAK_DRIFT_LIMIT_MB } = {}) {
+  return idleDriftVerdict(judgedMb, { p50Mb, window, limitMb });
+}
+/**
+ * test:scale's idle CPU budget (realistic seed), derived from CI's own distribution like the RSS budgets. It was a
+ * typed-in 3 %. 2026-12-09: 608 CI readings of the idle window's CPU, 2026-12-04 00:25 to 12-09 01:46 UTC
+ * (tests/fixtures/ci-idle-cpu.txt): every verify and publish run of main and PRs, every attempt. Median 2.0 %, SD 0.36,
+ * flat by day (daily medians 1.8-2.0) and by runner (1.8-2.1): no creep. 3 % sat 2.8 SD over it, so the v2.7.4
+ * publish failed on 3.2, the only reading over 3 of the 608. A settle inside the window is not the cause (runs with one:
+ * mean 2.01 %, without: 1.92). SPREAD_SDS over the median: 3.44 %. What it catches (the fixture shifted): +1 point (half
+ * again the idle work) fails 11 % of runs, +1.5 57 %, +2 (double) 94 %; 3 % caught +1 in half, bought by failing ~1 run
+ * in 600 that changed nothing. A per-run CPU gate is coarse at either level: the readings follow main in CI's log.
+ */
+export const CI_CPU_P50_PCT = 2.0;
+export const CI_CPU_SD_PCT = 0.36;
+export const REALISTIC_CPU_BUDGET_PCT = CI_CPU_P50_PCT + SPREAD_SDS * CI_CPU_SD_PCT;
+export const CPU_BUDGETS = { realistic: REALISTIC_CPU_BUDGET_PCT };
+export function cpuBudgetPct(value) {
+  if (value === undefined || value === null || value === "" || value === "0") return 0;
+  if (Object.hasOwn(CPU_BUDGETS, value)) return CPU_BUDGETS[value];
+  const n = Number(value);
+  if (!Number.isFinite(n)) throw new Error(`Unknown CPU budget "${value}": a percent or one of ${Object.keys(CPU_BUDGETS).join(", ")}`);
+  return n;
 }
 /** A named budget for scale-check's --rss-budget: `realistic` (test:scale) or a number of MB. */
 export const PEAK_BUDGETS = { realistic: REALISTIC_PEAK_BUDGET_MB };

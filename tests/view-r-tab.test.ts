@@ -67,7 +67,7 @@ test("270: history order is card -> the question that opened it -> overview; ste
   assert.deepEqual(h, []);
 });
 
-type Probe = { texts: number; views: number; rpcs: Record<string, number>; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; inputs: unknown[]; presses: { label?: string; onPress?: () => void; onLongPress?: () => void; onHoverIn?: () => void; style?: { opacity?: number } }[]; icons: string[]; spinners: number; hovers: { testID?: string; onMouseEnter: () => void; onMouseLeave?: () => void }[] };
+type Probe = { texts: number; views: number; rpcs: Record<string, number>; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; inputs: unknown[]; presses: { label?: string; selected?: boolean; onPress?: () => void; onLongPress?: () => void; onHoverIn?: () => void; style?: { opacity?: number } }[]; icons: string[]; spinners: number; hovers: { testID?: string; onMouseEnter: () => void; onMouseLeave?: () => void }[] };
 type Listener = (e: unknown) => void;
 
 async function renderView(width: number, place: "tab" | "panel", tag: string, patch: (w: ReturnType<typeof import("./support/view-r-cost").packed>) => unknown = w => w, compact = false, linkedPatch: (l: ReturnType<typeof import("./support/view-r-cost").linked>) => unknown = l => l) {
@@ -135,25 +135,31 @@ async function renderView(width: number, place: "tab" | "panel", tag: string, pa
   return { press, key, backs, words, done, probe, gesture, lift, pointer };
 }
 
+/** The Overview's board on screen: its Needs-you card's head ("Needs you 3", "1 of 3"). */
+const BOARD = /"Needs you"," 3","\d"," of ","3"/;
 test("270: the tab has one plain Back that follows history; Esc follows it; stepping adds nothing", { timeout: 240_000 }, async () => {
   const v = await renderView(1440, "tab", "view-r-tab-back-wide");
   try {
-    // The first ask opens on its own: one Back, to the overview.
+    // The view opens on the Overview (invariant 343): its Needs-you card holds the first ask; nothing to go back to.
+    assert.match(v.words(), BOARD, "the Overview's Needs-you card");
     assert.match(v.words(), /Where should retry state live/);
+    assert.equal(v.backs(), 0, "at the start there is nothing to go back to");
+    // On the Overview an ask's index row moves the card to it (invariant 343): no page, no step of the history.
+    await v.press(/^Show the retry banner to guest shoppers too.*Q2/);
+    assert.match(v.words(), /"2"," of ","3"/, "the card shows Q2");
+    assert.equal(v.backs(), 0, "moving the card is no step");
     // Pull requests is machinery: it starts folded (invariant 272), so open it first.
-    assert.doesNotMatch(v.words(), /Checkout retries/, "Pull requests starts folded");
     await v.press(/^Pull requests, /);
     await v.press(/^Stack Checkout retries/);
     assert.equal(v.backs(), 1, "one Back on screen");
-    await v.press(/^#2143 Show retry progress/);
-    assert.match(v.words(), /unit \(checkout\)/, "the PR is in the reader");
+    // Off the Overview, an ask's row opens its page.
+    await v.press(/^Where should retry state live.*Q1/);
+    assert.doesNotMatch(v.words(), BOARD, "the question on its own page");
     assert.equal(v.backs(), 1);
     await v.press("Back");
-    assert.match(v.words(), /PRs, in merge order/, "Back: the stack that opened the PR");
+    assert.match(v.words(), /PRs, in merge order/, "Back: the stack before it");
     await v.key("Escape");
-    assert.match(v.words(), /Where should retry state live/, "Esc: the question before it");
-    await v.key("Escape");
-    assert.match(v.words(), /things need you/, "then the overview");
+    assert.match(v.words(), BOARD, "Esc: then the Overview");
     assert.equal(v.backs(), 0, "at the start there is nothing to go back to");
     assert.doesNotMatch(v.words(), /Back to /, "no Back names where it goes");
   } finally { await v.done(); }
@@ -162,10 +168,31 @@ test("270: the tab has one plain Back that follows history; Esc follows it; step
 test("270: stepping between asks adds no history step", { timeout: 240_000 }, async () => {
   const v = await renderView(1440, "tab", "view-r-tab-back-step");
   try {
+    // An ask's page, reached from a page (on the Overview the row moves the card instead, invariant 343).
+    await v.press(/^Pull requests, /);
+    await v.press(/^Stack Checkout retries/);
+    await v.press(/^Where should retry state live.*Q1/);
     await v.press("Next");
     assert.match(v.words(), /retry banner to guest shoppers/, "Next walks to Q2");
     await v.press("Back");
-    assert.match(v.words(), /things need you/, "Back skips the walk: straight to the start");
+    assert.match(v.words(), /PRs, in merge order/, "Back skips the walk: straight to the stack");
+  } finally { await v.done(); }
+});
+
+test("343: the Overview's Needs-you card browses its asks in place; the index's first row is the Overview", { timeout: 240_000 }, async () => {
+  const v = await renderView(1440, "tab", "view-r-tab-board");
+  try {
+    assert.match(v.words(), /"1"," of ","3"/, "the card counts its asks");
+    await v.press("Next ask");
+    assert.match(v.words(), /"2"," of ","3"/, "Next ask: the second, in the card");
+    // The card and the index are one thing: the index marks the ask the card shows.
+    const marked = v.probe.presses.filter(x => x.selected && !/^Ask \d/.test(x.label ?? "")).map(x => x.label ?? "");
+    assert.ok(marked.some(l => /retry banner to guest shoppers/.test(l)), `the index marks Q2: ${marked.join(" | ")}`);
+    assert.equal(v.backs(), 0, "browsing the card is no step of the history");
+    assert.match(v.words(), /"Overview","ACME-412 Retry declined card payments"/, "the index's first row: Overview, the goal's first line under it");
+    await v.press(/^Ask 3 of 3: /);
+    assert.match(v.words(), /"3"," of ","3"/, "a title in the card opens that ask in the card");
+    assert.equal(v.backs(), 0);
   } finally { await v.done(); }
 });
 
@@ -321,10 +348,32 @@ test("273: a found link reads as the Linked sheet names it, never its raw key; a
 for (const [place, width] of [["tab", 1440], ["panel", 420]] as const) test(`59: the reader's open question shows its Remove x without hover (${place}, desktop)`, { timeout: 240_000 }, async () => {
   const v = await renderView(width, place, `view-r-dismiss-${place}`);
   try {
-    if (place === "panel") await v.press(/^Where should retry state live.*, Q1,/);
+    // The panel lands on the Overview, whose Needs-you card shows the first ask in place (invariant 343).
     assert.match(v.words(), /Where should retry state live/, "a question is open in the reader");
     const xs = v.probe.presses.filter(p => /^Remove Q\d+: it no longer needs you/.test(p.label ?? ""));
     assert.ok(xs.length > 0, "the open question has its x");
     for (const x of xs) assert.equal(x.style?.opacity, 1, "shown, not opacity 0 until a hover nobody knows to make");
+  } finally { await v.done(); }
+});
+
+test("348: the side panel's board carries no chat: no Chat tile, no send box, no last messages (the agent's chat is beside it)", { timeout: 240_000 }, async () => {
+  for (const [width, compact, tag] of [[440, false, "view-r-panel-no-chat"], [390, true, "view-r-panel-no-chat-phone"]] as const) {
+    const v = await renderView(width, "panel", tag, w => w, compact);
+    try {
+      assert.ok(!v.probe.layouts.some(l => l.testID === "follow-up-board-agent"), `${width}: no Chat tile in the panel`);
+      assert.doesNotMatch(v.words(), /"Chat"/, `${width}: no Chat header in the panel`);
+      assert.ok(!(v.probe.inputs as { label?: string }[]).some(i => /reply|message/i.test(i.label ?? "")), `${width}: no send box in the panel`);
+      assert.match(v.words(), /"Needs you"/, `${width}: the board itself is drawn`);
+    } finally { await v.done(); }
+  }
+});
+
+test("#633 review: an open task in the new view's reader has Not needed, which opens the same sheet as the Tasks card's", { timeout: 240_000 }, async () => {
+  const v = await renderView(1440, "tab", "view-r-tab-not-needed");
+  try {
+    await v.press(/Run the idempotency-key backfill after #2142 deploys/);
+    assert.ok(v.probe.presses.some(p => p.label === "Mark Run the idempotency-key backfill after #2142 deploys not needed"), "the reader offers Not needed");
+    await v.press("Mark Run the idempotency-key backfill after #2142 deploys not needed");
+    assert.match(v.words(), /Why isn't it needed\?/, "the sheet asks why");
   } finally { await v.done(); }
 });

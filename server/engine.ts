@@ -1,3 +1,5 @@
+import { closedTaskReason } from "../shared/finished";
+import { realPrError } from "../shared/pr-error";
 import { followUpObligations } from "../shared/follow-up";
 import { taskSchedule } from "../shared/task-trigger";
 import { STOP_WAIT_MS, settleWithin, type Deadline } from "./teardown";
@@ -6,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { AUTO_BASELINE_MAX, AUTO_BASELINE_SETTLE_MS, completionBlockers, completionCheck, completionGate, DONE_CHECK_DECLARED, revokesDone, type CompletionGate, type Workspace, type State, type Batch, type Task } from "../shared/model";
 import { Store } from "./store";
 import { Github } from "./github";
+import { forgeOf } from "../shared/forge";
 import { batchPrompt, messageText, tasksFor, isRecovery, needsPrObservations, type TaskWording } from "./tasks";
 import { answerRecipients, developerAnswer, dismissQuestion, undoDismiss, syncTaskQuestions, type AnswerAction } from "./questions";
 import { answerMessage, isOpen as isOpenQuestion, type Question } from "../shared/questions";
@@ -313,7 +316,8 @@ export class Engine {
       // rules, like the 120 s acknowledgement, run on that pass). The checks cost a ~200-byte JSON and a shallow compare per PR.
       const runtimeKey = JSON.stringify(runtime);
       const githubWait = this.githubWait(original);
-      const githubOff = original.prs.length ? off : null;
+      // GitHub off speaks only for a workspace with a GitHub PR: GitLab merge requests are read without gh.
+      const githubOff = original.prs.some(p => forgeOf(p.repo) === "github") ? off : null;
       const last = this.observedPass.get(original.id);
       // A scheduled task due since the last pass makes it a full pass, so a trigger fires at its time, not up to a minute late.
       const untouched = (original.githubWait?.until ?? null) === githubWait && (original.githubOff ?? null) === githubOff && !!last && last.w === original && last.runtime === runtimeKey && cacheAge(this.now(), last.at) < OBSERVE_FULL_MS && this.now() < last.dueAt && o.workspaceId !== original.id &&
@@ -625,7 +629,7 @@ export class Engine {
   attachQueue(queue: MessageQueue): void {
     this.queue = queue;
     queue.register("answer", { resolve: item => this.resolveAnswer(item), project: item => this.projectAnswer(item) });
-    queue.register("repair", { resolve: item => this.resolveRepair(item), project: item => this.projectRepair(item), companions: (key, target) => this.rideAlong(key, target) });
+    queue.register("repair", { resolve: item => this.resolveRepair(item), project: item => this.projectRepair(item), companions: (key, target) => this.rideAlong(key, target), beforeResend: item => this.repairTasksClosed(item) });
     queue.register("recovery", { resolve: item => this.resolveRecovery(item), project: item => this.projectRepair(item) });
   }
   private answerItem(workspaceId: string, q: Question, now = false): NewQueueItem {
@@ -746,7 +750,8 @@ export class Engine {
     if (item.ref.automatic && (!w.enable_auto_sends || this.autoSendsHeld())) return { cancel: "Auto-send was turned off." };
     if (w.goneAgent?.agentId === w.mainAgentId) return { cancel: GONE_REASON };
     if (w.batches.some(o => o.id !== b.id && !isRecovery(o) && holdsQueue(o))) return { defer: "waits for the last message to finish" };
-    if (needsPrObservations(w, b) && w.prs.some(p => p.error || !p.snapshot?.complete)) return { defer: "waits until GitHub answers, so the message isn't based on stale PRs" };
+    if (needsPrObservations(w, b) && w.prs.some(p => realPrError(p.error) || !p.snapshot?.complete)) return { defer: "waits until GitHub answers, so the message isn't based on stale PRs" };
+    for (const t of b.tasks) if (t.kind === "obligation") { const closed = closedTaskReason(w, t.target); if (closed) return { cancel: closed }; }
     const eligible = tasksFor(w, this.now(), this.wording);
     if (b.tasks.some(t => t.kind === "obligation" && !eligible.some(e => e.key === t.key && e.fingerprint === t.fingerprint))) return { cancel: "Task dependencies changed or deployment evidence expired. Review the updated message." };
     let runtime: Runtime;
@@ -766,8 +771,20 @@ export class Engine {
     if (item.ref.automatic && (!fresh.enable_auto_sends || this.autoSendsHeld())) return { cancel: "Auto-send was turned off." };
     // An Auto-sent repair whose conditions cleared down to the Done check never goes out as one (done-check-waits-on-you).
     if (item.ref.automatic && completionCheck(freshBatch)) return { cancel: "The Done check waits for Ask to finish." };
+    // The task list after the last wait decides what goes (invariant 349): a task closed meanwhile never reaches the agent.
+    for (const t of freshBatch.tasks) if (t.kind === "obligation") { const closed = closedTaskReason(fresh, t.target); if (closed) return { cancel: closed }; }
+    const freshEligible = tasksFor(fresh, this.now(), this.wording);
+    if (freshBatch.tasks.some(t => t.kind === "obligation" && !freshEligible.some(e => e.key === t.key && e.fingerprint === t.fingerprint))) return { cancel: "Task dependencies changed or deployment evidence expired. Review the updated message." };
     item.text = batchPrompt(fresh, freshBatch);
     return { target: { workspaceId: w.id, recipients: [w.mainAgentId] } };
+  }
+  /** Invariant 349 on a resend: a repair whose send was confirmed absent goes again only while its tasks are open. */
+  private async repairTasksClosed(item: QueueItem): Promise<string | null> {
+    const w = (await this.store.snapshot()).workspaces.find(w => w.id === item.ref.workspaceId);
+    const b = w?.batches.find(b => b.id === item.ref.batchId);
+    if (!w || !b) return null;
+    for (const t of b.tasks) if (t.kind === "obligation") { const closed = closedTaskReason(w, t.target); if (closed) return closed; }
+    return null;
   }
   /** A recovery batch's agent is made when it goes out (a Paseo call), never in the reply. */
   private async resolveRecovery(item: QueueItem): Promise<Resolution> {
@@ -878,7 +895,7 @@ export class Engine {
       // Each PR's first complete read within the settle window adds what it already shows; PRs found later are new work.
       const base = w.autoSendsBaseline;
       const repairs = tasks.filter(t => ["conflict", "review", "checks", "restack"].includes(t.kind));
-      const read = w.prs.filter(p => !p.error && p.snapshot?.complete);
+      const read = w.prs.filter(p => !realPrError(p.error) && p.snapshot?.complete);
       if (base.keys === null && read.length === w.prs.length)
         w.autoSendsBaseline = { at: base.at, keys: repairs.map(conditionId).slice(0, AUTO_BASELINE_MAX), prs: read.map(p => p.key).slice(0, AUTO_BASELINE_MAX) };
       else if (base.keys !== null && this.now() - Date.parse(base.at) < AUTO_BASELINE_SETTLE_MS) {

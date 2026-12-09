@@ -411,10 +411,10 @@ test("only gitProjectRepo reads a project's repository: no other production modu
   for (const file of files) {
     const text = await readFile(join(root, file), "utf8");
     if (file === "server/daemon.ts") {
-      assert.equal(text.match(/remote:github/g)?.length, 1, "server/daemon.ts parses the remote key once, in projectRepo");
+      assert.equal(text.match(/startsWith\("remote:"\)/g)?.length, 1, "server/daemon.ts reads the remote key once, in projectRepo (shared/forge.ts parses it)");
       assert.doesNotMatch(text, /export const projectRepo/, "projectRepo stays private: callers use gitProjectRepo");
       assert.match(text, /const repo = project \? await gitProjectRepo\(/, "discovery's workspace repository");
-    } else assert.doesNotMatch(text, /remote:github/, `${file} parses a project key itself`);
+    } else assert.doesNotMatch(text, file === "shared/forge.ts" ? /remote:github/ : /remote:github|repoOfRemote\(/, `${file} parses a project key itself`);
   }
   const worker = await readFile(join(root, "index.server.ts"), "utf8");
   assert.equal(worker.match(/await gitProjectRepo\(/g)?.length, 3, "Dispatch's projects, the PR workflow's paths and its repositories");

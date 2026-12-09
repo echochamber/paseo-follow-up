@@ -1,4 +1,4 @@
-import { finishedTask } from "../shared/finished";
+import { closedTaskReason, finishedTask } from "../shared/finished";
 import type { MessageQueue, Resolution } from "./message-queue";
 import type { QueueItem } from "../shared/queue";
 import type { State, Workspace } from "../shared/model";
@@ -81,7 +81,21 @@ export class ScheduledTasks {
         catch { return { defer: "Paseo unreachable" }; }
         if (!agent || agent.archived) return { cancel: NOT_SENT.archived };
         if (item.state === "queued" && ["running", "initializing"].includes(agent.status)) return { defer: "waits for the agent's turn to end" };
+        // Read the task after the last wait: one marked Not needed or done meanwhile never goes (invariant 349).
+        if (item.state === "queued" && item.ref.obligationId) {
+          const fresh = (await this.deps.snapshot()).workspaces.find(x => x.id === item.ref.workspaceId);
+          if (!fresh || fresh.archived) return { cancel: NOT_SENT.workspace };
+          const closed = closedTaskReason(fresh, item.ref.obligationId);
+          if (closed) return { cancel: closed };
+        }
         return { target: { workspaceId: agent.workspaceId, recipients: [item.ref.agentId!] } };
+      },
+      // Invariant 349 on a resend: a time trigger confirmed absent goes again only while its task is open.
+      beforeResend: async (item: QueueItem) => {
+        if (!item.ref.obligationId) return null;
+        const w = (await this.deps.snapshot()).workspaces.find(x => x.id === item.ref.workspaceId);
+        if (!w || w.archived) return NOT_SENT.workspace;
+        return closedTaskReason(w, item.ref.obligationId);
       },
       // The task row mirrors the message: Sent once it left, Not sent (and why) if it was cancelled.
       project: async (item: QueueItem) => {

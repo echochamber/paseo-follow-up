@@ -1,7 +1,7 @@
 import { userStep } from "./home";
 import { workItems } from "./message-sender";
 import { ago } from "./attention";
-import { followToolName, toolRow, FOLLOW_TOOL_ICON } from "./chat";
+import { followToolOf, toolRow, FOLLOW_TOOL_ICON } from "./chat";
 import { toolResult } from "./tool-result";
 
 /**
@@ -35,7 +35,7 @@ export const MAX_TURNS = 8;
 
 /** One timeline-like item (Paseo's `AgentTimelineItem`, loosely: every field optional, unknown shapes skipped). */
 export type TurnItem = {
-  type: string; text?: string; message?: string; name?: string; status?: string; error?: unknown;
+  type: string; text?: string; message?: string; name?: string; status?: string; error?: unknown; mcp?: unknown;
   detail?: Record<string, unknown> | null; items?: { text?: string; status?: string; completed?: boolean }[];
 };
 
@@ -99,7 +99,7 @@ export function stepOf(item: TurnItem): TurnStep {
   }
   if (/^thinking$/i.test(name)) return { icon: "Brain", verb: tense(running, "Thinking", "Thought"), status };
   // Follow-up's own tools read as their chat row does ("Added to Your questions"), never the raw name.
-  const follow = followToolName(name);
+  const follow = followToolOf(item);
   if (follow) {
     const input = d.input && typeof d.input === "object" && !Array.isArray(d.input) ? d.input as Record<string, unknown> : {};
     const row = toolRow(follow, status === "running" ? "running" : status === "failed" ? "failed" : status === "canceled" ? "canceled" : "completed", input, "output" in d ? toolResult(d.output).text : undefined, item.error ? String((item.error as { message?: unknown }).message ?? item.error) : undefined);

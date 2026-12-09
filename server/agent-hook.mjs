@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 // One place for Follow-up's words and the one turn-end decision (shared/agent-text.mjs, shared/turn-checks.mjs).
 // scripts/build.mjs inlines both into hook-source.ts, so the copy in the data directory still imports nothing else.
-import { featuresOff, named, detachedNotice, quietInstruction, stopReason, nudgeReason, syncBookkeeping, syncCall, checksLine, pollNudge, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange, stillOpenLine } from "../shared/agent-text.mjs";
+import { featuresOff, named, detachedNotice, quietInstruction, stopReason, nudgeReason, syncBookkeeping, syncCall, checksLineFor, pollNudge, pollNudgeGitlab, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange, stillOpenLine } from "../shared/agent-text.mjs";
 import { isAskInput, READ_ONLY_TOOL, pickNudges, turnEndDecision, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
 import { ProgressLog, progressLines, reduceProgressRun } from "../shared/progress-run.mjs";
 
@@ -112,6 +112,14 @@ export function pollsGithub(tool, input) {
   const text = commandText(input);
   if (GH_WATCH.test(text)) return true;
   return GH_QUERY.test(text) && LOOP.test(text);
+}
+/** The same for GitLab's CLI: a live pipeline watch, or a glab pipeline read inside a loop. A single glab ci status never nudges. */
+const GLAB_QUERY = /\bglab\s+(?:ci\s+(?:status|view|get|list)\b|mr\s+view\b|api\b[^\n;|&]*(?:pipelines|\/jobs\b|merge_requests))/;
+const GLAB_WATCH = /\bglab\s+ci\s+(?:status|view)\b[^\n;|&]*(?:--live\b|--wait\b|\s-[lw]\b)/;
+export function pollsGitlab(tool, input) {
+  if (!SHELL_TOOL.test(String(tool ?? ""))) return false;
+  const text = commandText(input);
+  return GLAB_WATCH.test(text) || GLAB_QUERY.test(text) && LOOP.test(text);
 }
 async function json(path) { return JSON.parse(await readFile(path, "utf8")); }
 async function save(path, value) {
@@ -298,7 +306,7 @@ async function main() {
     return record?.hash === digest(text) ? null : text;
   };
   const recordSaid = async text => { if (inPrompt.has("workspace") && workspace && text.includes(context())) await save(recordPath, { hash: digest(context()), at: Date.now() }).catch(() => undefined); };
-  const sessionText = async () => [await workspacePart(), ...await nativeExtras(brief), ...await waitExtras(), (workspace || env("ROOT") === "1") && !inPrompt.has("checks") ? say(checksLine) : null].filter(Boolean).join("\n\n");
+  const sessionText = async () => [await workspacePart(), ...await nativeExtras(brief), ...await waitExtras(), (workspace || env("ROOT") === "1") && !inPrompt.has("checks") ? say(checksLineFor(workflow)) : null].filter(Boolean).join("\n\n");
   const name = event.hook_event_name;
   if (!["SessionStart", "UserPromptSubmit", "PostToolUse", "Stop"].includes(name)) return;
   const session = createHash("sha256").update(String(event.session_id ?? agentId)).digest("hex").slice(0, 24);
@@ -342,7 +350,9 @@ async function main() {
     const notice = detached && turn?.detachedNotice !== instance.instance;
     // Once per turn (the turn's start, or the session's when no prompt was seen), and never a block.
     const turnId = turn?.startedAt || 0;
-    const polling = (workspace || env("ROOT") === "1") && turn?.pollNudged !== turnId && pollsGithub(event.tool_name, event.tool_input);
+    const pollsLab = (workspace || env("ROOT") === "1") && turn?.pollNudged !== turnId && pollsGitlab(event.tool_name, event.tool_input);
+    const polling = pollsLab || (workspace || env("ROOT") === "1") && turn?.pollNudged !== turnId && pollsGithub(event.tool_name, event.tool_input);
+    const nudge = pollsLab ? pollNudgeGitlab : pollNudge;
     const tool = String(event.tool_name ?? "");
     const args = JSON.stringify(event.tool_input ?? {});
     const trackedTool = isFollowTool(tool) || isBridgeCall(args, join(directory, "mcp.mjs"));
@@ -350,7 +360,7 @@ async function main() {
     const asked = !trackedTool && isAskInput(event.tool_input) ? { askedAt: Date.now() } : {};
     if (!workspace) {
       if (notice || polling || asked.askedAt) await save(path, { ...turn, ...asked, ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
-      if (notice || polling) emit([notice ? detachedNotice : null, polling ? say(pollNudge) : null].filter(Boolean).join("\n\n"));
+      if (notice || polling) emit([notice ? detachedNotice : null, polling ? say(nudge) : null].filter(Boolean).join("\n\n"));
       return;
     }
     const dirty = !trackedTool && /(bash|shell|exec_command|write_stdin|edit|write|apply_patch|notebook)/i.test(tool);
@@ -361,7 +371,7 @@ async function main() {
     const now = Date.now();
     const callStart = turn?.lastToolAt || turn?.startedAt || now;
     await save(path, { ...turn, ...asked, startedAt: turn?.startedAt ?? (dirty ? callStart : 0), stopped: turn?.stopped ?? false, ...(dirty ? { dirtyAt: callStart } : {}), ...(!trackedTool && !asked.askedAt && !READ_ONLY_TOOL.test(tool) ? { workAt: now } : {}), ...(trackedTool ? { followAt: now } : {}), ...(trackedTool && /record_answer/.test(`${tool} ${args}`) ? { answeredAt: now } : {}), quietRevision, lastToolAt: now, ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
-    const text = [upgrade ? quietInstruction : null, notice ? detachedNotice : null, polling ? say(pollNudge) : null].filter(Boolean).join("\n\n");
+    const text = [upgrade ? quietInstruction : null, notice ? detachedNotice : null, polling ? say(nudge) : null].filter(Boolean).join("\n\n");
     if (text) emit(text);
     return;
   }
