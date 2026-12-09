@@ -137,11 +137,15 @@ export function paceNow(b: Budget | undefined, now: number): Budget & { limit: n
   if (now < b.resetAt) return { ...b, limit, pace };
   return { remaining: Math.min(b.remaining, 0) + perWindow(limit), resetAt: now + TICK_MS, limit, pace };
 }
-/** A 429: half the pace, and the host pauses (no read at all, exempt or not) until `pausedUntil`. */
-export function paceLimited(b: Budget | undefined, now: number): Budget & { limit: number; pace: Pace } {
+/**
+ * A 429: half the pace, and the host pauses (no read at all, exempt or not) until `pausedUntil`: at least GitLab's
+ * Retry-After when it sent one (up to PACE_PAUSE_MAX_MS).
+ */
+export function paceLimited(b: Budget | undefined, now: number, retryAfterMs?: number | null): Budget & { limit: number; pace: Pace } {
   const cur = paceNow(b, now);
   if (cur.pace.pausedUntil > now) return cur; // reads already in flight when the 429 came: one pause, one halving
-  const pauseMs = cur.pace.pauseMs ? Math.min(cur.pace.pauseMs * 2, PACE_PAUSE_MAX_MS) : PACE_PAUSE_MS;
+  const doubled = cur.pace.pauseMs ? Math.min(cur.pace.pauseMs * 2, PACE_PAUSE_MAX_MS) : PACE_PAUSE_MS;
+  const pauseMs = Math.min(PACE_PAUSE_MAX_MS, Math.max(doubled, retryAfterMs ?? 0));
   return { remaining: 0, resetAt: now + pauseMs, limit: Math.max(PACE_MIN, Math.floor(cur.limit / 2)), pace: { pausedUntil: now + pauseMs, pauseMs, calmSince: now, held: false } };
 }
 export type Tier = "normal" | "low" | "reserve" | "critical";

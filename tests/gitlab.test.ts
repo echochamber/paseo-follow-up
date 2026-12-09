@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { Gitlab, GlabError, LIMIT_PAUSE_MAX_MS, LIMIT_PAUSE_MS, checksOf, glabApi, glabArgs, glabStatus, mergeState, notesPrint, pipelinePrint, reviewDecision, FULL_READ_MS, threadsOf, type GlabApi } from "../server/gitlab";
+import { REFRESH_REUSE_MS, glabRetryAfterMs, Gitlab, GlabError, LIMIT_PAUSE_MAX_MS, LIMIT_PAUSE_MS, checksOf, glabApi, glabArgs, glabStatus, mergeState, notesPrint, pipelinePrint, reviewDecision, FULL_READ_MS, threadsOf, type GlabApi } from "../server/gitlab";
 import { Github } from "../server/github";
 import { PACE_QUIET_MS, PACE_START, POLL_IDLE_MS, RECENT_CHANGE_MS, TICK_MS, paceKey } from "../shared/poll";
 import type { GithubApi } from "../server/github-api";
@@ -63,7 +63,7 @@ test("a settled merge request is read alone; only a change reads approvals, disc
   assert.equal(lab.stats.calls - first, 3, "the MR, its approvals, and its discussions (it has an unresolved thread)");
   assert.equal(again.get(`${REPO}#18`)!.snapshot!.observedAt, new Date(now).toISOString());
   await lab.observe([mr(18)], { fresh: new Set([`${REPO}#18`]) });
-  assert.equal(lab.stats.calls - first, 3 + 4, "a fresh read reads everything (the project's branch is cached)");
+  assert.equal(lab.stats.calls - first, 3 + 3, "a fresh read: the MR, approvals and discussions; the finished pipeline's jobs and the project's branch stand");
   assert.match(await readFile(log, "utf8"), /^api --hostname gitlab\.acme\.dev projects\/platform%2Fweb%2Fapp\/merge_requests\/18$/m);
 });
 
@@ -398,4 +398,59 @@ test("gitlab-reads-are-paced-per-host: an approval on a settled MR with pace to 
   }
   assert.ok(shown !== null && shown - at <= POLL_IDLE_MS + TICK_MS, `shown ${shown === null ? "never" : `${(shown - at) / 1000} s`} after the approval`);
   assert.equal(lab.stats.held, 0, "nothing was held: the pace had room");
+});
+
+// gitlab-refresh-reuses-a-recent-read: settled MRs (finished pipeline, nothing open), as the live test's three.
+function settledHost() {
+  const calls: string[] = [];
+  const api: GlabApi = async (_host, path) => {
+    calls.push(path);
+    const m = /merge_requests\/(\d+)(\/\w+)?/.exec(path);
+    if (/pipelines\/\d+\/jobs/.test(path)) return [{ name: "unit", status: "success" }];
+    if (!m) return { default_branch: "main" };
+    if (m[2] === "/approvals") return { approved: false, approvals_left: 0, approved_by: [] };
+    if (m[2] === "/discussions") return [];
+    const n = Number(m[1]);
+    return { iid: n, title: `Change ${n}`, state: "opened", sha: `head${n}`, target_branch: "main", source_branch: `topic-${n}`, detailed_merge_status: "mergeable", user_notes_count: 0, updated_at: "2026-01-01T09:00:00Z", head_pipeline: { id: 900 + n, status: "success", sha: `head${n}` } };
+  };
+  return { api, calls };
+}
+
+test("gitlab-refresh-reuses-a-recent-read: a Refresh costs three calls an MR, and one right after a read costs none", async () => {
+  const h = settledHost();
+  let now = clock;
+  const lab = new Gitlab(h.api, () => now);
+  const mrs = [mr(30), mr(31), mr(32)];
+  const keys = new Set(mrs.map(p => p.key));
+  await lab.observe(mrs); // first reads (the before: 5 calls an MR, 4 once the project's branch is cached)
+  now += RECENT_CHANGE_MS;
+  let from = h.calls.length;
+  await lab.observe(mrs, { background: true, fresh: keys });
+  assert.equal(h.calls.length - from, 9, "a Refresh of three settled MRs: MR, approvals and discussions each (was 12-15)");
+  assert.ok(!h.calls.slice(from).some(c => /jobs|^projects\/[^/]+$/.test(c)), "a finished pipeline's jobs and the project's branch stand");
+  // A burst: five Refreshes in ten seconds read each MR once at most.
+  now += REFRESH_REUSE_MS;
+  from = h.calls.length;
+  for (let i = 0; i < 5; i++) { const o = await lab.observe(mrs, { background: true, fresh: keys }); for (const v of o.values()) assert.equal(v.error, null); now += 2_000; }
+  assert.equal(h.calls.length - from, 9, "five Refreshes in ten seconds cost one");
+  assert.equal(lab.stats.coalesced, 12);
+  // A foreground read (an action's own) always reads.
+  from = h.calls.length;
+  await lab.observe([mrs[0]]);
+  assert.ok(h.calls.length > from);
+});
+
+test("gitlab-rate-limit-pauses-the-host: GitLab's Retry-After, when glab prints it, sets the pause's floor", async () => {
+  assert.equal(glabRetryAfterMs("glab: 429 Too Many Requests (HTTP 429)\nglab: rate limited by throttle_authenticated_api, retry after 42s\n"), 42_000);
+  assert.equal(glabRetryAfterMs("glab: HTTP 429\n"), null, "gitlab.com's edge 429 says nothing more");
+  let now = clock;
+  const api: GlabApi = async () => { throw new GlabError("glab: 429", 429, false, 300_000); };
+  const lab = new Gitlab(api, () => now);
+  await lab.observe([mr(30)]);
+  const pace = lab.paceOf("gitlab.acme.dev");
+  assert.equal(pace.pace!.pausedUntil, clock + 300_000, "five minutes asked: five minutes paused, not one");
+  now += LIMIT_PAUSE_MS + 1_000;
+  const before = lab.stats.calls;
+  await lab.observe([mr(30)], { fresh: new Set([`${REPO}#30`]) });
+  assert.equal(lab.stats.calls, before, "still paused after the default minute");
 });

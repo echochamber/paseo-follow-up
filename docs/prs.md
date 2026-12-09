@@ -72,12 +72,16 @@ resolved thread). The head pipeline's jobs are read again only while the pipelin
 (`pipelinePrint`: head, id, status). Discussions are read again while the last read had an unresolved one (only then can
 a resolve change anything), when what tells of a new one moved (`notesPrint`: user_notes_count, updated_at, head, merge
 status, state, target), on Refresh (a fresh read), or when the last full read is `FULL_READ_MS` (10 min) old. So an
-approval or a resolve shows at the next tick.
+approval or a resolve shows at the next tick. A Refresh costs three calls an MR (the MR, approvals, discussions; a
+finished pipeline's jobs and the project's default branch stand), and a Refresh within `REFRESH_REUSE_MS` (30 s) of an
+MR's last read reuses that read (`gitlab-refresh-reuses-a-recent-read`), so pressing it again and again can't spend the
+host's pace or get a write rate-limited. An action's own reads always read.
 A failed read keeps what is known; a 404 says the merge request is
 unavailable; no glab says so. A rate limit (HTTP 429, `gitlab-rate-limit-pauses-the-host`) pauses reads on that host,
 like GitHub's out-of-budget: each MR keeps its last snapshot and its last error (no new error), one never read
 says when reads resume, and nothing on that host is read, even fresh, until the pause ends. glab 1.132.0 prints only `glab: HTTP 429` (no Retry-After), so the pause is one minute,
-doubling while 429s repeat, up to 15; a successful read starts over.
+doubling while 429s repeat, up to 15; a successful read starts over. When GitLab's 429 carries RateLimit headers, glab
+prints `rate limited by <name>, retry after Ns`, and the pause is at least that long.
 
 GitLab has no budget to read, and self-hosted limits vary widely, so Follow-up paces each GitLab host itself
 (`gitlab-reads-are-paced-per-host`, `Pace` in `shared/poll.ts`), in the same budgets map as GitHub's accounts (keyed

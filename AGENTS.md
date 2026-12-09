@@ -3893,7 +3893,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    one is unresolved, when notesPrint moves, on Refresh or every 10 min, so an approval or a resolve, which move no MR
    field on gitlab.com, shows the next tick: `gitlab-hot-reads-cost-two-calls`) and a failed read never blanks a known MR. A 429 pauses that host like GitHub's out-of-budget
    (`gitlab-rate-limit-pauses-the-host`): last snapshot and last error kept, no read there until the pause ends (one
-   minute, doubling to 15, no Retry-After from glab). Each GitLab host has its own pace in GitHub's budgets map (one
+   minute, doubling to 15, at least GitLab's Retry-After when glab prints one). A Refresh costs three calls an MR and
+   one within 30 s of an MR's last read reuses it (`gitlab-refresh-reuses-a-recent-read`). Each GitLab host has its own pace in GitHub's budgets map (one
    governor, keyed per forge host: `paceKey`, shared/poll.ts `Pace`; `gitlab-reads-are-paced-per-host`): 60 calls a
    minute to start, spent a tick at a time; a 429 halves it, quiet minutes that held reads back grow it by a quarter.
    Refresh, foreground reads and writes never wait on it and go first; then hot MRs, then settled ones, longest unread

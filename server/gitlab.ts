@@ -37,8 +37,13 @@ export type GlabApi = (host: string, path: string) => Promise<unknown>;
 type Node = Record<string, any>;
 
 export class GlabError extends Error {
-  constructor(message: string, readonly status: number | null, readonly missing = false) { super(message); }
+  constructor(message: string, readonly status: number | null, readonly missing = false, readonly retryAfterMs: number | null = null) { super(message); }
 }
+/**
+ * GitLab's Retry-After, as glab prints it when the 429 carries RateLimit headers: `glab: rate limited by <name>, retry
+ * after 42s` (checked against glab 1.132.0; gitlab.com's edge 429 carries none and prints only `glab: HTTP 429`).
+ */
+export const glabRetryAfterMs = (stderr: string): number | null => { const m = /retry after (\d+)\s*s\b/i.exec(stderr); return m ? Number(m[1]) * 1000 : null; };
 const TIMEOUT_MS = 25_000;
 /**
  * The arguments and environment for `glab api` against `host` (checked against glab 1.132.0): `--hostname` names a host
@@ -65,7 +70,7 @@ export function glabApi(env: NodeJS.ProcessEnv = process.env): GlabApi {
       if (error) {
         const code = (error as NodeJS.ErrnoException).code;
         const text = String(stderr ?? "");
-        reject(new GlabError(text.trim().split("\n")[0] || error.message, glabStatus(text), code === "ENOENT"));
+        reject(new GlabError(text.trim().split("\n")[0] || error.message, glabStatus(text), code === "ENOENT", glabRetryAfterMs(text)));
         return;
       }
       try { resolve(JSON.parse(stdout)); } catch { reject(new GlabError("glab returned something that isn't JSON", null)); }
@@ -177,6 +182,8 @@ export const LIMIT_PAUSE_MAX_MS = PACE_PAUSE_MAX_MS;
 /** The most one MR read costs: the MR, approvals, discussions, the pipeline's jobs and the project's default branch. */
 const FULL_COST = 5;
 const PACED = "GitLab status not read yet; Follow-up spreads its GitLab reads over the next minute";
+/** A Refresh within this long of an MR's last read reuses that read (`gitlab-refresh-reuses-a-recent-read`). */
+export const REFRESH_REUSE_MS = 30_000;
 /** One read's glab calls, to settle what it reserved from the host's pace. */
 type Spend = { calls: number };
 const hostOf = (p: Pr) => gitlabParts(p.repo).host;
@@ -195,7 +202,7 @@ export class Gitlab {
    * glab calls made, for tests and the poll-cost harness. `reused`: MRs whose lone read settled them; `held`: due MRs the
    * host's pace held back to a later tick.
    */
-  readonly stats = { calls: 0, skipped: 0, reused: 0, limited: 0, held: 0 };
+  readonly stats = { calls: 0, skipped: 0, reused: 0, limited: 0, held: 0, coalesced: 0 };
   /** `budgets`: the read budgets keyed per forge host, shared with Github's (one governor); each host's pace is `paceKey(host)`. */
   constructor(private api: GlabApi = glabApi(), private now = Date.now, private budgets = new Map<string, Budget>()) {}
 
@@ -217,8 +224,13 @@ export class Gitlab {
    */
   private likelyCost(p: Pr, fresh: boolean): number {
     const before = this.full.get(p.key), last = this.last.get(p.key);
-    if (fresh || !before || !last?.snapshot || last.error || cacheAge(this.now(), before.at) >= FULL_READ_MS) return FULL_COST;
-    return 2 + (last.snapshot.checksRunning ? 1 : 0) + (before.threads.length ? 1 : 0);
+    if (!before || !last?.snapshot || last.error || cacheAge(this.now(), before.at) >= FULL_READ_MS) return FULL_COST;
+    return 2 + (last.snapshot.checksRunning ? 1 : 0) + (before.threads.length || fresh ? 1 : 0);
+  }
+  /** A Refresh this soon after an MR's last read reuses it: mashing Refresh can't spend the host's pace (or 429 a write). */
+  private recent(p: Pr): boolean {
+    const last = this.last.get(p.key), at = this.readAt.get(p.key);
+    return at !== undefined && cacheAge(this.now(), at) < REFRESH_REUSE_MS && !!last?.snapshot && !last.error && !p.error;
   }
   private async pages(repo: string, path: string, spend?: Spend): Promise<{ items: Node[]; whole: boolean }> {
     const items: Node[] = [];
@@ -272,6 +284,8 @@ export class Gitlab {
       const read = await Promise.all(due.slice(i, i + PARALLEL).map(async p => {
         const host = hostOf(p);
         if (this.paused(host)) return [p, this.waiting(p)] as const;
+        // The developer's Refresh (a background pass that names it fresh) right after a read: that read stands.
+        if (o.background && o.fresh?.has(p.key) && this.recent(p)) { this.stats.coalesced++; return [p, this.standIn(p)] as const; }
         const fresh = exempt(p);
         const cost = this.likelyCost(p, fresh);
         const pace = this.pace(host);
@@ -295,15 +309,17 @@ export class Gitlab {
       if (!mr || typeof mr !== "object" || typeof mr.sha !== "string") throw new GlabError("Merge request unavailable", 404);
       this.readAt.set(p.key, this.now());
       this.pace(hostOf(p)).pace.pauseMs = 0; // the host answers again: a later 429 starts from the first pause
-      // Hot or not, a tick costs the MR, plus the head pipeline's jobs only while it runs or it moved (head, id, status).
-      // Approvals and discussions are read again only when what tells of them moved (`notesPrint`), or fresh, or the
-      // last full read is FULL_READ_MS old (gitlab-hot-reads-cost-two-calls).
+      // Hot, settled or fresh, a read costs the MR and its approvals, plus the head pipeline's jobs only while it runs or
+      // it moved (head, id, status), and discussions while one is open, when what tells of a new one moved (`notesPrint`),
+      // or on a fresh read (Refresh: an unresolve moves nothing either). Everything is read again when the last full read
+      // is FULL_READ_MS old (gitlab-hot-reads-cost-two-calls, gitlab-refresh-reuses-a-recent-read).
       const before = this.full.get(p.key);
       const last = this.last.get(p.key);
       const notes = notesPrint(mr), pipe = pipelinePrint(mr);
-      const keep = !fresh && !!before && before.notes === notes && cacheAge(this.now(), before.at) < FULL_READ_MS && !!last?.snapshot && !last.error;
+      const settledOk = !!before && cacheAge(this.now(), before.at) < FULL_READ_MS && !!last?.snapshot && !last.error;
+      const keep = settledOk && before!.notes === notes;
       const pipelineId = mr.head_pipeline?.sha === mr.sha ? mr.head_pipeline?.id : null;
-      const jobsMoved = !keep || before!.pipe !== pipe || pipelineRunning(mr);
+      const jobsMoved = !settledOk || before!.pipe !== pipe || pipelineRunning(mr);
       const jobs = !jobsMoved ? { items: before!.jobs, whole: before!.jobsWhole }
         : pipelineId ? await this.pages(p.repo, gitlabProjectApi(p.repo, `/pipelines/${pipelineId}/jobs`), spend) : { items: [], whole: true };
       // gitlab.com moves no MR field on an approval or a resolved thread (checked live, 12-08): approvals are read every
@@ -311,7 +327,7 @@ export class Gitlab {
       // thread moves user_notes_count).
       const approvalsRead = this.call(p.repo, gitlabMrApi(p.repo, p.number, "/approvals"), spend) as Promise<Node>;
       if (keep) {
-        const reread = before!.threads.length > 0;
+        const reread = before!.threads.length > 0 || fresh;
         const [approvals, discussions] = await Promise.all([approvalsRead, reread ? this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions"), spend) : Promise.resolve(null)]);
         const threads = discussions ? threadsOf(discussions.items, askedAt) : before!.threads;
         const whole = discussions ? discussions.whole : before!.whole;
@@ -323,11 +339,12 @@ export class Gitlab {
         this.trunk(p.repo, spend), approvalsRead, this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions"), spend),
       ]);
       const threads = threadsOf(discussions.items, askedAt);
-      this.full.set(p.key, { notes, pipe, at: this.now(), approvals, threads, whole: discussions.whole, jobs: jobs.items, jobsWhole: jobs.whole });
+      // Notes moved but the pipeline didn't: its jobs stand, and so does the full read's age (the backstop still comes).
+      this.full.set(p.key, { notes, pipe, at: jobsMoved ? this.now() : before!.at, approvals, threads, whole: discussions.whole, jobs: jobs.items, jobsWhole: jobs.whole });
       return { snapshot: parseMr(mr, { trunk, approvals, threads, jobs: jobs.items, whole: discussions.whole && jobs.whole, observedAt: askedAt }), error: null };
     } catch (error) {
       const e = error as GlabError;
-      if (e?.status === 429) { this.limit(hostOf(p)); return this.waiting(p); }
+      if (e?.status === 429) { this.limit(hostOf(p), e.retryAfterMs); return this.waiting(p); }
       if (e?.missing) return this.standIn(p, MISSING);
       if (e?.status === 404) return { snapshot: null, error: GONE };
       return this.standIn(p, UNAVAILABLE);
@@ -343,7 +360,7 @@ export class Gitlab {
   }
   private paused(host: string): boolean { return this.pace(host).pace.pausedUntil > this.now(); }
   /** A 429 from the host: its pace halves and it pauses (shared/poll.ts `paceLimited`). */
-  private limit(host: string): void { this.budgets.set(paceKey(host), paceLimited(this.budgets.get(paceKey(host)), this.now())); }
+  private limit(host: string, retryAfterMs?: number | null): void { this.budgets.set(paceKey(host), paceLimited(this.budgets.get(paceKey(host)), this.now(), retryAfterMs)); }
   /** During a pause: the last observation as it was (no new error), else when reads resume. */
   private waiting(p: Pr): Observation {
     this.stats.limited++;
