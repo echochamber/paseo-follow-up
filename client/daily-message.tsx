@@ -8,7 +8,7 @@ import { useRpc, type PluginClientContext, type PluginTimelineItemProps } from "
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { dailyMessageRpc, dailyMessageSeenRpc, dispatchActionsRpc, dispatchRecordsRpc, dispatchRpc, dispatchUndoRpc, regenerateDayRpc } from "../shared/contracts";
 import { clock, type DayLine } from "../shared/daily-brief";
-import { DAY_CARD_KIND, DAY_CARD_VERSION, dayCardSchema, dispatchFor, type ActionItem, type DailyMessage, type DayCard, type MessageLine, type MessageOpen } from "../shared/daily-message";
+import { DAY_CARD_KIND, DAY_CARD_VERSION, dayCardSchema, dispatchFor, quoteSaysMore, type ActionItem, type DailyMessage, type DayCard, type MessageLine, type MessageOpen } from "../shared/daily-message";
 import type { DispatchRecord } from "../shared/dispatch";
 import { errorText } from "../shared/errors";
 import { Button, IconButton, text, type Theme } from "./kit";
@@ -92,8 +92,12 @@ export function LineRow({ theme, compact, icon, iconColor, title, meta, onPress,
   </Pressable>;
 }
 
-/** Open a workspace (Dispatch's first action, the same toast and Undo as the rest of Follow-up) and ⋯ (the Dispatch dialog). */
-function ActionRow({ theme, compact, under, a, first, navigation, onRow }: { theme: Theme; compact: boolean; under: boolean; a: ActionItem; first: boolean; navigation: Nav; onRow: (key: string) => void }) {
+/**
+ * Open a workspace (Dispatch's first action, the same toast and Undo as the rest of Follow-up) and ⋯ (the Dispatch
+ * dialog): quiet text buttons, always shown (a phone has no hover), beside the meta line where they fit and wrapping
+ * under it where they don't. Catch up stays the message's one filled button.
+ */
+function ActionRow({ theme, compact, a, first, navigation, onRow }: { theme: Theme; compact: boolean; a: ActionItem; first: boolean; navigation: Nav; onRow: (key: string) => void }) {
   const c = theme.colors; const t = text(c, compact);
   const send = useRpc(dispatchRpc), readActions = useRpc(dispatchActionsRpc), readRecords = useRpc(dispatchRecordsRpc), undo = useRpc(dispatchUndoRpc);
   const dispatchOn = useFeatureOn("dispatch");
@@ -117,26 +121,28 @@ function ActionRow({ theme, compact, under, a, first, navigation, onRow }: { the
     finally { setBusy(false); }
   };
   const buttons = a.workspace
-    ? <Button theme={theme} compact={compact} icon="SquareArrowOutUpRight" title={a.workspace.title} accessibilityLabel={`Open ${a.workspace.title}`} onPress={() => onRow(a.workspace!.key)} />
+    ? <Button theme={theme} compact={compact} kind="ghost" icon="SquareArrowOutUpRight" title={a.workspace.title} accessibilityLabel={`Open ${a.workspace.title}`} onPress={() => onRow(a.workspace!.key)} />
     : dispatchOn ? <>
-        <Button theme={theme} compact={compact} icon="Plus" title={busy ? "Opening…" : "Open a workspace"} loading={busy} accessibilityLabel={`Open a workspace for ${a.title}`} onPress={() => void start()} />
+        <Button theme={theme} compact={compact} kind="ghost" icon="Plus" title={busy ? "Opening…" : "Open a workspace"} loading={busy} accessibilityLabel={`Open a workspace for ${a.title}`} onPress={() => void start()} />
         <IconButton theme={theme} compact={compact} icon="Ellipsis" label={`More ways to start ${a.title}`} onPress={() => openNew({ source: a.source })} />
       </> : null;
-  return <View style={{ gap: 6, paddingVertical: compact ? 12 : 10, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
-    <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
-      <View style={{ width: 16, alignItems: "center", paddingTop: 2 }}><Icon name={a.kind === "chat" ? "MessageSquare" : "CircleDot"} size={14} color={c.foregroundMuted} /></View>
-      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-        <Text style={t.label}>{a.title}</Text>
-        <Text style={t.meta}>{a.who}</Text>
-        {!!a.quote && <Pressable accessibilityRole={a.url ? "link" : undefined} disabled={!a.url} onPress={() => a.url && openLinkQuietly(a.url)}
-          style={{ borderLeftWidth: 2, borderLeftColor: withAlpha(c.foregroundMuted, 0.35), paddingLeft: 8, marginTop: 4 }}>
-          <Text style={[t.meta, { color: c.foreground }]}>{`“${a.quote}”`}</Text>
-        </Pressable>}
+  const quote = quoteSaysMore(a.title, a.quote) ? a.quote : null;
+  const pad = compact ? 14 : 11; // Button's paddingHorizontal (client/kit.tsx)
+  return <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: compact ? 10 : 8, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
+    <View style={{ width: 16, alignItems: "center", paddingTop: 2 }}><Icon name={a.kind === "chat" ? "MessageSquare" : "CircleDot"} size={14} color={c.foregroundMuted} /></View>
+    <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+      <Text style={t.label}>{a.title}</Text>
+      {/* The meta line and the buttons share a row; the buttons wrap under it when the words leave no room. */}
+      {/* The button's own padding is pulled back, so wrapped under the line its icon starts where the words do. */}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 + pad }}>
+        <Text style={[t.meta, { flexShrink: 1 }]}>{a.who}</Text>
+        {buttons && <View style={{ flexDirection: "row", alignItems: "center", marginLeft: -pad }}>{buttons}</View>}
       </View>
-      {!under && buttons && <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>{buttons}</View>}
+      {!!quote && <Pressable accessibilityRole={a.url ? "link" : undefined} disabled={!a.url} onPress={() => a.url && openLinkQuietly(a.url)}
+        style={{ borderLeftWidth: 2, borderLeftColor: withAlpha(c.foregroundMuted, 0.35), paddingLeft: 8, marginTop: 4 }}>
+        <Text style={[t.meta, { color: c.foreground }]}>{`“${quote}”`}</Text>
+      </Pressable>}
     </View>
-    {/* Under the text on phones and in a narrow pane (the renders, fix 5): a normal button and ⋯, never full width. */}
-    {under && buttons && <View style={{ flexDirection: "row", gap: 8, alignItems: "center", paddingLeft: 26 }}>{buttons}</View>}
   </View>;
 }
 
@@ -153,10 +159,9 @@ export function readWords(m: Pick<DailyMessage, "readAt" | "sources">, timeZone:
  * Today's message: date and what's in it, Catch up on what Needs you lists, then what to do first and what happened:
  * Action items, Your main tasks, Since yesterday, the day; and its footer (Regenerate · when it was updated and from what). Zero sources: the card that says what connecting adds.
  */
-export function DailyMessageView({ theme, compact, narrow = false, view, regenerate, navigation, onRow, onSetup, catchUp, openQueue }: {
+export function DailyMessageView({ theme, compact, view, regenerate, navigation, onRow, onSetup, catchUp, openQueue }: {
   theme: Theme; compact: boolean;
-  /** A narrow pane (Home's detail pane): action items put their buttons under the text, as on phones. */
-  narrow?: boolean; view: DayView; regenerate: () => void; navigation: Nav; onRow: (key: string) => void; onSetup?: () => void;
+  view: DayView; regenerate: () => void; navigation: Nav; onRow: (key: string) => void; onSetup?: () => void;
   /** "Catch up on N that need you": the workspaces Needs you lists, which Your main tasks leaves out. */
   catchUp?: { count: number; onPress: () => void } | null;
   /** The queue screen (`?view=queue`): a link in the footer beside Regenerate, when the round read Linear. */
@@ -177,7 +182,7 @@ export function DailyMessageView({ theme, compact, narrow = false, view, regener
     </View>
     {catchUp && catchUp.count > 0 && <CatchUpButton theme={theme} compact={compact} count={catchUp.count} onPress={catchUp.onPress} rows />}
     {!!m.actions?.length && <Section theme={theme} compact={compact} title="Action items" count={m.actions.length}>
-      <View>{m.actions.map((a, i) => <ActionRow key={a.id} theme={theme} compact={compact} under={compact || narrow} a={a} first={i === 0} navigation={navigation} onRow={onRow} />)}</View>
+      <View>{m.actions.map((a, i) => <ActionRow key={a.id} theme={theme} compact={compact} a={a} first={i === 0} navigation={navigation} onRow={onRow} />)}</View>
     </Section>}
     {m.tasks.length > 0 && <Section theme={theme} compact={compact} title="Your main tasks" count={m.tasks.length}>
       {m.tasks.map((k, i) => <LineRow key={k.id} theme={theme} compact={compact} title={k.title} meta={k.why || null} onPress={opener(k.open, onRow, dispatchOn)}

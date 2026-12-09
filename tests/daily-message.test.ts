@@ -2,7 +2,9 @@
 // `daily_message`. Every string and number here is invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ACTIONS_MAX, REGENERATE_MIN_MS, TASKS_MAX, buildDailyMessage, cardLine, daySignal, dispatchFor, messageHeadline, regenerateGate, validAsks, type AskCandidate, type MessageInput } from "../shared/daily-message";
+import { ACTIONS_MAX, REGENERATE_MIN_MS, TASKS_MAX, askWhy, buildDailyMessage, cardLine, daySignal, dispatchFor, issueWhy, messageHeadline, quoteSaysMore, regenerateGate, validAsks, type AskCandidate, type MessageInput } from "../shared/daily-message";
+import { readFileSync } from "node:fs";
+import { nobodyNeeds } from "../shared/nobody";
 import type { SinceLine } from "../shared/brief-since";
 import type { Workstream } from "../shared/home";
 import type { NobodyNeed } from "../shared/nobody";
@@ -96,4 +98,44 @@ test("regenerate is rate-limited and never runs twice at once", () => {
   assert.equal(regenerateGate(new Date(NOW - 60_000).toISOString(), false, NOW).ok, false);
   assert.equal(regenerateGate(new Date(NOW - REGENERATE_MIN_MS).toISOString(), false, NOW).ok, true);
   assert.deepEqual(regenerateGate(null, true, NOW), { ok: false, reason: "running", at: null });
+});
+
+// An action item's quote shows only when it says more than the item's title (2026-12-09, the panel renders: "Take the
+// retry bug before Thursday" over "take the retry bug" said the same thing twice).
+test("an ask's quote shows only when it says more than its title", () => {
+  assert.equal(quoteSaysMore("Take the retry bug before Thursday", "take the retry bug"), false, "every word already in the title");
+  assert.equal(quoteSaysMore("Approve the onboarding copy", "Approve the onboarding copy!"), false, "case and punctuation aside");
+  assert.equal(quoteSaysMore("Approve the onboarding copy", "need a yes on the onboarding copy today"), true, "the quote adds words");
+  assert.equal(quoteSaysMore("Take the retry bug", null), false);
+  const view = readFileSync(new URL("../client/daily-message.tsx", import.meta.url), "utf8");
+  assert.match(view, /const quote = quoteSaysMore\(a\.title, a\.quote\) \? a\.quote : null;/, "the item draws the quote through the check");
+  assert.doesNotMatch(view, /a\.quote\}/, "never the raw quote");
+});
+
+// Each action item says on its meta line why it is one, from the rule that picked it (2026-12-09: ACME-431 was an
+// item and ACME-412, raised too, only a Since line, with nothing saying why).
+test("each action item's meta line says the rule that picked it", () => {
+  const raise = (priority: number) => ({ key: "ACME-431", title: "Webhook retries drop events", url: null, priority, priorityBefore: 3, due: null, at: "2026-03-03T08:12:00Z" });
+  const urgentAsk = { note: "n1", key: "ACME-207", title: "Invoice export", titled: true, url: null, reason: "Dana: renewal call Thu", source: "Dana · product", until: "2026-03-05", urgent: true, at: "2026-03-03T07:00:00Z", why: "" };
+  const [urgent] = nobodyNeeds([raise(1)], []), [high] = nobodyNeeds([raise(2)], []), [compass] = nobodyNeeds([], [urgentAsk]);
+  assert.equal(issueWhy(urgent!), "Linear · raised to Urgent · assigned to you, no workspace on it");
+  assert.equal(issueWhy(high!), "Linear · raised to High · assigned to you, no workspace on it");
+  assert.equal(issueWhy(compass!), "Compass · Dana: renewal call Thu · no workspace on it");
+  assert.equal(askWhy("Dana", "DM"), "Dana asked you in DM");
+  assert.equal(askWhy(null, "#payments", "Slack"), "Slack · Asked of you in #payments");
+  const m = buildDailyMessage(base({ asks: validAsks([cand("c1", "can you take the retry bug before Thu?")], { asks: [{ id: "c1", title: "Take the retry bug", quote: "take the retry bug" }] }), nobody: nobodyNeeds([raise(1)], [urgentAsk]) }));
+  assert.deepEqual(m.actions!.map(a => a.who), ["Slack · Dana asked you in DM", "Linear · raised to Urgent · assigned to you, no workspace on it", "Compass · Dana: renewal call Thu · no workspace on it"]);
+});
+
+// Open a workspace is a quiet text button beside the meta line, on desktop and phone alike (no hover-only control:
+// a phone has none); Catch up stays the message's one filled button (2026-12-09, the panel renders).
+test("Open a workspace is a quiet text button on the meta line; Catch up is the one filled button", () => {
+  const view = readFileSync(new URL("../client/daily-message.tsx", import.meta.url), "utf8");
+  const row = view.slice(view.indexOf("function ActionRow("), view.indexOf("/** Where a line goes:"));
+  assert.match(row, /kind="ghost" icon="Plus" title=\{busy \? "Opening…" : "Open a workspace"\}/);
+  assert.match(row, /kind="ghost" icon="SquareArrowOutUpRight"/, "the workspace already on it too");
+  assert.match(row, /<Text style=\{\[t\.meta, \{ flexShrink: 1 \}\]\}>\{a\.who\}<\/Text>\s*\{buttons &&/, "the buttons sit beside the meta line");
+  assert.doesNotMatch(row, /hovered|onHoverIn|under &&/, "always shown, one layout");
+  // The zero-sources card's Set up is its own state, with no action items beside it.
+  assert.deepEqual([...view.matchAll(/kind="primary"[^/]*title="([^"]+)"/g)].map(x => x[1]), ["Set up"], "no other filled button in the message");
 });

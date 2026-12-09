@@ -12776,7 +12776,7 @@ async function seedFullDay({ call, home, now }) {
   const full = buildDailyMessage({
     now, timeZone: "UTC", trigger: "developer",
     linear: [
-      { id: "ACME-412", icon: "ArrowUp", warn: true, head: "ACME-412 raised Medium → Urgent", sub: "Checkout times out on retry", meta: "by Priya", source: "ACME-412", workspace: null, url: "https://linear.example/ACME-412" },
+      { id: "ACME-412", icon: "ArrowUp", warn: false, head: "ACME-412 raised Low → Medium", sub: "Checkout times out on retry", meta: "by Priya", source: "ACME-412", workspace: null, url: "https://linear.example/ACME-412" },
       { id: "ACME-388", icon: "UserPlus", warn: false, head: "ACME-388 assigned to you", sub: "Export CSV drops headers", meta: null, source: "ACME-388", workspace: null, url: "https://linear.example/ACME-388" },
     ],
     merged: [{ title: "Saved views", number: 205, repo: "example/app", url: "https://github.com/example/app/pull/205", at: new Date(now - 14 * 3600_000).toISOString() }, { title: "Retry jitter", number: 211, repo: "example/app", url: null, at: new Date(now - 12 * 3600_000).toISOString() }],
@@ -12891,6 +12891,20 @@ async function overseerPanelShots({ shoot, call, home }) {
     await visible(reply(page)).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(800);
     if (await scrollsSideways(page)) throw new Error(`${name}: the panel scrolls sideways`);
+    await items(page, name);
+  };
+  // Action items: each says why on its meta line; a quote that only repeats its title is hidden; Open a workspace is
+  // a quiet button beside the meta line where it fits (2026-12-09 polish).
+  const items = async (page, name) => {
+    const why = visible(page.getByText("Linear · raised to Urgent · assigned to you, no workspace on it", { exact: true }));
+    await why.waitFor({ timeout: 30_000 });
+    if (await page.getByText("“take the retry bug”", { exact: true }).filter({ visible: true }).count()) throw new Error(`${name}: a quote that repeats its title shows`);
+    if (!await page.getByText("“need a yes”", { exact: true }).filter({ visible: true }).count()) throw new Error(`${name}: a quote that says more is gone`);
+    const open = visible(page.getByRole("button", { name: /^Open a workspace for ACME-431/ }));
+    const [w, b] = [await why.boundingBox(), await open.boundingBox()];
+    if (!w || !b || b.y > w.y + w.height + 2 && b.x > w.x + 40) throw new Error(`${name}: Open a workspace is neither beside the meta line nor wrapped under it`);
+    const bg = await open.evaluate(el => getComputedStyle(el).backgroundColor);
+    if (!/rgba\(0, 0, 0, 0\)|transparent/.test(bg)) throw new Error(`${name}: Open a workspace is filled (${bg})`);
   };
   const sidebarOn = async page => {
     await page.goto(`${ORIGIN}/settings/sidebar`);
@@ -12927,6 +12941,7 @@ async function overseerPanelShots({ shoot, call, home }) {
       await visible(page.getByPlaceholder("Ask, or give a task")).waitFor({ timeout: 60_000 });
       await page.waitForTimeout(800);
       if (await scrollsSideways(page)) throw new Error("phone: the panel scrolls sideways");
+      await items(page, "phone");
     });
   }
   // What's moving says each thing once: Audit log export is a main task, so it isn't listed again.

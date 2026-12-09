@@ -114,7 +114,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
     {restartRow}
   </View>;
 
-  const message = view ? <DailyMessageView theme={theme} compact={compact} narrow={!side} view={view} regenerate={() => void regenerate()} navigation={navigation} onRow={onRow} onSetup={() => deps.openSettings("brief")} catchUp={catchUp} openQueue={compassOn ? deps.openQueue : undefined} /> : null;
+  const message = view ? <DailyMessageView theme={theme} compact={compact} view={view} regenerate={() => void regenerate()} navigation={navigation} onRow={onRow} onSetup={() => deps.openSettings("brief")} catchUp={catchUp} openQueue={compassOn ? deps.openQueue : undefined} /> : null;
   const moving = <MovingSection theme={theme} compact={compact} model={model} view={view} onRow={onRow} />;
 
   const started = !!o && o.state !== "start";
