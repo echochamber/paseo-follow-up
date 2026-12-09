@@ -5150,7 +5150,10 @@ async function firstFrameShots({ shoot, billing, out }) {
 
 /**
  * A client restart (`--only restart`, invariant 213 a-client-restart-never-blanks-follow-up, Paseo 0.16+): Paseo stops
- * and starts Follow-up's client on a plugin reload and, on 0.19's web app, on a popstate navigation. Every Follow-up
+ * and starts Follow-up's client on a plugin reload and, on 0.19.0 to 0.20.2's web app, on a popstate navigation. Paseo
+ * 0.20.3 keeps plugin clients through a popstate (getpaseo/paseo#11916, #12521), so there the popstate trial turns
+ * around: the client must not stop (the last-known record, written only when a client stops, stays cleared) and no
+ * surface may miss a single frame (invariant 213: no stop, no blank frame; the 0.20.3 trial measured 0). Every Follow-up
  * request and subscribe is held on the page's socket from just before the restart, so nothing the worker sends can
  * fill the new client: each surface on screen before (the chat's header button and pill; Home) must be back within
  * one frame of the new client drawing anything, from what the last client kept, and still there while the worker's
@@ -5162,6 +5165,9 @@ async function restartShots({ shoot, cli, out, billing }) {
   // Paseo 0.19 asks before it runs a plugin's client code; the harness answers with the app's own "allow every plugin".
   const TRUST_PLUGINS = () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } };
   const popstate = paseoAtLeast(paseoVersion, 0, 19);
+  // 0.19.0 to 0.20.2 restart the client on a popstate; 0.20.3 keeps it (getpaseo/paseo#11916, #12521).
+  const popstateRestarts = popstate && !paseoAtLeast(paseoVersion, 0, 20, 3);
+  const { LAST_KNOWN_PREFIX } = await tsImport("../shared/last-known.ts", import.meta.url);
   let holding = false; const queued = [];
   const hold = ws => {
     const server = ws.connectToServer();
@@ -5188,8 +5194,12 @@ async function restartShots({ shoot, cli, out, billing }) {
     home: async page => { await openHome(page); await (await homeRow(page, "Billing retries")).waitFor(); },
   };
   const measure = async (page, scene, trigger) => {
+    const expectRestart = trigger !== "popstate" || popstateRestarts;
     await page.waitForTimeout(1500);
     const before = await page.evaluate(`(${SURFACES})()`);
+    // A client writes its last-known record when it stops (client/last-known.ts). Cleared here, a record after the
+    // trigger means the client stopped. Only where no restart is expected: a restart would then have nothing to draw.
+    if (!expectRestart) await page.evaluate(prefix => { for (const k of Object.keys(sessionStorage)) if (k.startsWith(prefix)) sessionStorage.removeItem(k); }, LAST_KNOWN_PREFIX);
     // The surfaces' nodes before: a restart draws new ones (a run where nothing restarted proves nothing).
     await page.evaluate(() => { for (const e of document.querySelectorAll('[aria-label^="Follow-up"], [data-testid="follow-up-home-split"]')) e.__beforeRestart = true; });
     holding = true;
@@ -5202,6 +5212,7 @@ async function restartShots({ shoot, cli, out, billing }) {
     await page.waitForTimeout(WATCH_MS);
     const frames = await page.evaluate(() => { window.__restartStop = true; return window.__restartFrames; });
     const restarted = await page.evaluate(() => [...document.querySelectorAll('[aria-label^="Follow-up"], [data-testid="follow-up-home-split"]')].some(e => !e.__beforeRestart));
+    const stopped = expectRestart ? null : await page.evaluate(prefix => Object.keys(sessionStorage).some(k => k.startsWith(prefix)), LAST_KNOWN_PREFIX);
     // Paseo's own part of a popstate restart (its root remounts, the bundle is evaluated again) draws no Follow-up at
     // all; from the frame the new client draws anything, every surface must be there within MAX_MISSING frames.
     const keys = Object.keys(before).filter(k => before[k]);
@@ -5214,10 +5225,15 @@ async function restartShots({ shoot, cli, out, billing }) {
       if (from !== null) blankMs += frames.at(-1).t - from;
       surfaces[k] = { missingFrames: missing, afterClientDraws: late, blankMs: Math.round(blankMs), atEnd: !!frames.at(-1)?.[k] };
     }
-    const bad = Object.entries(surfaces).filter(([, v]) => v.afterClientDraws > MAX_MISSING || !v.atEnd).map(([k, v]) => `${k} out ${v.afterClientDraws} frames after the client drew (${v.blankMs} ms in all)${v.atEnd ? "" : ", still out"}`);
+    const bad = expectRestart
+      ? Object.entries(surfaces).filter(([, v]) => v.afterClientDraws > MAX_MISSING || !v.atEnd).map(([k, v]) => `${k} out ${v.afterClientDraws} frames after the client drew (${v.blankMs} ms in all)${v.atEnd ? "" : ", still out"}`)
+      // No restart: the client stays, so a surface has no reason to leave the screen at all. Not even one frame:
+      // MAX_MISSING is a restart's allowance, and the 0.20.3 trial measured 0 missing frames on every surface.
+      : Object.entries(surfaces).filter(([, v]) => v.missingFrames > 0 || !v.atEnd).map(([k, v]) => `${k} out ${v.missingFrames} frames (${v.blankMs} ms) with no restart${v.atEnd ? "" : ", still out"}`);
     if (!Object.keys(surfaces).length) bad.push("no Follow-up surface on screen before the restart");
-    if (!restarted) bad.push("nothing restarted");
-    results.push({ scene, trigger, restarted, frames: frames.length, surfaces, ok: !bad.length });
+    if (expectRestart && !restarted) bad.push("nothing restarted");
+    if (stopped) bad.push("Follow-up's client stopped on a popstate, which Paseo 0.20.3 no longer does");
+    results.push({ scene, trigger, expectRestart, restarted, stopped, frames: frames.length, surfaces, ok: !bad.length });
     if (bad.length) throw new Error(`restart ${scene}/${trigger}: ${bad.join("; ")}`);
   };
   const SIZES = [["desktop", { width: 1280, height: 800 }], ["phone", PHONE]];
@@ -5235,7 +5251,7 @@ async function restartShots({ shoot, cli, out, billing }) {
     release();
   }
   await fs.writeFile(join(out, "restart.json"), JSON.stringify(results, null, 2));
-  log(`restart: ${results.map(r => `${r.scene}/${r.trigger} ${Object.entries(r.surfaces).map(([k, v]) => `${k} ${v.missingFrames}f ${v.blankMs}ms`).join(", ")}`).join("; ")}${popstate ? "" : " (Paseo before 0.19: no popstate restart)"}`);
+  log(`restart: ${results.map(r => `${r.scene}/${r.trigger} ${Object.entries(r.surfaces).map(([k, v]) => `${k} ${v.missingFrames}f ${v.blankMs}ms`).join(", ")}`).join("; ")}${!popstate ? " (Paseo before 0.19: no popstate restart)" : popstateRestarts ? "" : " (Paseo 0.20.3+: popstate checked for no restart)"}`);
 }
 
 /**

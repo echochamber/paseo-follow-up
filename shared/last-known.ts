@@ -2,8 +2,8 @@ import type { z } from "zod";
 
 /**
  * a-client-restart-never-blanks-follow-up (invariant 213). Paseo can stop and start a plugin's client at any time: a
- * plugin reload, a reconnect with a new client, and on Paseo 0.19's web app every popstate navigation (browser Back,
- * Workspace Switcher's fallback). The new client used to start with empty stores, so the header button, the pill, the
+ * plugin reload, a reconnect with a new client, and on Paseo 0.19.0 to 0.20.2's web app every popstate navigation
+ * (browser Back, Workspace Switcher's fallback; 0.20.3 keeps the client through those). The new client used to start with empty stores, so the header button, the pill, the
  * sidebar badge, Home and the workspace view vanished or drew empty until the worker's feeds answered (seconds on a
  * busy host). Each store now keeps its last state in sessionStorage when the client stops, and the next client draws
  * from it on its first frame; the feeds' first events then replace it.
