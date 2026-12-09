@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
 import { PrInbox, detailQuery, type PrInboxDeps } from "../server/pr-inbox";
-import { filesForAgent, patchForAgent, patchLines, patchGutter, gutterDigits, fileName, prDetailSchema, FILES_PAGE, PATCH_LINES, AGENT_PATCH_CHARS } from "../shared/pr-inbox";
+import { filesForAgent, patchForAgent, patchLines, patchGutter, gutterDigits, hangingIndent, fileName, prDetailSchema, FILES_PAGE, PATCH_LINES, AGENT_PATCH_CHARS } from "../shared/pr-inbox";
 
 // Invented data only: the pane's changed files and their patches (invariant 331).
 const NOW = Date.parse("2026-03-10T12:00:00Z");
@@ -146,4 +146,15 @@ test("a patch's gutter: old | new on desktop, new with a removed line's old dimm
   assert.deepEqual(one.map(c => c[0].dim), [false, false, true, false, false, false, false], "only the removed line's old number is dimmed");
   assert.equal(gutterDigits(lines, "old"), 2);
   assert.equal(gutterDigits(patchLines("@@ -998,2 +1000,2 @@\n-a\n+b\n c"), "new"), 4, "a gutter is as wide as its biggest number");
+});
+
+test("a wrapped diff line hangs under its own indent, tabs to the next stop", () => {
+  assert.deepEqual(hangingIndent("    return delay;"), { columns: 4, rest: "return delay;" });
+  assert.deepEqual(hangingIndent("plain();"), { columns: 0, rest: "plain();" });
+  assert.deepEqual(hangingIndent("\t\tif (x) {"), { columns: 8, rest: "if (x) {" }, "a tab is four columns");
+  assert.deepEqual(hangingIndent("  \tmixed"), { columns: 4, rest: "mixed" }, "a tab goes to the next stop, not four more");
+  assert.deepEqual(hangingIndent("\tx", 8), { columns: 8, rest: "x" });
+  assert.deepEqual(hangingIndent("      "), { columns: 0, rest: "" }, "a blank line has nothing to hang");
+  assert.deepEqual(hangingIndent(" ".repeat(60) + "deep", 4, 16), { columns: 16, rest: " ".repeat(44) + "deep" },
+    "past the cap the rest keeps its spaces, so nothing of the line is lost");
 });
