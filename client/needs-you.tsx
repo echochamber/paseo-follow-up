@@ -1,8 +1,9 @@
 import { allQuestions } from "../shared/outside-run";
 import { PagedRows } from "./paged-list";
 import { LinkWorkspaceProvider, openLinkQuietly } from "./open-link";
-import { sendButton } from "../shared/send-words";
+import { SendButton } from "./send-control";
 import { FINISH_ASK } from "../shared/status";
+import { sendOutcome } from "../shared/sending";
 import { View, type StyleProp, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
@@ -37,6 +38,7 @@ import { reviewerClick, useHeldNeeds, useReviewerButtons } from "./reviewers-but
 import { mergeScope } from "../shared/merge-click";
 import { prLinksByNumber } from "../shared/presentation";
 import { deliveryStatus } from "../shared/queue";
+import { repoOfKey, refOf } from "../shared/forge";
 export { overviewKey, workspaceKey };
 
 function glyph(item: NeedItem, colors: Colors): { name: string; color: string } {
@@ -79,11 +81,8 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
   const retryTask = useMutation({ mutationFn: (taskKey: string) => control({ workspaceId: w.id, retryTask: taskKey }), onSuccess: () => { toast.show("Queued for the next message"); refresh(); actions.after?.(); }, onError: fail });
   // Say what actually happened to the batch: delivery can be deferred or unconfirmed without an error.
   const deliver = useMutation({ mutationFn: (batchId: string) => send({ workspaceId: w.id, batchId }), onSuccess: (result, batchId) => {
-    const b = result.batches.find(x => x.id === batchId);
-    if (!b || ["sent", "sending", "completed"].includes(b.state)) toast.show("Sent to the main agent", { variant: "success" });
-    else if (b.state === "uncertain") toast.show("Delivery wasn't confirmed. Check the agent before retrying.", { variant: "warning" });
-    else if (b.state === "pending") toast.show("Queued. It goes out when the agent is free.", { variant: "info" });
-    else toast.error(b.result || "The message couldn't be sent.");
+    const o = sendOutcome(result, batchId);
+    if (o.tone === "error") toast.error(o.text); else toast.show(o.text, { variant: o.tone });
     refresh(); actions.after?.();
   }, onError: fail });
   // Retry on a failed answer: the developer checked the chat, so the queue resends it now (shared/queue.ts).
@@ -126,7 +125,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       // The agent said only a person can move it: ask the reviewer again (the PR sheet's reviewers), or hand it back.
       // Only a part of it (one thread waits on the reviewer's call): the developer's first move is to read that part on the PR.
       case "person": if (item.part) return item.pr
-        ? <Button theme={theme} compact={compact} icon="ExternalLink" title={`Open #${item.pr.number}`} accessibilityLabel={`Open #${item.pr.number} to see ${item.detail || item.title}`} accessibilityHint="Opens in your browser" onPress={() => openLinkQuietly(item.pr!.url, { workspaceId: w.id })} />
+        ? <Button theme={theme} compact={compact} icon="ExternalLink" title={`Open ${item.pr.ref}`} accessibilityLabel={`Open ${item.pr.ref} to see ${item.detail || item.title}`} accessibilityHint="Opens in your browser" onPress={() => openLinkQuietly(item.pr!.url, { workspaceId: w.id })} />
         : null;
       return item.review && item.prKey && actions.openPr
         ? <Button theme={theme} compact={compact} icon="UserPlus" title="Ask for re-review" accessibilityLabel={`Ask for a re-review: ${item.title}`} onPress={() => actions.openPr!(item.prKey!, "reviewers")} />
@@ -148,7 +147,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
           {actions.openAgent && <Button theme={theme} compact={compact} kind="ghost" icon="MessageSquare" title="Open agent" accessibilityLabel={`Open the agent's chat to check for your ${item.questionId} answer`} onPress={() => { const q = allQuestions(w).find(x => x.id === item.questionId); actions.openAgent!(q?.askedBy ?? w.mainAgentId); }} />}
         </>;
       case "finish": return <Button theme={theme} compact={compact} kind="primary" icon="Send" title="Ask to finish" accessibilityLabel={`Ask to finish: ${FINISH_ASK}`} accessibilityHint={item.blocker ?? undefined} loading={deliver.isPending} disabled={busy || !!item.blocker} onPress={() => deliver.mutate(item.batchId)} />;
-      case "send": return <Button theme={theme} compact={compact} kind="primary" icon="Send" title={sendButton(item.what)} accessibilityLabel={`Send ${item.what} to ${agentName(w)}`} accessibilityHint={item.blocker ?? undefined} loading={deliver.isPending} disabled={busy || !!item.blocker} onPress={() => deliver.mutate(item.batchId)} />;
+      case "send": return <SendButton w={w} item={item} theme={theme} compact={compact} busy={busy} after={() => { refresh(); actions.after?.(); }} />;
       // One click merges what the button names (a-click-on-merge-merges); the sheet's confirm only when the scope can't be known.
       case "merge": return mergeControl(item.prKey, { theme, compact, fallback: actions.openPr ? () => actions.openPr!(item.prKey, "merge") : undefined }).button;
       // One click asks the people the row names (a-click-on-add-reviewers-asks); the sheet's picker only when nobody is set.
@@ -212,7 +211,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
             {scopeLine && <RichText style={t.meta}>{scopeLine}</RichText>}
             {item.kind === "alert" && item.failed && <Text style={[t.small, { color: c.statusDanger }]}>{item.failed}</Text>}
             {item.kind === "question" && <QuestionState workspace={w} questionId={item.questionId} theme={theme} />}
-            {(item.kind === "reviewers" || item.kind === "merge") && <NoReviewLink repo={item.prKey.split("#")[0]} theme={theme} compact={compact} />}
+            {(item.kind === "reviewers" || item.kind === "merge") && <NoReviewLink repo={repoOfKey(item.prKey)} theme={theme} compact={compact} />}
             {(button || ((item.kind === "send" || item.kind === "finish") && item.blocker)) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 5 }}>
               {button}
               {(item.kind === "send" || item.kind === "finish") && item.blocker && <Text style={[t.small, { flexShrink: 1 }]}>{item.blocker}</Text>}

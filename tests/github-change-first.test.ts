@@ -4,6 +4,7 @@ import { Github, fingerprint } from "../server/github";
 import type { GithubApi } from "../server/github-api";
 import { TICK_MS, POLL_IDLE_MS, RUNNING_FULL_MS, SAFETY_READ_MS, OBSERVATION_FRESH_MS, probeVerdict } from "../shared/poll";
 import { clock, pr } from "./fixtures";
+import { checkedApi } from "./support/checked-graphql";
 
 // Invariant github-reads-scale-with-change: Follow-up's GitHub reads scale with what changed, not with how many PRs it
 // tracks. 2026-11-19 live: 100 open PRs (96 in one repository) cost 4300-6400 GraphQL points an hour re-read in full,
@@ -30,7 +31,7 @@ function fakeGithub(rows: Map<string, Row>) {
     reviewThreads: { pageInfo: { hasNextPage: false }, nodes: (r.threads ?? []).map(t => ({ ...t, comments: { nodes: [{ updatedAt: "2026-01-01T09:00:00Z" }] } })) },
     number, title: `PR ${number}`, url: `https://github.com/${repo}/pull/${number}`,
   });
-  const api: GithubApi = {
+  const api: GithubApi = checkedApi({
     async graphql(repo, query) {
       if (query.includes("r0:repository")) {
         calls.probes++;
@@ -65,7 +66,7 @@ function fakeGithub(rows: Map<string, Row>) {
       return { data: { rateLimit: { cost: prs, remaining: 4000, resetAt: "2099-01-01T00:00:00Z", limit: 5000 }, repository } };
     },
     async rest() { return []; },
-  };
+  });
   return { api, calls };
 }
 function fleet(n: number, repos: number, patch: (i: number) => Row = () => ({})) {

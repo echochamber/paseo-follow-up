@@ -10,6 +10,7 @@ import { statsRecordSchema, TITLE_MAX } from "../shared/pr-stats-records";
 import { FakeStatsGithub } from "./support/fake-stats-github";
 import { rm, trackPersistence } from "./support/store-temp-dir";
 import { clock } from "./fixtures";
+import { checkedApi } from "./support/checked-graphql";
 
 /**
  * Invariant `stats-records-hold-no-text`: PR statistics keep numbers, times, logins, branch names and a title capped at
@@ -31,11 +32,11 @@ test("stats-records-hold-no-text: a stored record has only the schema's fields, 
     const gate = new StatsGate({ budget: () => undefined, noteRateLimit: () => undefined, noteLimited: () => undefined, allowsBackground: () => true, slice: () => 0.1, now: () => now });
     const store = trackPersistence(directory, new StatsStore(directory, { now: () => now, log: () => undefined }));
     // The fake's nodes carry a body the real query never asks for: the parse must not keep it either way.
-    const leaky = { graphql: async (r: string, q: string, v: Record<string, string>) => {
+    const leaky = checkedApi({ graphql: async (r: string, q: string, v: Record<string, string>) => {
       const body = await fake.graphql(r, q, v);
       for (const node of body.data?.repository?.pullRequests?.nodes ?? []) node.body = "Secret body text";
       return body;
-    }, rest: fake.rest.bind(fake) };
+    }, rest: fake.rest.bind(fake) });
     await new StatsSync({ api: leaky, gate, store, now: () => now, log: () => undefined }).run("example/app", { backfillPages: 100 });
     await store.flush();
     const text = await readFile(statsPath(directory, "example/app")!, "utf8");

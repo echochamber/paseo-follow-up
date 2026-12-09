@@ -229,7 +229,7 @@ export function rowMenu(input: RowMenuInput): RowMenuSection[] {
   // 4. Go somewhere.
   add("go", [
     !!(s.agentId || s.workspaceId) && { key: "open_chat", action: "open_chat", label: s.agentId ? "Open chat" : "Open workspace", icon: "PanelRightOpen" },
-    canAsk && { key: "ask_overseer", action: "ask_overseer", label: "Ask the Overseer", icon: "MessagesSquare" },
+    canAsk && { key: "ask_overseer", action: "ask_overseer", label: "Ask the Assistant", icon: "MessagesSquare" },
     // Paseo's own words and pin: it shows in Paseo's sidebar and in Follow-up's Pinned alike.
     !!s.workspaceId && pinnedAt !== undefined && (pinnedAt ? { key: "unpin", action: "unpin", label: "Unpin", icon: "PinOff" } : { key: "pin", action: "pin", label: "Pin to top", icon: "Pin" }),
     // Follow-up's own settings, where the menu stands in for the view's second gear.

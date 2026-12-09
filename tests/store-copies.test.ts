@@ -95,6 +95,7 @@ const EXEMPT: Record<string, string> = {
   "server/wait-jobs.ts": "one Wait job's record, per job",
   "server/write-behind.ts": "the write-behind writer agents.json, pr-workflow.json, reviewers.json and inbox.json save through (no JSON of its own)",
   "server/write-through.ts": "the user-config writer the files above call (no JSON of its own)",
+  "server/atomic-write.ts": "the atomic temp-file writer its callers use (no JSON or store of its own)",
 };
 
 async function writers(): Promise<string[]> {

@@ -4,7 +4,7 @@ import { NEW_NAME } from "../shared/new-name";
 import { Platform, View, type FlatList as NativeFlatList } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, FlatList } from "@getpaseo/plugin/client/ui";
-import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, hiddenChips, lineBasis, LINE_SHOWS, lineFloor, lineFloorCss, markFloorCss, titleMaxCss, titleRoom, lineWidth, rowReserve, titleFloor, prChipSpoken, prLabelText, railChips, railKeeps, runningMark } from "../shared/home";
+import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, boxesWithin, hiddenChips, lineBasis, LINE_SHOWS, lineFloor, lineFloorCss, markFloorCss, titleMaxCss, titleRoom, lineWidth, rowReserve, titleFloor, prChipSpoken, prLabelText, holdsCss, metaChips, railChips, railHolds, railKeeps, runningMark, type RailChip } from "../shared/home";
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow, PriorityLine } from "./home-chrome";
 import { age, wakeLabel, wakeShort } from "../shared/inbox";
@@ -20,7 +20,7 @@ import { ChipLine, heldKey, isHeld, useHeldVersion, type ChipRow } from "./row-c
 import { keepInPlace } from "../shared/keep-in-place";
 import type { RowChip } from "../shared/row-chips";
 import { walkOrder } from "../shared/list-keys";
-import { BACKLOG_KEY, BRIEF_KEY, OVERSEER_KEY, QUIET_PAGE, UPDATES_MORE, backlogLine, backlogTitle, listEntries, type Entry } from "../shared/list-entries";
+import { BACKLOG_KEY, OVERSEER_KEY, QUIET_PAGE, UPDATES_MORE, backlogLine, backlogTitle, listEntries, type Entry } from "../shared/list-entries";
 import { RowMenu, useRowMenuTrigger, type OpenRowMenu, type RowMenuOpen } from "./row-menu";
 import type { RowMenuItem, RowMenuSection } from "../shared/row-menu";
 import { homeGroupOpen, writeHomeGroupOpen } from "../shared/settings-nav";
@@ -38,7 +38,7 @@ import type { PaseoWorkspaceLite } from "../shared/home";
 
 export { BRIEF_KEY, OVERSEER_KEY, archivedRow } from "../shared/list-entries";
 /** The pinned Overseer row: not started yet (a one-time Start), working, asking, idle, or failed to come back. */
-export type OverseerRowState = { state: "start" | "idle" | "running" | "asks" | "error"; line: string;
+export type OverseerRowState = { state: "start" | "idle" | "running" | "asks" | "error"; line: string; dot?: boolean;
   /** A list filter's match in `line`, highlighted like a row's (the sidebar view's "Filter workspaces"). */
   ranges?: Range[] };
 
@@ -51,8 +51,6 @@ export type HomeListProps = {
   touch: boolean;
   selectedKey: string | null;
   onSelect: (key: string) => void;
-  /** The brief row's one-liner. Absent: no brief row (the sidebar view). */
-  briefLine?: string | null;
   /** Content shown under the selected row (an expanded row). */
   renderExpanded?: (s: Workstream) => ReactNode;
   header?: ReactNode;
@@ -63,6 +61,8 @@ export type HomeListProps = {
   afterNeeds?: ReactNode;
   /** Decision Q8's raised Linear issues, drawn first in Needs you when `model.raised` counts any. */
   raised?: ReactNode;
+  /** A suggestion row drawn last in Needs you, counted nowhere (the sources invite). */
+  suggested?: ReactNode;
   /** Phones: the action under the "Nothing followed yet" empty state. */
   emptyAction?: ReactNode;
   /** While searching: one flat ranked list instead of the groups. */
@@ -79,7 +79,7 @@ export type HomeListProps = {
   onResult?: (item: OmniboxItem) => void;
   /** The status strip's filter: only this group, expanded. */
   filter?: HomeGroupId | null;
-  /** The pinned Overseer row under the brief. Absent: the Overseer is off (or this surface has none). */
+  /** The pinned Overseer row (today's message on its line, invariant 323). Absent: the Overseer is off (or this surface has none). */
   overseer?: OverseerRowState | null;
   /** A narrow list (Paseo's sidebar view): the Overseer row stacks like every row there, title then its line. */
   stackOverseer?: boolean;
@@ -104,7 +104,8 @@ export type HomeListProps = {
    * Enter opens (the sidebar view). `scope`: where the keys count (default: this list); `claimBody`: also with
    * nothing focused.
    */
-  keys?: { mode: "select" | "focus"; onOpen: (key: string) => void; onKeys?: () => void; scope?: { current: unknown }; claimBody?: boolean };
+  keys?: { mode: "select" | "focus"; onOpen: (key: string) => void; onKeys?: () => void; scope?: { current: unknown }; claimBody?: boolean;
+    /** The surface's own keys past the walk (Home's P): `useListKeys` `onExtra`. */ onExtra?: Parameters<typeof useListKeys>[0]["onExtra"] };
   /** The selected row's fill. Paseo's sidebar view passes its own selected-item colour (sidebarSelected); Home: surface2. */
   selectedBg?: string;
   /** Needs-you rows' one-click chips (client/row-chips.tsx useRowChipActions). Absent: no chip line. */
@@ -116,7 +117,7 @@ const noMenu: OpenRowMenu = () => undefined;
 /** Where a phone row's text starts: its 14 padding, the 18 glyph, the 10 gap. Older's explainer lines up with it. */
 export const TOUCH_ROW_TEXT = 14 + 18 + 10;
 
-export function HomeList({ model, theme, dense = false, touch, selectedKey, onSelect, briefLine, renderExpanded, header, footer, top, afterNeeds, raised, emptyAction, results, hits = null, activeResult = 0, onResult, filter = null, arranged = null, view = DEFAULT_HOME_VIEW, facts, overseer = null, stackOverseer = false, asking = false, menu, onSendNow, keys, selectedBg, overseerInResults = false, overseerActive = false, activeBg, onChip }: HomeListProps) {
+export function HomeList({ model, theme, dense = false, touch, selectedKey, onSelect, renderExpanded, header, footer, top, afterNeeds, raised, suggested, emptyAction, results, hits = null, activeResult = 0, onResult, filter = null, arranged = null, view = DEFAULT_HOME_VIEW, facts, overseer = null, stackOverseer = false, asking = false, menu, onSendNow, keys, selectedBg, overseerInResults = false, overseerActive = false, activeBg, onChip }: HomeListProps) {
   const c = theme.colors;
   const onOpen = useRowOpen(keys?.onOpen);
   const [openMenu, setOpenMenu] = useState<RowMenuOpen | null>(null);
@@ -136,9 +137,9 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
   const toggle = useCallback((key: string) => { if (key === "needs") setNeedsClosed(v => !v); else writeHomeGroupOpen(key, !homeGroupOpen(key)); }, []);
   const toggleProject = useCallback((p: string) => setOpenProjects(s => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n; }), []);
 
-  const entries = useMemo(() => listEntries({ model, closed, openProjects, pages, briefLine, results, hits, filter, overseer: !!overseer, touch, afterNeeds: !!afterNeeds, arranged, overseerInResults }),
+  const entries = useMemo(() => listEntries({ model, closed, openProjects, pages, results, hits, filter, overseer: !!overseer, touch, afterNeeds: !!afterNeeds, suggested: !!suggested, arranged, overseerInResults }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [model, closed, openProjects, pages, briefLine, results, hits, filter, !!overseer, touch, !!afterNeeds, arranged, overseerInResults]);
+    [model, closed, openProjects, pages, results, hits, filter, !!overseer, touch, !!afterNeeds, !!suggested, arranged, overseerInResults]);
   // a-clicked-row-holds-its-place (#397): a row whose chip just sent stays where it was, showing "Sent", until its
   // line clears, even when the send takes it out of Needs you; rows nobody touched come and go as usual.
   const heldV = useHeldVersion();
@@ -179,6 +180,7 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
       </View>;
       case "slot": return <View style={{ paddingVertical: 10 }}>{afterNeeds}</View>;
       case "raised": return <>{raised}</>;
+      case "suggested": return <>{suggested}</>;
       case "hold": return <HoldLine theme={theme} text={item.text} dense={dense} touch={touch} />;
       // The list's own Row (search-row-is-the-list-row); the keyboard-active result wears the selected style.
       // A live result carries its row's Display details too (title source, PR, branch, project), so a narrow list (the
@@ -190,7 +192,6 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
         return <Row s={item.s} sig={item.s.sig} hit={item.hit} theme={theme} dense={dense} touch={touch} selected={open || (!(touch && selectedBg) && item.index === activeResult)} menuOpen={menuKey === item.s.key}
         onSelect={pickResult} onOpen={onOpen} onMenu={item.archived ? noMenu : onMenu} selectedBg={open ? selectedBg : activeBg} detail={detail} detailSig={detail?.sig} onChip={onChip} />; }
       case "ask": return <AskRow ask={item.ask} theme={theme} active={item.index === activeResult} dense={dense} touch={touch} sending={!!asking} onPress={() => onResult?.({ provider: "overseer", key: ASK_KEY, ask: item.ask })} />;
-      case "brief": return <BriefRow theme={theme} line={briefLine ?? ""} selected={!touch && (selectedKey === null || selectedKey === BRIEF_KEY)} touch={touch} onSelect={onSelect} />;
       case "overseer": return overseer ? <OverseerRow theme={theme} o={overseer} pinned={!!item.pinned} selected={selectedKey === OVERSEER_KEY || (overseerActive && !touch)} touch={touch} stacked={stackOverseer} onSelect={onSelect} selectedBg={selectedKey === OVERSEER_KEY ? selectedBg : activeBg} /> : null;
       case "header": {
         const head = <GroupHeader theme={theme} title={item.title} count={item.count} open={item.open} tone={item.group === "needs" && item.count ? c.statusWarning : undefined} dense={dense} touch={touch} folds={item.group === "older" || item.group === "quiet"} onPress={() => toggle(item.group)} />;
@@ -237,21 +238,20 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
         </View>;
       }
     }
-  }, [theme, c, dense, touch, selectedKey, onSelect, briefLine, renderExpanded, toggle, toggleProject, activeResult, onResult, pickResult, model, overseer?.state, overseer?.line, overseer?.ranges, stackOverseer, asking, afterNeeds, raised, emptyAction, onMenu, menuKey, onSendNow, selectedBg, onOpen, view, facts, overseerActive, activeBg, onChip]);
+  }, [theme, c, dense, touch, selectedKey, onSelect, renderExpanded, toggle, toggleProject, activeResult, onResult, pickResult, model, overseer?.state, overseer?.line, overseer?.dot, overseer?.ranges, stackOverseer, asking, afterNeeds, raised, suggested, emptyAction, onMenu, menuKey, onSendNow, selectedBg, onOpen, view, facts, overseerActive, activeBg, onChip]);
 
   const listRef = useRef<NativeFlatList<Entry>>(null);
   const rootRef = useRef<View>(null);
-  // The keyboard walk: the rows as drawn, the brief and the Overseer first (they're rows too). A search walks its
+  // The keyboard walk: the rows as drawn, the Overseer first (they're rows too). A search walks its
   // results through the omnibox instead.
   const order = useMemo(() => results ? [] : walkOrder(data), [data, results]);
   useListKeys({
     // On while a search shows its results too: the walk has no rows then (walkOrder), but Enter with nothing focused
     // still opens the selection the search picked.
     enabled: !!keys && !touch, order, mode: keys?.mode ?? "focus",
-    // Home draws the brief as selected while nothing is.
-    selectedKey: selectedKey ?? (order[0] === BRIEF_KEY ? BRIEF_KEY : null),
+    selectedKey,
     scope: () => (keys?.scope?.current ?? rootRef.current) as { contains(n: unknown): boolean; checkVisibility?(): boolean } | null,
-    claimBody: keys?.claimBody, onSelect, onOpen: key => keys?.onOpen(key), onKeys: keys?.onKeys ? () => keys.onKeys?.() : undefined,
+    claimBody: keys?.claimBody, onSelect, onOpen: key => keys?.onOpen(key), onKeys: keys?.onKeys ? () => keys.onKeys?.() : undefined, onExtra: keys?.onExtra ? (e, x) => keys.onExtra?.(e, x) ?? false : undefined,
     reveal: key => { const index = data.findIndex(e => e.key === key); if (index >= 0) listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false }); },
   });
   // Keep the keyboard-active result in view.
@@ -269,29 +269,18 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
   return <View ref={rootRef} style={{ flex: 1, minHeight: 0 }}>{top}{list}{overlay}</View>;
 }
 
-function GroupHeader({ theme, title, count, open, tone, dense, touch, folds = false, onPress }: { theme: Theme; title: string; count: number; open: boolean; tone?: string; dense: boolean; touch: boolean; folds?: boolean; onPress: () => void }) {
+function GroupHeader({ theme, title, count, open, tone, dense, touch, folds = false, onPress }: { theme: Theme; title: string; count: number | null; open: boolean; tone?: string; dense: boolean; touch: boolean; folds?: boolean; onPress: () => void }) {
   const c = theme.colors;
-  return <Pressable accessibilityRole="button" aria-expanded={open} accessibilityState={{ expanded: open }} accessibilityLabel={`${title}, ${count}. ${open ? "Collapse" : "Expand"}`} onPress={onPress}
+  return <Pressable accessibilityRole="button" aria-expanded={open} accessibilityState={{ expanded: open }} accessibilityLabel={`${title}${count === null ? "" : `, ${count}`}. ${open ? "Collapse" : "Expand"}`} onPress={onPress}
     style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: touch ? 44 : dense ? 28 : 34, paddingHorizontal: touch ? 16 : dense ? 8 : 16, paddingTop: touch ? 8 : dense ? 4 : 8 }}>
     {/* one-group-head-case (P3-20): the sidebar view's heads speak Home's small caps (no chevron while open there);
         phones keep sentence case at 13, the phone's own type scale. */}
     {dense && !touch && !open && <Icon name="ChevronRight" size={12} color={c.foregroundMuted} />}
     {touch && dense && <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} />}
     <Text accessibilityRole="header" style={touch ? { color: tone ?? c.foregroundMuted, fontSize: 13, lineHeight: 18, fontWeight: "600" } : { color: tone ?? c.foregroundMuted, fontSize: 11, lineHeight: 14, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase" }}>{touch ? title.charAt(0) + title.slice(1).toLowerCase() : title}</Text>
-    <Text style={{ color: tone ?? c.foregroundMuted, fontSize: touch ? 13 : 11, lineHeight: touch ? 18 : 14, fontVariant: ["tabular-nums"] }}>{count}</Text>
+    {count !== null && <Text style={{ color: tone ?? c.foregroundMuted, fontSize: touch ? 13 : 11, lineHeight: touch ? 18 : 14, fontVariant: ["tabular-nums"] }}>{count}</Text>}
     {/* A group that starts folded keeps its fold control when open, so it can be folded again. */}
     {!dense && (!open || folds) && <Icon name={open ? "ChevronDown" : "ChevronRight"} size={12} color={c.foregroundMuted} />}
-  </Pressable>;
-}
-
-function BriefRow({ theme, line, selected, touch, onSelect }: { theme: Theme; line: string; selected: boolean; touch: boolean; onSelect: (key: string) => void }) {
-  const c = theme.colors;
-  return <Pressable nativeID={rowDomId(BRIEF_KEY)} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Morning brief. ${line}`} onPress={() => onSelect(BRIEF_KEY)}
-    style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: "center", gap: 10, minHeight: touch ? 52 : 40, paddingHorizontal: 16, backgroundColor: selected ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
-    <Icon name="Sun" size={touch ? 16 : 15} color={c.foregroundMuted} />
-    <Text style={{ color: c.foreground, fontSize: touch ? 14 : 13, fontWeight: "600" }}>Morning brief</Text>
-    <Text numberOfLines={1} style={{ flex: 1, color: c.foregroundMuted, fontSize: touch ? 13 : 12 }}>{line}</Text>
-    {touch && <Icon name="ChevronRight" size={16} color={c.foregroundMuted} />}
   </Pressable>;
 }
 
@@ -304,15 +293,20 @@ function BlockingBar({ color, inset }: { color: string; inset: number }) {
   return <View testID="follow-up-row-blocking" pointerEvents="none" style={{ position: "absolute", left: -2, top: inset, bottom: inset, width: 2, borderRadius: 1, backgroundColor: color }} />;
 }
 
+/** Today's message is unread (invariant 323): ink, never the accent (green means running or finished) or amber (needs you). */
+function DayDot({ color }: { color: string }) {
+  return <View testID="follow-up-day-dot" accessibilityElementsHidden importantForAccessibility="no" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color, flexShrink: 0 }} />;
+}
+
 function OverseerRow({ theme, o, selected, touch, stacked = false, pinned = false, onSelect, selectedBg }: { theme: Theme; o: OverseerRowState; selected: boolean; touch: boolean; stacked?: boolean; pinned?: boolean; onSelect: (key: string) => void; selectedBg?: string }) {
   const c = theme.colors;
   const tone = o.state === "asks" ? c.statusWarning : o.state === "error" ? c.statusDanger : o.state === "running" ? runningColor(c) : c.foregroundMuted;
-  const icon = o.state === "running" ? <Spinner color={tone} size={13} label="Overseer working" /> : <Icon name="MessagesSquare" size={touch ? 16 : 15} color={o.state === "idle" || o.state === "start" ? c.foregroundMuted : tone} />;
+  const icon = o.state === "running" ? <Spinner color={tone} size={13} label="Assistant working" /> : <Icon name="MessagesSquare" size={touch ? 16 : 15} color={o.state === "idle" || o.state === "start" ? c.foregroundMuted : tone} />;
   const lineColor = o.state === "asks" || o.state === "error" ? tone : c.foregroundMuted;
   // One line on wide Home and phones; stacked (the sidebar view), the whole line, wrapping to two. The words are the
   // state's own (overseerRowState), never a per-surface variant.
   const line = marks(o.line, o.ranges, c);
-  return <Pressable nativeID={rowDomId(OVERSEER_KEY)} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Overseer. ${o.line}`} onPress={() => onSelect(OVERSEER_KEY)}
+  return <Pressable nativeID={rowDomId(OVERSEER_KEY)} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Assistant. ${o.dot ? "Unread today. " : ""}${o.line}`} onPress={() => onSelect(OVERSEER_KEY)}
     style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: stacked ? "flex-start" : "center", gap: stacked && !touch ? 8 : 10, minHeight: touch ? 52 : 40, paddingLeft: stacked && !touch ? 8 : 14, paddingRight: stacked && !touch ? 8 : 16, paddingVertical: stacked ? (touch ? 12 : 6) : 0,
       // In Pinned it is the section's first row, so no rule splits it from the pinned workspaces under it.
       borderBottomWidth: pinned ? 0 : 1, borderBottomColor: c.border,
@@ -323,11 +317,12 @@ function OverseerRow({ theme, o, selected, touch, stacked = false, pinned = fals
     {stacked ? <View style={{ width: touch ? 18 : 16, alignItems: "center", paddingTop: 2 }}>{icon}</View> : icon}
     {stacked
       ? <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ color: c.foreground, fontSize: touch ? 14 : 13, fontWeight: "600" }}>Overseer</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={{ color: c.foreground, fontSize: touch ? 14 : 13, fontWeight: "600" }}>Assistant</Text>{o.dot && <DayDot color={c.foreground} />}</View>
           <Text numberOfLines={2} style={{ color: lineColor, fontSize: touch ? 13 : 12, lineHeight: touch ? 18 : 16 }}>{line}</Text>
         </View>
       : <>
-          <Text style={{ color: c.foreground, fontSize: touch ? 14 : 13, fontWeight: "600" }}>Overseer</Text>
+          <Text style={{ color: c.foreground, fontSize: touch ? 14 : 13, fontWeight: "600" }}>Assistant</Text>
+          {o.dot && <DayDot color={c.foreground} />}
           <Text numberOfLines={1} style={{ flex: 1, color: lineColor, fontSize: touch ? 13 : 12 }}>{line}</Text>
           {touch && <Icon name="ChevronRight" size={16} color={c.foregroundMuted} />}
         </>}
@@ -415,21 +410,36 @@ const RowTime = memo(function RowTime({ s, c, size, top = 0 }: { s: Workstream; 
  */
 /** The rail's least width once it says "+N": the gap and the count whole, so it never runs onto the time. */
 const morePx = (n: number): number => 6 + 8 * (1 + String(n).length) + 2;
-const ChipRail = memo(function ChipRail({ s, c, dim = false }: { s: Workstream; c: Colors; /** An Older row: chips at 60 %, like its glyph. */ dim?: boolean }) {
+const ChipRail = memo(function ChipRail({ s, c, dim = false, reserve = 0 }: { s: Workstream; c: Colors; /** An Older row: chips at 60 %, like its glyph. */ dim?: boolean; /** The row's reserve beside the rail (`rowReserve`, no hold): the hold never takes it. */ reserve?: number }) {
   chipRails++;
   const chips = railChips(s);
   // Laid-out sizes live in refs: a rail re-renders only when the set of chips it hides changes (invariant 200's cost).
   const width = useRef<number | null>(null);
   const boxes = useRef<({ x: number; y: number; width: number } | null)[]>([]);
   const [hiddenKey, setHiddenKey] = useState("");
-  const refit = useCallback(() => setHiddenKey([...hiddenChips(chips.map((_, i) => boxes.current[i] ?? null), width.current)].join(",")), [chips.length]);
+  // On the web, refit reads where the chips are now (boxesWithin): a chip's onLayout fires only on a size change, so its
+  // x goes stale when the rail widens and it would stay in "+N" beside free room.
+  const wrapEl = useRef<unknown>(null);
+  const chipEls = useRef<unknown[]>([]);
+  const refit = useCallback(() => {
+    const rect = (el: unknown) => (el as { getBoundingClientRect?: () => { left: number; top: number; width: number } } | null)?.getBoundingClientRect?.() ?? null;
+    const wrap = Platform.OS === "web" ? rect(wrapEl.current) : null;
+    const live = wrap ? boxesWithin(wrap, chips.map((_, i) => rect(chipEls.current[i]))) : null;
+    setHiddenKey([...hiddenChips(chips.map((_, i) => live?.[i] ?? boxes.current[i] ?? null), wrap ? wrap.width : width.current)].join(","));
+  }, [chips.length]);
   const box = useCallback((i: number, b: { x: number; y: number; width: number }) => { boxes.current[i] = { x: b.x, y: b.y, width: b.width }; refit(); }, [refit]);
   if (chips.length === 0) return null;
   const hidden = new Set(hiddenKey ? hiddenKey.split(",").map(Number) : []);
+  // a-red-chip-never-folds (invariant 344): the rail never yields below its red chips, whole; the line gives way first.
+  // On the web the hold caps at the room the row leaves (holdsCss): the time outranks it, and a row too narrow folds.
+  const holds = railHolds(s);
+  const more = hidden.size > 0 ? morePx(hidden.size) : 0;
+  const held = holds && Platform.OS === "web" ? holdsCss(holds, reserve) : holds;
+  const least = (holds && Platform.OS === "web" ? (more ? `max(${more}px, ${held} + ${6 + more}px)` : held) : holds + (more ? (holds ? 6 : 0) + more : 0)) as unknown as number;
   // the-rail-starts-at-its-first-chip: its basis is its first chip, whole; spare room goes to the line first.
-  return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 10000, flexBasis: railKeeps(s), minWidth: hidden.size > 0 ? morePx(hidden.size) : 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", columnGap: 6 }}>
-    <View onLayout={e => { width.current = e.nativeEvent.layout.width; refit(); }} style={{ flexShrink: 1, minWidth: 0, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
-      {chips.map((ch, i) => <View key={ch.kind === "badge" ? ch.badge.text : "pr"} testID={hidden.has(i) ? "follow-up-row-chip-hidden" : undefined} onLayout={e => box(i, e.nativeEvent.layout)}
+  return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 10000, flexBasis: railKeeps(s), minWidth: least, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", columnGap: 6 }}>
+    <View ref={wrapEl as never} onLayout={e => { width.current = e.nativeEvent.layout.width; refit(); }} style={{ flexShrink: 1, minWidth: (held && Platform.OS === "web" ? `min(${holds}px, 100%)` : held) as unknown as number, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
+      {chips.map((ch, i) => <View key={ch.kind === "badge" ? ch.badge.text : "pr"} ref={(el: unknown) => { chipEls.current[i] = el; }} testID={hidden.has(i) ? "follow-up-row-chip-hidden" : undefined} onLayout={e => box(i, e.nativeEvent.layout)}
         style={{ opacity: hidden.has(i) ? 0 : 1 }} aria-hidden={hidden.has(i) || undefined}>
         {ch.kind === "badge" ? <BadgeView b={ch.badge} c={c} /> : <PrChipView s={s} c={c} />}
       </View>)}
@@ -538,7 +548,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
   // Phones: "Working" under every row of a "Working 9" group says nothing the header didn't; one line per row instead.
   const generic = touch && !s.word && !s.lead && s.line === "Working";
   // The reason line: AI priority's, else the workspace's first live Compass note (a live note is a reason).
-  const why = s.priority?.reason ? { reason: s.priority.reason, source: s.priority.source } : s.compass ? { reason: s.compass, source: { kind: "compass" as const, label: "Compass" } } : null;
+  const why = s.priority?.reason ? { reason: s.priority.reason, source: s.priority.source } : s.compass ? { reason: s.compass, source: { kind: "compass" as const, label: "Sources" } } : null;
   // Send now: outlined (filled is only for what waits on the developer), and only where the server would take it.
   const sendNow = s.sendNow && onSendNow && !dense ? <SendNowButton s={s} theme={theme} touch={touch} onSendNow={onSendNow} /> : null;
   // A Later row says when it comes back on screen; the label also keeps how long it has waited.
@@ -568,8 +578,9 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
         {s.word && leads(s.group) ? <Text style={{ color, fontWeight: "600" }}>{s.word}</Text> : null}{s.word && leads(s.group) && s.line ? " · " : ""}{line}
       </Text></Marked>}
       {!!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={12} lines={2} />}
-      {detail ? detail.meta && <MetaLine s={s} d={detail} c={c} touch dim={older} />
-        : !!s.pr && <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17, fontVariant: ["tabular-nums"], ...(older ? { opacity: 0.6 } : {}) }}><PrSummaryText s={s} c={c} /></Text>}
+      {/* a-phone-row-says-what-the-desktop-row-says (invariant 342): the rail's own chips, badges and the PR, as text. A
+          compact sidebar row (dense and touch) keeps the PR alone, like the sidebar's rows everywhere. */}
+      {(() => { const meta = metaChips(rail, dense ? "dense" : "touch"); return (detail?.meta || meta.length > 0) && <MetaLine d={detail} chips={meta} c={c} touch dim={older} />; })()}
       {sendNow && <View style={{ flexDirection: "row", marginTop: 6 }}>{sendNow}</View>}
       {chips && <ChipLine s={s} theme={theme} layout="touch" onChip={onChip!} anchor={anchor} top={8} above={20 + (via || ((!!s.word || !!s.line || !!s.lead) && !generic) ? 20 : 0)} />}
     </View> : dense ? <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
@@ -584,7 +595,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       </Text></Marked>}
       {/* Three lines at most, like Paseo's rows plus Follow-up's line: the reason line stays on Home and in the workspace view. */}
       {!detail && !!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={11} lines={2} />}
-      {detail?.meta && <MetaLine s={s} d={detail} c={c} touch={false} dim={older} />}
+      {detail?.meta && <MetaLine d={detail} chips={metaChips(rail, "dense")} c={c} touch={false} dim={older} />}
       {chips && <ChipLine s={s} theme={theme} layout="dense" onChip={onChip!} anchor={anchor} top={4} above={18 + (via || s.word || s.line || s.lead ? 17 : 0)} hover={!touch} />}
     </View> : <View style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: why ? 4 : 0, ...(chips ? { paddingTop: 6, paddingBottom: 5 } : {}) }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       {/* The title keeps its width (up to 55 %) and the chips yield; beside Send now, which can't, it shrinks. It also
@@ -592,7 +603,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
           title never flex-shrinks (beside Send now it does): its max-width is the room the rest of the row leaves
           (titleMaxCss), since any shrink factor loses it a pixel and an ellipsis. The line (100000) gives way before the
           rail (10000), and the running mark keeps its whole width until the row lacks room (markFloorCss). */}
-      <Text numberOfLines={1} style={{ flexShrink: sendNow ? 1 : 0, minWidth: titleFloor(titleText), maxWidth: Platform.OS === "web" ? titleMaxCss(titleText, titleRoom({ word: !via && leads(s.group) ? s.word : null, line: lineText(s, hit), mark: runningMark(s), rail: railChips(rail).length > 0, sendNow: !!sendNow, read: !!readChip })) as unknown as number : "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
+      <Text numberOfLines={1} style={{ flexShrink: sendNow ? 1 : 0, minWidth: titleFloor(titleText), maxWidth: Platform.OS === "web" ? titleMaxCss(titleText, titleRoom({ word: !via && leads(s.group) ? s.word : null, line: lineText(s, hit), mark: runningMark(s), rail: railChips(rail).length > 0, holds: railHolds(rail), sendNow: !!sendNow, read: !!readChip })) as unknown as number : "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
       {/* A Needs-you row's word (Permission, Question…) is why it's there: it keeps its place, the chips yield first. */}
       {!via && s.word && leads(s.group) ? <Text numberOfLines={1} style={{ flexShrink: 0, color, fontSize: 12 }}>{s.word}</Text> : null}
       {/* -10 takes back the row gap and the separator opens with a no-break space (a leading plain space is trimmed), so
@@ -604,15 +615,15 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
           beside blank line; spare room goes to the line first (flexGrow 1000). */}
       {/* Squeezed below LINE_SHOWS, the line shows nothing rather than a lone "·" or "· …": its words sit after a
           zero-width spacer in a one-line-high wrapping box, so they wrap onto the hidden second line instead. */}
-      <View testID="follow-up-row-line" style={{ flexGrow: 1000, flexShrink: 100000, flexBasis: lineBasis(lineText(s, hit)), maxWidth: lineWidth(lineText(s, hit)), minWidth: Platform.OS === "web" ? lineFloorCss(lineText(s, hit), rowReserve({ title: titleText, word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, sendNow: !!sendNow, read: !!readChip })) as unknown as number : lineFloor(lineText(s, hit)), marginLeft: !via && s.word && leads(s.group) ? -10 : 0,
+      <View testID="follow-up-row-line" style={{ flexGrow: 1000, flexShrink: 100000, flexBasis: lineBasis(lineText(s, hit)), maxWidth: lineWidth(lineText(s, hit)), minWidth: Platform.OS === "web" ? lineFloorCss(lineText(s, hit), rowReserve({ title: titleText, word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, holds: railHolds(rail), sendNow: !!sendNow, read: !!readChip })) as unknown as number : lineFloor(lineText(s, hit)), marginLeft: !via && s.word && leads(s.group) ? -10 : 0,
         flexDirection: "row", flexWrap: "wrap", alignContent: "flex-start", height: 16, overflow: "hidden" }}>
         <View style={{ width: 0, height: 16 }} />
         <Text ref={lineRef as never} numberOfLines={1} style={{ flexGrow: 1, flexShrink: 1, flexBasis: LINE_SHOWS, minWidth: LINE_SHOWS, lineHeight: 16, color: c.foregroundMuted, fontSize: 12 }}>
           {via ?? <>{s.word && leads(s.group) && s.line ? "\u00a0· " : ""}{line}</>}
         </Text>
       </View>
-      {!via && <RunningMark s={s} c={c} size={12} lineHeight={16} tight reserve={rowReserve({ title: titleText, word: leads(s.group) ? s.word : null, mark: null, rail: railChips(rail).length > 0, sendNow: !!sendNow, read: !!readChip })} />}
-      <ChipRail s={rail} c={c} dim={older} />
+      {!via && <RunningMark s={s} c={c} size={12} lineHeight={16} tight reserve={rowReserve({ title: titleText, word: leads(s.group) ? s.word : null, mark: null, rail: railChips(rail).length > 0, holds: railHolds(rail), sendNow: !!sendNow, read: !!readChip })} />}
+      <ChipRail s={rail} c={c} dim={older} reserve={rowReserve({ title: titleText, word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: true, sendNow: !!sendNow, read: !!readChip })} />
       {sendNow}
       {readChip && <ReadPill c={c} label={`Mark read: ${titleText}`} onPress={() => onChip!(s, readChip)} />}
     </View>{!!why && <View style={{ paddingRight: 40 }}><PriorityLine reason={why.reason} source={why.source} c={c} /></View>}
@@ -648,20 +659,25 @@ function RunningMark({ s, c, size, lineHeight, tight = false, reserve = 0 }: { s
 }
 
 /**
- * Paseo's detail line under a row: branch, project, the PR with its checks, labels (as Display › Show leaves them),
+ * Paseo's detail line under a row: branch, project, the row's chips (`metaChips`: on phones the rail's badges and the
+ * PR with its checks, in the rail's order; in the sidebar view the PR alone), labels (as Display › Show leaves them),
  * the same order and marks as a Paseo sidebar row's, so the two read alike.
  */
-function MetaLine({ s, d, c, touch, dim }: { s: Workstream; d: RowDetail; c: Colors; touch: boolean; dim: boolean }) {
+function MetaLine({ d: given, chips, c, touch, dim }: { d: RowDetail | undefined; chips: readonly RailChip[]; c: Colors; touch: boolean; dim: boolean }) {
   const size = touch ? 12 : 11, glyph = touch ? 12 : 11;
-  const checks = s.pr?.checks;
+  const d = given ?? { branch: null, project: null, labels: [] };
   const parts: ReactNode[] = [];
   if (d.branch) parts.push(<View key="b" style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1, minWidth: 0 }}><Icon name="GitBranch" size={glyph} color={c.foregroundMuted} /><Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: size }}>{d.branch}</Text></View>);
   if (d.project) parts.push(<View key="p" style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1, minWidth: 0 }}><Icon name="Folder" size={glyph} color={c.foregroundMuted} /><Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: size }}>{d.project}</Text></View>);
-  if (d.pr && s.pr) parts.push(<View key="r" style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>
-    <Icon name="GitPullRequest" size={glyph} color={toneColor(c, s.pr.tone)} />
-    <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: size, fontVariant: ["tabular-nums"] }}>{prLabelText(s.pr.label)}</Text>
-    {checks && <Text numberOfLines={1} style={{ color: checks.tone === "muted" ? c.foregroundMuted : badgeColor({ text: "", tone: checks.tone }, c), fontSize: size }}>{checks.text}</Text>}
-  </View>);
+  for (const ch of chips) {
+    if (ch.kind === "badge") { parts.push(<Text key={`c:${ch.badge.text}`} numberOfLines={1} style={{ flexShrink: 0, color: readable(badgeColor(ch.badge, c), c), fontSize: size, fontWeight: "500" }}>{ch.badge.text}</Text>); continue; }
+    const checks = ch.pr.checks;
+    parts.push(<View key="r" style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>
+      <Icon name="GitPullRequest" size={glyph} color={toneColor(c, ch.pr.tone)} />
+      <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: size, fontVariant: ["tabular-nums"] }}>{prLabelText(ch.pr.label)}</Text>
+      {checks && <Text numberOfLines={1} style={{ color: checks.tone === "muted" ? c.foregroundMuted : badgeColor({ text: "", tone: checks.tone }, c), fontSize: size }}>{checks.text}</Text>}
+    </View>);
+  }
   for (const l of d.labels) parts.push(<View key={`l:${l}`} style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0 }}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.foregroundMuted }} /><Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: size }}>{l}</Text></View>);
   return <View testID="follow-up-row-detail" style={{ flexDirection: "row", alignItems: "center", gap: 8, overflow: "hidden", marginTop: touch ? 2 : 1, ...(dim ? { opacity: 0.6 } : {}) }}>{parts}</View>;
 }

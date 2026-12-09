@@ -458,7 +458,7 @@ const cases = {
     const M = { title: "Stuck forward" };
     if (rendersOnly === "message") {
       const w = await workspace(M.title);
-      const o = await workspace("Overseer stand-in", { track: false });
+      const o = await workspace("Assistant stand-in", { track: false });
       await seedOverseer(o.agentId, o.workspaceId);
       await proxy.refuse();
       await forward(o.agentId, w.agentId, "Please rerun the export with the new filter.");
@@ -741,7 +741,7 @@ const cases = {
     const w = await workspace("Timing repairs");
     await rpc("follow.control", { workspaceId: w.workspaceId, enable_auto_sends: false });
     const { batchId } = await pendingRepair(w);
-    const o = await workspace("Overseer stand-in", { track: false });
+    const o = await workspace("Assistant stand-in", { track: false });
     await seedOverseer(o.agentId, o.workspaceId);
     // Two forwards that never left (Paseo unreachable): Retry and Cancel act on them while Paseo is slow.
     await proxy.refuse();
@@ -758,7 +758,7 @@ const cases = {
     await time("send (manual Send of a repair batch)", "follow.send", { workspaceId: w.workspaceId, batchId });
     await time("queue-action retry", "follow.queue-action", { itemId: queued[0] ?? "message:none", action: "retry" });
     await time("queue-action cancel", "follow.queue-action", { itemId: queued[1] ?? "message:none", action: "cancel" });
-    await time("Overseer forward (send_to_agent)", "follow.overseer-act", { agentId: o.agentId, tool: "send_to_agent", args: { agentId: w.agentId, text: "One more: the totals row." } });
+    await time("Assistant forward (send_to_agent)", "follow.overseer-act", { agentId: o.agentId, tool: "send_to_agent", args: { agentId: w.agentId, text: "One more: the totals row." } });
     await time("report handed to an agent (report-issue-send)", "follow.report-issue-send", { kind: "bug", text: "The export drops the totals row on the last page.", agentId: w.agentId });
     r.rows = rows; report.timing = [...(report.timing ?? []), ...rows];
     if (!baseline) for (const row of rows) check(`timing: ${row.action} replies within ${REPLY_BUDGET_MS} ms while Paseo is slow`, row.ok && row.ms < REPLY_BUDGET_MS, { ms: row.ms, error: row.error });
@@ -776,7 +776,7 @@ const cases = {
   async "forward-stuck"() {
     const r = report.cases["forward-stuck"] = { timeScale: STUCK_TIME_SCALE };
     const w = await workspace("Stuck forward");
-    const o = await workspace("Overseer stand-in", { track: false });
+    const o = await workspace("Assistant stand-in", { track: false });
     await seedOverseer(o.agentId, o.workspaceId);
     const title = `A message to ${"Stuck forward main"} didn't go out`;
     // Never left: Paseo unreachable past MESSAGE_STUCK_MS (scaled).

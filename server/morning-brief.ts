@@ -1,12 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { JsonFileStore } from "./json-file-store";
 import { liveRun, sourceDirectory, type SourceDirectory } from "./source-tools";
 import { clockFor, type BriefSettings, type Clock } from "../shared/linear-queue";
 import {
-  applyPlanChange, applyQueueChange, canonicalArtifactUrl, effectivePlan, emptyMorningBrief, importFromRegistry, morningBriefFileSchema, moveToCompass, planSources,
+  applyPlanChange, applyQueueChange, canonicalArtifactUrl, effectivePlan, emptyMorningBrief, morningBriefFileSchema, moveToCompass, planSources,
   parseChatRefs, recordFound, type BriefSettingsView, type FoundPlan, type PlanPreview, type MorningBriefFile, type PlanChange, type PlanRead, type PlanView, type QueueChange,
 } from "../shared/morning-brief";
 
@@ -16,7 +14,7 @@ function readError(error: unknown, what = "The chat search"): string {
   if (e?.killed || e?.signal === "SIGTERM") return `${what} didn't answer in time.`;
   const message = typeof e?.message === "string" ? e.message.split("\n")[0] : String(error);
   if (!/^Command failed/i.test(message)) return message.slice(0, 200);
-  return what === "The chat search" ? "mcpproxy couldn't run the chat search." : `${what} couldn't be read.`;
+  return what === "The chat search" ? "The chat search couldn't run." : `${what} couldn't be read.`;
 }
 
 export class MorningBriefStore extends JsonFileStore<MorningBriefFile> {
@@ -25,14 +23,11 @@ export class MorningBriefStore extends JsonFileStore<MorningBriefFile> {
   }
 }
 
-/** Where the morning-brief skill keeps its registry: read once, at run time, on this host only. */
-export const SKILL_REGISTRY = join(homedir(), ".codex/skills/morning-brief/references/sources.json");
-
 type Run = (command: string, args: string[], timeoutMs: number) => Promise<string>;
 const runFile: Run = liveRun;
 
 /**
- * The chat search the one-time move resolves names with (and `brief_chat_search`, an alias of compass_find): read-only `mcpproxy call tool-read` calls, 20 s each, to whichever
+ * The chat search the one-time move resolves names with (and `brief_chat_search`, an alias of compass_find): read-only calls through the source directory, 20 s each, to whichever
  * server has the chat recipe's tools (found by their shape, never by a server name: shared/brief-sources.ts). Each
  * call carries only the inputs that tool's schema takes. `allowed`: the brief's switches (a chat source turned off
  * isn't searched).
@@ -59,7 +54,6 @@ export type MorningBriefDeps = {
   env: () => string | null | undefined;
   /** The developer's device zone (follow.client-time-zone). */
   deviceZone: () => string | null;
-  registry?: string;
   /** One artifact read (the ranker's), kept as its plan for the day. */
   readPlan?: (url: string) => Promise<{ title: string | null; items: unknown[] }>;
   /** The ranker's cached plan read, its items matched to issues. */
@@ -76,42 +70,22 @@ export type MorningBriefDeps = {
  * The brief's settings (Settings → Compass's When, and the plan card): the queue's settings and this week's plan. One
  * file (`morning-brief.json`), Compass's settings beside them. The plan arrives from Compass: a source that posts the
  * plan shares a claude.ai artifact, Compass's read sees it and calls `recordPlan`, and its title is read at once. There
- * is no search of its own and no timer (the-brief-has-one-timer). The skill registry is imported once, and Find it
- * for me's person and channels move into Compass once (one-place-for-priority-inputs).
+ * is no search of its own and no timer (the-brief-has-one-timer). Find it for me's person and channels (from an
+ * older install) move into Compass once (one-place-for-priority-inputs).
  */
 export class MorningBrief {
   private importing: Promise<void> | null = null;
   constructor(private d: MorningBriefDeps) {}
   private now() { return this.d.now?.() ?? Date.now(); }
 
-  /** The file, after the one-time import and the one-time move. */
+  /** The file, after the one-time move. */
   async read(): Promise<MorningBriefFile> {
-    await (this.importing ??= this.importOnce().then(() => this.moveOnce()).finally(() => { this.importing = null; }));
+    await (this.importing ??= this.moveOnce().finally(() => { this.importing = null; }));
     return this.d.store.read();
   }
   async settings(): Promise<BriefSettings> { return (await this.read()).queue; }
   async clock(): Promise<Clock> { return clockFor((await this.read()).queue, this.d.deviceZone()); }
   async planUrl(): Promise<string | null> { return effectivePlan(await this.read(), this.d.env()).url; }
-
-  /**
-   * The one-time import (decision Q6): with nothing set yet, the morning-brief skill's registry's discovery block
-   * becomes the plan's person and channels (moved into Compass next) and its verified link the first find. Read at run
-   * time, never copied, logged or edited. It runs once, found or not; a setting already made is never replaced.
-   */
-  private async importOnce(): Promise<void> {
-    const file = await this.d.store.read();
-    if (file.importedAt) return;
-    const at = new Date(this.now()).toISOString();
-    let imported: ReturnType<typeof importFromRegistry> = null;
-    try { imported = importFromRegistry(await readFile(this.d.registry ?? SKILL_REGISTRY, "utf8"), this.now()); } catch { imported = null; }
-    await this.d.store.mutate(f => {
-      if (f.importedAt) return;
-      f.importedAt = at;
-      const untouched = !f.plan.link && !f.plan.person && !f.found;
-      if (imported && untouched) { f.plan = imported.plan; if (imported.found) f.found = imported.found; }
-    });
-    if (imported) this.d.log?.("[follow-up] morning brief: imported the plan settings from the morning-brief skill (once)");
-  }
 
   /**
    * The one-time move (one-place-for-priority-inputs): Find it for me's person and channels become a Compass source

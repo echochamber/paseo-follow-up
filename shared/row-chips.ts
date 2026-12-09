@@ -9,12 +9,15 @@
  * - A finished turn, a merged or closed PR: Sign off, only while that news is all the workspace holds (isNewsOnly):
  *   with a live item there, Sign off would leave the row where it is, so the row offers nothing and opens on a press.
  * - A review: Open PR (navigation, not an answer).
+ * - A send that waits on you (`sendAsk`, invariant 317): Send. Its button lives in Needs you only, so the row is where
+ *   a list offers it (Home, the sidebar view, the new view's index).
  * Everything else draws no chip line: the row is today's row. On purpose (Q193 = A, the focused version): a permission
- * (Allow/Deny runs a command, so it should be read in the card first), an unsent draft, a Send/Merge/Add reviewers row
- * (they already have their own one-click on the row), and a question with no options (the answer is words).
+ * (Allow/Deny runs a command, so it should be read in the card first), an unsent draft, a Merge/Add reviewers row
+ * (their pane's button names its scope first), and a question with no options (the answer is words).
  */
 import { isNewsOnly, type HeadlineKey } from "./headline";
 import { isDoneOnly, isOpen, TASK_DONE } from "./questions";
+import { sendButton } from "./send-words";
 
 export type RowChip =
   | { kind: "pick"; letter: string; label: string; recommended: boolean; /** What picking it means: the hover card of a cut chip reads it under the label. */ consequence?: string | null }
@@ -25,7 +28,9 @@ export type RowChip =
   | { kind: "read"; hidden: number }
   | { kind: "done" }
   | { kind: "signoff" }
-  | { kind: "openpr"; label: string; url: string };
+  | { kind: "openpr"; label: string; url: string }
+  /** The developer's Send for a send that waits on them (`follow.send`, the same path as SendButton's). */
+  | { kind: "send"; label: string };
 
 export type RowChips = {
   /** What a chip acts on. */
@@ -35,6 +40,8 @@ export type RowChips = {
     | { kind: "agent"; agentId: string }
     /** An unread answer to the developer's own question (an update): Read marks it read (question_action done). */
     | { kind: "answer"; requestId: string }
+    /** A send that waits on the developer (invariant 317): what Send sends. */
+    | { kind: "send"; workspaceId: string; batchId: string; what: string }
     | { kind: "link" };
   chips: RowChip[];
 };
@@ -52,6 +59,8 @@ type Input = {
   liveItems?: readonly unknown[];
   /** Open PR's link, for a review row. */
   pr?: { label: string; url: string | null } | null;
+  /** The send that waits on the developer (`sendAsk`), for a repairs row. */
+  send?: { batchId: string; what: string } | null;
 };
 
 const SIGN_OFF_KEYS: ReadonlySet<HeadlineKey> = new Set(["finished", "pr_merged", "pr_closed"]);
@@ -72,6 +81,8 @@ export function rowChips(i: Input): RowChips | null {
       return { target: { kind: "brief", agentId: i.agentId, briefId: i.brief.id ?? null }, chips: [{ kind: "done" }] };
     return null;
   }
+  if (i.key === "repairs") return i.send && i.workspaceId
+    ? { target: { kind: "send", workspaceId: i.workspaceId, batchId: i.send.batchId, what: i.send.what }, chips: [{ kind: "send", label: sendButton(i.send.what) }] } : null;
   if (SIGN_OFF_KEYS.has(i.key) && i.agentId && isNewsOnly(i, i.liveItems ?? [])) return { target: { kind: "agent", agentId: i.agentId }, chips: [{ kind: "signoff" }] };
   if (i.key === "review" && i.pr?.url) return { target: { kind: "link" }, chips: [{ kind: "openpr", label: `Open ${i.pr.label.replace(/\+.*$/, "")}`, url: i.pr.url }] };
   return null;
@@ -207,8 +218,9 @@ export function chipSpoken(c: RowChip, target: RowChips["target"]): string {
     case "done": return target.kind === "question" ? `Done: answer ${q} with ${TASK_DONE.label}` : "Done: tell the agent it's done";
     case "signoff": return "Mark read";
     case "openpr": return c.label.replace("Open #", "Open pull request #");
+    case "send": return `${c.label} to the main agent`;
   }
 }
 
 /** One line for a row's signature, so a memoised row redraws when its chips change. */
-export const chipsSig = (r: RowChips | null | undefined): string => !r ? "" : `${r.target.kind}:${"questionId" in r.target ? r.target.questionId : ""}:${r.chips.map(c => c.kind === "pick" ? `${c.letter}${c.recommended ? "*" : ""}${c.label}` : c.kind === "read" ? `read${c.hidden}` : c.kind).join("|")}`;
+export const chipsSig = (r: RowChips | null | undefined): string => !r ? "" : `${r.target.kind}:${"questionId" in r.target ? r.target.questionId : ""}:${r.chips.map(c => c.kind === "pick" ? `${c.letter}${c.recommended ? "*" : ""}${c.label}` : c.kind === "read" ? `read${c.hidden}` : c.kind === "send" ? `send${c.label}` : c.kind).join("|")}`;

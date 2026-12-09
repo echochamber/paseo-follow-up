@@ -157,7 +157,7 @@ prompt in Follow-up's words and its questions in the kit's terms. The sheet's wo
 re-exported by `shared/report-send.ts`. Send opens a `directory` workspace on the project's root with its
 `projectId` (Paseo's default New workspace, not a worktree), titled "<Kind>: <first words>" (`reportWorkspaceTitle`:
 Bug, Idea or Feedback, the first sentence of the text or else of the error, at most 60 characters cut at a word with
-"…"; no AI call), and starts one agent there with the report (`reportPrompt` with `session`), on the Overseer role's
+"…"; no AI call), and starts one agent there with the report (`reportPrompt` with `session`), on the Assistant role's
 provider and its default model. Follow-up follows it at once (`engine.activate`, which waits for the new agent,
 invariant 25), so that agent is its main agent and can ask through the question card. When the agent can't start or
 the workspace can't be followed, it is archived again and the sheet shows Not sent with the text kept, so a retry
