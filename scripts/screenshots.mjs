@@ -6410,7 +6410,8 @@ async function newShots({ shoot, call, out, home, billing }) {
       await openFromHome(page, vp); await type(page, "Fix the date picker in web: it drops the time zone on save.");
       if (phone) await row(page, /^Start from your words/).click();
       await preview(page);
-      await dialog(page).getByText("Project", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      // With a last-used project the form guesses that; with none yet it asks Which project? Either way, not the words.
+      await dialog(page).getByText(/^(Project|Which project\?)$/).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
       check(`${device} ${theme}: a generic word alone doesn't guess from the words`,
         await dialog(page).getByText(/^From your words/).count() === 0 && await dialog(page).getByText(/^Your words name /).count() === 0);
     });
