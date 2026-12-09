@@ -13,6 +13,7 @@ const WORD = /\bOverseer\b/;
 const ALLOWED: [file: RegExp, text: RegExp, why: string][] = [
   [/^shared\/(overseer|message-sender|queue)\.ts$/, /^(From the developer via Overseer:|From Tom via Overseer:)$/, "old forwards already in chats still read as forwards"],
   [/^shared\/overseer\.ts$/, /^assistant overseer \$\{/, "search still finds the row by its old name"],
+  [/^shared\/overseer\.ts$/, /^Overseer$/, "LEGACY_OVERSEER_TITLE: an old agent's or workspace's title, matched to rename it"],
 ];
 
 /** Prose that must name the old word, each with its reason. */

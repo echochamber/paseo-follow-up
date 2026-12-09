@@ -4206,8 +4206,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    ids), stored ids and kinds (`overseer-forward`, `ask:overseer`), file and module names, and data paths
    (`overseer.json`, `overseer-digest.json`, `overseer-home`). Old forwards in chats keep being read
    ("From the developer via Overseer:", `FORWARD_PREFIXES`), search still finds the row by its old name
-   (`overseerMatches`), and Paseo's agent and workspace an install already started keep their title until the
-   Assistant is restarted. Guarded by `tests/no-overseer-in-ui.test.ts` (every string, JSX text and regex in
+   (`overseerMatches`). Paseo's workspace and agent are titled Assistant (`assistantTitle`, `nameWorkspace`,
+   `server/overseer.ts`: once per worker, on start and the 10-minute check, through set_workspace_title and
+   update_agent): a workspace with no title (Paseo showed its folder, `overseer-home`) or one titled
+   `LEGACY_OVERSEER_TITLE`, and an agent titled that; a name the developer gave either stays, and the folder (a data
+   path) keeps its name. Guarded by `tests/overseer.test.ts` and `tests/no-overseer-in-ui.test.ts` (every string, JSX text and regex in
    `client/`, `shared/`, `server/`, `scripts/` and the entry files, and the prose of docs/, changes/, skills/, README,
    OVERVIEW and PRODUCT; each exemption with its reason).
 

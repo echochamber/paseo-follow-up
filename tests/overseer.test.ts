@@ -13,7 +13,7 @@ import type { InboxRow } from "../shared/inbox";
 import { Inbox, type AgentInfo, type Directory } from "../server/inbox";
 import { classify, type Ledger, type Sources } from "../server/inbox-classifier";
 import { PaseoGateway, type Agent, type Daemon, type withDaemon } from "../server/daemon";
-import { Overseer, type OverseerPaseo } from "../server/overseer";
+import { Overseer, assistantTitle, type OverseerPaseo } from "../server/overseer";
 import type { State } from "../shared/model";
 import { pr, snapshot, workspace } from "./fixtures";
 import { shipped } from "./support/shipped";
@@ -170,7 +170,7 @@ test("forwarded-message rule: Tom's words clear the target's flag only when they
 });
 
 /** Agents are loaded unless `loaded: false` (a loaded snapshot carries activeTurn; see shared/agent-load.ts). */
-function fakePaseo(agents: Record<string, { workspaceId: string; status?: string; archivedAt?: string | null; loaded?: boolean }>, tails: Record<string, unknown[]> = {}) {
+function fakePaseo(agents: Record<string, { workspaceId: string; title?: string; status?: string; archivedAt?: string | null; loaded?: boolean }>, tails: Record<string, unknown[]> = {}) {
   const sent: { agentId: string; text: string; messageId?: string }[] = [];
   const timelineReads: string[] = [];
   const created: Record<string, unknown>[] = [];
@@ -182,7 +182,7 @@ function fakePaseo(agents: Record<string, { workspaceId: string; status?: string
     },
     agents: {
       ref: (id: string) => ({
-        refresh: async () => agents[id] ? { agent: { id, workspaceId: agents[id].workspaceId, status: agents[id].status ?? "idle", archivedAt: agents[id].archivedAt ?? null, title: "Main", ...(agents[id].loaded === false ? {} : { activeTurn: null }) } } : null,
+        refresh: async () => agents[id] ? { agent: { id, workspaceId: agents[id].workspaceId, status: agents[id].status ?? "idle", archivedAt: agents[id].archivedAt ?? null, title: agents[id].title ?? "Main", ...(agents[id].loaded === false ? {} : { activeTurn: null }) } } : null,
         send: async (text: string, options?: Record<string, unknown>) => { sent.push({ agentId: id, text, messageId: options?.messageId as string | undefined }); },
         timeline: { refetch: async () => { timelineReads.push(id); return { entries: (tails[id] ?? []).map((item, i) => ({ seqStart: i, item })) }; } },
       }),
@@ -192,7 +192,7 @@ function fakePaseo(agents: Record<string, { workspaceId: string; status?: string
   return { paseo, sent, created, agents, timelineReads };
 }
 
-async function overseerFixture(t: any, rows: InboxRow[], tails: Record<string, unknown[]> = {}, extra: { paseoHome?: string; tight?: () => Promise<boolean>; start?: boolean; enabled?: () => Promise<boolean> } = {}) {
+async function overseerFixture(t: any, rows: InboxRow[], tails: Record<string, unknown[]> = {}, extra: { titles?: ConstructorParameters<typeof Overseer>[0]["titles"]; renameAgent?: ConstructorParameters<typeof Overseer>[0]["renameAgent"]; paseoHome?: string; tight?: () => Promise<boolean>; start?: boolean; enabled?: () => Promise<boolean> } = {}) {
   const dir = await tempDir(t, "overseer-");
   const ledger: Ledger = [];
   const inbox = {
@@ -201,7 +201,7 @@ async function overseerFixture(t: any, rows: InboxRow[], tails: Record<string, u
   };
   const state: State = { version: 1, workspaces: [workspace({ id: "w1", title: "SCIM", mainAgentId: "a1", prs: [pr({ key: "acme/app#1402", repo: "acme/app", number: 1402, snapshot: snapshot({ title: "ACME-1282 SCIM sync" }) })] })] };
   const overseer = new Overseer({ directory: dir, store: { snapshot: async () => state }, inbox, sources: sources(ledger), priorities: { read: async () => [] }, enabled: extra.enabled ?? (async () => true), provider: "demo/claude-opus-5-5", now: () => NOW,
-    tight: extra.tight ?? (async () => false), paseoHome: extra.paseoHome,
+    tight: extra.tight ?? (async () => false), paseoHome: extra.paseoHome, titles: extra.titles, renameAgent: extra.renameAgent,
     workspaces: async () => [{ id: "w1", name: "SCIM", project: "acme-app", projectId: "p", activityAt: at(5), branch: "tom/acme-1282-scim" }, { id: "w2", name: "Export", project: "acme-app", projectId: "p", activityAt: at(9), branch: "tom/export" }] });
   const fake = fakePaseo({ a1: { workspaceId: "w1" }, a2: { workspaceId: "w2" } }, tails);
   if (extra.start !== false) await overseer.start(fake.paseo);
@@ -586,4 +586,44 @@ test("workstreams query uses Home's layout matcher for titles, branches and PR n
   assert.equal(pageRows([r], { query: "דצשרא דקדדןםמ" }).total, 1);
   assert.equal(pageRows([{ ...r, title: "שלום" }], { query: "akuo" }).total, 1);
   assert.equal(pageRows([r], { query: "invoice exports" }).total, 1);
+});
+
+test("the-assistant-is-never-the-overseer: only an untitled or old-titled workspace becomes Assistant", () => {
+  assert.equal(assistantTitle({ title: null }), "Assistant", "no title: Paseo shows the folder");
+  assert.equal(assistantTitle({ title: "  " }), "Assistant");
+  assert.equal(assistantTitle({ title: "Overseer" }), "Assistant", "the title an older version gave it");
+  assert.equal(assistantTitle({ title: "Assistant" }), null, "already named");
+  assert.equal(assistantTitle({ title: "My helper" }), null, "the developer's own name stays");
+  assert.equal(assistantTitle(null), null, "a workspace Paseo doesn't list");
+});
+
+test("the-assistant-is-never-the-overseer: start names its workspace, the check names an old one, once, and never a renamed one", async t => {
+  const titles = new Map<string, string | null>(); const sets: [string, string | null][] = []; let reads = 0;
+  const api = { get: async (id: string) => { reads++; return { title: titles.has(id) ? titles.get(id)! : null, name: "overseer-home" }; }, set: async (id: string, title: string | null) => { sets.push([id, title]); titles.set(id, title); } };
+  const f = await overseerFixture(t, [row("a1", { workspaceId: "w1" })], {}, { titles: api });
+  const ws = (await f.overseer.state()).workspaceId!;
+  assert.deepEqual(sets, [[ws, "Assistant"]], "a new start names it");
+  await f.overseer.ensure(f.paseo); await f.overseer.ensure(f.paseo);
+  assert.equal(sets.length, 1); assert.equal(reads, 1, "checked once per worker");
+  // An install the Overseer started: the next worker finds the old title and renames it; a developer's own name stays.
+  for (const [before, after] of [["Overseer", "Assistant"], ["My helper", "My helper"]] as const) {
+    titles.set(ws, before);
+    const next = new Overseer({ ...(f.overseer as unknown as { d: ConstructorParameters<typeof Overseer>[0] }).d, titles: api });
+    await next.ensure(f.paseo);
+    assert.equal(titles.get(ws), after);
+  }
+});
+
+test("the-assistant-is-never-the-overseer: an agent an older version titled Overseer is renamed; any other title stays", async t => {
+  const renamed: [string, string][] = [];
+  const api = { get: async () => ({ title: "Assistant", name: "overseer-home" }), set: async () => undefined };
+  const f = await overseerFixture(t, [row("a1", { workspaceId: "w1" })], {}, { titles: api, renameAgent: async (id, name) => { renamed.push([id, name]); } });
+  assert.deepEqual(renamed, [], "a new agent is created as Assistant");
+  for (const [title, expect] of [["Overseer", 1], ["Routing helper", 0]] as const) {
+    renamed.length = 0; f.agents[f.ov]!.title = title;
+    const next = new Overseer({ ...(f.overseer as unknown as { d: ConstructorParameters<typeof Overseer>[0] }).d });
+    await next.ensure(f.paseo);
+    assert.deepEqual(renamed, expect ? [[f.ov, "Assistant"]] : [], title);
+  }
+  assert.deepEqual(f.timelineReads, [], "naming reads no timeline");
 });

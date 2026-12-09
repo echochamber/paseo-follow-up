@@ -12,7 +12,7 @@ import { rowFlagHeadline, tailSteps, HOME_GROUPS, type PaseoWorkspaceLite, type 
 import { isOpen as questionOpen } from "../shared/questions";
 import { classify, latestPrompt, ledgerSender, type Sources } from "./inbox-classifier";
 import {
-  EMPTY_OVERSEER, OVERSEER_LABEL, OVERSEER_TITLE, approvalCovers, developerNote, startApproval, startRefusal, branchFor, digestFile, forwardText, forwardedSender, linearKeys,
+  EMPTY_OVERSEER, OVERSEER_LABEL, OVERSEER_TITLE, LEGACY_OVERSEER_TITLE, approvalCovers, developerNote, startApproval, startRefusal, branchFor, digestFile, forwardText, forwardedSender, linearKeys,
   overseerStateSchema, pageRows, type DigestFile, routeDecision, scoreCandidates, workspaceTitleFor, workstreams, type OverseerState, type WorkstreamRow,
 } from "../shared/overseer";
 import { overseerPrompt } from "./overseer-prompt-source";
@@ -84,7 +84,25 @@ export type OverseerDeps = {
   /** Re-rank Home's Priority sort now (the ranker); Tom asked the Overseer for it. */
   rerank?: () => Promise<unknown>;
   now?: () => number;
+  /**
+   * Paseo's workspace titles (server/rename.ts `renameDaemon`: a paged workspace read and set_workspace_title; never
+   * an agent read). Names the Assistant's workspace "Assistant" (`assistantTitle`). Absent (tests), nothing is named.
+   */
+  titles?: { get(workspaceId: string): Promise<{ title: string | null; name: string } | null>; set(workspaceId: string, title: string | null): Promise<void> };
+  /** Paseo's update_agent (name only), for the agent an older version titled "Overseer". Absent: the agent keeps it. */
+  renameAgent?: (agentId: string, name: string) => Promise<void>;
 };
+
+/**
+ * The title the Assistant's workspace should get, or null to leave it: only a workspace with no title (Paseo shows its
+ * folder, `overseer-home`) or the title an older version gave it ("Overseer") is renamed; any other title is the
+ * developer's own and stays (the-assistant-is-never-the-overseer).
+ */
+export function assistantTitle(current: { title: string | null } | null): string | null {
+  if (!current) return null;
+  const t = current.title?.trim() ?? "";
+  return !t || t === LEGACY_OVERSEER_TITLE ? OVERSEER_TITLE : null;
+}
 
 export const OVERSEER_TOOLS = ["workstreams", "agent_digest", "route_candidates", "send_to_agent", "start_workspace", "rerank"] as const;
 export type OverseerTool = typeof OVERSEER_TOOLS[number];
@@ -114,6 +132,8 @@ export class Overseer {
   /** Digest builds since start, for tests and the scale check. */
   digestBuilds = 0;
   private checkedAt = 0;
+  /** The workspace whose title this worker already checked (once per worker, per workspace). */
+  private named: string | null = null;
   constructor(private d: OverseerDeps) {}
   private now() { return this.d.now?.() ?? Date.now(); }
   private get path() { return join(this.d.directory, "overseer.json"); }
@@ -145,6 +165,7 @@ export class Overseer {
         agent: { key: chosen.key, provider: chosen.provider.split("/")[0], model: chosen.provider.split("/").slice(1).join("/"), thinking: chosen.thinking, mode: chosen.mode } };
       await this.save(next);
       await this.writeDigest().catch(() => undefined);
+      await this.nameWorkspace(workspace.id, paseo, agent.id);
       return next;
     })().catch(async error => {
       const s = await this.state();
@@ -222,10 +243,30 @@ export class Overseer {
     const s = await this.state();
     if (!s.agentId) return "absent";
     if (!await this.d.enabled()) return "off";
-    if (await this.alive(paseo, s)) return "alive";
+    if (await this.alive(paseo, s)) { await this.nameWorkspace(s.workspaceId, paseo, s.agentId); return "alive"; }
     const read = await this.steps(paseo, s.agentId, 12).catch(() => null);
     await this.start(paseo, handoffSummary(read?.steps ?? []));
     return "recreated";
+  }
+
+  /**
+   * Names the Assistant's Paseo workspace "Assistant" (`assistantTitle`), and its agent when an older version titled it
+   * "Overseer", once per worker per workspace: on start
+   * (create's title isn't kept by every Paseo) and on the 10-minute check, so an install the Overseer started gets it
+   * too. A failed read or write is tried again on the next check; it never throws.
+   */
+  private async nameWorkspace(workspaceId: string | null | undefined, paseo?: OverseerPaseo, agentId?: string | null): Promise<void> {
+    if (!workspaceId || !this.d.titles || this.named === workspaceId) return;
+    try {
+      const want = assistantTitle(await this.d.titles.get(workspaceId));
+      if (want) await this.d.titles.set(workspaceId, want);
+      // The agent: only the exact title an older version gave it (metadata read, never a wake).
+      if (agentId && paseo && this.d.renameAgent) {
+        const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
+        if (agent?.title?.trim() === LEGACY_OVERSEER_TITLE) await this.d.renameAgent(agentId, OVERSEER_TITLE);
+      }
+      this.named = workspaceId;
+    } catch { /* the next check tries again */ }
   }
 
   /**

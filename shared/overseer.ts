@@ -19,6 +19,8 @@ import { refOf, prRef } from "./forge";
 /** The label Follow-up puts on the Overseer agent. Discovery, tracking and the inbox counts skip agents carrying it. */
 export const OVERSEER_LABEL = "follow-up.overseer";
 export const OVERSEER_TITLE = "Assistant";
+/** The title versions before 2.8.0 gave its Paseo agent and workspace: matched to rename them, never shown. */
+export const LEGACY_OVERSEER_TITLE = "Overseer";
 /** Prefix on every task the Overseer forwards, so the receiving agent knows whose words they are. */
 export const FORWARD_PREFIX = "From the developer via the Assistant:";
 /**
