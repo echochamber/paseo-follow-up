@@ -26,21 +26,38 @@ if (process.env.NODE_TEST_CONTEXT?.startsWith("child")) {
 // every remaining file. In a normal run every launcher above (npm, sh, tsx, the runner for a file) outlives what it
 // started, so an ancestor that is gone means this run was killed: the runner stops through its own SIGTERM path, which
 // ends its files, and a file exits. The walk stops below the session leader (an agent's shell, a terminal) and pid 1,
-// and a pid is matched with its start time, so a reused pid is still gone. Linux /proc only; elsewhere nothing runs.
+// and a pid is matched with its start time, so a reused pid is still gone. Linux reads /proc; without it (macOS) `ps`
+// says the same (the session leader is the process whose state has "s"), one call a second for every ancestor.
 {
   const { readFileSync } = await import("node:fs");
+  const { spawnSync } = await import("node:child_process");
+  const proc = (() => { try { readFileSync("/proc/self/stat"); return true; } catch { return false; } })();
+  const ps = (fields, pids) => {
+    const r = spawnSync("ps", ["-o", fields, "-p", pids.join(",")], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" }, timeout: 5_000 });
+    return (r.stdout ?? "").split("\n").map(l => l.trim()).filter(Boolean);
+  };
+  /** { ppid, leader, start } for a live pid; null if it's gone or can't be read. */
   const stat = pid => {
-    try { const s = readFileSync(`/proc/${pid}/stat`, "utf8"); const f = s.slice(s.lastIndexOf(")") + 2).split(" "); return { ppid: Number(f[1]), session: Number(f[3]), start: f[19] }; }
-    catch { return null; }
+    if (proc) {
+      try { const s = readFileSync(`/proc/${pid}/stat`, "utf8"); const f = s.slice(s.lastIndexOf(")") + 2).split(" "); return { ppid: Number(f[1]), leader: Number(f[3]) === pid, start: f[19] }; }
+      catch { return null; }
+    }
+    const m = /^(\d+)\s+(\S+)\s+(.+)$/.exec(ps("ppid=,state=,lstart=", [pid])[0] ?? "");
+    return m ? { ppid: Number(m[1]), leader: m[2].includes("s"), start: m[3] } : null;
+  };
+  /** Each listed pid's start, by pid; a gone one is missing. */
+  const starts = pids => {
+    if (proc) return new Map(pids.flatMap(pid => { const s = stat(pid); return s ? [[pid, s.start]] : []; }));
+    return new Map(ps("pid=,lstart=", pids).flatMap(l => { const m = /^(\d+)\s+(.+)$/.exec(l); return m ? [[Number(m[1]), m[2]]] : []; }));
   };
   const ancestors = [];
-  const self = stat(process.pid);
-  for (let pid = process.ppid; self && pid > 1 && pid !== self.session && ancestors.length < 16;) {
-    const s = stat(pid); if (!s) break;
+  for (let pid = process.ppid; pid > 1 && ancestors.length < 16;) {
+    const s = stat(pid); if (!s || s.leader) break;
     ancestors.push({ pid, start: s.start }); pid = s.ppid;
   }
   if (ancestors.length) setInterval(() => {
-    const gone = ancestors.find(a => stat(a.pid)?.start !== a.start);
+    const now = starts(ancestors.map(a => a.pid));
+    const gone = ancestors.find(a => now.get(a.pid) !== a.start);
     if (!gone) return;
     process.stderr.write(`[tests] the process that started this run (pid ${gone.pid}) is gone, so this run was killed: stopping instead of running on as an orphan.\n`);
     if (process.env.NODE_TEST_CONTEXT?.startsWith("child")) process.exit(1);

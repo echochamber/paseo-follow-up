@@ -24,7 +24,9 @@ test.after(() => rm(home, { recursive: true, force: true }));
 const DAY = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 const agent = (id: string, workspaceId: string, patch: Partial<Agent> = {}): Agent => ({ id, workspaceId, provider: "claude", cwd: "/fixture", createdAt: iso(clock - DAY), status: "idle", activeTurn: null, labels: {}, lastUserMessageAt: iso(clock - 60_000), pendingPermissions: [], ...patch } as Agent);
-const rchar = async () => Number(/rchar: (\d+)/.exec(await readFile("/proc/self/io", "utf8"))![1]);
+/** Bytes this process has read (Linux /proc/self/io); null elsewhere (macOS has no per-process read count), where the
+ * byte budgets below aren't checked and the rest of each test still runs. CI runs Linux. */
+const rchar = async () => { try { return Number(/rchar: (\d+)/.exec(await readFile("/proc/self/io", "utf8"))![1]); } catch { return null; } };
 /** Live-sized foreign files with a synthetic shape: N pauses / compaction items for agents that aren't ours. */
 async function foreignFiles() {
   await mkdir(join(home, "plugin-data/session-guard"), { recursive: true }); await mkdir(join(home, "plugin-data/smart-session"), { recursive: true });
@@ -62,9 +64,10 @@ test("observe-reads-shared-files-once-per-tick: a tick over 24 workspaces reads 
   for (const w of f.state.workspaces) await gateway.observe(w); // warm: the first tick reads each file once
   const before = await rchar();
   for (let tick = 0; tick < 3; tick++) for (const w of f.state.workspaces) await gateway.observe(w);
-  const read = await rchar() - before;
+  const after = await rchar();
+  const read = before === null || after === null ? null : after - before;
   // Unchanged files are not read again (main: 3 ticks × 24 workspaces × ~394 KB ≈ 28 MB).
-  assert.ok(read < bytes, `3 ticks over 24 workspaces read ${(read / 1024).toFixed(0)} KB; the two files are ${(bytes / 1024).toFixed(0)} KB`);
+  if (read !== null) assert.ok(read < bytes, `3 ticks over 24 workspaces read ${(read / 1024).toFixed(0)} KB; the two files are ${(bytes / 1024).toFixed(0)} KB`);
   // A change is seen on the next observe: a pause for workspace w3's main agent holds it.
   const guard = JSON.parse(await readFile(join(home, "plugin-data/session-guard/state.json"), "utf8"));
   guard.pauses.push({ id: "mine", agentId: "a3", workspaceId: "w3", phase: "waiting", pausedAt: iso(clock) });
@@ -112,8 +115,9 @@ test("InboxStore keeps its state in memory: mutations don't re-read inbox.json",
   await inbox.snapshot();
   const before = await rchar();
   for (let i = 0; i < 30; i++) await inbox.mutate(s => { s.lastSeen = iso(clock + i * 1000); });
-  const read = await rchar() - before;
+  const after = await rchar();
+  const read = before === null || after === null ? null : after - before;
   assert.ok(seed > 100_000, "a live-sized inbox");
-  assert.ok(read < seed, `30 mutations read ${(read / 1024).toFixed(0)} KB of a ${(seed / 1024).toFixed(0)} KB inbox`);
+  if (read !== null) assert.ok(read < seed, `30 mutations read ${(read / 1024).toFixed(0)} KB of a ${(seed / 1024).toFixed(0)} KB inbox`);
   assert.equal((await inbox.snapshot()).lastSeen, iso(clock + 29_000));
 });

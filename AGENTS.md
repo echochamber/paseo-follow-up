@@ -679,7 +679,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 37. **A new worker starts once the old one exits** (`a-new-worker-starts-once-the-old-one-exits`). A worker that
    starts while the previous one is still shutting down waits for it and starts the moment it exits; a transient
    start-up failure never becomes a permanent load error. `Store.lock` (`server/store.ts`) waits while
-   `worker.lock`'s owner is a live worker (`workerOwner`: a running pid whose /proc cmdline is Paseo's plugin process
+   `worker.lock`'s owner is a live worker (`workerOwner`: a running pid whose command line, from /proc or on macOS `ps` (`psFacts`), is Paseo's plugin process
    and that started no later than the lock was written, so a pid reused by anything, another plugin's worker
    included, is stale): every second for the first minute, then every 30 s, with no cap, and `close()` ends the wait.
    Clearing a stale lock is claimed too (`worker.lock.recovery`, holding the clearer's pid); a claim whose holder
@@ -3593,8 +3593,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`scripts/harness.mjs`) is also listed with a small reaper shell in its own session that reads the group ids on a
    pipe from the script; the kernel closes the pipe however the script ends, and the reaper sends the groups still
    listed SIGTERM, then SIGKILL after 5 s. Under `npm test` and `tsx --test`, `tests/hermetic-env.mjs` watches the
-   run's launchers (every ancestor below the session leader, matched by start time): once one is gone the runner stops
-   through its own SIGTERM path and a test file exits. 2026-12-06 15:17Z: systemd-oomd killed all of Paseo at 28.7 GB
+   run's launchers (every ancestor below the session leader, matched by start time; Linux reads them from /proc, macOS
+   from one `ps` call a second): once one is gone the runner stops through its own SIGTERM path and a test file exits. 2026-12-06 15:17Z: systemd-oomd killed all of Paseo at 28.7 GB
    with 360 node and 259 esbuild processes alive; a killed launcher had left test runners going through every
    remaining file and detached daemon groups running. Guarded by `tests/harness.test.ts` (SIGKILL) and
    `tests/test-run-ends.test.ts`.
