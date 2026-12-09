@@ -6,7 +6,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { markPrsShown, notePrsNoun, PRS_KEY } from "./prs-entry";
 import { useFeatureOn } from "./features";
 import { Pressable, Text } from "./text";
-import { Button, errorText, IconButton, SubmitScope, Switch, bottomInset, text, focusRing, useNow, type Theme } from "./kit";
+import { Button, errorText, IconButton, SubmitScope, Switch, bottomInset, text, focusRing, rowDomId, useNow, type Theme } from "./kit";
+import { focusRow, useListKeys } from "./list-keys";
+import { KeysSheet } from "./catch-up";
+import { extendSelection, keyBatch, keyTargets, nextSectionKey, prsKey, prsKeysSheet } from "../shared/prs-keys";
 import { isLight, mergedColor, withAlpha, type Colors } from "./theme";
 import { ResizableSplit } from "./split";
 import { RichText } from "./rich-text";
@@ -101,6 +104,12 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const [width, setWidth] = useState(0);
   const [pending, setPending] = useState<Record<string, Outcome>>({});
   const [refreshing, setRefreshing] = useState(false);
+  /** The keyboard's row (invariant 370): J/K move it, X selects it, M and A act on it when nothing is selected. */
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [keysOpen, setKeysOpen] = useState(false);
+  /** Where a range select (⇧J/K, ⇧click) started, and what was selected then. */
+  const range = useRef<{ anchor: string; base: string[] } | null>(null);
+  const rootRef = useRef<View>(null);
   const v = query.data;
   const inbox = useMemo(() => buildInbox({ prs: v?.prs ?? [], logins: v?.logins ?? [], now, seen: v?.seen, repo, sections: v?.sections, customKeys: v?.customKeys }), [v, now, repo]);
   useEffect(() => { if (v) notePrsNoun(inbox.noun); }, [v === undefined, inbox.noun.Many]);
@@ -139,18 +148,91 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     setView({ ...v, sections: next });
     saveSections(next).catch(e => { toast.error(errorText(e)); void cache.invalidateQueries({ queryKey: PRS_KEY }); });
   };
-  const toggle = (key: string) => setSelected(s => s.includes(key) ? s.filter(k => k !== key) : [...s, key]);
-  const openRow = (key: string) => { markSeen(key); if (compact && deps.openPr && !params.item) deps.openPr(key); else setOpen(key); };
+  const toggle = (key: string) => {
+    const next = selected.includes(key) ? selected.filter(k => k !== key) : [...selected, key];
+    setSelected(next); setCursor(key); range.current = { anchor: key, base: next };
+  };
+  const clearSelection = () => { setSelected([]); range.current = null; };
+  const openRow = (key: string) => { setCursor(key); markSeen(key); if (compact && deps.openPr && !params.item) deps.openPr(key); else setOpen(key); };
+  // The rows as the list draws them (folds and pages are the sections' own), read at the key press or click.
+  const drawn = (): { key: string; section: string }[] => {
+    const root = rootRef.current as unknown as { querySelectorAll?(s: string): Iterable<{ getAttribute(n: string): string | null }> } | null;
+    return [...(root?.querySelectorAll?.("[data-pr-key]") ?? [])].map(el => ({ key: el.getAttribute("data-pr-key") ?? "", section: el.getAttribute("data-pr-section") ?? "" })).filter(r => r.key);
+  };
+  /** ⇧click or ⇧J/K: every row from where the range started to `to`, on top of what was selected then. */
+  const extendTo = (to: string, order: readonly string[] = drawn().map(r => r.key)) => {
+    const start = range.current ?? { anchor: cursor && order.includes(cursor) ? cursor : to, base: selected };
+    range.current = start;
+    setSelected(extendSelection({ order, base: start.base, anchor: start.anchor, to }));
+    setCursor(to);
+  };
+  const running = (k: string) => outcomes[k]?.phase === "running";
+  const targets = keyTargets(selected, cursor && inbox.rows.has(cursor) ? cursor : null);
+  const keyMerge = keyBatch("merge", targets, inbox, running);
+  const keyApprove = keyBatch("approve", targets, inbox, running);
   const ctx: RowCtx = {
     theme, compact, now, inbox, selected, outcomes, open, selecting: selecting || selected.length > 0, toggle, openRow, act, savePref,
-    openLink, openWorkspace: deps.openWorkspace,
+    openLink, openWorkspace: deps.openWorkspace, cursor, extendTo,
   };
+  const listOn = on && view === "list" && !compact && !!v && pageOffered(v);
+  // The page's keys (desktop web, invariant 370): Home's walk (J/K, ↑/↓, Home/End, ↵/O, S) plus the page's own.
+  useListKeys({
+    enabled: listOn, mode: "select", selectedKey: cursor, claimBody: true,
+    order: () => drawn().map(r => r.key),
+    scope: () => rootRef.current as unknown as { contains(n: unknown): boolean } | null,
+    // With the pane open it follows the cursor, as Home's detail pane does.
+    onSelect: key => { setCursor(key); if (open) { markSeen(key); setOpen(key); } },
+    onOpen: key => openRow(key),
+    onKeys: () => setKeysOpen(o => !o),
+    reveal: () => undefined,
+    onExtra: (e, { focused: at }) => {
+      const k = prsKey(e, false);
+      if (!k) return false;
+      const from = at ?? (cursor && drawn().some(r => r.key === cursor) ? cursor : null);
+      const root = rootRef.current as unknown as { querySelector(s: string): { focus(o?: object): void } | null };
+      switch (k) {
+        case "extend-next": case "extend-prev": {
+          const order = drawn().map(r => r.key);
+          if (!order.length) return false;
+          const i = from ? order.indexOf(from) : -1;
+          const to = order[Math.max(0, Math.min(order.length - 1, i < 0 ? 0 : i + (k === "extend-next" ? 1 : -1)))]!;
+          if (!range.current && from) range.current = { anchor: from, base: selected };
+          extendTo(to, order);
+          focusRow(root, to, () => undefined);
+          return true;
+        }
+        case "section": {
+          const to = nextSectionKey(drawn(), from);
+          if (!to) return false;
+          setCursor(to); if (open) { markSeen(to); setOpen(to); }
+          focusRow(root, to, () => undefined);
+          return true;
+        }
+        case "select": if (!from || e.repeat) return false; toggle(from); return true;
+        case "merge": case "approve": {
+          const b = k === "merge" ? keyMerge : keyApprove;
+          if (!b || e.repeat) return false;
+          act(b.action, b.keys);
+          if (selected.length) clearSelection();
+          return true;
+        }
+        case "esc":
+          if (open) { setOpen(null); if (from) focusRow(root, from, () => undefined); return true; }
+          if (selected.length) { clearSelection(); return true; }
+          return false;
+      }
+    },
+  });
+  const sheet = keysOpen && listOn ? <KeysSheet theme={theme} label={`${inbox.noun.Many} keys`} keyWidth={84} onClose={() => setKeysOpen(false)} sections={prsKeysSheet({
+    rows: drawn().length || [...inbox.rows.values()].length, sections: new Set(drawn().map(r => r.section)).size, pane: !!open, selected: selected.length,
+    merge: keyMerge, approve: keyApprove, cursor,
+  })} /> : null;
 
   // The phone's PR screen (params.item): the host's ← returns to the list.
   useEffect(() => { if (compact && params.item) markSeen(params.item); }, [compact, params.item, v === undefined]);
 
   const header = <PageHeader ctx={ctx} view={view} meta={metaLine(v, now, inbox.noun)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps}
-    selecting={selecting} onSelecting={() => { setSelecting(s => !s); setSelected([]); }} refreshing={refreshing || !!v?.reading} onRefresh={refresh} />;
+    selecting={selecting} onSelecting={() => { setSelecting(s => !s); clearSelection(); }} refreshing={refreshing || !!v?.reading} onRefresh={refresh} onKeys={listOn && Platform.OS === "web" ? () => setKeysOpen(o => !o) : undefined} />;
   if (view === "stats") return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<View style={{ flex: 1 }}>{stats}</View></View>;
   if (!on) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<OffPage theme={theme} compact={compact} noun={inbox.noun} onSettings={deps.openSettings} /></View>;
   if (v && !pageOffered(v)) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<NothingToList theme={theme} compact={compact} noun={inbox.noun} /></View>;
@@ -169,7 +251,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const empty = inbox.rows.size === 0;
   const paneRow = open && !compact ? inbox.rows.get(open) ?? null : null;
   const shownSections = focus ? inbox.sections.filter(s => s.id === focus) : inbox.sections.filter(s => builtIn(s) && s.count && !s.hidden);
-  const bar = selected.length > 0 ? <BatchBar ctx={ctx} onClear={() => { setSelected([]); if (compact) setSelecting(false); }} /> : null;
+  const bar = selected.length > 0 ? <BatchBar ctx={ctx} onClear={() => { clearSelection(); if (compact) setSelecting(false); }} /> : null;
   const focusLine = focus ? <FocusLine theme={theme} compact={compact} name={inbox.sections.find(s => s.id === focus)?.name ?? ""} onClear={() => setFocus(null)} /> : null;
 
   if (compact) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
@@ -181,7 +263,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   </View>;
 
   const list = (narrowCounts: boolean) => <ListColumn ctx={ctx} header={header} bar={bar} empty={empty} counts={narrowCounts} sections={shownSections} focusLine={focusLine} />;
-  return <View style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
+  return <View ref={rootRef} style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
     {paneRow
       ? <ResizableSplit theme={theme} main={list(true)} side={<PrPane ctx={ctx} row={paneRow} width={Math.round(width * paneFraction(width))} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)} />}
         fraction={undefined} defaultFraction={paneFraction(width)} minSide={360} minMain={380} range={[0.3, 0.75]} onCommit={() => undefined} label={`Resize the ${inbox.noun.one} pane`} testID="follow-up-prs-split" />
@@ -189,6 +271,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
         {!empty && <SectionsColumn ctx={ctx} focus={focus} onFocus={setFocus} />}
         {list(false)}
       </View>}
+    {sheet}
   </View>;
 }
 
@@ -207,7 +290,19 @@ type RowCtx = {
   theme: Theme; compact: boolean; now: number; inbox: Inbox; selected: string[]; outcomes: Record<string, Outcome>; open: string | null;
   selecting: boolean; toggle: (key: string) => void; openRow: (key: string) => void; act: (action: BatchKind, keys: string[]) => void;
   savePref: (id: string, patch: SectionPref) => void; openLink: (url: string) => void; openWorkspace?: (workspaceId: string) => void;
+  /** The keyboard's row (desktop web). */ cursor?: string | null;
+  /** ⇧click: select every row from where the range started to this one. */ extendTo?: (key: string) => void;
 };
+
+/** A press with Shift held (react-native-web hands the DOM event over; native has none). */
+const shiftPress = (e: unknown) => !!(e as { nativeEvent?: { shiftKey?: boolean } } | undefined)?.nativeEvent?.shiftKey;
+/** The attributes the keyboard walk reads off a row: its id (focus) and its key and section (order, G). */
+const rowKeys = (row: Row, section: string) => ({ nativeID: rowDomId(row.key), dataSet: { prKey: row.key, prSection: section } });
+/** The keyboard's row: a bar on its left edge, so it reads with focus elsewhere and beside a selection's tint. */
+function CursorMark({ ctx, row }: { ctx: RowCtx; row: Row }) {
+  if (ctx.compact || ctx.cursor !== row.key) return null;
+  return <View testID="follow-up-pr-cursor" pointerEvents="none" style={{ position: "absolute", left: 0, top: 6, bottom: 6, width: 3, borderRadius: 2, backgroundColor: ctx.theme.colors.accent }} />;
+}
 
 // ---------- header, sections column, count line ----------
 
@@ -224,9 +319,10 @@ function ViewSwitch({ theme, compact, noun, view, onView }: { theme: Theme; comp
   </View>;
 }
 
-function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSelecting, refreshing, onRefresh }: {
+function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSelecting, refreshing, onRefresh, onKeys }: {
   ctx: RowCtx; view: "list" | "stats"; meta: string; warn: boolean; repo: string | null; onRepo: (r: string | null) => void; deps: PrsDeps;
   selecting: boolean; onSelecting: () => void; refreshing: boolean; onRefresh: () => void;
+  /** The keys sheet's way in for the mouse (S from the keyboard), as on Home. */ onKeys?: () => void;
 }) {
   const { theme, compact, inbox } = ctx; const c = theme.colors; const t = text(c, compact);
   const noun = inbox.noun.Many;
@@ -252,6 +348,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSe
   return <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
       <Text accessibilityRole="header" numberOfLines={1} style={[t.headline, { flex: 1, minWidth: 0 }]}>{view === "stats" ? `${noun} · Stats` : noun}</Text>
+      {view === "list" && onKeys && <IconButton theme={theme} icon="Keyboard" label="Keys (S)" tooltip onPress={onKeys} />}
       {view === "list" && <IconButton theme={theme} icon="RefreshCw" label={`Read ${inbox.noun.site} now`} tooltip spinning={refreshing} disabled={refreshing} onPress={onRefresh} />}
       <IconButton theme={theme} icon="Settings" label={`${noun} settings`} tooltip onPress={() => deps.openSettings?.()} />
     </View>
@@ -381,7 +478,7 @@ function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Secti
     {!folded && <>
       {wide && <ColumnHeads theme={theme} cols={cols} widths={widths} />}
       <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} theme={theme} compact={false} icon="GitPullRequest" noun={ctx.inbox.noun.many}
-        row={(r, i) => wide ? <WideRow key={r.key} ctx={ctx} row={r} first={i === 0} cols={cols} widths={widths} hoverAction={hoverAction} /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} />} />
+        row={(r, i) => wide ? <WideRow key={r.key} ctx={ctx} row={r} first={i === 0} cols={cols} widths={widths} hoverAction={hoverAction} section={section.id} /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} />} />
     </>}
   </View>;
 }
@@ -420,7 +517,7 @@ function Lead({ ctx, row, size }: { ctx: RowCtx; row: Row; size: number }) {
   const on = selected.includes(row.key);
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
     {selecting || on
-      ? <Pressable accessibilityRole="checkbox" aria-checked={on} accessibilityState={{ checked: on }} accessibilityLabel={`Select ${refOf(row.pr.repo, row.pr.number)}`} onPress={() => toggle(row.key)} hitSlop={8}
+      ? <Pressable accessibilityRole="checkbox" aria-checked={on} accessibilityState={{ checked: on }} accessibilityLabel={`Select ${refOf(row.pr.repo, row.pr.number)}`} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : toggle(row.key)} hitSlop={8}
         style={{ width: 16, height: 16, borderRadius: 4, borderWidth: 1.5, borderColor: on ? c.accent : withAlpha(c.foregroundMuted, 0.7), backgroundColor: on ? c.accent : "transparent", alignItems: "center", justifyContent: "center" }}>
         {on && <Icon name="Check" size={11} color={c.accentForeground} />}
       </Pressable>
@@ -530,7 +627,7 @@ function MetaPart({ theme, lead, label, children }: { theme: Theme; lead: boolea
   </View>;
 }
 
-function WideRow({ ctx, row, first, cols, widths, hoverAction }: { ctx: RowCtx; row: Row; first: boolean; cols: Column[]; widths: Partial<Record<Column, number>>; hoverAction: boolean }) {
+function WideRow({ ctx, row, first, cols, widths, hoverAction, section }: { ctx: RowCtx; row: Row; first: boolean; cols: Column[]; widths: Partial<Record<Column, number>>; hoverAction: boolean; section: string }) {
   // Invariant 287: the checkbox and the hover-only action are drawn while the pointer is anywhere in the row, its own
   // controls included (a nested Pressable would end the row's own hover).
   const hw = useHoverWithin();
@@ -561,10 +658,11 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction }: { ctx: RowCtx; 
       default: return null;
     }
   };
-  return <View {...hw.props}><Pressable accessibilityRole="button" accessibilityLabel={rowLabel(row, now)} aria-selected={open === row.key} onPress={() => ctx.openRow(row.key)}
+  return <View {...hw.props}><Pressable {...rowKeys(row, section)} accessibilityRole="button" accessibilityLabel={rowLabel(row, now)} aria-selected={open === row.key} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : ctx.openRow(row.key)}
     style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: CELL_GAP, paddingHorizontal: 12, minHeight: 48, paddingVertical: 6,
       borderTopWidth: first ? 0 : 1, borderTopColor: withAlpha(c.border, 0.7), backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
     {state => <>
+      <CursorMark ctx={ctx} row={row} />
       <View style={{ width: LEAD_W }}><Lead ctx={{ ...ctx, selecting: ctx.selecting || hw.shown }} row={row} size={22} /></View>
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
         <Text numberOfLines={1} style={{ color: merged ? c.foregroundMuted : c.foreground, fontSize: 13, lineHeight: 18, fontWeight: row.unread ? "600" : "500" }}>{p.title}</Text>
@@ -611,15 +709,16 @@ function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   </View>;
 }
 
-function NarrowRow({ ctx, row, first }: { ctx: RowCtx; row: Row; first: boolean }) {
+function NarrowRow({ ctx, row, first, section }: { ctx: RowCtx; row: Row; first: boolean; section: string }) {
   const { theme, compact, open, selected } = ctx; const c = theme.colors;
   const hw = useHoverWithin(!compact);
   const p = row.pr; const on = selected.includes(row.key);
   const merged = p.state === "MERGED";
-  return <View {...hw.props}><Pressable accessibilityRole="button" accessibilityLabel={rowLabel(row, ctx.now)} aria-selected={open === row.key} onPress={() => ctx.openRow(row.key)}
+  return <View {...hw.props}><Pressable {...rowKeys(row, section)} accessibilityRole="button" accessibilityLabel={rowLabel(row, ctx.now)} aria-selected={open === row.key} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : ctx.openRow(row.key)}
     style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: compact ? 12 : 10, paddingRight: compact ? 8 : 10, minHeight: compact ? 60 : 50, paddingVertical: compact ? 8 : 6,
       borderTopWidth: first ? 0 : 1, borderTopColor: withAlpha(c.border, 0.7), backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
     {state => <>
+      <CursorMark ctx={ctx} row={row} />
       <Lead ctx={{ ...ctx, selecting: ctx.selecting || (!compact && hw.shown) }} row={row} size={compact ? 24 : 22} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text numberOfLines={1} style={{ color: merged ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: row.unread ? "600" : "500" }}>{p.title}</Text>
@@ -643,7 +742,7 @@ function PhoneSection({ ctx, section }: { ctx: RowCtx; section: Section }) {
     </Pressable>
     {!folded && <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
       <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} theme={theme} compact icon="GitPullRequest" noun={ctx.inbox.noun.many}
-        row={(r, i) => <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} />} />
+        row={(r, i) => <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} />} />
     </View>}
   </View>;
 }
@@ -721,13 +820,7 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
     if (!target || !root) return;
     root.measureInWindow((_x, top) => target.measureInWindow((_tx, y) => root.scrollTo({ y: Math.max(0, scrollY.current + y - top - ANCHOR_H), animated: true })));
   };
-  // Esc closes the pane (web).
-  useEffect(() => {
-    if (!onClose || Platform.OS !== "web") return;
-    const onKey = (e: { key: string; target?: { tagName?: string } }) => { if (e.key === "Escape" && e.target?.tagName !== "INPUT" && e.target?.tagName !== "TEXTAREA") onClose(); };
-    const d = (globalThis as { document?: { addEventListener(t: string, f: (e: { key: string }) => void): void; removeEventListener(t: string, f: (e: { key: string }) => void): void } }).document;
-    d?.addEventListener("keydown", onKey); return () => d?.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Esc closes the pane through the page's keys (invariant 370), so it closes the pane first, then the selection.
   const head = <View style={{ gap: 8, paddingHorizontal: compact ? 16 : 20, paddingTop: compact ? 12 : 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: c.border }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Icon name="GitPullRequest" size={13} color={c.foregroundMuted} />
