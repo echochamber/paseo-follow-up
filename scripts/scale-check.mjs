@@ -33,7 +33,7 @@ import { seedProgressRuns } from "./scale-progress.mjs";
 import { harnessEnv, harnessConfig } from "./harness-env.mjs";
 import { fakeGithub } from "./fake-github.mjs";
 import { scaleGh } from "./scale-github.mjs";
-import { ACK_READ_MS, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, BURST_RETURN_BUDGET_MB, burstBaselineMb, burstReturnVerdict, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, ONE_START_PEAK_MB, SEND_SETTLE_MS, settleBoundMs, settlesAround, settleState } from "./scale-budget.mjs";
+import { ACK_READ_MS, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, BURST_RETURN_BUDGET_MB, burstBaselineMb, burstReturnVerdict, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, cpuBudgetPct, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, ONE_START_PEAK_MB, SEND_SETTLE_MS, settleBoundMs, settlesAround, settleState } from "./scale-budget.mjs";
 
 const exec = promisify(execFile);
 // The check drives a real Paseo daemon, so it needs the paseo CLI (CI installs @getpaseo/cli). Without it, local
@@ -59,7 +59,7 @@ const shape = DATA_FROM ? await liveShape(DATA_FROM) : null;
 const N = shape ? shape.workspaces.length : Number(arg("workspaces", "120")); const AWAKE = Number(arg("awake", "5")); const POLLS = 3; const POLL_MS = 15_000;
 /** Agents per workspace: live has ~300 listed agents at 141 workspaces, so --realistic makes two. */
 const PER = Number(arg("agents-per-workspace", REALISTIC ? "2" : "1")); const IDLE_MS = Number(arg("idle", "30")) * 1000;
-const budget = { burstReturnMb: Number(arg("burst-return-budget", String(BURST_RETURN_BUDGET_MB))), burstGrowthMb: Number(arg("burst-growth-budget", String(BURST_RETURN_GROWTH_MB))), busyGrowthMb: Number(arg("busy-growth-budget", String(BUSY_GROWTH_BUDGET_MB))), idleRssMb: idleBudgetMb(arg("idle-rss-budget", "0")), rssMb: peakBudgetMb(arg("rss-budget", "0")), cpuPct: Number(arg("cpu-budget", "0")), requestsPerMin: Number(arg("request-budget", "0")) };
+const budget = { burstReturnMb: Number(arg("burst-return-budget", String(BURST_RETURN_BUDGET_MB))), burstGrowthMb: Number(arg("burst-growth-budget", String(BURST_RETURN_GROWTH_MB))), busyGrowthMb: Number(arg("busy-growth-budget", String(BUSY_GROWTH_BUDGET_MB))), idleRssMb: idleBudgetMb(arg("idle-rss-budget", "0")), rssMb: peakBudgetMb(arg("rss-budget", "0")), cpuPct: cpuBudgetPct(arg("cpu-budget", "0")), requestsPerMin: Number(arg("request-budget", "0")) };
 // --cold-starts <k>: the peak is judged on k cold starts of the worker on the same seed (peakVerdict: their median), so
 // one start's allocator luck decides nothing. The derived `realistic` budget assumes PEAK_COLD_STARTS of them.
 const COLD_STARTS = Math.max(1, Number(arg("cold-starts", arg("rss-budget", "") === "realistic" ? String(PEAK_COLD_STARTS) : "1")));
@@ -467,7 +467,7 @@ try {
     const first = trace.coldPeakMb ?? worker.lifetimePeakRssMb; const later = [];
     for (let k = 1; k < COLD_STARTS; k++) later.push(await laterColdStart());
     worker.coldPeaks = peakVerdict([first, ...later], budget.rssMb);
-    console.log(`scale-diag ${JSON.stringify({ peakMb: worker.lifetimePeakRssMb, coldPeaksMb: worker.coldPeaks.peaksMb, judgedPeakMb: worker.coldPeaks.medianMb, idleMedianMb: worker.idleMedianRssMb, idleSettles: worker.idleSettles, peakSplit: trace.peakSplit, heapTotalMb: trace.peakHeapTotalMb, runner: worker.runner })}`);
+    console.log(`scale-diag ${JSON.stringify({ peakMb: worker.lifetimePeakRssMb, coldPeaksMb: worker.coldPeaks.peaksMb, judgedPeakMb: worker.coldPeaks.medianMb, idleMedianMb: worker.idleMedianRssMb, cpuPct: worker.cpuPct, idleSettles: worker.idleSettles, peakSplit: trace.peakSplit, heapTotalMb: trace.peakHeapTotalMb, runner: worker.runner })}`);
   }
   // The peak budget judges the cold starts' median (coldPeaks, below), start-up tick included: 2026-11-12's spike was over before idle began.
   // The idle budget judges the window's median (a GC sawtooth's one spike decides nothing); the peak is reported.

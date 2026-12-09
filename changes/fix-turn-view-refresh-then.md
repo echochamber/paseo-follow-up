@@ -1,1 +1,0 @@
-- An agent's card in a workspace no longer disappears when Paseo answers a refresh in an unexpected way.

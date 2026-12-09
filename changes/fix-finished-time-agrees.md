@@ -1,1 +1,0 @@
-- The status pill under a finished turn now shows the same time as the card above it, instead of when the agent was first flagged.
