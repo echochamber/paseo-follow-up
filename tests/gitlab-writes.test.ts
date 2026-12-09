@@ -505,15 +505,53 @@ test("pause-gates-read-the-real-error: during a pause Needs you keeps Merge and 
   assert.ok(!noReviewers({ ...bare, error: "Merge request unavailable" }));
 });
 
-// pause-gates-read-the-real-error (invariant 336's pause clause): a PR's raw error as a truthy gate reads the pause's
-// line as unread. Gates read realPrError; display, copies and the stored-text checks keep the raw error.
-test("pause-gates-read-the-real-error: no PR gate reads the raw pr.error / p.error in the action and readiness modules", async () => {
-  const FILES = ["shared/attention.ts", "shared/reviewers.ts", "shared/pr-actions.ts", "shared/merge-click.ts", "server/pr-actions.ts", "server/agent-actions.ts", "server/pr-workflow.ts",
-    "shared/send-decision.ts", "shared/check-watch.ts", "shared/inbox.ts", "server/inbox.ts", "shared/brief.ts", "server/engine.ts", "server/submissions.ts", "shared/task-trigger.ts", "shared/follow-up.ts", "shared/model.ts", "shared/status-invariants.ts"];
-  const GATE = /!\s*(?:pr|p|row)\.error\b|\b(?:pr|p|row)\.error\s*(?:\|\||&&|\?(?![?.]))|(?:\|\||&&)\s*(?:pr|p|row)\.error\b/;
-  // The schema clears a merged PR's stored error, and the invariant that checks it reads the stored text.
-  const ALLOWED = /\? \{ \.\.\.pr, error: null \}|stores "\$\{p\.error\}"|=== p\.error/;
+// pause-gates-read-the-real-error (invariant 335's pause clause): a PR's or an observation's raw error, read anywhere
+// but display and copies, takes the pause's line as a failed read. Every `\w+.error` read in shared/ and server/ is
+// flagged (assignments, strings, comments and realPrError/realError reads aside) unless an entry below says why.
+// An entry: the file, the receivers, optionally the one line it covers, and why.
+const RAW_ERROR_ALLOWED: [file: RegExp, receivers: string[], line: RegExp | null, why: string][] = [
+  // Display and copies of a PR's error (the line is what a person or an agent reads).
+  [/^shared\/presentation\.ts$/, ["pr"], /Last checked/, "display: the 'Last checked' hint"],
+  [/^shared\/send-decision\.ts$/, ["prUnread"], /waits until GitHub answers/, "display: the wait's words"],
+  [/^server\/engine\.ts$/, ["observed", "observation"], null, "copies an observation into the stored PR"],
+  [/^server\/engine\.ts$/, ["seen", "p"], /seen\.error === p\.error/, "compares stored and observed (a copy check)"],
+  [/^server\/pr-actions\.ts$/, ["observed"], /p\.error = observed\.error/, "copies an observation into the stored PR"],
+  [/^server\/pr-actions\.ts$/, ["observed"], /allAssigned/, "the confirm read after a review request: a paused read is no confirmation"],
+  [/^server\/agent-actions\.ts$/, ["p"], /error: p\.error/, "copy: the agent's PR row shows the line"],
+  [/^server\/mcp\.mjs$/, ["p"], /error: p\.error/, "copy: the agent's PR row shows the line"],
+  [/^shared\/model\.ts$/, ["pr"], /error: null/, "the schema clears a merged PR's stored error"],
+  [/^shared\/status-invariants\.ts$/, ["p"], /stores "/, "checks the stored text the schema clears"],
+  [/^server\/report-issue-adapter\.ts$/, ["p"], null, "the report's refresh-error count and copies"],
+  // The readers' own state: the print and stand-ins keep the line (gitlab-pause-keeps-the-limited-line).
+  [/^server\/gitlab\.ts$/, ["last", "value"], null, "the reader's copies and print keep the line; a read with it isn't recent"],
+  [/^server\/github\.ts$/, ["p", "last", "value", "observed"], null, "GitHub's reader: only GitHub PRs, which never carry the pause line"],
+  // Not a PR or an observation.
+  [/./, ["console"], null, "logging"],
+  [/^shared\/optimistic-answers\.ts$/, ["p"], null, "an answer's send error"],
+  [/^server\/(browser-bridge|linear-queue)\.ts$/, ["last"], null, "Graphite's browser reply; a Linear file read"],
+  [/^(shared\/send-to-paseo|server\/release-notes)\.ts$|^server\/update-watchdog\.mjs$/, ["row", "plugin", "mine", "preview"], null, "a plugin's install row"],
+  [/^server\/(inbox|turn-events)\.ts$/, ["o", "outcome"], null, "a message send's or a turn's outcome"],
+  [/^(shared\/(home|brief|turn|created|ask|history|linked-extract|pr-stats-page)|server\/(local-titles|spec|submissions|turn-timeline|turn-events|codex-hooks))\.ts$/, ["it", "s", "v", "item", "card", "message", "page"], null, "a turn's or tool call's error, a stats sync"],
+  [/^shared\/nobody\.ts$/, ["lastRead"], null, "Compass's last read"],
+  [/^server\/engine\.ts$/, ["acknowledgmentError"], null, "a batch's acknowledgment refusal, in its result text"],
+  [/^server\/report-issue\/diagnostics\.ts$/, ["target"], null, "a console patch"],
+  [/./, ["r", "result", "reply", "answer", "failed", "failure", "e", "j", "c", "l", "next", "after", "cursor", "read", "gh", "asked", "a", "sub", "this", "meta", "members", "m",
+    "engine", "snap", "status", "rank", "parsed", "i", "d", "shape", "view", "st", "catalog", "children", "history", "page"], null, "job, RPC, tool, fetch and history results: never a PR in this codebase"],
+];
+test("pause-gates-read-the-real-error: no raw .error read across shared/ and server/ outside display and copies", async () => {
+  // Strings go, but a template's `${…}` stays: an expression in a template is code (status-invariants read one).
+  const strip = (l: string) => l.replace(/`(?:\\.|[^`\\])*`/g, t => ` ${[...t.matchAll(/\$\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g)].map(m => m[1]).join(" ")} `)
+    .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""').replace(/\breal(?:Pr)?Error\(\w+\??\.error\)/g, "");
+  const files = (await Promise.all(["shared", "server"].map(d => files_(d)))).flat().filter(f => /\.(?:ts|mjs)$/.test(f));
   const found: string[] = [];
-  for (const file of FILES) (await readFile(join(ROOT, file), "utf8")).split("\n").forEach((line, i) => { if (GATE.test(line) && !ALLOWED.test(line)) found.push(`${file}:${i + 1}: ${line.trim().slice(0, 90)}`); });
-  assert.deepEqual(found, [], "gate on realPrError(…) (shared/pr-actions.ts)");
+  for (const file of files) (await readFile(join(ROOT, file), "utf8")).split("\n").forEach((line, i) => {
+    const code = strip(line);
+    if (/^\s*(?:\/\/|\*)/.test(code)) return;
+    for (const m of code.matchAll(/\b(\w+)\??\.error\b(?!\s*=(?!=))/g)) {
+      if (RAW_ERROR_ALLOWED.some(([f, receivers, only]) => f.test(file) && receivers.includes(m[1]!) && (!only || only.test(line)))) continue;
+      found.push(`${file}:${i + 1}: ${m[0]} in ${line.trim().slice(0, 80)}`);
+    }
+  });
+  assert.deepEqual(found, [], "gate on realPrError(…) (shared/pr-error.ts), or add an entry saying why it is display or a copy");
 });
+const files_ = async (dir: string): Promise<string[]> => (await (await import("node:fs/promises")).readdir(join(ROOT, dir), { recursive: true })).map(f => join(dir, String(f)));
