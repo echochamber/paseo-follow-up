@@ -158,3 +158,14 @@ test("pr_send_to_agent: the dry run needs key, the confirm is confirm=true and p
   assert.ok(featuresOff({ enable_dispatch: false }).includes("pr_send_to_agent"), "Dispatch off takes it away, before any inbox read");
   assert.ok(featuresOff({ enable_prs: false }).includes("pr_send_to_agent"));
 });
+
+test("prs-row-menu: Pick reviewers only where pr_batch takes add_reviewers (a stacked child with its own reviewer has none)", () => {
+  const base = pr({ number: 3121, title: "Add the roles table", headRef: "kai/roles-1", reviewers: [] });
+  const child = pr({ number: 3122, title: "Backfill the roles", baseRef: "kai/roles-1", headRef: "kai/roles-2", decision: "approved", reviewers: [{ login: "rin-q", name: "Rin Quill", state: "approved" }] });
+  const inbox = buildInbox({ prs: [base, child], logins: ME, now: NOW });
+  const b = inbox.rows.get("example/app#3121")!, c = inbox.rows.get("example/app#3122")!;
+  assert.equal(c.section, "noreviewers", "the child sits in its base's section");
+  assert.ok(actions(input(b)).includes("pr_pick_reviewers"), "the reviewer-less base keeps Pick reviewers…");
+  assert.ok(!actions(input(c)).includes("pr_pick_reviewers"), "the child already has a reviewer: no Pick reviewers…");
+  assert.equal(refuseWhy("add_reviewers", c), "has reviewers");
+});
