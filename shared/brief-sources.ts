@@ -134,7 +134,7 @@ export const RECIPES: readonly Recipe[] = [
   {
     // Docs (Compass's doc places): a page read by its id or link, and a search to pick one. Only the pages a Compass
     // source names are ever read; the brief itself reads nothing here.
-    id: "doc", label: "Docs", adds: "The pages you add to Compass", cost: "1 lookup per page a read, a model call only when it changed", defaultOn: true,
+    id: "doc", label: "Docs", adds: "The pages you add as places", cost: "1 lookup per page a read, a model call only when it changed", defaultOn: true,
     roles: {
       read: { name: /^(?:[a-z0-9]+[-_])?(fetch|get|read|retrieve)(?:[-_](page|doc|document))?$/i, anyProps: ["id", "page_id", "pageId", "document_id", "documentId", "doc_id", "url"], description: /page|doc/i },
       search: { name: /search/i, not: /user|people|channel|message|mail|event|issue/i, anyProps: ["query", "q"], description: /page|doc/i },
@@ -403,8 +403,8 @@ export function inputLabel(row: Pick<BriefSource, "id" | "recipe" | "kind" | "la
   if (row.id === PASEO_SOURCE) return "Your workspaces";
   return row.label;
 }
-export const inputRole = (row: Pick<BriefSource, "id" | "recipe">): "Sets your priorities" | "Background" | "Compass's doc places" =>
-  row.recipe === "linear" || row.id === GITHUB_SOURCE ? "Sets your priorities" : row.recipe === "doc" ? "Compass's doc places" : "Background";
+export const inputRole = (row: Pick<BriefSource, "id" | "recipe">): "Sets your priorities" | "Background" | "Doc places" =>
+  row.recipe === "linear" || row.id === GITHUB_SOURCE ? "Sets your priorities" : row.recipe === "doc" ? "Doc places" : "Background";
 
 /** The brief's one Sources sentence: muted "5 sources read" until something fails, then what failed. */
 export function sourcesLine(rows: readonly BriefSource[]): { tone: "muted" | "warn"; text: string } {

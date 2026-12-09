@@ -271,7 +271,7 @@ export function applyCompassChange(s: CompassSettings, c: CompassChange, ctx: Ap
     const i = c.source.id ? next.sources.findIndex(x => x.id === c.source!.id) : -1;
     if (c.source.id && i < 0) return { ok: false, error: `No source ${c.source.id}. compass lists them.` };
     const was = i >= 0 ? next.sources[i] : null;
-    if (!was && next.sources.length >= COMPASS.sources) return { ok: false, error: `Compass holds ${COMPASS.sources} sources at most. Remove one first.` };
+    if (!was && next.sources.length >= COMPASS.sources) return { ok: false, error: `You can have ${COMPASS.sources} sources at most. Remove one first.` };
     const roles = c.source.roles ? ROLES.filter(r => c.source!.roles!.includes(r)) : was?.roles;
     const who = c.source.who ?? was?.who;
     const places = c.source.places ?? was?.places;
@@ -280,9 +280,9 @@ export function applyCompassChange(s: CompassSettings, c: CompassChange, ctx: Ap
     if (!roles?.length) return { ok: false, error: "Give it at least one role." };
     for (const p of places) {
       if (!ctx.readers[p.kind] && !(p.kind === "doc" && p.path)) return { ok: false, error: READER_MISSING[p.kind] };
-      if (p.kind === "tracker" && (!trackerRef(p.id) || trackerRef(p.id)!.scope !== p.scope)) return { ok: false, error: `${p.name} isn't a tracker scope Compass reads. Pick it from compass_find (kind trackers).` };
-      if (p.kind === "tracker" && p.scope === "view") return { ok: false, error: "Compass reads a tracker's projects, milestones and labels, not saved views." };
-      if (p.kind === "doc" && p.path && (!/^\//.test(p.path) || p.id !== fileDocId(p.path))) return { ok: false, error: "Pick the file through compass_find (kind file), so Compass checks it first." };
+      if (p.kind === "tracker" && (!trackerRef(p.id) || trackerRef(p.id)!.scope !== p.scope)) return { ok: false, error: `${p.name} isn't a tracker scope Follow-up reads. Pick it from compass_find (kind trackers).` };
+      if (p.kind === "tracker" && p.scope === "view") return { ok: false, error: "Follow-up reads a tracker's projects, milestones and labels, not saved views." };
+      if (p.kind === "doc" && p.path && (!/^\//.test(p.path) || p.id !== fileDocId(p.path))) return { ok: false, error: "Pick the file through compass_find (kind file), so Follow-up checks it first." };
     }
     const keys = places.map(placeKey);
     if (new Set(keys).size !== keys.length) return { ok: false, error: "A place is listed twice." };
@@ -315,7 +315,7 @@ export function applyCompassChange(s: CompassSettings, c: CompassChange, ctx: Ap
   if (c.routing) next.routing = { ...next.routing, ...Object.fromEntries(Object.entries(c.routing).filter(([, v]) => v !== undefined)) };
   if (c.cadence) next.cadence = c.cadence;
   const parsed = compassSettingsSchema.safeParse(next);
-  if (!parsed.success) return { ok: false, error: `That change doesn't fit Compass: ${parsed.error.issues[0]?.path.join(".")} ${parsed.error.issues[0]?.message ?? ""}`.trim() };
+  if (!parsed.success) return { ok: false, error: `That change doesn't fit: ${parsed.error.issues[0]?.path.join(".")} ${parsed.error.issues[0]?.message ?? ""}`.trim() };
   return { ok: true, settings: parsed.data, touched };
 }
 
@@ -793,7 +793,7 @@ export function applyNoteAction(notes: readonly CompassNote[], a: NoteAction, ct
     return { ok: true, notes: [...notes, note], note };
   }
   const old = notes.find(n => n.id === a.id);
-  if (!old) return { ok: false, error: `No Compass note ${a.id}.` };
+  if (!old) return { ok: false, error: `No note ${a.id}.` };
   if (old.state !== "live") return { ok: false, error: "That note has ended." };
   if (a.action === "tell") return { ok: true, notes: [...notes], note: old };
   const next: CompassNote = a.action === "unpin" ? { ...old, state: "unpinned", endedAt: at }

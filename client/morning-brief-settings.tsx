@@ -157,7 +157,7 @@ function ConnectionsSection({ sources, theme, compact }: { sources: SourcesState
     </View>}
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
       <Button title="Check sources again" icon="RotateCcw" theme={theme} compact={compact} loading={checking} onPress={() => change.mutate({ check: true })} />
-      {data.checking ? <Text style={t.meta}>{data.host === "mcpproxy" ? "Asking mcpproxy…" : "Checking your MCP servers…"}</Text> : data.checkedAt && <Text style={t.meta}>{`Checked ${clock(data.checkedAt)}`}</Text>}
+      {data.checking ? <Text style={t.meta}>{"Checking your MCP servers…"}</Text> : data.checkedAt && <Text style={t.meta}>{`Checked ${clock(data.checkedAt)}`}</Text>}
     </View>
   </SettingsSection>;
 }
@@ -215,9 +215,8 @@ function SourceRow({ row, first, busy, checking, previewing, sweepAt, detail, on
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 }}>
         {/* An Ask source's label is its server's own name: set as an identifier, like the server tags. */}
         <Text style={[t.label, { color: row.on ? c.foreground : c.foregroundMuted }, ask ? { fontFamily: MONO.fontFamily } : null]}>{label}</Text>
-        {/* The server it reads, unless it says the same as the label; "via mcpproxy" only for mcpproxy's (the one place the word appears). */}
+        {/* The server it reads, unless it says the same as the label. How the host reaches it (a proxy or the agents' own) isn't shown. */}
         {row.server && row.server.toLowerCase() !== label.toLowerCase() && <Text style={[t.meta, MONO]}>{row.server}</Text>}
-        {row.via === "mcpproxy" && <Text style={t.meta}>via mcpproxy</Text>}
       </View>
       <Text style={t.meta}>{meta}</Text>
       {bad && <Warning text={row.detail ?? (row.health === "sign-in" ? "Needs a sign-in." : "The last read failed.")} theme={theme} compact={compact}

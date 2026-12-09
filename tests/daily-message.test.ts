@@ -120,11 +120,11 @@ test("each action item's meta line says the rule that picked it", () => {
   const [urgent] = nobodyNeeds([raise(1)], []), [high] = nobodyNeeds([raise(2)], []), [compass] = nobodyNeeds([], [urgentAsk]);
   assert.equal(issueWhy(urgent!), "Linear · raised to Urgent · assigned to you, no workspace on it");
   assert.equal(issueWhy(high!), "Linear · raised to High · assigned to you, no workspace on it");
-  assert.equal(issueWhy(compass!), "Compass · Dana: renewal call Thu · no workspace on it");
+  assert.equal(issueWhy(compass!), "Dana: renewal call Thu · no workspace on it");
   assert.equal(askWhy("Dana", "DM"), "Dana asked you in DM");
   assert.equal(askWhy(null, "#payments", "Slack"), "Slack · Asked of you in #payments");
   const m = buildDailyMessage(base({ asks: validAsks([cand("c1", "can you take the retry bug before Thu?")], { asks: [{ id: "c1", title: "Take the retry bug", quote: "take the retry bug" }] }), nobody: nobodyNeeds([raise(1)], [urgentAsk]) }));
-  assert.deepEqual(m.actions!.map(a => a.who), ["Slack · Dana asked you in DM", "Linear · raised to Urgent · assigned to you, no workspace on it", "Compass · Dana: renewal call Thu · no workspace on it"]);
+  assert.deepEqual(m.actions!.map(a => a.who), ["Slack · Dana asked you in DM", "Linear · raised to Urgent · assigned to you, no workspace on it", "Dana: renewal call Thu · no workspace on it"]);
 });
 
 // Open a workspace is a quiet text button beside the meta line, on desktop and phone alike (no hover-only control:

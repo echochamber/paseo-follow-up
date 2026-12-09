@@ -529,7 +529,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
   // Phones: "Working" under every row of a "Working 9" group says nothing the header didn't; one line per row instead.
   const generic = touch && !s.word && !s.lead && s.line === "Working";
   // The reason line: AI priority's, else the workspace's first live Compass note (a live note is a reason).
-  const why = s.priority?.reason ? { reason: s.priority.reason, source: s.priority.source } : s.compass ? { reason: s.compass, source: { kind: "compass" as const, label: "Compass" } } : null;
+  const why = s.priority?.reason ? { reason: s.priority.reason, source: s.priority.source } : s.compass ? { reason: s.compass, source: { kind: "compass" as const, label: "Sources" } } : null;
   // Send now: outlined (filled is only for what waits on the developer), and only where the server would take it.
   const sendNow = s.sendNow && onSendNow && !dense ? <SendNowButton s={s} theme={theme} touch={touch} onSendNow={onSendNow} /> : null;
   // A Later row says when it comes back on screen; the label also keeps how long it has waited.

@@ -293,12 +293,12 @@ test("viewing never spends: opening Sources settings lists servers with their CL
   assert.equal(h.reader.turns, 2);
 });
 
-test("no UI string says mcpproxy except a row it serves (\"via mcpproxy\") or while it is the host", async () => {
+test("no UI string says mcpproxy: only the host id compared in code", async () => {
   for (const f of ["client/morning-brief-settings.tsx", "client/new.tsx", "client/compass-settings.tsx", "shared/compass.ts", "server/ask.ts", "server/compass.ts", "server/morning-brief.ts"]) {
     // Comments may name it; the words a person sees may not.
     const src = (await readFile(f, "utf8")).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\s\/\/ .*$/gm, "");
     const strings = [...src.matchAll(/(["'`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)].map(m => m[2]).filter(x => /mcpproxy/i.test(x));
-    const allowed = ["via mcpproxy", "Asking mcpproxy…", "mcpproxy"];
+    const allowed = ["mcpproxy"];
     for (const s of strings) assert.ok(allowed.includes(s), `${f}: "${s}"`);
   }
 });

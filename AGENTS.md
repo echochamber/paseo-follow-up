@@ -3886,7 +3886,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    listed but not read ("Reads need Claude Code or mcpproxy."): Codex binds a per-run tool allowlist
    (`-c mcp_servers.<name>.enabled_tools`, verified 2026-12-08) but has no per-call guard yet. A background read of the
    same call reuses its result for `READ_REUSE_MS` (3 h), so the ranker's hourly run costs no new turns; a Retry reads
-   again. No string the developer sees says mcpproxy except a row it serves ("via mcpproxy") and its own check line.
+   again. No string the developer sees says mcpproxy (a row shows only the server it reads), nor Compass or Morning brief (`tests/no-concept-names.test.ts`).
    2026-12-08, the developer: a teammate never set up the brief, and when he looked "it said he needs mcpproxy. Why
    does he need the MCP proxy? I want the morning brief to work for everyone." Guarded by `tests/source-hosts.test.ts`
    (a fake `claude` writing Claude Code's stream) and `tests/brief-sources.test.ts`.

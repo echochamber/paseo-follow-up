@@ -297,12 +297,12 @@ function ListRow({ row, selected, c, compact, onPress, chevron, picked }: { row:
   // A taken issue (inside the open fold) is muted: it's somebody's work already, and ↵ opens its workspace.
   const ink = row.taken && !selected ? c.foregroundMuted : c.foreground;
   const meta = [row.state, row.age].filter(Boolean).join(" · ");
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${row.key} ${row.title}, ${row.reason ? `${row.reason}, from Compass, ` : ""}${row.state ? `${row.state}, ` : ""}${row.taken ? `already in ${route.text}` : route.text}`} onPress={onPress} style={base}>
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${row.key} ${row.title}, ${row.reason ? `${row.reason}, ` : ""}${row.state ? `${row.state}, ` : ""}${row.taken ? `already in ${route.text}` : route.text}`} onPress={onPress} style={base}>
     <View style={{ paddingTop: 2 }}><Icon name={row.icon} size={15} color={c.foregroundMuted} /></View>
     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
       <Text numberOfLines={compact ? 2 : 1} style={{ color: ink, fontSize: compact ? 15 : 13 }}><Text style={{ color: c.foregroundMuted }}>{row.key}  </Text>{row.title}</Text>
       {/* A Compass suggestion says why it's on top, as Home's rows do (the reason line with its source). */}
-      {!!row.reason && <PriorityLine reason={row.reason} source={{ kind: "compass", label: "Compass" }} c={c} size={12} lines={compact ? 2 : 1} />}
+      {!!row.reason && <PriorityLine reason={row.reason} source={{ kind: "compass", label: "Sources" }} c={c} size={12} lines={compact ? 2 : 1} />}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
         {!!meta && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{meta} · </Text>}
         {route.tone === "open" && <Icon name="ExternalLink" size={12} color={routeColor} />}

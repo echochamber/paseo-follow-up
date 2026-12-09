@@ -150,14 +150,14 @@ function ActionRow({ theme, compact, a, first, navigation, onRow }: { theme: The
 const opener = (open: MessageOpen | null, onRow: (key: string) => void, dispatchOn: boolean): (() => void) | undefined =>
   !open ? undefined : open.kind === "row" ? () => onRow(open.key) : open.kind === "issue" ? (dispatchOn ? () => openNew({ source: open.key }) : open.url ? () => openLinkQuietly(open.url!) : undefined) : () => openLinkQuietly(open.url);
 
-/** The "Updated 09:02 · Linear, Slack" footer words; no reads: where it came from instead. */
+/** The "Updated 09:02 · Linear, Slack" words for the date line; no reads: where it came from instead. */
 export function readWords(m: Pick<DailyMessage, "readAt" | "sources">, timeZone: string): string {
   return m.readAt ? `Updated ${clockOf(m.readAt, timeZone)}${m.sources.length ? ` · ${m.sources.join(", ")}` : ""}` : "From GitHub and your workspaces";
 }
 
 /**
  * Today's message: date and what's in it, Catch up on what Needs you lists, then what to do first and what happened:
- * Action items, Your main tasks, Since yesterday, the day; and its footer (Regenerate · when it was updated and from what). Zero sources: the card that says what connecting adds.
+ * Action items, Your main tasks, Since yesterday, the day; and its footer (buttons only: when it was updated and from what sits in the date line). Zero sources: the card that says what connecting adds.
  */
 export function DailyMessageView({ theme, compact, view, regenerate, navigation, onRow, onSetup, catchUp, openQueue }: {
   theme: Theme; compact: boolean;
@@ -207,7 +207,6 @@ export function DailyMessageView({ theme, compact, view, regenerate, navigation,
       : <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", paddingTop: 8, borderTopWidth: 1, borderTopColor: c.border }}>
           <Button theme={theme} compact={compact} icon="RefreshCw" title={view.running ? "Reading…" : "Regenerate"} loading={view.running} onPress={regenerate} />
           {openQueue && m.sources.includes("Linear") && <Button theme={theme} compact={compact} kind="ghost" icon="ListOrdered" title="Your Linear queue" accessibilityHint="Every issue by priority" onPress={openQueue} />}
-          <Text style={[t.meta, { flex: 1, minWidth: 160 }]}>{readWords(m, view.timeZone)}</Text>
           {onSetup && <Button theme={theme} compact={compact} kind="ghost" icon="Plug" title="Connect more" onPress={onSetup} />}
         </View>}
   </View>;

@@ -62,7 +62,7 @@ export const FEATURES = [
   },
   {
     id: "ranker", label: "AI priority", category: "agents", store: "display", field: "enable_ranker", default: "install",
-    does: "Ranks your work with a model, hourly on workdays and on new Compass notes: Home's Priority order and its reasons.",
+    does: "Ranks your work with a model, hourly on workdays and on new notes from your sources: Home's Priority order and its reasons.",
     off: "Off: no ranking runs and Priority falls back to Follow-up's own order.",
     tools: ["rerank_priorities"],
     gates: [

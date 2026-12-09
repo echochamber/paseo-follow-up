@@ -146,7 +146,7 @@ const PRIORITY: Record<number, string> = { 1: "Urgent", 2: "High" };
  */
 export function issueWhy(n: Pick<NobodyNeed, "raisedTo" | "reasons">): string {
   const first = n.reasons[0];
-  if (first?.from === "compass") return `Compass · ${first.line} · no workspace on it`;
+  if (first?.from === "compass") return `${first.line} · no workspace on it`;
   const to = n.raisedTo ? PRIORITY[n.raisedTo] : null;
   return to ? `Linear · raised to ${to} · assigned to you, no workspace on it` : "No workspace on it";
 }
