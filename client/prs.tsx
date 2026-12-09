@@ -22,7 +22,9 @@ import { Field } from "./field";
 import { copyText } from "@getpaseo/plugin/client/ui";
 import { RowMenu, useRowMenuTrigger, type DomNode, type MenuAnchor, type RowMenuOpen } from "./row-menu";
 import { runPrAction } from "./row-actions";
-import { runAction } from "./toast-store";
+import { pushToast, runAction } from "./toast-store";
+import { ToastHost } from "./toasts";
+import { UNDO_MS, undoToast } from "../shared/pr-undo";
 import { openNew } from "./new";
 import { ReviewerPicker } from "./reviewers";
 import { prRowMenu, sendWords, stackLines } from "../shared/pr-menu";
@@ -138,12 +140,16 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const setView = (next: PrInboxView) => cache.setQueryData(PRS_KEY, next);
   const refresh = () => { setRefreshing(true); readFresh({ fresh: true }).then(setView, e => toast.error(errorText(e))).finally(() => setRefreshing(false)); };
   /** Runs one action on some PRs through follow.pr-batch: the rows read "Approving…" at once, then the server's outcome. */
-  const act = (action: BatchKind, keys: string[], reviewers?: string[]) => {
+  const act = (action: BatchKind, keys: string[], reviewers?: string[], undoing = false) => {
     const shown = OUTCOME_ACTION[action];
     if (shown) setPending(p => ({ ...p, ...Object.fromEntries(keys.map(k => [k, { action: shown, phase: "running" } as Outcome])) }));
     const clear = () => setPending(p => { const n = { ...p }; for (const k of keys) delete n[k]; return n; });
     batch({ action, keys, ...(reviewers?.length ? { reviewers } : {}) }).then(async r => {
       if (r.refused.length) toast.show(r.refused.length === 1 ? r.refused[0]!.why : `${r.refused.length} weren't changed: ${r.refused[0]!.why}`, { variant: "warning" });
+      // Undo (invariant 372): one toast for the whole batch, whose Undo runs the inverse through follow.pr-batch.
+      // An Undo's own run offers no Undo of its own.
+      const undo = undoing ? null : undoToast(action, r.results);
+      if (undo) pushToast("success", undo.message, [{ label: "Undo", onPress: () => { for (const run of undo.runs) act(run.action, run.keys, run.reviewers, true); } }], { durationMs: UNDO_MS, keep: true });
       // The server's outcome (follow.pr-inbox `outcomes`) takes over from the local "running" once it's read.
       await cache.invalidateQueries({ queryKey: PRS_KEY });
       clear();
@@ -270,6 +276,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   // The phone's PR screen (params.item): the host's ← returns to the list.
   useEffect(() => { if (compact && params.item) markSeen(params.item); }, [compact, params.item, v === undefined]);
 
+  const toasts = <ToastHost theme={theme} compact={compact} />;
   const header = <PageHeader ctx={ctx} view={view} meta={metaLine(v, now, inbox.noun)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps}
     selecting={selecting} onSelecting={() => { setSelecting(s => !s); clearSelection(); }} refreshing={refreshing || !!v?.reading} onRefresh={refresh} onKeys={listOn && Platform.OS === "web" ? () => setKeysOpen(o => !o) : undefined} />;
   if (view === "stats") return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<View style={{ flex: 1 }}>{stats}</View></View>;
@@ -285,6 +292,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
       {row ? <PrPane ctx={ctx} row={row} width={390} phone onSwitch={k => deps.openPr?.(k)} /> : <Text style={[text(c, true).body, { padding: 16 }]}>{`This ${inbox.noun.short} isn't in your list any more.`}</Text>}
       {rowMenu}
+      {toasts}
     </View>;
   }
 
@@ -301,6 +309,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     </ScrollView>
     {bar && <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface0, paddingHorizontal: 16, paddingTop: 10, ...bottomInset(true) }}>{bar}</View>}
     {rowMenu}
+    {toasts}
   </View>;
 
   const list = (narrowCounts: boolean) => <ListColumn ctx={ctx} header={header} bar={bar} empty={empty} counts={narrowCounts} sections={shownSections} focusLine={focusLine} />;
@@ -314,6 +323,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
       </View>}
     {sheet}
     {rowMenu}
+    {toasts}
   </View>;
 }
 
@@ -1198,7 +1208,7 @@ type PaneButton = { title: string; icon?: string; primary?: boolean; run: () => 
 
 /** The pane's actions for the row's section, each the same follow.pr-batch path as the row's own button. */
 function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
-  const p = row.pr; const o = ctx.outcomes[row.key];
+  const p = row.pr;
   // An action the forge can't take here is left out (FORGE_ACTIONS): never a button that fails.
   const b: PaneButton[] = [];
   const add = (action: BatchKind, x: PaneButton) => { if (forgeActs(p.repo, action)) b.push(x); };
@@ -1208,8 +1218,6 @@ function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
   if (row.section === "ready" && row.primary?.action === "merge") add("merge", { title: row.primary.label, icon: "GitMerge", primary: true, run: () => ctx.act("merge", [row.key]) });
   if (row.section === "noreviewers") add("add_reviewers", { title: "Add reviewers", icon: "UserPlus", primary: true, run: () => ctx.act("add_reviewers", [row.key]) });
   if (row.section === "drafts") add("ready", { title: "Ready for review", primary: true, run: () => ctx.act("ready", [row.key]) });
-  // Undo for Ready for review: back to draft, while the page still shows it done.
-  if (o?.action === "ready" && o.phase === "done") add("draft", { title: "Back to draft", icon: "Undo2", run: () => ctx.act("draft", [row.key]) });
   return b;
 }
 

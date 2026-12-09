@@ -13,6 +13,7 @@ import {
 import type { ReviewComments } from "../shared/pr-workflow";
 import type { Actor } from "../shared/actor";
 import { WriteBehind } from "./write-behind";
+import { afterWrite, writeSlot, WRITE_KEEP_MS } from "../shared/pr-undo";
 import type { InboxAction } from "./pr-actions";
 
 /**
@@ -162,7 +163,7 @@ export type PrInboxDeps = {
   /** The feature's switch: off reads nothing (invariant 242, 328). */
   on: () => boolean | Promise<boolean>;
   /** Runs one action on a chain (base first): the workspace's own path for a tracked PR, else PrActions.inboxAct. */
-  act: (action: InboxAction, chain: Pr[], heads: Record<string, string>, workspace: string | null, reviewers?: string[]) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
+  act: (action: InboxAction, chain: Pr[], heads: Record<string, string>, workspace: string | null, reviewers?: string[]) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[] }>;
   fetchImage?: typeof fetch;
   /**
    * What agents do with a repository's review comments (Settings → Following → Shipping PRs, invariant 245): an
@@ -184,6 +185,11 @@ export class PrInbox {
   /** Whether the page was opened since start-up: only then does the badge read on its own (invariant 328). */
   private opened = false;
   private outcomes = new Map<string, Outcome>();
+  /**
+   * The page's own writes, per row and slot (invariant 372): shown on the row at once and kept WRITE_KEEP_MS, since
+   * GitHub's search lags a write by seconds and a row still read as before would refuse its Undo.
+   */
+  private writes = new Map<string, { key: string; action: BatchKind; reviewers: string[]; at: number }>();
   /** The pane's reads, kept per head and per the list's update time (a new comment moves it), and updated by a write. */
   /** GitLab descriptions from the last list (the pane's read for a merge request: no request of its own). */
   private bodies = new Map<string, string>();
@@ -321,7 +327,13 @@ export class PrInbox {
   private async view(c: Cache | null): Promise<PrInboxView> { return this.viewSync(c, await this.seen(), await this.sections()); }
   private viewSync(c: Cache | null, seen: Record<string, number>, sections: PrSections): PrInboxView {
     for (const [k, o] of this.outcomes) if (cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
-    return { prs: c?.prs ?? [], logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes), reading: !!this.inflight };
+    for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
+    return { prs: this.withWrites(c?.prs ?? []), logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes), reading: !!this.inflight };
+  }
+
+  private withWrites(prs: InboxPr[]): InboxPr[] {
+    if (!this.writes.size) return prs;
+    return prs.map(p => { let q = p; const key = prKeyOf(p.repo, p.number); for (const w of this.writes.values()) if (w.key === key) q = afterWrite(q, w.action, w.reviewers); return q; });
   }
 
   /** Opening a PR in the pane marks it read at what it showed. Per host, so every device agrees. */
@@ -352,13 +364,14 @@ export class PrInbox {
    * Runs a batch: each run in order (a merge's stack base first), one stack after another; a failure stops only its
    * own stack. Approve is pinned to each row's head. Outcomes stay on the rows (keepInPlace) for 10 minutes.
    */
-  async batch(action: BatchKind, keys: readonly string[], reviewers?: string[]): Promise<{ results: { key: string; state: string; result: string }[]; refused: BatchPlan["refused"] }> {
+  async batch(action: BatchKind, keys: readonly string[], reviewers?: string[]): Promise<{ results: { key: string; state: string; result: string; reviewers?: string[] }[]; refused: BatchPlan["refused"] }> {
     if (!BATCH_ACTIONS.includes(action)) throw new Error(`Unknown action ${action}.`);
-    if (reviewers?.length && action !== "add_reviewers") throw new Error("Reviewers go only with add_reviewers.");
+    if (reviewers?.length && action !== "add_reviewers" && action !== "remove_reviewers") throw new Error("Reviewers go only with add_reviewers or remove_reviewers.");
+    if (action === "remove_reviewers" && !reviewers?.length) throw new Error("remove_reviewers takes reviewers: the logins whose review request to take back.");
     const v = await this.read({ wait: true });
     const inbox = buildInbox({ prs: v.prs, logins: v.logins, now: this.now() });
     const plan = batchPlan(action, keys, inbox);
-    const results: { key: string; state: string; result: string }[] = [];
+    const results: { key: string; state: string; result: string; reviewers?: string[] }[] = [];
     const failedStacks = new Set<string>();
     // A merge acts once per stack, on the top PR it reaches: the chain base→top merges in one githubExecute.
     const targets = action === "merge" ? plan.runs.filter((r, i) => { const next = plan.runs[i + 1]; return !next || inbox.stacks.get(next.key)?.id !== inbox.stacks.get(r.key)?.id; }) : plan.runs;
@@ -370,9 +383,16 @@ export class PrInbox {
       const heads = Object.fromEntries(chain.map(r => [r.key, r.head]));
       for (const r of chain) this.outcomes.set(r.key, { action, state: "running", result: "", at: this.now() });
       const workspace = await this.d.workspaceOf(run.key).catch(() => null);
-      const picked = action === "add_reviewers" && reviewers?.length ? [reviewers] as const : [] as const;
-      const out = await this.d.act(action, prs, heads, workspace, ...picked).catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
-      for (const r of chain) { this.outcomes.set(r.key, { action, state: out.state, result: out.result, at: this.now() }); results.push({ key: r.key, state: out.state, result: out.result }); }
+      const picked = (action === "add_reviewers" || action === "remove_reviewers") && reviewers?.length ? [reviewers] as const : [] as const;
+      const out: { state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[] } = await this.d.act(action, prs, heads, workspace, ...picked).catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
+      // Who was asked: what the write says it asked, else the pick (remove_reviewers takes back exactly its list).
+      const who = out.asked ?? (action === "remove_reviewers" ? reviewers ?? [] : []);
+      for (const r of chain) {
+        this.outcomes.set(r.key, { action, state: out.state, result: out.result, at: this.now() });
+        results.push({ key: r.key, state: out.state, result: out.result, ...(action === "add_reviewers" && out.state === "submitted" && who.length ? { reviewers: who } : {}) });
+        const slot = writeSlot(action);
+        if (slot && out.state === "submitted") this.writes.set(`${r.key}|${slot}`, { key: r.key, action, reviewers: who, at: this.now() });
+      }
       if (out.state !== "submitted") failedStacks.add(stack);
     }
     if (this.cache) this.cache = { ...this.cache, at: 0 };
