@@ -16,7 +16,7 @@ import { useHoverWithin } from "./hover-within";
 import { numberOfKey } from "../shared/forge";
 import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prSeenRpc, setPrSectionsRpc } from "../shared/contracts";
 import {
-  ago, age, batchOf, bodyMarkdown, buildInbox, columnsFor, countLine, initials, mergeState, outcomeWord, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine,
+  ago, age, batchOf, bodyMarkdown, buildInbox, countLine, initials, mergeState, outcomeWord, pageColumns, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine,
   rowLabel, SORT_KEYS, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrDetail, type PrInboxView, type PrSections, type Reviewer, type Row, type Section, type SectionPref, type Tone,
 } from "../shared/pr-inbox";
@@ -294,6 +294,7 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine }: { 
   const { theme, inbox } = ctx; const c = theme.colors;
   const [w, setW] = useState(0);
   const wide = w >= WIDE_LIST;
+  const grid = pageGrid(sections, ctx);
   return <View style={{ flex: 1, minWidth: 0 }} onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}>
     {header}
     {counts && !empty && <View accessibilityLabel="Sections" style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 2, paddingHorizontal: 20, paddingBottom: 8 }}>
@@ -302,7 +303,7 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine }: { 
     {focusLine}
     {bar && <View style={{ paddingHorizontal: 20, paddingBottom: 10 }}>{bar}</View>}
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 48, gap: 12 }}>
-      {empty ? <EmptyPage theme={theme} compact={false} repos={inbox.repos} noun={inbox.noun} /> : sections.map(s => <SectionCard key={s.id} ctx={ctx} section={s} wide={wide} />)}
+      {empty ? <EmptyPage theme={theme} compact={false} repos={inbox.repos} noun={inbox.noun} /> : sections.map(s => <SectionCard key={s.id} ctx={ctx} section={s} wide={wide} grid={grid} />)}
     </ScrollView>
   </View>;
 }
@@ -339,16 +340,25 @@ function OffPage({ theme, compact, noun, onSettings }: { theme: Theme; compact: 
 
 // ---------- a section's card ----------
 
-function SectionCard({ ctx, section, wide }: { ctx: RowCtx; section: Section; wide: boolean }) {
+/** The page's one column template (every section card draws it, so each column sits at the same x down the page). */
+type Grid = { cols: Column[]; widths: Partial<Record<Column, number>>; hoverAction: boolean };
+function pageGrid(sections: readonly Section[], ctx: RowCtx): Grid {
+  const rows = sections.filter(s => !s.hidden && !s.folded).flatMap(s => s.rows);
+  // The action column is drawn only while some visible row shows its action at rest; otherwise the hover action floats
+  // over the row's right end, and the title and its meta line take that width (never cut beside an empty column).
+  const restAction = rows.some(r => !!ctx.outcomes[r.key] || r.restful && !!r.primary);
+  return {
+    cols: pageColumns(sections).filter(k => k !== "action" || restAction),
+    widths: { ...COL, action: actionWidth(rows, ctx) },
+    hoverAction: !restAction,
+  };
+}
+
+function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Section; wide: boolean; grid: Grid }) {
   const { theme } = ctx; const c = theme.colors;
   const [all, setAll] = useState(false);
   const folded = section.folded;
-  // The action column is drawn only while some row shows its action at rest; otherwise the hover action floats over
-  // the row's right end, and the title and its meta line take that width (never cut beside an empty column).
-  const restAction = section.rows.some(r => !!ctx.outcomes[r.key] || r.restful && !!r.primary);
-  const cols = columnsFor(section.rows).filter(k => k !== "action" || restAction);
-  const hoverAction = !restAction && section.rows.some(r => !!r.primary);
-  const widths: Partial<Record<Column, number>> = { ...COL, action: actionWidth(section.rows, ctx) };
+  const { cols, widths, hoverAction } = grid;
   const muted = section.id === "merging";
   const nextSort = SORT_KEYS[(SORT_KEYS.indexOf(section.sort) + 1) % SORT_KEYS.length]!;
   return <View accessibilityLabel={section.name} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, overflow: "hidden" }}>
@@ -372,7 +382,7 @@ function SectionCard({ ctx, section, wide }: { ctx: RowCtx; section: Section; wi
   </View>;
 }
 
-// Wide columns (px). The title takes the free width; a column no row of the section fills is left out (columnsFor).
+// Wide columns (px). The title takes the free width; a column no visible section fills is left out (pageColumns).
 const COL: Partial<Record<Column, number>> = { reviewers: 76, stack: 52, threads: 60, status: 70, changes: 78, updated: 64, action: 136 };
 const LEAD_W = 46;
 /**
@@ -515,7 +525,6 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction }: { ctx: RowCtx; 
       case "reviewers": return <View key={k} style={{ width: COL.reviewers, flexDirection: "row", alignItems: "center", gap: 3 }}>
         {revs.map(r => <Disc key={r.login} theme={theme} name={r.name ?? r.login} size={20} mark={r.state} team={r.team} />)}
         {p.reviewers.length > 3 && <Text style={{ color: c.foregroundMuted, fontSize: 11 }}>{`+${p.reviewers.length - 3}`}</Text>}
-        {!p.reviewers.length && <Text style={{ color: withAlpha(c.foregroundMuted, 0.6), fontSize: 12 }}>—</Text>}
       </View>;
       case "stack": return <View key={k} style={{ width: COL.stack, flexDirection: "row", alignItems: "center", gap: 3 }}>
         {row.stack && <><Icon name="Layers" size={12} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{`${row.stack.at}/${row.stack.of}`}</Text></>}
@@ -527,7 +536,7 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction }: { ctx: RowCtx; 
         {statusGlyphs(p).map(g => <GlyphIcon key={g.what} theme={theme} g={g} />)}
       </View>;
       case "changes": return <Text key={k} style={{ width: COL.changes, textAlign: "right", fontSize: 12, fontVariant: ["tabular-nums"], opacity: floating ? 0 : 1 }}>
-        <Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text><Text style={{ color: c.foregroundMuted }}>{" "}</Text><Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text>
+        {p.additions + p.deletions > 0 && <><Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text><Text style={{ color: c.foregroundMuted }}>{" "}</Text><Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text></>}
       </Text>;
       case "updated": return <Text key={k} style={{ width: COL.updated, textAlign: "right", color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"], opacity: floating ? 0 : 1 }}>{age(p, now)}</Text>;
       case "action": return <View key={k} style={{ width: widths.action, paddingLeft: 12, alignItems: "flex-end" }}><ActionCell ctx={ctx} row={row} show={row.restful || hw.shown} /></View>;

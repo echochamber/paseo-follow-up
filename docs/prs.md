@@ -428,8 +428,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   Waiting on others, Waiting on the author, Drafts, Merging and recently merged (folded), then All and up to 6 custom
   sections (`set_pr_sections`). Each section keeps its sort, fold and hide per host (`pr-sections.json`). The sections
   column names each by its short name (`SECTION_NAV`), which wraps instead of being cut; a press shows only that section.
-- **Rows.** The title takes the free width and a section leaves out every column none of its rows fills
-  (`columnsFor`: Needs your review has no Stack column). The Status column's three glyphs are checks, review and
+- **Rows.** The title takes the free width and the page leaves out every column no row of a visible section fills
+  (`pageColumns`: one template for the whole page, so each column sits at the same x in every section; a section with nothing in a column leaves it blank). The Status column's three glyphs are checks, review and
   mergeable, each with its words (`statusGlyphs`) as its hover tip and in the row's accessibility label; the pane's
   Status block says the same words (`paneFacts`). A dot marks a PR updated since the developer last opened it
   (`pr-seen.json`, `follow.pr-seen`).

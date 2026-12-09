@@ -355,7 +355,7 @@ export const countLine = (sections: readonly Section[]) => sections.filter(s => 
 
 export const COLUMNS = ["unread", "author", "title", "reviewers", "stack", "threads", "status", "changes", "updated", "action"] as const;
 export type Column = typeof COLUMNS[number];
-/** Columns a row may leave empty; a section drops each one no row of it fills. */
+/** Columns a row may leave empty; the page drops each one no row of a visible section fills. */
 const FILLS: Partial<Record<Column, (r: Row) => boolean>> = {
   reviewers: r => r.pr.reviewers.length > 0,
   stack: r => !!r.stack,
@@ -363,9 +363,17 @@ const FILLS: Partial<Record<Column, (r: Row) => boolean>> = {
   changes: r => r.pr.additions + r.pr.deletions > 0,
   action: r => !!r.primary,
 };
-/** The columns a section's card draws: the title takes the free width, and a column no row fills is left out. */
+/** The columns some row of `rows` fills: the title takes the free width, and a column no row fills is left out. */
 export function columnsFor(rows: readonly Row[]): Column[] {
   return COLUMNS.filter(c => !FILLS[c] || rows.some(FILLS[c]!));
+}
+/**
+ * The one column template every section card on the page draws, so each column sits at the same x in every section
+ * and the page scans down: a column drops only when no row of any visible (drawn, unfolded) section fills it, and a
+ * section with nothing in it leaves that column blank.
+ */
+export function pageColumns(sections: readonly Section[]): Column[] {
+  return columnsFor(sections.filter(s => !s.hidden && !s.folded).flatMap(s => s.rows));
 }
 
 // ---------- the status glyphs ----------

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  LISTED_FORGES, SECTION_IDS, SECTION_NAV, batchOf, bodyMarkdown, inboxForAgent, pageNoun, refuseWhy, batchPlan, buildInbox, checksGlyph, columnsFor, countLine, mergeGlyph, mergeState, nounShort, paneFacts, reviewGlyph, rowLabel, sectionOf,
+  LISTED_FORGES, SECTION_IDS, SECTION_NAV, batchOf, bodyMarkdown, inboxForAgent, pageNoun, refuseWhy, batchPlan, buildInbox, checksGlyph, COLUMNS, columnsFor, countLine, pageColumns, mergeGlyph, mergeState, nounShort, paneFacts, reviewGlyph, rowLabel, sectionOf,
   type InboxPr, type SectionId,
 } from "../shared/pr-inbox";
 
@@ -85,6 +85,23 @@ test("a section's columns drop the ones no row fills (Needs your review has no S
   assert.ok(cols.includes("title") && cols.includes("status") && cols.includes("updated"), "title, status and updated always show");
   const stacked = buildInbox({ prs: [pr({ number: 1, headRef: "x" }), pr({ number: 2, baseRef: "x", headRef: "y" })], logins: ME, now: NOW });
   assert.ok(columnsFor(stacked.all).includes("stack"));
+});
+
+test("one column template for the page: a column one section fills sits in every visible section, and drops only when none fills it", () => {
+  const inbox = buildInbox({ prs: [
+    pr({ number: 7, author: someone, requested: "you" }),
+    pr({ number: 1, headRef: "x", reviewers: [{ login: "dana", state: "approved" }], decision: "approved" }),
+    pr({ number: 2, baseRef: "x", headRef: "y", reviewers: [{ login: "dana", state: "approved" }], decision: "approved" }),
+  ], logins: ME, now: NOW });
+  const shown = inbox.sections.filter(s => s.count && s.id !== "all");
+  const review = shown.find(s => s.id === "review")!;
+  assert.ok(!columnsFor(review.rows).includes("stack"), "the review section alone has no stack");
+  const cols = pageColumns(shown);
+  assert.ok(cols.includes("stack") && cols.includes("reviewers"), "another visible section's stack and reviewers keep their columns everywhere");
+  assert.ok(!cols.includes("threads"), "a column no visible section fills drops");
+  assert.deepEqual(cols, [...cols].sort((a, b) => COLUMNS.indexOf(a) - COLUMNS.indexOf(b)), "in the one fixed order");
+  const folded = shown.map(s => s.id === "review" ? s : { ...s, folded: true });
+  assert.ok(!pageColumns(folded).includes("stack"), "a folded section's rows aren't drawn, so they keep no column");
 });
 
 test("each status glyph has its words, and the row label and the pane use the same words", () => {
