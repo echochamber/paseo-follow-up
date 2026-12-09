@@ -9,7 +9,8 @@
 import { appendFile, cp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { daemonAuth, daemonSocketFactory, socketBesideClient } from "./daemon-url.mjs";
 
@@ -232,7 +233,9 @@ export async function runMove(job, io = {}) {
 }
 
 // Run as a script: the job comes in the environment (it carries the daemon password, so never on the command line).
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) void (async () => {
+// Resolved on both sides: import.meta.url is the real path, argv[1] the path as typed. Under a symlinked Paseo home
+// they differed and the watchdog never ran.
+if ((() => { try { return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })()) void (async () => {
   const job = JSON.parse(process.env.FOLLOW_UP_UPDATE_JOB ?? "null");
   delete process.env.FOLLOW_UP_UPDATE_JOB;
   if (!job) process.exit(2);

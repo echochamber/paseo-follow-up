@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
-import { realpathSync } from "node:fs";
+import { isAbsolute, join, relative } from "node:path";
+import { realpathNearest } from "./write-through";
 import { tmpdir } from "node:os";
 import { envelopeRank, MESSAGE_STUCK_MS, PASEO_UNREACHABLE, PROBE_MS, PROBE_SLOW_MS, PROBE_BACKOFF_AFTER_MS, envelopeText, ambiguousDelay, GONE_REASON, QUEUE_ATTEMPT_MS, QUEUE_CAP_MS, QUEUE_QUIET_MS, QUEUE_RECENT, neverLeftDelay, queueFileSchema, queueItemSchema, type QueueFile, type QueueItem, type QueueItemInput, type NewQueueItem, type QueueKind, type DeliveryReceipt, deliveryReceipt } from "../shared/queue";
 import { ConversationGone, DeliveryDeferred, idRefused, realTimers, stableMessageId, withDeadline, type Timers } from "./delivery";
@@ -76,8 +76,7 @@ export const UNKNOWN_REASON = "Paseo didn't confirm it";
 export function queueTimeScale(directory: string, env: NodeJS.ProcessEnv = process.env, temp = tmpdir()): number {
   const value = Number(env.FOLLOW_UP_QUEUE_TIME_SCALE);
   if (!value || !(value > 0) || value >= 1) return 1;
-  const real = (p: string) => { try { return realpathSync(p); } catch { return resolve(p); } };
-  const r = relative(real(temp), real(directory));
+  const r = relative(realpathNearest(temp), realpathNearest(directory));
   if (r === "" || r.startsWith("..") || isAbsolute(r)) return 1;
   return Math.max(0.001, value);
 }
