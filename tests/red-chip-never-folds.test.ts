@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { holdsCss, railHolds, railKeeps, rowReserve, titleRoom, type Workstream } from "../shared/home";
+import { boxesWithin, holdsCss, railHolds, railKeeps, rowReserve, titleRoom, type Workstream } from "../shared/home";
 
 /**
  * a-red-chip-never-folds (invariant 344): a red chip (a danger badge such as Conflict, or a PR chip whose checks
@@ -55,4 +55,18 @@ test("the hold never takes the room the row's title, word and time need: it caps
   assert.match(rail, /holdsCss\(holds, reserve\)/, "on the web the rail's hold is capped by the row's reserve");
   const row = src.slice(src.indexOf("const Row = memo("));
   assert.match(row, /<ChipRail s=\{rail\} c=\{c\} dim=\{older\} reserve=\{rowReserve\(\{[^}]*\}\)\} \/>/, "the row hands its rail the reserve");
+});
+
+test("the rail folds by where its chips are now, not where they last changed size", () => {
+  // 2026-12-09 rowchips after the cap: "#188 ✗ 1" (73 px) folded into "+1" beside ~100 free px. A chip's onLayout fires
+  // only when its size changes (react-native-web), so a chip that was out of a narrow rail kept its old x once the rail
+  // widened, and stayed hidden. On the web the rail reads its chips' boxes against its own, at every refit.
+  const wrap = { left: 500, top: 40, width: 120 };
+  assert.deepEqual(boxesWithin(wrap, [{ left: 547, top: 40, width: 73 }, null, { left: 520, top: 64, width: 59 }]),
+    [{ x: 47, y: 0, width: 73 }, null, { x: 20, y: 24, width: 59 }]);
+  const src = readFileSync(new URL("../client/home-list.tsx", import.meta.url), "utf8");
+  const rail = src.slice(src.indexOf("const ChipRail = memo("), src.indexOf("\n}, (a, b)", src.indexOf("const ChipRail = memo(")));
+  assert.match(rail, /boxesWithin\(/, "refit measures live on the web");
+  assert.match(rail, /getBoundingClientRect/);
+  assert.match(rail, /minWidth: \(held \&\& Platform\.OS === "web" \? `min\(\$\{holds\}px, 100%\)` : held\)/, "the wrap's floor is the hold, within the rail (its 100% is the rail's, not the row's)");
 });
