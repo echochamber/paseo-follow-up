@@ -410,3 +410,48 @@ test("scale budget: settles around the idle window, in seconds from its start", 
   assert.deepEqual(b.settlesAround(undefined, window), []);
   assert.deepEqual(b.settlesAround(settles, null), []);
 });
+
+/**
+ * gates-never-fail-their-own-readings (2026-12-09): two runs that changed nothing failed on noise in one day. The
+ * v2.7.4 publish read idle CPU 3.2 % against a typed-in 3 % (608 CI readings 2026-12-04 to 12-09: median 2.0, SD 0.36,
+ * flat by day: no creep), and #636 judged its peak 337 MB against 336.4, then 326 on the same commit. The peak budget
+ * took the judged median's spread from one start's (medianSpreadMb, starts taken as independent: 2.1), but starts in one
+ * run share their runner: CI's judged medians spread 3.0 (151 runs from 2026-12-08), so 336.4 sat 2.5 SD over main and
+ * failed ~1 run in 150. Each budget's spread is the spread of the very statistic it judges, read from CI.
+ */
+test("scale budget: CI's own steady readings never fail their gates: the judged peak and idle CPU", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const b = await import("../scripts/scale-budget.mjs");
+  const read = async (f: string) => (await readFile(`tests/fixtures/${f}`, "utf8")).split("\n").filter(Boolean).map(Number);
+  const sd = (xs: number[]) => { const m = xs.reduce((n, x) => n + x, 0) / xs.length; return Math.sqrt(xs.reduce((n, x) => n + (x - m) ** 2, 0) / xs.length); };
+  const judged = await read("ci-judged-peak.txt");
+  assert.ok(judged.length >= b.MIN_READINGS, "enough judged peaks");
+  assert.ok(Math.abs(sd(judged) - b.CI_PEAK_MEDIAN_SD_MB) <= 0.3, `CI_PEAK_MEDIAN_SD_MB ${b.CI_PEAK_MEDIAN_SD_MB} is the judged medians' own spread, ${sd(judged).toFixed(2)}`);
+  assert.ok(Math.abs(median(judged) - b.CI_PEAK_P50_MB) <= 1, `CI_PEAK_P50_MB ${b.CI_PEAK_P50_MB} vs the judged medians' ${median(judged)}`);
+  assert.deepEqual(judged.filter(x => b.peakVerdict([x], b.REALISTIC_PEAK_BUDGET_MB).over), [], "no judged peak CI read fails the peak budget");
+  const cpu = await read("ci-idle-cpu.txt");
+  assert.ok(cpu.length >= b.MIN_READINGS && cpu.every(Number.isFinite), "enough idle CPU readings");
+  assert.equal(b.REALISTIC_CPU_BUDGET_PCT, b.CI_CPU_P50_PCT + b.SPREAD_SDS * b.CI_CPU_SD_PCT, "computed, not typed in");
+  assert.ok(Math.abs(median(cpu) - b.CI_CPU_P50_PCT) <= 0.1 && Math.abs(sd(cpu) - b.CI_CPU_SD_PCT) <= 0.05, `CI_CPU_* vs the readings' median ${median(cpu)}, SD ${sd(cpu).toFixed(3)}`);
+  assert.deepEqual(cpu.filter(x => x > b.REALISTIC_CPU_BUDGET_PCT), [], "no idle CPU CI read fails the CPU budget");
+  assert.equal(b.cpuBudgetPct("realistic"), b.REALISTIC_CPU_BUDGET_PCT);
+  const pkg = JSON.parse(await readFile("package.json", "utf8"));
+  assert.match(pkg.scripts["test:scale"], /--cpu-budget realistic/, "test:scale judges the derived CPU budget, not a typed-in one");
+});
+
+/**
+ * peak-follows-main (2026-12-09): with the peak's spread honest, small steps hide under one run's noise, as idle's did.
+ * Main's judged peak stepped 328 → 333 on 2026-12-06 and nobody saw it until runs failed at 339. peakDriftVerdict judges
+ * main's latest DRIFT_WINDOW judged peaks against CI_PEAK_P50_MB, in the scale-drift job, like idleDriftVerdict.
+ */
+test("scale budget: the peak budget's median must describe main's latest judged peaks", async () => {
+  const b = await import("../scripts/scale-budget.mjs");
+  const steady = [329, 327, 331, 328, 330, 326, 329, 332, 328, 330, 327, 329, 331, 328, 329];
+  assert.equal(b.peakDriftVerdict(steady).over, false);
+  assert.equal(b.peakDriftVerdict(steady.map(x => x + 5)).over, true, "a +5 MB step on main fails the drift check");
+  assert.equal(b.peakDriftVerdict(steady.slice(0, 5).map(x => x + 9)).over, false, "too few readings judge nothing");
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile("scripts/scale-readings.mjs", "utf8");
+  assert.match(src, /peakDriftVerdict\(/, "scale-readings --drift checks the peak too");
+  assert.deepEqual(b.scaleDiagReadings(`x scale-diag ${JSON.stringify({ judgedPeakMb: 330, idleMedianMb: 231, cpuPct: 2.1 })}`), [{ idleMb: 231, peakMb: 330, cpu: null, cpuPct: 2.1 }], "the scale-diag line carries idle CPU");
+});
