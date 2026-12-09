@@ -123,10 +123,12 @@ test("scale gate: test:scale fails on its budgets; test:scale:live reports them 
   const gate = pkg.scripts["test:scale"]!, live = pkg.scripts["test:scale:live"]!;
   assert.ok(pkg.scripts.verify!.includes("npm run test:scale &&"), "verify runs the gate");
   assert.ok(!gate.includes("--budgets-report-only"), "the gate fails on its budgets");
-  for (const flag of ["--cpu-budget 3", "--request-budget 2"]) {
+  for (const flag of ["--request-budget 2"]) {
     assert.ok(gate.includes(flag), `test:scale keeps ${flag}`);
     assert.ok(live.includes(flag), `test:scale:live reports ${flag}`);
   }
+  assert.ok(gate.includes("--cpu-budget realistic"), "test:scale's CPU budget is the derived REALISTIC_CPU_BUDGET_PCT, not a typed-in number");
+  assert.ok(live.includes("--cpu-budget 3"), "test:scale:live reports its CPU against 3 %");
   assert.ok(gate.includes("--rss-budget realistic"), "test:scale's peak budget is the derived REALISTIC_PEAK_BUDGET_MB, not a typed-in number");
   assert.ok(live.includes("--rss-budget 300"), "test:scale:live reports its peak against 300 MB");
   assert.ok(gate.includes("--idle-rss-budget realistic"), "test:scale's idle budget is the derived REALISTIC_IDLE_BUDGET_MB, not a typed-in number");
@@ -225,7 +227,9 @@ test("scale budget: the realistic peak budget is computed from its named terms, 
   assert.ok(Math.abs(sd - b.CI_PEAK_SD_MB) <= 1, `CI_PEAK_SD_MB ${b.CI_PEAK_SD_MB} vs the readings' ${sd.toFixed(2)}`);
   assert.ok(xs.every(x => x <= b.ONE_START_PEAK_MB), "every reading it came from is within one start's limit");
   assert.ok(Math.abs(b.medianSpreadMb(xs, 1) - sd) < 0.01, "one start's spread is the readings' own");
-  assert.ok(Math.abs(b.medianSpreadMb(xs, b.PEAK_COLD_STARTS) - b.CI_PEAK_MEDIAN_SD_MB) <= 0.3, `CI_PEAK_MEDIAN_SD_MB ${b.CI_PEAK_MEDIAN_SD_MB} vs the fixture's ${b.medianSpreadMb(xs, b.PEAK_COLD_STARTS).toFixed(2)}`);
+  // Independent starts are a lower bound: starts in one run share their runner, so CI's judged medians spread wider
+  // (CI_PEAK_MEDIAN_SD_MB is read from them, tests/fixtures/ci-judged-peak.txt; checked in the test below).
+  assert.ok(b.medianSpreadMb(xs, b.PEAK_COLD_STARTS) <= b.CI_PEAK_MEDIAN_SD_MB, `CI_PEAK_MEDIAN_SD_MB ${b.CI_PEAK_MEDIAN_SD_MB} under independent starts' ${b.medianSpreadMb(xs, b.PEAK_COLD_STARTS).toFixed(2)}`);
   const rate = (step: number) => b.stepFailRate(xs, step, b.PEAK_COLD_STARTS, b.REALISTIC_PEAK_BUDGET_MB);
   const once = (step: number) => b.stepFailRate(xs, step, 1, b.CI_PEAK_P50_MB + b.SPREAD_SDS * b.CI_PEAK_SD_MB);
   assert.ok(rate(0) < 0.001, `the readings themselves (nearly) never fail: ${rate(0)}`);
@@ -409,4 +413,92 @@ test("scale budget: settles around the idle window, in seconds from its start", 
   assert.deepEqual(b.settlesAround(settles, window), [{ s: -60, dropMb: 45 }, { s: 60, dropMb: 39 }], "after the window is left out; before is negative");
   assert.deepEqual(b.settlesAround(undefined, window), []);
   assert.deepEqual(b.settlesAround(settles, null), []);
+});
+
+/**
+ * gates-never-fail-their-own-readings (2026-12-09): two runs that changed nothing failed on noise in one day. The
+ * v2.7.4 publish read idle CPU 3.2 % against a typed-in 3 % (608 CI readings 2026-12-04 to 12-09: median 2.0, SD 0.36,
+ * flat by day: no creep), and #636 judged its peak 337 MB against 336.4, then 326 on the same commit. The peak budget
+ * took the judged median's spread from one start's (medianSpreadMb, starts taken as independent: 2.1), but starts in one
+ * run share their runner: CI's judged medians spread 3.0 (151 runs from 2026-12-08), so 336.4 sat 2.5 SD over main and
+ * failed ~1 run in 150. Each budget's spread is the spread of the very statistic it judges, read from CI.
+ */
+test("scale budget: CI's own steady readings never fail their gates: the judged peak and idle CPU", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const b = await import("../scripts/scale-budget.mjs");
+  const read = async (f: string) => (await readFile(`tests/fixtures/${f}`, "utf8")).split("\n").filter(Boolean).map(Number);
+  const sd = (xs: number[]) => { const m = xs.reduce((n, x) => n + x, 0) / xs.length; return Math.sqrt(xs.reduce((n, x) => n + (x - m) ** 2, 0) / xs.length); };
+  const judged = await read("ci-judged-peak.txt");
+  assert.ok(judged.length >= b.MIN_READINGS, "enough judged peaks");
+  assert.ok(Math.abs(sd(judged) - b.CI_PEAK_MEDIAN_SD_MB) <= 0.3, `CI_PEAK_MEDIAN_SD_MB ${b.CI_PEAK_MEDIAN_SD_MB} is the judged medians' own spread, ${sd(judged).toFixed(2)}`);
+  assert.ok(Math.abs(median(judged) - b.CI_PEAK_P50_MB) <= 1, `CI_PEAK_P50_MB ${b.CI_PEAK_P50_MB} vs the judged medians' ${median(judged)}`);
+  assert.deepEqual(judged.filter(x => b.peakVerdict([x], b.REALISTIC_PEAK_BUDGET_MB).over), [], "no judged peak CI read fails the peak budget");
+  const cpu = await read("ci-idle-cpu.txt");
+  assert.ok(cpu.length >= b.MIN_READINGS && cpu.every(Number.isFinite), "enough idle CPU readings");
+  assert.equal(b.REALISTIC_CPU_BUDGET_PCT, b.CI_CPU_P50_PCT + b.SPREAD_SDS * b.CI_CPU_SD_PCT, "computed, not typed in");
+  assert.ok(Math.abs(median(cpu) - b.CI_CPU_P50_PCT) <= 0.1 && Math.abs(sd(cpu) - b.CI_CPU_SD_PCT) <= 0.05, `CI_CPU_* vs the readings' median ${median(cpu)}, SD ${sd(cpu).toFixed(3)}`);
+  assert.deepEqual(cpu.filter(x => x > b.REALISTIC_CPU_BUDGET_PCT), [], "no idle CPU CI read fails the CPU budget");
+  assert.equal(b.cpuBudgetPct("realistic"), b.REALISTIC_CPU_BUDGET_PCT);
+  const pkg = JSON.parse(await readFile("package.json", "utf8"));
+  assert.match(pkg.scripts["test:scale"], /--cpu-budget realistic/, "test:scale judges the derived CPU budget, not a typed-in one");
+});
+
+/**
+ * peak-follows-main (2026-12-09): with the peak's spread honest, small steps hide under one run's noise, as idle's did.
+ * Main's judged peak stepped 328 → 333 on 2026-12-06 and nobody saw it until runs failed at 339. peakDriftVerdict judges
+ * main's latest DRIFT_WINDOW judged peaks against CI_PEAK_P50_MB, in the scale-drift job, like idleDriftVerdict.
+ */
+test("scale budget: the peak budget's median must describe main's latest judged peaks", async () => {
+  const b = await import("../scripts/scale-budget.mjs");
+  const steady = [329, 327, 331, 328, 330, 326, 329, 332, 328, 330, 327, 329, 331, 328, 329];
+  assert.equal(b.peakDriftVerdict(steady).over, false);
+  assert.equal(b.peakDriftVerdict(steady.map(x => x + 5)).over, true, "a +5 MB step on main fails the drift check");
+  assert.equal(b.peakDriftVerdict(steady.slice(0, 5).map(x => x + 9)).over, false, "too few readings judge nothing");
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile("scripts/scale-readings.mjs", "utf8");
+  assert.match(src, /peakDriftVerdict\(/, "scale-readings --drift checks the peak too");
+  assert.deepEqual(b.scaleDiagReadings(`x scale-diag ${JSON.stringify({ judgedPeakMb: 330, idleMedianMb: 231, cpuPct: 2.1 })}`), [{ idleMb: 231, peakMb: 330, cpu: null, cpuPct: 2.1 }], "the scale-diag line carries idle CPU");
+});
+
+/**
+ * budgets-are-constants (2026-12-09, lead's check before #645): a budget read from rolling CI history at run time would
+ * rise with a slow creep and never fail it. The budgets are numbers in the repo, computed from named constants only,
+ * and only a PR moves them (with this pin and the fixtures). scale-budget.mjs imports nothing and reads nothing.
+ */
+test("scale budget: the gates' budgets are repo constants, never read from CI at run time", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const b = await import("../scripts/scale-budget.mjs");
+  assert.equal(b.REALISTIC_PEAK_BUDGET_MB, 341);
+  assert.equal(b.REALISTIC_CPU_BUDGET_PCT, 3.44);
+  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, 248.1);
+  assert.equal(b.peakBudgetMb("realistic"), 341); assert.equal(b.cpuBudgetPct("realistic"), 3.44);
+  const src = await readFile("scripts/scale-budget.mjs", "utf8");
+  assert.doesNotMatch(src, /^\s*import\b|\bimport\(|\brequire\(|readFile|execFile|fetch\(/m, "scale-budget.mjs is pure: no imports, no reads, no network");
+  const check = await readFile("scripts/scale-check.mjs", "utf8");
+  assert.doesNotMatch(check, /scale-readings|ci-(judged-peak|idle-cpu|idle-rss|peak-rss)\.txt/, "scale-check never reads CI history or the fixtures");
+});
+
+/**
+ * peak-follows-main, what someone sees (2026-12-09): main's 328 → 333 step went unnoticed because nothing judged main's
+ * level. When peakDriftVerdict trips, scale-readings --drift exits 1 with an ::error:: annotation, and CI's scale-drift
+ * job (every push to main, no continue-on-error) goes red on main's commit. Run on recorded readings (--from).
+ */
+test("scale drift: a peak step on main fails the scale-drift job (exit 1, ::error::); a steady main passes", async () => {
+  const { writeFile, mkdtemp, readFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const dir = await mkdtemp(join(tmpdir(), "drift-"));
+  const run = async (peak: (i: number) => number) => {
+    const f = join(dir, `r${Math.random()}.jsonl`);
+    await writeFile(f, Array.from({ length: 20 }, (_, i) => JSON.stringify({ at: `2026-12-07T${String(i).padStart(2, "0")}:00:00Z`, sha: `c0ffee${String(i).padStart(2, "0")}`, idleMb: 231, peakMb: peak(i) })).join("\n") + "\n");
+    return spawnSync(process.execPath, ["scripts/scale-readings.mjs", "--drift", "--from", f], { encoding: "utf8", timeout: 20_000, env: { ...process.env, GH_TOKEN: "" } });
+  };
+  const steady = await run(i => 327 + (i % 5));
+  assert.equal(steady.status, 0, steady.stderr);
+  assert.match(steady.stdout, /judged peaks: median 329 MB/);
+  const step = await run(i => i < 8 ? 328 + (i % 3) : 333 + (i % 3));
+  assert.equal(step.status, 1, "the job fails");
+  assert.match(step.stderr, /::error::main's test:scale judged peak moved up \d+ MB/);
+  const job = (await readFile(".github/workflows/ci.yml", "utf8")).split(/^  scale-drift:$/m)[1]?.split(/^  \S/m)[0] ?? "";
+  assert.doesNotMatch(job, /continue-on-error/, "a failing drift check is a red job on main, not a warning");
 });

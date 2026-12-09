@@ -3,7 +3,7 @@ import { questionMetaLine } from "./question-title";
 import { sendButton } from "./send-words";
 import type { NeedItem } from "./attention";
 import { FINISH_ASK, FINISH_WORD } from "./status";
-import { briefAsks, briefCardShown, reviewersBriefPr, type BriefKind } from "./brief";
+import { briefAsks, briefCardShown, NO_ASK_LINE, OFFLINE_FINISH, reviewersBriefPr, type BriefKind } from "./brief";
 import { age, displayReason, reasonRank, type InboxRow, type Reason, type ReasonEntry } from "./inbox";
 
 /**
@@ -96,6 +96,16 @@ function headReason(needs: InboxRow["needs"]): ReasonEntry | null {
 }
 
 /**
+ * When the event the flag's word names happened (invariant 337, a-word-s-age-is-its-event-s): the headline's reason's own time, never
+ * the row's first flag (`needs.since`, kept across re-flags). The pill's age reads it, so it agrees with the card that
+ * came with that event (the brief's `at`): 2026-12-08, a card under a finished turn read "Finished · now" over a pill
+ * reading "Finished 5m".
+ */
+export function flagAt(row: Pick<InboxRow, "needs">): string | null {
+  return row.needs ? headReason(row.needs)?.at ?? row.needs.since : null;
+}
+
+/**
  * The flag's headline, for the pill, the row and the card. With an open brief, its kind replaces "finished"
  * (and agrees with permission, pause and error, which the brief mirrors).
  */
@@ -114,7 +124,7 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
   // workspace's (an open question, a decision) headlines over it, so the row's word, the pill
   // and the popover lead with what the developer has to do (2026-11-29 audit: "Merged 34m" over an open Q1).
   if (FYI_KEYS.has(key) && brief && briefAsks(brief, row)) key = briefKey(brief.kind);
-  const since = age(row.needs.since, now);
+  const since = age(top.at, now);
   // "Finished · No ask stated" or "Merged" while the workspace has an open question, or an answer the developer
   // hasn't sent yet, tells them to skip it; that is the ask.
   if (FYI_KEYS.has(key) && (!brief || brief.source === "none" || !briefAsks(brief, row))) {
@@ -160,10 +170,12 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
   // a-settled-done-check-is-not-queued-again: a finish after a Done check that declared nothing says so, with its
   // reason, never "No ask stated".
   const line = key === "finished" && doneLine && !items.length && (!brief || brief.source === "none") ? doneLine
-    : speaks ? (brief!.source === "none" ? "No ask stated" : brief!.ask)
+    // A turn that stated nothing reads the agent's own last line (the finish flag's detail), else NO_ASK_LINE. Follow-up's
+    // own offline note is not the agent's line.
+    : speaks ? (brief!.source === "none" ? (key === "finished" && fact && fact !== OFFLINE_FINISH ? fact : NO_ASK_LINE) : brief!.ask)
     : brief && items.length ? items[0].title
     : flagFact(key, fact) || HEADLINE_WORD[key];
-  const own = line !== doneLine && (speaks ? brief!.source !== "none" : !!brief && items.length > 0 && items[0].kind === "question");
+  const own = line !== doneLine && (speaks ? brief!.source !== "none" || line === fact : !!brief && items.length > 0 && items[0].kind === "question");
   return { key, label: since ? `${HEADLINE_WORD[key]} ${since}` : HEADLINE_WORD[key], line, source: "flag", ...(own ? { agentWords: true } : {}) };
 }
 
