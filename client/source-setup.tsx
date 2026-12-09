@@ -199,7 +199,7 @@ function SignInCard({ card, c, compact }: { card: Extract<SetupCard, { kind: "si
     {ctx && <View style={{ flexDirection: "row" }}>
       {buttons.includes("finish")
         ? <Button theme={ctx.theme} compact={compact} kind="primary" icon="Check" title="Finish sign-in" loading={busy} onPress={() => void onFinish()} />
-        : <Button theme={ctx.theme} compact={compact} kind="primary" icon="RefreshCw" title="I signed in" accessibilityHint="Tells the Overseer, which tests the source again" loading={busy} onPress={() => void onSigned()} />}
+        : <Button theme={ctx.theme} compact={compact} icon="RefreshCw" title="I signed in" accessibilityHint="Tells the Overseer, which tests the source again" loading={busy} onPress={() => void onSigned()} />}
     </View>}
   </Frame>;
 }
