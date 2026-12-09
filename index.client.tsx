@@ -16,6 +16,7 @@ import { type PluginClientContext, type PluginButtonRegistration, type PluginScr
 import { FollowSettings } from "./client/settings";
 import { FollowHome, HOME_SCREEN } from "./client/home";
 import { setOpenStats } from "./client/pr-stats-settings";
+import { setOpenUsage } from "./client/agents";
 import { StatsPage, type StatsParams } from "./client/pr-stats";
 import { MODE } from "./shared/catch-up";
 import { FollowPanel } from "./client/panel";
@@ -113,6 +114,9 @@ export default function contribute(host: PluginClientContext) {
   const openStats = (params: StatsParams = {}) => client.openScreen({ screenId: featureOnNow("prs") ? PRS_SCREEN : OVERVIEW, params: { view: "stats", ...Object.fromEntries(Object.entries(params).filter(([, v]) => !!v)) as Record<string, string>, n: String(Date.now()) } });
   const openPrs = (params: Record<string, string> = {}) => client.openScreen({ screenId: PRS_SCREEN, params });
   setOpenStats(() => openStats());
+  // Follow-up's usage page (docs/usage.md), Home's view `usage`; Settings → Agents links to it.
+  const openUsage = (period?: string) => client.openScreen({ screenId: OVERVIEW, params: { view: "usage", ...(typeof period === "string" && period ? { period } : {}), n: String(Date.now()) } });
+  setOpenUsage(() => openUsage());
   // "Set up Follow-up again" (Settings and ⌘K): restart the flow on the server, then open Home, which shows it.
   // `resume`: setup is already in progress, so open it where it was left instead of from the top.
   const openSetup = (resume = false) => { void (resume ? Promise.resolve() : client.rpc(setOnboardingRpc, { action: "restart" }).catch(() => undefined)).then(() => client.openScreen({ screenId: OVERVIEW, params: { setup: String(Date.now()) } })); };
@@ -176,7 +180,7 @@ export default function contribute(host: PluginClientContext) {
   // The Overseer panel alone, full width (client/overseer-panel.tsx): the sidebar's Overseer row and the day card.
   const openOverseer = () => client.openScreen({ screenId: OVERVIEW, params: { view: "overseer", n: String(Date.now()) } });
   const openItem = (key: string, extra: { question?: string } = {}) => client.openScreen({ screenId: OVERVIEW, params: { item: key, ...(extra.question ? { question: extra.question } : {}) } });
-  const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openQueue, openCatchUp, openStats, openPrs, openHome: openOverview, openGroup, openItem, briefDeps, searchKey, newKey };
+  const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openQueue, openCatchUp, openStats, openPrs, openUsage, openHome: openOverview, openGroup, openItem, briefDeps, searchKey, newKey };
   // The Pull requests page (client/prs.tsx): its list, or Stats under its header switch.
   const PrsScreen = (props: PluginScreenProps) => {
     const params = (props.params ?? {}) as Record<string, string | undefined>;
@@ -217,6 +221,7 @@ export default function contribute(host: PluginClientContext) {
       openPanel(VIEW, { location: "workspace" }); setTimeout(() => openRename({ workspaceId: workspace.id }), 0); } }),
     client.addCommandCenterItem({ id: "follow-up-overview", title: "Follow-up: Home", icon: "House", keywords: ["home", "workspaces", "needs you", "inbox", "attention", "brief", "overview"], context: "global", onSelect({ openScreen }) { openScreen({ screenId: OVERVIEW }); } }),
     client.addCommandCenterItem({ id: "follow-up-catch-up", title: MODE.command, icon: "Layers", keywords: ["catch up", "inbox", "needs you", "triage", "answer", "questions", "one by one"], context: "global", onSelect() { openCatchUp(); } }),
+    client.addCommandCenterItem({ id: "follow-up-usage", title: "Follow-up: Usage", icon: "Gauge", keywords: ["tokens", "usage", "limit", "cost", "5-hour", "assistant", "overseer", "summaries", "auto-send"], context: "global", onSelect() { openUsage(); } }),
     client.addCommandCenterItem({ id: "follow-up-log", title: "Follow-up: Done while you were away", icon: "History", keywords: ["log", "overnight", "away", "repairs", "activity"], context: "global", onSelect({ openScreen }) { openScreen({ screenId: OVERVIEW, params: { view: "log" } }); } }),
     client.addCommandCenterItem({ id: "follow-up-settings", title: "Follow-up: settings", icon: "Settings", keywords: ["default", "following", "project", "display", "sidebar", "pill", "header", "inbox", "questions"], context: "global", onSelect() { openSettings(); } }),
     // "Set up Follow-up again": the setup flow from the top, on Home.

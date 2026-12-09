@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useKept } from "./kept";
 import { PagedRows } from "./paged-list";
-import { ActivityIndicator, Platform, View } from "react-native";
+import { ActivityIndicator, Platform, View, type StyleProp, type ViewStyle } from "react-native";
 import * as PluginClient from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
@@ -194,7 +194,7 @@ function RepoPicker({ theme, compact, out, onRepo }: { theme: Theme; compact: bo
 }
 
 /** A row of choices, one selected (radio semantics). */
-function Segmented<V extends string>({ theme, compact, label, value, options, onChange }: { theme: Theme; compact: boolean; label: string; value: V; options: { value: V; text: string }[]; onChange: (v: V) => void }) {
+export function Segmented<V extends string>({ theme, compact, label, value, options, onChange }: { theme: Theme; compact: boolean; label: string; value: V; options: { value: V; text: string }[]; onChange: (v: V) => void }) {
   const c = theme.colors;
   return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ flexDirection: "row", padding: 2, gap: 2, borderRadius: 8, backgroundColor: c.surface2, alignSelf: compact ? "stretch" : "flex-start", ...(compact ? { width: "100%" as const } : {}) }}>
     {options.map(o => {
@@ -218,10 +218,10 @@ function Bar({ theme, value, max, width }: { theme: Theme; value: number | null;
 }
 
 /** The desktop hover title (React Native Web drops `title` on a Pressable, so it goes on a wrapper's node). */
-function Hover({ text: tip, children }: { text?: string; children: ReactNode }) {
+export function Hover({ text: tip, children, style }: { text?: string; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const ref = useRef<View | null>(null);
   useEffect(() => { if (tip && Platform.OS === "web") (ref.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", tip); }, [tip]);
-  return <View ref={ref}>{children}</View>;
+  return <View ref={ref} style={style}>{children}</View>;
 }
 
 function cellText(p: Person, key: SortKey): { text: string; hover?: string; value: number | null } {
