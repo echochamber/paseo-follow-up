@@ -1,7 +1,8 @@
 import { onBehalfOf } from "./actor";
-import { BRIDGE_TOOL, BRIDGE_SHELL_CALL, splitBatchText, isRecoveryText } from "./legacy";
+import { BRIDGE_TOOL, BRIDGE_SHELL_CALL, MCP_SERVERS, splitBatchText, isRecoveryText } from "./legacy";
 import { z } from "zod";
 import { toolResult } from "./tool-result";
+import { mcpIdentity } from "./tool-name";
 import { prRef } from "./forge";
 
 /** Follow-up's own messages and tool calls, recognised in agent chats so they render as compact rows. */
@@ -15,6 +16,18 @@ export type FollowTool = (typeof FOLLOW_TOOLS)[number];
 export function followToolName(name: string): FollowTool | null {
   const match = BRIDGE_TOOL.exec(name) ?? /^(?:mcp__)?paseo(?:__|\.|\/|:)follow_([a-z_]+)$/.exec(name);
   return match && (FOLLOW_TOOLS as readonly string[]).includes(match[1]) ? match[1] as FollowTool : null;
+}
+
+/**
+ * A timeline call's Follow-up tool. With Paseo's MCP identity (0.20.3+, getpaseo/paseo#12492) by server and tool: a
+ * `follow_` tool on Paseo's server, or a tool on Follow-up's own stdio server; another server's tool of the same name is
+ * never ours. Without it, the provider's name (`followToolName`).
+ */
+export function followToolOf(item: { name?: unknown; mcp?: unknown }): FollowTool | null {
+  const mcp = mcpIdentity(item);
+  if (!mcp) return typeof item.name === "string" ? followToolName(item.name) : null;
+  const bare = mcp.server === "paseo" && mcp.tool.startsWith("follow_") ? mcp.tool.slice("follow_".length) : (MCP_SERVERS as readonly string[]).includes(mcp.server) ? mcp.tool : null;
+  return bare !== null && (FOLLOW_TOOLS as readonly string[]).includes(bare) ? bare as FollowTool : null;
 }
 
 /** The CLI fallback agents run when MCP is unavailable: node …/follow-up/mcp.mjs call <tool> '<json>'. */
@@ -173,7 +186,7 @@ export const TOOL_PRESENTATION: Record<string, "routine" | "moment"> = {
 export const MOMENT_TOOLS = Object.keys(TOOL_PRESENTATION).filter(t => TOOL_PRESENTATION[t] === "moment") as FollowTool[];
 
 /** The fields of Paseo's tool_call timeline item that the transform reads. */
-export type TimelineToolCall = { type: "tool_call"; callId: string; name: string; status: "running" | "completed" | "failed" | "canceled"; error: unknown; detail: unknown };
+export type TimelineToolCall = { type: "tool_call"; callId: string; name: string; status: "running" | "completed" | "failed" | "canceled"; error: unknown; detail: unknown; /** Paseo 0.20.3+ (shared/tool-name.ts). */ mcp?: unknown };
 
 /** Done cards already shown, by workspace and summary, so a repeated declare_done doesn't draw a second card. */
 export type MomentLedger = Map<string, string>;
@@ -183,7 +196,7 @@ const LEDGER_LIMIT = 500;
 /** One of Follow-up's tool calls, by tool name or the CLI bridge's shell form: its tool, input and result text. */
 export function followCall(item: TimelineToolCall): { tool: FollowTool; input: Record<string, unknown>; output: string | undefined; isError: boolean } | null {
   const detail = item.detail;
-  const tool = followToolName(item.name);
+  const tool = followToolOf(item);
   if (tool) {
     const input = record(detail) && record(detail.input) ? detail.input : {};
     const output = record(detail) && "output" in detail ? toolResult(detail.output).text : undefined;
