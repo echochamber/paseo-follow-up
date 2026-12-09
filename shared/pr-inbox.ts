@@ -571,6 +571,7 @@ export type Refusal = { key: string; why: string };
 /** What one action does with some PRs: the runs in order (merges base first, each pinned to the head shown), and what it refuses and why. */
 export type BatchPlan = { action: BatchKind; runs: { key: string; head: string }[]; refused: Refusal[]; first: string[] };
 
+const bareLogin = (login: string) => login.replace(/^@/, "").toLowerCase();
 export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[]): string | null {
   const p = r.pr;
   if (p.state !== "OPEN") return "already merged";
@@ -594,7 +595,8 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
       if (!r.mine) return theirs;
       if (p.draft) return "draft";
       // The pane's Add (invariant 376) asks the people picked beside those already there; only a pick of nobody new is refused.
-      if (picked?.length) return picked.every(l => p.reviewers.some(x => x.login.toLowerCase() === l.toLowerCase())) ? "already asked" : null;
+      // GitHub lists a team as @org/team and the picker sends org/team, so both sides drop the @ before comparing.
+      if (picked?.length) return picked.every(l => p.reviewers.some(x => x.state === "waiting" && bareLogin(x.login) === bareLogin(l))) ? "already asked" : null;
       return p.reviewers.length ? "has reviewers" : null;
     case "draft":
       if (!r.mine) return theirs;

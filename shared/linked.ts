@@ -383,7 +383,10 @@ export function prIssueLinks(o: { file: LinkedFile | null; workspace: string | n
   const all = Object.entries(o.file?.workspaces ?? {});
   const known = (key: string) => (o.workspace ? o.file?.workspaces[o.workspace]?.items.find(i => i.key === key) : undefined) ?? all.flatMap(([, ws]) => ws.items).find(i => i.key === key);
   const base = linearBase(o.file);
+  // A key the developer removed from the owning workspace stays out, even while the branch still names it.
+  const removed = new Set((o.workspace ? o.file?.workspaces[o.workspace]?.excluded ?? [] : []).map(e => e.key));
   for (const key of keysFromBranch(o.branch)) {
+    if (removed.has(key)) continue;
     const item = known(key);
     add(item ? asIssue(item) : { kind: "linear", key, title: null, url: base ? `${base}/issue/${key}` : null, status: null, tone: null });
   }

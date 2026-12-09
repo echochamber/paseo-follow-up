@@ -465,9 +465,10 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   signed load through `follow.pr-image` as data URLs (`SIGNED_HOSTS`, at most 5 MB, image bytes; `IMAGES_MAX` a
   description); any other image is a link chip (invariant 185). Files come in a later release.
 - **Facts** (invariant 376): beside the description on a wide pane (720 px and over), a 280 px column: Status (the
-  merge words and Merge when ready), Checks (a pass/fail/running bar, the failed by name, View all: every check in
-  place, failed first, each opening its run; else the forge's Checks tab), Reviewers (people and bots with their state,
-  Add with the reviewer picker in place on your own open PR, Refresh), Linked (the issues it closes, its branch's
+  merge words and Merge when ready), Checks (a pass/fail/running bar, the failed by name, View all: up to 100 checks in
+  place a page at a time, failed first, each opening its run, the rest a link to the forge's checks; else the forge's
+  Checks tab), Reviewers (people and bots with their state, Add with the reviewer picker in place on your own open PR,
+  asking only those not already asked, so Undo takes back just them; Refresh), Linked (the issues it closes, its branch's
   Linear keys and its workspace's linked issues, each opening where it lives), Assignees and Labels. Everything rides
   the pane's one request or linked.json; nothing reads Linear for it. On a narrow pane or a phone the column folds into
   Checks · Reviewers · Linked · Assignees lines under the head, each opening in place. Your own open PR's Description has Edit,

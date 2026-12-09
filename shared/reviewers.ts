@@ -83,6 +83,15 @@ export function allAssigned(logins: readonly string[], assigned: { requested: st
 }
 
 /**
+ * Whether this login's review request is already open (a person in `requested`, a team in `teams` by slug or org/slug).
+ * A finished review is no open request: asking again is a new request, and only new requests are what Undo takes back.
+ */
+export function alreadyAsked(login: string, assigned: { requested: string[]; teams: string[] }): boolean {
+  const l = login.replace(/^@/, "");
+  return isTeam(l) ? assigned.teams.some(t => sameLogin(t.replace(/^@/, ""), l.split("/")[1]!) || sameLogin(t.replace(/^@/, ""), l)) : assigned.requested.some(x => sameLogin(x, l));
+}
+
+/**
  * The config this process last loaded. The server sets it on load and on every save; the client sets it from
  * `follow.reviewers-config`. Shared code (Needs you, briefs) reads it through `configuredReviewers`.
  */

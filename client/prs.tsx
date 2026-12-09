@@ -14,7 +14,7 @@ import { isLight, mergedColor, withAlpha, type Colors } from "./theme";
 import { ResizableSplit } from "./split";
 import { RichText } from "./rich-text";
 import { useOpenLink } from "./open-link";
-import { PagedRows } from "./paged-list";
+import { PagedRows, usePagedList } from "./paged-list";
 import { useHoverWithin } from "./hover-within";
 import { changeNoun, forgeOf, numberOfKey, parsePrKey, refOf, prRef } from "../shared/forge";
 import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prPatchRpc, prSeenRpc, prThreadRpc, setPrSectionsRpc } from "../shared/contracts";
@@ -1528,6 +1528,8 @@ function ChecksFacts({ ctx, row, detail, compact }: { ctx: RowCtx; row: Row; det
   const [all, setAll] = useKept(`prs:${row.key}:checks-all`, false);
   const listed = detail?.checks.length ? checksInOrder(detail.checks) : null;
   const more = detail ? detail.checksTotal - detail.checks.length : 0;
+  // View all is the fold; opened, the rows page through the shared list (every list that grows draws one page at a time).
+  const paged = usePagedList({ items: listed ?? [], resetKey: row.key, theme, compact, noun: "checks" });
   const site = changeNoun([p.repo]).site;
   const ink = (s: PrCheck["state"]) => s === "failed" ? c.statusDanger : s === "passed" ? c.statusSuccess : c.foregroundMuted;
   const icon = (s: PrCheck["state"]) => s === "failed" ? "CircleX" : s === "passed" ? "CircleCheck" : s === "running" ? "LoaderCircle" : "CircleMinus";
@@ -1537,14 +1539,18 @@ function ChecksFacts({ ctx, row, detail, compact }: { ctx: RowCtx; row: Row; det
     </View>
     <Text style={t.meta}>{checksWords(ck)}</Text>
     {all && listed && <View accessibilityLabel="Every check" style={{ gap: 2 }}>
-      {listed.map((k, i) => <Pressable key={`${k.name}-${i}`} accessibilityRole={k.url ? "link" : undefined} disabled={!k.url} onPress={() => k.url && ctx.openLink(k.url)}
+      {paged.shown.map((k, i) => <Pressable key={`${k.name}-${(paged.info?.from ?? 0) + i}`} accessibilityRole={k.url ? "link" : undefined} disabled={!k.url} onPress={() => k.url && ctx.openLink(k.url)}
         accessibilityLabel={`${k.name}, ${k.state}`}
         style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 40 : 24, borderRadius: 4, backgroundColor: hovered(state) && k.url ? c.surface1 : "transparent" })}>
         <Icon name={icon(k.state) as never} size={13} color={ink(k.state)} />
         <Text numberOfLines={1} style={[t.meta, { flex: 1, color: k.state === "failed" ? c.statusDanger : c.foreground }]}>{k.name}</Text>
         {k.url && <Icon name="ExternalLink" size={11} color={c.foregroundMuted} />}
       </Pressable>)}
-      {more > 0 && <Text style={t.meta}>{`${more} more on ${site}`}</Text>}
+      {paged.footer}
+      {more > 0 && <Pressable accessibilityRole="link" onPress={() => ctx.openLink(checksUrl(p))}
+        style={state => ({ ...focusRing(focused(state), c, true), alignSelf: "flex-start", minHeight: compact ? 44 : 22, justifyContent: "center" })}>
+        <Text style={{ color: c.accent, fontSize: 12.5 }}>{`${more} more on ${site}`}</Text>
+      </Pressable>}
     </View>}
     <Pressable accessibilityRole={listed ? "button" : "link"} aria-expanded={listed ? all : undefined}
       onPress={() => listed ? setAll(!all) : ctx.openLink(checksUrl(p))}
@@ -1580,13 +1586,14 @@ function LinkedFacts({ ctx, detail, compact }: { ctx: RowCtx; detail: PrDetail |
   const items = detail?.linked ?? [];
   if (!items.length) return <Text style={t.meta}>Nothing linked</Text>;
   const tone = (x: PrIssue["tone"]) => x === "done" ? mergedColor(c) : x === "active" ? c.accent : x === "cancelled" ? c.foregroundMuted : c.foregroundMuted;
-  return <View style={{ gap: 4 }}>{items.map(i => <Pressable key={i.key} accessibilityRole={i.url ? "link" : undefined} disabled={!i.url} onPress={() => i.url && ctx.openLink(i.url)}
-    accessibilityLabel={[i.key, i.title, i.status].filter(Boolean).join(", ")}
-    style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 26, borderRadius: 4, backgroundColor: hovered(state) && i.url ? c.surface1 : "transparent" })}>
-    <Icon name={i.kind === "issue" ? "CircleDot" : "SquareKanban"} size={13} color={tone(i.tone)} />
+  return <View style={{ gap: 4 }}>{items.map(issue => <Pressable key={issue.key} accessibilityRole={issue.url ? "link" : undefined} disabled={!issue.url} onPress={() => issue.url && ctx.openLink(issue.url)}
+    accessibilityLabel={[issue.key, issue.title, issue.status].filter(Boolean).join(", ")}
+    style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 26, borderRadius: 4, backgroundColor: hovered(state) && issue.url ? c.surface1 : "transparent" })}>
+    <Icon name={issue.kind === "issue" ? "CircleDot" : "SquareKanban"} size={13} color={tone(issue.tone)} />
     <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>
-      <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{issueRef(i)}</Text>{i.title ? ` ${i.title}` : ""}
+      <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{issueRef(issue)}</Text>
+      {issue.title ? <RichText plain>{` ${issue.title}`}</RichText> : null}
     </Text>
-    {i.status && <Text style={{ color: tone(i.tone), fontSize: 12 }}>{i.status}</Text>}
+    {issue.status && <Text style={{ color: tone(issue.tone), fontSize: 12 }}>{issue.status}</Text>}
   </Pressable>)}</View>;
 }

@@ -70,7 +70,7 @@ export const detailQuery = (number: number) => `query($owner: String!, $name: St
 /** Checks the pane reads at most; the rest are a count and View all opens the forge's Checks tab. */
 export const CHECKS_PAGE = 100;
 /**
- * The facts column's fields (invariant 376): assignees, the issues the PR closes and every check on its head. They
+ * The facts column's fields (invariant 376): assignees, the issues the PR closes and up to CHECKS_PAGE checks on its head. They
  * ride the pane's request, which still costs 1 point (measured 12-09 with rateLimit { cost }: 1 before, 1 after).
  */
 const FACT_FIELDS = `assignees(first: 10) { nodes { login name } }
@@ -489,7 +489,11 @@ export class PrInbox {
     const known = this.cache?.prs.find(p => p.repo === ref.repo && p.number === ref.number);
     const kept = this.details.get(key);
     // A PR the list doesn't show (opened by its link) keeps its read for the page's own cadence.
-    if (kept && (known ? kept.head === known.headSha && kept.updatedAt === known.updatedAt : cacheAge(this.now(), kept.at) < OPEN_MS)) return { ...kept.value, linked: await this.linkedOf(key, kept.branch, kept.closing) };
+    // A check finishing moves neither the head nor the PR's update time, so a read holding a running check is kept only
+    // for the page's cadence (OPEN_MS); a settled one is kept until the head or update time moves (invariant 376).
+    const fresh = kept && cacheAge(this.now(), kept.at) < OPEN_MS;
+    const settled = kept && !kept.value.checks.some(c => c.state === "running");
+    if (kept && (known ? kept.head === known.headSha && kept.updatedAt === known.updatedAt && (settled || fresh) : fresh)) return { ...kept.value, linked: await this.linkedOf(key, kept.branch, kept.closing) };
     const reply = await this.d.repoApi.graphql(ref.repo, detailQuery(ref.number), ref.vars);
     const pr = reply?.data?.repository?.pullRequest;
     if (!pr) throw new Error(`${changeNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);

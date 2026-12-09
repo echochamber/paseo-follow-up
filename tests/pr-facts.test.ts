@@ -3,7 +3,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
-import { PrInbox, detailQuery, factsOf, type PrInboxDeps } from "../server/pr-inbox";
+import { PrInbox, detailQuery, factsOf, OPEN_MS, type PrInboxDeps } from "../server/pr-inbox";
+import { PrActions } from "../server/pr-actions";
+import { BrowserBridge } from "../server/browser-bridge";
+import { Store } from "../server/store";
+import { undoToast } from "../shared/pr-undo";
+import { testStore } from "./support/store-temp-dir";
+import { clock, pr as fixturePr, snapshot as fixtureSnapshot, workspace as fixtureWorkspace } from "./fixtures";
+import type { Pr } from "../shared/model";
 import {
   batchPlan, buildInbox, canAddReviewers, checksInOrder, checksUrl, checksWords, editLink, factsForAgent, foldedFacts, prDetailSchema, refuseWhy,
   type InboxPr, type PrDetail, type Row,
@@ -216,4 +223,94 @@ test("agent parity: pr_detail returns the facts, and pr_batch's dry run plans th
   assert.deepEqual(batch.before.input({ action: "add_reviewers", keys: [KEY], reviewers: ["mo-ops"] }), { action: "add_reviewers", keys: [KEY], reviewers: ["mo-ops"] });
   const mcp = await readFile(new URL("../server/mcp.mjs", import.meta.url), "utf8");
   assert.match(mcp, /\["pr_detail", "Read one PR's description \(markdown\), assignees, linked issues/);
+});
+
+// ---------- review round (CodeRabbit on #675): Undo, the tracked path, teams, exclusions, check freshness ----------
+
+const reviewersSnap = (o: Partial<{ requested: string[]; teams: string[]; reviewed: string[] }> = {}) => ({ author: "kai-dev", requested: [] as string[], teams: [] as string[], reviewed: [] as string[], complete: true, ...o });
+
+test("Add asks only the people not already asked, so Undo takes back this click's requests and never one open before it", async () => {
+  const asked: string[][] = []; const removed: string[][] = [];
+  let reviewers = reviewersSnap({ requested: ["rin-q"], teams: ["web"] });
+  const github = {
+    observe: async (prs: Pr[]) => new Map(prs.map(p => [p.key, { snapshot: fixtureSnapshot({ head: "abc1234", reviewers: structuredClone(reviewers) }), error: null }])),
+    requestReviewers: async (_p: unknown, l: string[]) => { asked.push(l); },
+    removeReviewers: async (_p: unknown, l: string[]) => { removed.push(l); },
+  };
+  const actions = new PrActions(null as never, github as never, { merge: async () => undefined, invalidate: () => undefined } as never, { close() {} } as never, () => NOW, () => []);
+  const p = fixturePr({ key: KEY, number: 2140, snapshot: null });
+  const add = await actions.inboxAct("add_reviewers", [p], {}, ["rin-q", "mo-ops", "example/web"]);
+  assert.deepEqual(asked, [["mo-ops"]], "rin-q and the web team were asked before this click");
+  assert.deepEqual(add.asked, ["mo-ops"], "Undo's list is only the new request");
+  const toast = undoToast("add_reviewers", [{ key: KEY, state: add.state, result: add.result, reviewers: add.asked }])!;
+  await actions.inboxAct("remove_reviewers", [p], {}, toast.runs[0]!.reviewers);
+  assert.deepEqual(removed, [["mo-ops"]], "Undo never takes back rin-q's earlier request");
+  const none = await actions.inboxAct("add_reviewers", [p], {}, ["RIN-Q", "@example/web"]);
+  assert.deepEqual([none.state, none.result, none.asked], ["failed", "Everyone picked is already asked.", undefined], "a pick of nobody new asks nobody");
+  assert.equal(asked.length, 1);
+  reviewers = reviewersSnap({ reviewed: ["rin-q"] });
+  assert.deepEqual((await actions.inboxAct("add_reviewers", [p], {}, ["rin-q"])).asked, ["rin-q"], "someone who already reviewed is asked again: a new request");
+});
+
+test("a tracked PR's Add asks the picked people beside those already there; the saved list still leaves a PR with reviewers alone", async t => {
+  const directory = await tempDir(t, "pr-facts-tracked-");
+  const store = testStore(Store, directory);
+  const tracked = fixturePr({ snapshot: fixtureSnapshot({ reviewers: reviewersSnap({ requested: ["rin-q"] }) }) });
+  await store.mutate(s => { s.workspaces = [fixtureWorkspace({ prs: [tracked] })]; });
+  const current = structuredClone(tracked.snapshot!);
+  const writes: string[][] = [];
+  const github = {
+    observe: async (list: { key: string }[]) => new Map(list.map(p => [p.key, { snapshot: structuredClone(current), error: null }])),
+    requestReviewers: async (_p: unknown, logins: string[]) => { writes.push(logins); current.reviewers!.requested.push(...logins); },
+  };
+  const actions = new PrActions(store, github as never, { merge: async () => undefined, invalidate() {} } as never, new BrowserBridge(), () => clock, () => [{ login: "sol-v", name: "Sol Vance" }]);
+  t.after(() => actions.close());
+  const reply = await actions.requestReviewers("workspace", tracked.key, ["rin-q", "mo-ops"]);
+  assert.deepEqual(writes, [["mo-ops"]], "the pick is asked, never 'Reviewers already assigned'");
+  assert.equal(reply.state, "submitted", reply.result);
+  assert.deepEqual((reply as { asked?: string[] }).asked, ["mo-ops"], "Undo takes back only mo-ops");
+  await assert.rejects(actions.requestReviewers("workspace", tracked.key, ["rin-q"]), /already asked/);
+  assert.equal((await actions.requestReviewers("workspace", tracked.key)).result, "Reviewers already assigned.", "the saved list keeps today's rule");
+  assert.equal(writes.length, 1);
+});
+
+test("Add's refusal reads a team the way GitHub lists it (@org/team) and the picker sends it (org/team)", () => {
+  const p = pr({ number: 16, reviewers: [{ login: "@example/web", team: true, state: "waiting" }, { login: "rin-q", state: "approved" }] });
+  const r = rowOf(p);
+  assert.equal(refuseWhy("add_reviewers", r, ["example/web"]), "already asked");
+  assert.equal(refuseWhy("add_reviewers", r, ["@Example/Web"]), "already asked");
+  assert.equal(refuseWhy("add_reviewers", r, ["example/api"]), null, "a new team is asked");
+  assert.equal(refuseWhy("add_reviewers", r, ["rin-q"]), null, "asking a reviewer again is a new request");
+});
+
+test("Linked leaves out a branch key the developer removed from the PR's workspace; other branch keys still show", () => {
+  const file = linkedFile({ "ws-1": [] });
+  file.workspaces["ws-1"]!.excluded = [{ key: "ACME-77", at: "2026-03-01T00:00:00Z", by: "developer", reason: null, item: null }];
+  assert.deepEqual(prIssueLinks({ file, workspace: "ws-1", branch: "kai/acme-77-acme-78-retry" }).map(i => i.key), ["ACME-78"]);
+  assert.deepEqual(prIssueLinks({ file, workspace: "ws-2", branch: "kai/acme-77-retry" }).map(i => i.key), ["ACME-77"], "another workspace's removal is its own");
+});
+
+test("a kept read holding a running check is read again after the page's cadence; a settled one waits for the PR to move", async t => {
+  const dir = await tempDir(t, "pr-facts-");
+  const calls: string[] = [];
+  let now = NOW;
+  const node: Record<string, unknown> = {};
+  const inbox = trackPersistence(dir, new PrInbox({ ...deps({ calls, node }), now: () => now }));
+  (inbox as unknown as { cache: { prs: InboxPr[] } }).cache = { prs: [pr({ number: 2140, headSha: "abc1234" })] };
+  assert.equal((await inbox.detail(KEY)).checks.find(c => c.name === "deploy/preview")!.state, "running");
+  await inbox.detail(KEY);
+  assert.equal(calls.length, 1, "a repeat read reuses the kept one at once");
+  now += OPEN_MS + 1;
+  node.commits = { nodes: [{ commit: { statusCheckRollup: { contexts: { totalCount: 1, nodes: [{ __typename: "CheckRun", name: "deploy/preview", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: null }] } } } }] };
+  assert.equal((await inbox.detail(KEY)).checks[0]!.state, "passed", "the check finished without moving the head or update time");
+  assert.equal(calls.length, 2);
+  now += 10 * OPEN_MS;
+  await inbox.detail(KEY);
+  assert.equal(calls.length, 2, "nothing running: kept until the PR moves");
+});
+
+test("pr_detail says its checks are bounded, and where the rest are", async () => {
+  const mcp = await readFile(new URL("../server/mcp.mjs", import.meta.url), "utf8");
+  assert.match(mcp, /its head's checks \(up to 100; moreChecks counts the rest/);
+  assert.doesNotMatch(mcp, /every check on its head/);
 });
