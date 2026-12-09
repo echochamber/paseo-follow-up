@@ -16,7 +16,7 @@ import { useHoverWithin } from "./hover-within";
 import { numberOfKey } from "../shared/forge";
 import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prSeenRpc, setPrSectionsRpc } from "../shared/contracts";
 import {
-  ago, age, batchOf, bodyMarkdown, buildInbox, countLine, initials, mergeState, outcomeWord, pageColumns, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine,
+  ago, age, batchOf, bodyMarkdown, buildInbox, countLine, initials, mergeState, outcomeWord, pageColumns, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine, reviewersBesideWords,
   rowLabel, SORT_KEYS, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrDetail, type PrInboxView, type PrSections, type Reviewer, type Row, type Section, type SectionPref, type Tone,
 } from "../shared/pr-inbox";
@@ -856,8 +856,9 @@ function Facts({ ctx, row, state, compact, folded }: { ctx: RowCtx; row: Row; st
   const { theme } = ctx; const c = theme.colors; const t = text(c, compact);
   const p = row.pr; const ck = p.checks;
   const total = Math.max(1, ck.passed + ck.failed + ck.running);
-  const glyphs = paneFacts(p);
-  const reviewersLine = p.reviewers.map(r => `${(r.name ?? r.login).split(" ")[0]} ${r.state === "approved" ? "approved" : r.state === "changes" ? "asked for changes" : r.state === "commented" ? "commented" : "requested"}`).join(" · ") || "Nobody asked yet";
+  const glyphs = paneFacts(row);
+  // The review line names who decided (reviewWords), so this line lists only the rest.
+  const reviewersLine = reviewersBesideWords(p).map(r => `${(r.name ?? r.login).split(" ")[0]} ${r.state === "approved" ? "approved" : r.state === "changes" ? "asked for changes" : r.state === "commented" ? "commented" : "requested"}`).join(" · ") || (p.reviewers.length ? "" : "Nobody asked yet");
   const checksLine = ck.state === "none" ? "No checks" : [ck.passed && `${ck.passed} passed`, ck.failed && `${ck.failed} failed${ck.failedNames.length ? `: ${ck.failedNames.join(", ")}` : ""}`, ck.running && `${ck.running} running`].filter(Boolean).join(" · ");
   const canAuto = p.state === "OPEN" && !p.draft && p.canMerge;
   const statusLines = <View style={{ gap: compact ? 4 : 2 }}>
@@ -868,15 +869,14 @@ function Facts({ ctx, row, state, compact, folded }: { ctx: RowCtx; row: Row; st
   </View>;
   if (folded) return <View style={{ gap: 6 }}>
     {statusLines}
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 32 : 24 }}>
+    {!!reviewersLine && <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 32 : 24 }}>
       <Icon name="Users" size={13} color={c.foregroundMuted} />
       <Text numberOfLines={2} style={[t.meta, { flex: 1 }]}>{reviewersLine}</Text>
-    </View>
+    </View>}
     {canAuto && <View style={{ alignSelf: "flex-start" }}><Switch theme={theme} compact={compact} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} /></View>}
   </View>;
   return <View style={{ gap: 18 }}>
     <Block theme={theme} label="Status">
-      <Text style={{ color: toneInk(c, state.tone), fontSize: 13, fontWeight: "600" }}>{state.text}</Text>
       {statusLines}
       {canAuto && <View style={{ alignSelf: "flex-start" }}><Switch theme={theme} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} hint={`${ctx.inbox.noun.site} merges it once checks and reviews pass.`} /></View>}
     </Block>

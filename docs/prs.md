@@ -431,7 +431,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **Rows.** The title takes the free width and the page leaves out every column no row of a visible section fills
   (`pageColumns`: one template for the whole page, so each column sits at the same x in every section; a section with nothing in a column leaves it blank). The columns are Reviewers, Status, Changes and Updated, then the action; a stack's place (1/3) and the review threads (2/3) are sparse, so they ride on the row's meta line after its word, as on a phone. The Status column's three glyphs are checks, review and
   mergeable, each with its words (`statusGlyphs`) as its hover tip and in the row's accessibility label; the pane's
-  Status block says the same words (`paneFacts`). A dot marks a PR updated since the developer last opened it
+  Status block says the same words (`paneFacts`), less what the pane's head says. A review decision is said once, with who (`reviewWords`: "Changes requested by Dana", "Approved by Dana and Rin", "Review required from Kai"), never again as a merge "Blocked" or on the reviewers line, which lists only the rest (`reviewersBesideWords`). A dot marks a PR updated since the developer last opened it
   (`pr-seen.json`, `follow.pr-seen`).
 - **Actions** (invariant 327): a row's primary (Approve, Merge, Add reviewers, Auto-merge, Ready for review; Open opens
   it on GitHub), the pane's buttons, the stack's Merge stack and the batch bar for selected rows all run

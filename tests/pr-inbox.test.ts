@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  LISTED_FORGES, SECTION_IDS, SECTION_NAV, batchOf, bodyMarkdown, inboxForAgent, pageNoun, refuseWhy, batchPlan, buildInbox, checksGlyph, COLUMNS, columnsFor, countLine, pageColumns, mergeGlyph, mergeState, nounShort, paneFacts, reviewGlyph, rowLabel, sectionOf,
+  LISTED_FORGES, SECTION_IDS, SECTION_NAV, batchOf, bodyMarkdown, inboxForAgent, pageNoun, refuseWhy, batchPlan, buildInbox, checksGlyph, COLUMNS, columnsFor, countLine, pageColumns, mergeGlyph, mergeState, nounShort, paneFacts, reviewersBesideWords, reviewGlyph, rowLabel, sectionOf,
   type InboxPr, type SectionId,
 } from "../shared/pr-inbox";
 
@@ -71,7 +71,7 @@ test("a stacked PR that still needs review offers no Merge and says its own bloc
   const row = inbox.rows.get("example/app#2221")!;
   assert.equal(row.section, "ready", "it still sits with its stack");
   assert.equal(row.primary, null, "no Merge the batch would refuse");
-  assert.equal(mergeState(row).text, "Needs review");
+  assert.equal(mergeState(row).text, "Review required from rin-q");
   assert.equal(inbox.rows.get("example/app#2220")!.primary?.label, "Merge", "the base merges on its own");
 });
 
@@ -110,8 +110,29 @@ test("each status glyph has its words, and the row label and the pane use the sa
   for (const g of glyphs) assert.ok(g.words.length > 3, `${g.kind} has words`);
   const label = rowLabel(row, NOW);
   for (const g of glyphs) assert.ok(label.includes(g.words), `row label says "${g.words}"`);
-  const facts = paneFacts(p);
-  assert.deepEqual(facts.map(f => f.words), glyphs.map(g => g.words), "the pane reads the glyphs' own words");
+  const facts = paneFacts(row);
+  assert.equal(mergeState(row).text, "Conflicts with the base branch");
+  assert.deepEqual(facts.map(f => f.words), glyphs.filter(g => g.what !== "merge").map(g => g.words), "the pane reads the glyphs' own words, less the one its head says");
+});
+
+test("the pane says a review decision once, with who", () => {
+  const changes = pr({ number: 11, decision: "changes", mergeable: "blocked", blockedBy: "Changes requested", reviewers: [{ login: "dana-l", name: "Dana Lee", state: "changes" }, { login: "kai-dev", name: "Kai Doe", state: "waiting" }] });
+  const approved = pr({ number: 12, decision: "approved", mergeable: "clean", reviewers: [{ login: "dana-l", name: "Dana Lee", state: "approved" }, { login: "rin-q", name: "Rin Quill", state: "approved" }] });
+  const required = pr({ number: 13, decision: "required", mergeable: "blocked", blockedBy: "Needs review", checks: { state: "running", passed: 1, failed: 0, running: 1, failedNames: [] }, reviewers: [{ login: "kai-dev", name: "Kai Doe", state: "waiting" }] });
+  const inbox = buildInbox({ prs: [changes, approved, required], logins: ME, now: NOW });
+  const said = (n: number) => { const r = inbox.rows.get(`example/app#${n}`)!; return [mergeState(r).text, ...paneFacts(r).map(f => f.words)]; };
+  const changesSaid = said(11);
+  assert.equal(changesSaid[0], "Changes requested by Dana", "the head says it, with who");
+  assert.equal(changesSaid.filter(w => /changes/i.test(w)).length, 1, `once: ${JSON.stringify(changesSaid)}`);
+  assert.ok(!changesSaid.some(w => w.startsWith("Blocked")), "no Blocked that only repeats the review");
+  assert.deepEqual(reviewersBesideWords(changes).map(r => r.login), ["kai-dev"], "the reviewers line names only the rest");
+  const approvedSaid = said(12);
+  assert.equal(approvedSaid.filter(w => /approved/i.test(w)).length, 1, `once: ${JSON.stringify(approvedSaid)}`);
+  assert.ok(approvedSaid.includes("Approved by Dana and Rin"));
+  assert.deepEqual(reviewersBesideWords(approved), []);
+  const requiredSaid = said(13);
+  assert.equal(requiredSaid.filter(w => /review/i.test(w)).length, 1, `once: ${JSON.stringify(requiredSaid)}`);
+  assert.ok(requiredSaid.includes("Review required from Kai"));
 });
 
 test("the section nav never needs to cut a name", () => {

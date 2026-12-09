@@ -380,13 +380,35 @@ export function pageColumns(sections: readonly Section[]): Column[] {
 
 /** One status glyph: `words` is its hover tip, its part of the row's accessibility label, and the pane's fact. */
 export type Glyph = { kind: string; tone: Tone; words: string; what: "checks" | "review" | "merge" };
+/** Reviewers' first names, two and then "+N": "Dana", "Dana and Rin", "Dana, Rin +1". */
+function whoNames(names: readonly string[]): string {
+  const first = names.map(n => n.replace(/^@/, "").split(" ")[0]!);
+  if (first.length <= 2) return first.join(" and ");
+  return `${first.slice(0, 2).join(", ")} +${first.length - 2}`;
+}
+const reviewersIn = (p: InboxPr, state: InboxPr["reviewers"][number]["state"]) => p.reviewers.filter(r => r.state === state).map(r => r.name ?? r.login);
+/**
+ * The review decision once, with who: "Changes requested by Dana", "Approved by Dana and Rin", "Review required from
+ * Kai". The pane says it in this one line, never again as its state, a merge blocker or a reviewer's line.
+ */
+export function reviewWords(p: InboxPr): string {
+  const by = (state: InboxPr["reviewers"][number]["state"]) => { const n = reviewersIn(p, state); return n.length ? whoNames(n) : ""; };
+  switch (p.decision) {
+    case "approved": { const w = by("approved"); return w ? `Approved by ${w}` : "Approved"; }
+    case "changes": { const w = by("changes"); return w ? `Changes requested by ${w}` : "Changes requested"; }
+    case "required": { const w = by("waiting"); return w ? `Review required from ${w}` : "Review required"; }
+    default: return "No review needed";
+  }
+}
+/** The merge is blocked by the review alone (GitHub's BLOCKED with a review decision that explains it). */
+export const reviewBlocks = (p: InboxPr) => p.mergeable === "blocked" && (p.decision === "changes" || p.decision === "required") && p.blockedBy !== "Required checks or rules";
 export function reviewGlyph(p: InboxPr): Glyph {
   const what = "review" as const;
   if (p.state === "MERGED") return { what, kind: "merged", tone: "merged", words: "Merged" };
   switch (p.decision) {
-    case "approved": return { what, kind: "approved", tone: "approved", words: "Approved" };
-    case "changes": return { what, kind: "changes", tone: "warning", words: "Changes requested" };
-    case "required": return { what, kind: "required", tone: "muted", words: "Review required" };
+    case "approved": return { what, kind: "approved", tone: "approved", words: reviewWords(p) };
+    case "changes": return { what, kind: "changes", tone: "warning", words: reviewWords(p) };
+    case "required": return { what, kind: "required", tone: "muted", words: reviewWords(p) };
     default: return { what, kind: "none", tone: "muted", words: "No review needed" };
   }
 }
@@ -411,8 +433,20 @@ export function mergeGlyph(p: InboxPr): Glyph {
 }
 /** The row's three status glyphs, in column order: checks, review, mergeable. */
 export const statusGlyphs = (p: InboxPr): Glyph[] => [checksGlyph(p), reviewGlyph(p), mergeGlyph(p)];
-/** The pane's facts: the same three, with the same words as the row's glyphs. */
-export const paneFacts = statusGlyphs;
+/**
+ * The pane's facts: the row's glyphs in the same words, less what the pane head already says. A review decision is
+ * said once, with who (`reviewWords`): the head's state word, or else its glyph line, and a merge "Blocked" that only
+ * repeats the review is left out.
+ */
+export function paneFacts(r: Row): Glyph[] {
+  const head = mergeState(r).text;
+  return statusGlyphs(r.pr).filter(g => g.words !== head && !(g.what === "merge" && g.kind === "blocked" && reviewBlocks(r.pr)));
+}
+/** The reviewers a pane lists apart from the review line: those whose state `reviewWords` doesn't already name. */
+export function reviewersBesideWords(p: InboxPr): InboxPr["reviewers"] {
+  const named = p.decision === "approved" ? "approved" : p.decision === "changes" ? "changes" : p.decision === "required" ? "waiting" : null;
+  return p.reviewers.filter(r => r.state !== named);
+}
 export const threadsTone = (p: InboxPr): Tone => p.threads.total > p.threads.resolved && p.threads.fromOthers ? "warning" : "muted";
 export const threadsWords = (p: InboxPr) => `${p.threads.resolved} of ${p.threads.total} threads resolved`;
 
@@ -536,12 +570,13 @@ export function mergeState(r: Row): { text: string; tone: Tone } {
   if (p.draft) return { text: "Draft", tone: "muted" };
   if (p.mergeable === "conflicts") return { text: "Conflicts with the base branch", tone: "danger" };
   if (p.checks.state === "failed") return { text: `${p.checks.failed} check${p.checks.failed === 1 ? "" : "s"} failed`, tone: "danger" };
-  if (p.decision === "changes") return { text: "Changes requested", tone: "warning" };
+  if (p.decision === "changes") return { text: reviewWords(p), tone: "warning" };
   if (!p.canMerge) return { text: "Waits on its maintainers", tone: "muted" };
+  if (reviewBlocks(p)) return { text: reviewWords(p), tone: "muted" };
   if (p.blockedBy) return { text: p.blockedBy, tone: "muted" };
   if (p.checks.state === "running") return { text: "Checks running", tone: "muted" };
   if (p.mergeable === "clean" && (p.decision === "approved" || p.decision === "none")) return { text: "Ready to merge", tone: "approved" };
-  if (p.decision === "required") return { text: "Needs review", tone: "muted" };
+  if (p.decision === "required") return { text: reviewWords(p), tone: "muted" };
   return { text: "Blocked", tone: "muted" };
 }
 
