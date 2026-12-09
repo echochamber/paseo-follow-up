@@ -124,7 +124,7 @@ test("pr-open-link: the invariant holds on every PR row and names a row without 
 });
 
 test("a GitLab link's label names a merge request, !N", () => {
-  const gl = pr({ key: "gitlab.acme.dev/platform/app#12", repo: "gitlab.acme.dev/platform/app", number: 12, snapshot: snapshot({ prWorkflow: "gitlab", url: "https://gitlab.acme.dev/platform/app/-/merge_requests/12" }) });
+  const gl = pr({ key: "gitlab.acme.dev/platform/app#12", repo: "gitlab.acme.dev/platform/app", number: 12, snapshot: snapshot({ prWorkflow: "github", url: "https://gitlab.acme.dev/platform/app/-/merge_requests/12" }) });
   assert.equal(prLink(gl).label, "Open merge request !12");
   assert.equal(prLink(pr({ key: "example/app#12", number: 12 })).label, "Open pull request #12");
 });
