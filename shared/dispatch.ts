@@ -2,7 +2,7 @@ import { z } from "zod";
 import { imageRefSchema, imageUploadsSchema, MAX_IMAGES } from "./images";
 import { classifyLink, linearKey, teamOf } from "./linked";
 import type { LinearIssue, LinearList } from "./linear-issues";
-import { githubRepoOf, parsePrKey } from "./forge";
+import { forgeOf, githubRepoOf, parsePrKey } from "./forge";
 
 /**
  * New (internally "dispatch"): start a workspace from a Linear issue, a link or a sentence (docs/dispatch.md).
@@ -294,6 +294,9 @@ export function parseSource(raw: string): DispatchSource {
   }
   if (c?.kind === "pr" || c?.kind === "issue") {
     const m = parsePrKey(c.key);
+    // A GitLab merge request is a plain link until Paseo checks out GitLab merge requests: a numbered source is checked
+    // out as a GitHub PR (server/dispatch.ts), so it starts from a branch, as before GitLab, keyed as a workspace links it.
+    if (m && forgeOf(m.repo) === "gitlab") return { ...base, kind: "link", key: c.key, title: c.url ?? c.key, url: c.url };
     return { ...base, kind: c.kind, key: c.key, title: c.key, url: c.url, repo: m?.repo.toLowerCase() ?? null, number: m?.number ?? null };
   }
   // Any other link keeps the key `follow_link_item` gives it (so `existing` finds a workspace that linked it), and a

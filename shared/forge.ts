@@ -141,9 +141,10 @@ export function githubRepoOf(url: string): string | null {
  * `ssh://git@host:2222/group/app.git`, Paseo's `remote:host/group/app` project key), lower-case; null for a local path
  * or a remote with a single path segment. GitLab's projects are named by their web host, so an http(s) remote (and
  * Paseo's key) keeps its port, as the merge request's URL does (`https://host:8443/…` is `host:8443`; a scheme's own
- * port, 443 or 80, is no port). An ssh remote's port is ssh's, not the web host's, so it is dropped.
+ * port, 443 or 80, is no port). An ssh remote's port is ssh's, not the web host's, so it is dropped. `web`: an http(s)
+ * remote, whose host and port are the web's as written.
  */
-export function remoteOf(remote: string): { host: string; path: string } | null {
+export function remoteOf(remote: string): { host: string; path: string; web: boolean } | null {
   const text = remote.trim();
   const m = /^(?:(remote:)|(https?|ssh|git):\/\/(?:[^@/]+@)?)([^/:@\s]+)(?::(\d+))?\/(.+?)(?:\.git)?\/?$/i.exec(text);
   const scp = m ? null : /^[^@/\s]+@([^/:\s]+):\/?(.+?)(?:\.git)?\/?$/.exec(text);
@@ -151,19 +152,19 @@ export function remoteOf(remote: string): { host: string; path: string } | null 
   const scheme = m ? (m[1] ? "remote" : m[2].toLowerCase()) : "ssh";
   const port = m?.[4] && /^(?:remote|https?)$/.test(scheme) && !(scheme === "https" && m[4] === "443") && !(scheme === "http" && m[4] === "80") ? `:${Number(m[4])}` : "";
   const host = (m ? m[3] : scp![1]).toLowerCase() + port, path = (m ? m[5] : scp![2]).toLowerCase();
-  return new RegExp(`^${HOST}$`).test(host) && new RegExp(`^${SEG}(?:/${SEG}){1,20}$`).test(path) && noDotSegments(path) ? { host, path } : null;
+  return new RegExp(`^${HOST}$`).test(host) && new RegExp(`^${SEG}(?:/${SEG}){1,20}$`).test(path) && noDotSegments(path) ? { host, path, web: /^https?$/.test(scheme) } : null;
 }
 /**
  * The repository a git remote names: GitHub's `owner/name`, or a GitLab project `host/path` when `isGitlab(host)` says
- * the host is a GitLab. `webHost` gives a portless host its web port (an ssh remote of the `GITLAB_HOST` host:port), so a
- * merge request has one key whether it was met by its URL or its remote. Null otherwise. GitHub keeps its own reader (`githubRepoOf`), so a github.com remote reads as before.
+ * the host is a GitLab. `webHost` gives an ssh remote's host (or Paseo's `remote:` key, whose transport is unknown) its web
+ * port, the `GITLAB_HOST` host:port's; an http(s) remote is the web's as written. So a merge request has one key whether it was met by its URL or its remote. Null otherwise. GitHub keeps its own reader (`githubRepoOf`), so a github.com remote reads as before.
  */
 export function repoOfRemote(remote: string, isGitlab: (host: string) => boolean, webHost: (host: string) => string = h => h): string | null {
   const github = githubRepoOf(remote.replace(/^remote:/, "https://"));
   if (github) return github;
   const r = remoteOf(remote);
   if (!r || r.host === "github.com" || r.host === "www.github.com") return null;
-  const host = webHost(r.host);
+  const host = r.web ? r.host : webHost(r.host);
   if (!isGitlab(host)) return null;
   const repo = `${host}/${r.path}`;
   return isRepo(repo) && forgeOf(repo) === "gitlab" ? repo : null;

@@ -14,7 +14,8 @@ export function prLink(pr: Pick<Pr, "key" | "repo" | "number" | "snapshot">): Pr
   const s = pr.snapshot;
   // The PR sheet's rule: a read PR not in GitHub mode ships through Graphite (isGithubFlow); unread, GitHub.
   const url = s && viaGraphite(pr) ? graphitePrUrl(pr) : s?.url || prUrl(pr.repo, pr.number);
-  return { key: pr.key, number: pr.number, url, label: `Open pull request #${pr.number}` };
+  // The forge's noun and sign: GitLab says "merge request !12". (#621's refOf supersedes the inline sign.)
+  return { key: pr.key, number: pr.number, url, label: `Open ${changeNoun([pr.repo]).one} ${forgeOf(pr.repo) === "gitlab" ? "!" : "#"}${pr.number}` };
 }
 /**
  * A workspace's PRs by number, for linking a bare "#1630" in a row's text. A number two tracked repositories share is
@@ -29,7 +30,7 @@ export function prLinksByNumber(prs: readonly Pick<Pr, "key" | "repo" | "number"
 
 export { prPresentation, compactPrStatus } from "./pr-status";
 import { prPresentation } from "./pr-status";
-import { forgeOf, prUrl } from "./forge";
+import { changeNoun, forgeOf, prUrl } from "./forge";
 import { viaGraphite } from "./pr-actions";
 export function settledForDisplay(pr: Pr): boolean {
   // A closed PR never deploys, so only a merged one waits for its deploy check.
