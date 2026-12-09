@@ -356,7 +356,7 @@ async function readSince(client: Daemon, agentId: string, since: Cursor): Promis
 }
 
 /** The repository a git remote (or Paseo's `remote:host/path` project key) names, GitHub's or a known GitLab's (shared/forge.ts). */
-const remoteRepo = (remote: string) => repoOfRemote(remote, host => gitlabHosts.is(host));
+const remoteRepo = (remote: string) => repoOfRemote(remote, host => gitlabHosts.is(host), host => gitlabHosts.webHost(host));
 /** A Paseo project's repository, from its remote key; null for local projects and unknown hosts. Read it through `gitProjectRepo`. */
 const projectRepo = (key: string) => key.startsWith("remote:") ? remoteRepo(key) : null;
 const originCache = new Map<string, { at: number; value: Promise<string | null> }>();

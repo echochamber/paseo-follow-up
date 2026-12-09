@@ -37,11 +37,23 @@ export class GitlabHosts {
   private get env() { return this.opts.env ?? process.env; }
   private now() { return (this.opts.now ?? Date.now)(); }
 
+  /** `GITLAB_HOST` as a host (`host` or `host:port`), without scheme, path or a scheme's own port. */
+  private get configured(): string {
+    const raw = (this.env.GITLAB_HOST ?? "").trim().toLowerCase();
+    const https = !/^http:\/\//.test(raw);
+    const host = raw.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+    return host.replace(https ? /:443$/ : /:80$/, "");
+  }
+  /** A remote's host as the web knows it: the `GITLAB_HOST` host:port for its portless host (an ssh remote), else itself. */
+  webHost(host: string): string {
+    const h = host.toLowerCase(), c = this.configured;
+    return !h.includes(":") && c.includes(":") && c.slice(0, c.lastIndexOf(":")) === h ? c : h;
+  }
   /** Whether `host` is a GitLab, from what is known now. Never waits: an unknown host is queued for `start`'s check. */
   is(host: string): boolean {
     const h = host.toLowerCase();
     if (h === "github.com" || h === "www.github.com") return false;
-    if (h === "gitlab.com" || h === (this.env.GITLAB_HOST ?? "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase()) return true;
+    if (h === "gitlab.com" || h === this.configured) return true;
     const hit = this.known.get(h);
     if (hit && (hit.gitlab || cacheAge(this.now(), hit.at) < NO_RECHECK_MS)) return hit.gitlab;
     this.queued.add(h);
