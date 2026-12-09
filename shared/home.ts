@@ -256,12 +256,33 @@ export function prChip(w: Workspace | undefined): PrChip | null {
 const CHIP_CHAR_PX = 5.1;
 export function railKeeps(s: Pick<Workstream, "badges" | "pr">): number {
   const first = railChips(s)[0];
-  if (!first) return 0;
-  const px = first.kind === "badge" ? 12 + first.badge.text.length * CHIP_CHAR_PX
-    : 2 + 12 + 11 + 4 + first.pr.label.length * CHIP_CHAR_PX + (first.pr.checks ? 4 + first.pr.checks.text.length * CHIP_CHAR_PX : 0);
+  return first ? chipPx(first) : 0;
+}
+/** One chip's drawn width at 11 px, whole. */
+function chipPx(c: RailChip): number {
+  const px = c.kind === "badge" ? 12 + c.badge.text.length * CHIP_CHAR_PX
+    : 2 + 12 + 11 + 4 + prLabelText(c.pr.label).length * CHIP_CHAR_PX + (c.pr.checks ? 4 + c.pr.checks.text.length * CHIP_CHAR_PX : 0);
   // +8: the rail starts at this width, and a few pixels short clipped the chip's last mark ("#142+1 ✗…", r7 1280). Whole:
   // the first chip takes its width from the line (down to LINE_FLOOR), or drops into "+N", never cut.
   return Math.ceil(px) + 8;
+}
+/** A chip in a red state: a danger badge (Conflict, Budget reached) or a PR chip whose checks failed. */
+export const urgentChip = (c: RailChip): boolean => c.kind === "badge" ? c.badge.tone === "danger" : c.pr.checks?.tone === "danger";
+/**
+ * a-red-chip-never-folds (invariant 344): the width the rail holds whatever the line wants: every red chip whole (they
+ * lead `railChips`), with the rail's 10 px gaps between them. 0 for a row without one. The row's reserves leave it
+ * (`rowReserve`, `titleRoom`), so the line gives up its text before a red chip drops into "+N". 2026-12-08 renders at
+ * 1440: a finished row with a 37-character line drew its Conflict and its PR as "+2" while the line kept 33 characters.
+ */
+/**
+ * The rail's hold as CSS: `holds` while the row has `reserve` (the title's floor, the word, the mark, "+N", the
+ * gaps; never the line's) beside it, less below. The time column outranks a red chip (invariant 34): a row too narrow
+ * for both folds it into "+N". 2026-12-09 rowchips at list 320: a fixed floor pushed a "+2" onto its time.
+ */
+export const holdsCss = (holds: number, reserve: number): string => `min(${holds}px, max(0px, 100% - ${reserve}px))`;
+export function railHolds(s: Pick<Workstream, "badges" | "pr">): number {
+  const red = railChips(s).filter(urgentChip);
+  return red.length ? red.reduce((n, c) => n + chipPx(c), 0) + 10 * (red.length - 1) : 0;
 }
 
 /**
@@ -286,8 +307,8 @@ export const titleFloor = (title: string): number => Math.min(TITLE_KEEPS, Math.
  * at "+N", Send now, the gaps. The line's floor is LINE_FLOOR only while the row has that much beside it; below, it
  * gives way before the title's floor does, so in a 400 px list the line shortens instead of drawing over the time.
  */
-export function rowReserve(r: { title: string; word: string | null; mark: string | null; rail: boolean; sendNow: boolean; read: boolean }): number {
-  return 10 + titleFloor(r.title) + (r.word ? r.word.length * 7 : 0) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0) + 10;
+export function rowReserve(r: { title: string; word: string | null; mark: string | null; rail: boolean; sendNow: boolean; read: boolean; holds?: number }): number {
+  return 10 + titleFloor(r.title) + (r.word ? r.word.length * 7 : 0) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.holds ?? 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0) + 10;
 }
 /**
  * An update's Read pill on a wide row (client/home-list.tsx `ReadPill`): about 59 px drawn, its 8 px margin and the
@@ -296,8 +317,8 @@ export function rowReserve(r: { title: string; word: string | null; mark: string
  */
 export const READ_PX = 80;
 /** What a wide row's title leaves for the rest of its line (`titleMaxCss`): the word, the line's floor, the mark, "+N", Send now, Read, the gaps. */
-export function titleRoom(r: { word: string | null; line: string; mark: string | null; rail: boolean; sendNow: boolean; read: boolean }): number {
-  return 10 + (r.word ? r.word.length * 7 + 10 : 0) + lineFloor(r.line) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0);
+export function titleRoom(r: { word: string | null; line: string; mark: string | null; rail: boolean; sendNow: boolean; read: boolean; holds?: number }): number {
+  return 10 + (r.word ? r.word.length * 7 + 10 : 0) + lineFloor(r.line) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.holds ?? 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0);
 }
 /**
  * A wide row's running mark ("· ◌ 2 running") keeps its whole width while the row has `reserve` (the title's floor,
@@ -328,6 +349,15 @@ export function hiddenChips(boxes: readonly ({ x: number; y: number; width: numb
   if (width === null) return out;
   boxes.forEach((b, i) => { if (b && (b.y > 0.5 || b.x < -0.5 || b.x + b.width > width + 0.5)) out.add(i); });
   return out;
+}
+
+/**
+ * The chips' boxes against their rail's, from live client rects (the web's `getBoundingClientRect`). A chip's onLayout
+ * fires only when its size changes, so a chip pushed out of a narrow rail kept its old x once the rail widened and
+ * stayed in "+N" beside free room (2026-12-09 rowchips: "#188 ✗ 1" folded beside ~100 px). Null: not mounted.
+ */
+export function boxesWithin(wrap: { left: number; top: number; width: number }, chips: readonly ({ left: number; top: number; width: number } | null)[]): ({ x: number; y: number; width: number } | null)[] {
+  return chips.map(b => b ? { x: b.left - wrap.left, y: b.top - wrap.top, width: b.width } : null);
 }
 
 /** One trailing chip on a desktop row: a semantic badge or the PR chip. */
