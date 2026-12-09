@@ -558,7 +558,9 @@ export function resolveUntil(until: string, now: Date, timeZone?: string | null)
   const u = until.trim().toLowerCase();
   if (u === "1h" || u === "hour") return snoozeUntil("hour", now);
   if (u === "tonight" || u === "tomorrow" || u === "next-event") return snoozeUntil(u, now, timeZone);
-  if (until.trim().toLowerCase().startsWith("pr:") && parsePrKey(until.trim().slice(3))) return until.trim();
+  // The key as validated (parsePrKey trims), so the stored `pr:<key>` matches the merge's key exactly and wakes it.
+  const key = u.startsWith("pr:") ? until.trim().slice(3).trim() : "";
+  if (key && parsePrKey(key)) return `pr:${key}`;
   return /^\d{4}-\d{2}-\d{2}T/.test(until.trim()) && Number.isFinite(Date.parse(until)) ? new Date(until).toISOString() : null;
 }
 
