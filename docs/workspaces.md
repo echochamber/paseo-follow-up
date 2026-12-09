@@ -25,7 +25,7 @@
   with `write`: `ask_question`, `update_obligation`, `register_pr`, ...) refuses with why and what to call
   (`archivedAskError`: `needs_you` kind=decision, and ask the developer to unarchive it), never an ok that records an
   ask nobody sees; `enroll_workspace` still reopens it with a new goal. Tests: `tests/archived-asks.test.ts`.
-- **Dormant.** A workspace with no user message within the active window (Settings → Following, `activeWindowDays`)
+- **Dormant.** A workspace whose agents had no use (a user message, or the main agent's own work: `recentlyUsed`) within the active window (Settings → Following, `activeWindowDays`)
   is dormant. It stays listed but gets no PR or agent observation until it's active again.
 - **PR submission discovery** (`server/submissions.ts`):
   - Uses only completed shell-tool receipts from workspace root sessions. Never a repository-wide worktree scan,
@@ -99,7 +99,8 @@ Tests: `tests/main-claim.test.ts`, `tests/main-handover.test.ts`.
    (`mainBusy`, `runtimeReason`, `sendWait`, PR reads, the batch's last refusal). It sends when:
    - Auto-send is on, nothing is held, and the agent isn't dormant or gone.
    - The batch has no completion check.
-   - The developer messaged the main agent within the active window (`activeWindowDays`, Settings → Following → Advanced; else
+   - The main agent was in use within the active window (the developer's message or its own work, invariant 1;
+     `activeWindowDays`, Settings → Following → Advanced; else
      `sendWait` is `stale` and it waits for their Send). Whether Paseo has it loaded doesn't matter (Q177): the send
      resumes it.
    - Fewer than `maxAutoSends` Auto-send turns run across all workspaces (invariant 133; else `sendWait` is `limit`,

@@ -3,10 +3,10 @@ import { CHECKS_NOT_STARTED, PR_CHECKING_WORD, checksState } from "./pr-status";
 import { finishedTask } from "./finished";
 import type { ArchiveFacts } from "./row-menu";
 import { sendingOf, type Sending } from "./sending";
-import { activeNeeds, liveLine, workspaceNeeds, needsYou, prTone, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
+import { activeNeeds, liveLine, workspaceNeeds, needsYou, prTone, sendAsk, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
 import { activity, type Activity } from "./activity";
 import { followUpObligations, recoveryBatch } from "./follow-up";
-import { rowLine, rowWord, flagHeadline, FYI_KEYS, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
+import { rowLine, rowWord, flagAt, flagHeadline, FYI_KEYS, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
 import { agentRunning, flagFate, quietFinish, rowTitle, sectionOf, type InboxRow } from "./inbox";
 import { settled, summary } from "./model";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
@@ -347,6 +347,16 @@ export function railChips(s: Pick<Workstream, "badges" | "pr">): RailChip[] {
 }
 
 /**
+ * a-phone-row-says-what-the-desktop-row-says (invariant 342): what a narrow row's meta line draws, from the desktop
+ * rail's own list. A phone row ("touch") draws every chip the rail does, badges and the PR, in the rail's order; the
+ * sidebar view ("dense") keeps its one-line rows without badges, the PR alone. 2026-12-08 renders: a conflicting PR
+ * read "Conflict  #7311 ✓" at 1440 and "#7311 ✓" at 390, because the phone drew `s.pr` and Conflict is a badge.
+ */
+export function metaChips(s: Pick<Workstream, "badges" | "pr">, layout: "touch" | "dense"): RailChip[] {
+  return layout === "touch" ? railChips(s) : s.pr ? [{ kind: "pr", pr: s.pr }] : [];
+}
+
+/**
  * a-row-chip-says-what-the-word-does-not (P2-2): the badges a row's word already says. A Question row needs no "Asks
  * you", a Merge row no "Merge ready", and a row whose PR merged or closed no "Approved" (that reads as a contradiction:
  * the word speaks for the PRs). A badge only adds a fact, so the reason line keeps the width.
@@ -400,7 +410,7 @@ function chipsOf(key: HeadlineKey, agentId: string | null, w: Workspace | undefi
   const order = items.filter((i): i is Extract<NeedItem, { kind: "question" }> => i.kind === "question").map(i => i.questionId);
   const qs = (w?.questions ?? []).filter(q => questionOpen(q));
   const questions = [...order.map(id => qs.find(q => q.id === id)).filter(<T,>(q: T | undefined): q is T => !!q), ...qs.filter(q => !order.includes(q.id))];
-  return rowChips({ key, agentId, workspaceId: w?.id ?? null, brief: brief ?? null, questions: questions as never, liveItems: items, pr: pr ? { label: pr.label, url: chipPrUrl(w, pr) } : null });
+  return rowChips({ key, agentId, workspaceId: w?.id ?? null, brief: brief ?? null, questions: questions as never, liveItems: items, pr: pr ? { label: pr.label, url: chipPrUrl(w, pr) } : null, send: sendAsk(items) });
 }
 const make = (s: Omit<Workstream, "sig">): Workstream => ({ ...s, sig: sigOf(s) });
 const stripSig = ({ sig: _sig, ...s }: Workstream): Omit<Workstream, "sig"> => s;
@@ -680,7 +690,7 @@ function updateRow(base: Pick<Workstream, "key" | "agentId" | "workspaceId" | "t
   const done = h.key === "finished" && row.brief?.state === "open" && row.brief.kind === "done" && row.brief.source === "agent";
   const words = done ? row.brief!.ask.replace(DONE_PREFIX, "") : line === rowWord(h) ? "" : line;
   return make({ ...base, group: "updates", tier: tierOf(h.key), icon: done ? "CircleCheck" : HEADLINE_ICON[h.key], tone: "muted", word: done ? "Done" : rowWord(h),
-    line: words, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: row.needs!.since,
+    line: words, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: flagAt(row) ?? row.needs!.since,
     chips: row.agentId ? { target: { kind: "agent", agentId: row.agentId }, chips: [{ kind: "signoff" }] } : null });
 }
 

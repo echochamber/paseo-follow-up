@@ -2,6 +2,7 @@ import type { DispatchRecord } from "../shared/dispatch";
 import { reportInstalledVersion } from "./install-scope";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import type { ImageUpload } from "../shared/images";
+import { withPendingReads } from "../shared/your-questions";
 import { agentTitlesRpc, contextAskRpc, contextListRpc, questionActionRpc, dispatchRecordsRpc, homeFeed, queueNeedsSchema, overseerAskRpc, overseerRestartRpc, overseerStartRpc, overseerStatusRpc, prioritiesRpc, prStatsSettingsRpc, rankNowRpc, rankStatusRpc, usageRpc } from "../shared/contracts";
 import { openFeed } from "./feeds";
 import { followDisplayDoc } from "./display";
@@ -121,7 +122,18 @@ export function createHomeExtras(client: PluginClientContext) {
     if (shownQueue.from !== queue || shownQueue.pending !== pending) shownQueue = { from: queue, pending, out: withPendingIssues(queue, pending) };
     return shownQueue.out;
   };
-  const setContext = (next: ContextRequest[]) => { if (JSON.stringify(next) === JSON.stringify(context)) return false; context = next; return true; };
+  const setContext = (next: ContextRequest[]) => {
+    // A read the server's copy now carries is settled: nothing left to overlay.
+    for (const r of next) if (r.readAt) pendingReads.delete(r.id);
+    if (JSON.stringify(next) === JSON.stringify(context)) return false; context = next; return true;
+  };
+  // Read is instant (a-read-only-item-has-one-read): ids read on this client whose reply hasn't landed yet.
+  const pendingReads = new Map<string, string>();
+  let readView: { from: ContextRequest[]; size: number; out: readonly ContextRequest[] } | null = null;
+  const contextView = (): ContextRequest[] => {
+    if (!readView || readView.from !== context || readView.size !== pendingReads.size) readView = { from: context, size: pendingReads.size, out: withPendingReads(context, pendingReads) };
+    return readView.out as ContextRequest[];
+  };
   const readContext = async () => setContext((await client.rpc(contextListRpc, {})).requests);
   const agents = new Map<string, AgentLite>();
   let version = 0;
@@ -383,7 +395,7 @@ export function createHomeExtras(client: PluginClientContext) {
     /** Settings → Agents changed: a new Overseer on the configured agent, handed the old one's last steps. */
     async restartOverseer() { overseer = await client.rpc(overseerRestartRpc, {}); emit(); return overseer; },
     /** Catch up's More context asks and their answers. */
-    context: () => context,
+    context: contextView,
     /** New's recent dispatches (client/new.tsx's Home row). */
     dispatches: () => dispatches,
     /** New closed: without the feed, read the dispatches it may have started (the feed pushes them itself). */
@@ -408,7 +420,11 @@ export function createHomeExtras(client: PluginClientContext) {
     },
     /** Your questions: Done, Reply, Make a task, Withdraw. The question (and a reply's new one) show at once. */
     async questionAction(input: RpcInput<typeof questionActionRpc>) {
-      const out = await client.rpc(questionActionRpc, input);
+      // Read leaves every list on the click; a refusal brings it back (the caller's toast says why).
+      const reading = (input.action === "read" || input.action === "done") && context.some(r => r.id === input.id && !r.readAt);
+      if (reading) { pendingReads.set(input.id, new Date().toISOString()); readView = null; emit(); }
+      const out = await client.rpc(questionActionRpc, input).catch((error: unknown) => { if (reading && pendingReads.delete(input.id)) { readView = null; emit(); } throw error; });
+      if (reading) pendingReads.delete(input.id);
       const next = context.map(r => r.id === out.request.id ? out.request : r);
       setContext(out.reply ? [...next.filter(r => r.id !== out.reply!.id), out.reply] : next); emit();
       return out;

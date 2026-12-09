@@ -38,10 +38,11 @@ export type SendDecision = {
 };
 
 /**
- * Past the active window (Settings → Following → Advanced, `activeWindowDays`): the developer hasn't messaged the main agent in that
- * long, so a repair waits for their Send (Q177). Loaded or not never decides this: that is Paseo's detail.
+ * Past the active window (Settings → Following → Advanced, `activeWindowDays`): the main agent hasn't been in use that long
+ * (no message from the developer and no work of its own: `recentlyUsed`, server/agent-load.ts), so a repair waits for
+ * their Send (Q177). Loaded or not never decides this: that is Paseo's detail.
  */
-export const STALE_REASON = "you haven't messaged this agent lately, so it waits for you";
+export const STALE_REASON = "this agent hasn't been in use lately, so it waits for you";
 /** Invariant 133: as many Follow-up-started turns as the limit already run; it goes, oldest first, as one ends. */
 export const LIMIT_REASON = "waits until another workspace's repair finishes";
 /** Invariant 203: a repair that was already there when Auto-send turned on waits for the developer's Send. */
