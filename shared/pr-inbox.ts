@@ -776,6 +776,22 @@ export function patchGutter(l: PatchLine, layout: "two" | "one"): GutterCell[] {
 export function gutterDigits(lines: PatchLine[], side: "old" | "new"): number {
   return Math.max(1, ...lines.map(l => String(l[side] ?? "").length));
 }
+/**
+ * A diff line's hanging indent: how many columns its leading whitespace takes (a tab goes to the next `tab` stop),
+ * and the rest, so a wrapped continuation lines up under the code, not the column's left edge. Past `cap` columns
+ * the rest keeps its whitespace, so nothing of the line is lost. A blank line hangs nothing.
+ */
+export function hangingIndent(text: string, tab = 4, cap = Infinity): { columns: number; rest: string } {
+  let col = 0, i = 0;
+  for (; i < text.length; i++) {
+    const ch = text[i];
+    const next = ch === " " ? col + 1 : ch === "\t" ? (Math.floor(col / tab) + 1) * tab : -1;
+    if (next < 0 || next > cap) break;
+    col = next;
+  }
+  const rest = text.slice(i);
+  return rest.trim() === "" ? { columns: 0, rest: "" } : { columns: col, rest };
+}
 /** The longest patch an agent reads whole (every-tool-reply-is-bounded); past it, `clipped`. */
 export const AGENT_PATCH_CHARS = 20_000;
 /** pr_detail's files: each changed file with its +/−, and how to page the rest. */
