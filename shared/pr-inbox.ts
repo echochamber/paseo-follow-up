@@ -97,6 +97,8 @@ export const EMPTY_SECTIONS: PrSections = { custom: [], prefs: {} };
 export const prInboxViewSchema = z.object({
   prs: z.array(inboxPrSchema), logins: z.array(z.string()), seen: z.record(z.string(), z.number()),
   sections: prSectionsSchema, customKeys: z.record(z.string(), z.array(z.string())),
+  /** A custom section whose filter GitHub refused: its id → GitHub's words (invariant 375; never an empty card). */
+  customErrors: z.record(z.string(), z.string()).optional(),
   at: z.number().nullable(), error: z.string().nullable(),
   /** GitHub's limit is low: the page updates again at this time (ms). */
   waitUntil: z.number().nullable(),
@@ -254,7 +256,9 @@ export type Row = {
   unread: boolean;
 };
 
-export type Section = { id: AnySection; name: string; nav: string; rows: Row[]; count: number; folded: boolean; hidden: boolean; sort: SortKey; custom?: CustomSection };
+export type Section = { id: AnySection; name: string; nav: string; rows: Row[]; count: number; folded: boolean; hidden: boolean; sort: SortKey; custom?: CustomSection;
+  /** A custom section GitHub refused the filter of, in GitHub's words. */ filterError?: string;
+  /** A custom section not searched yet (just added or its filter changed). */ reading?: boolean };
 
 export const ago = (ms: number) => {
   const m = Math.max(0, Math.round(ms / 60_000));
@@ -345,11 +349,13 @@ export type InboxInput = {
   sections?: PrSections;
   /** Each custom section's PR keys, from its own search alias. */
   customKeys?: Record<string, readonly string[]>;
+  /** A custom section's refused filter, in GitHub's words. */
+  customErrors?: Record<string, string>;
 };
 export type Inbox = { sections: Section[]; rows: Map<string, Row>; stacks: Map<string, Stack>; repos: string[]; oneRepo: boolean; all: Row[]; noun: PageNoun };
 
 /** Every section with its rows. A stack sits whole in the section of its lowest open PR, base first. */
-export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections: prefs = EMPTY_SECTIONS, customKeys = {} }: InboxInput): Inbox {
+export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections: prefs = EMPTY_SECTIONS, customKeys = {}, customErrors = {} }: InboxInput): Inbox {
   const repos = [...new Set(prs.map(p => p.repo))].sort();
   const shown = repo ? prs.filter(p => p.repo === repo) : prs;
   const stacks = stacksOf(shown);
@@ -385,7 +391,9 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
   sections.push(make("all", SECTION_NAMES.all, SECTION_NAV.all, all));
   for (const c of prefs.custom) {
     const keys = new Set(customKeys[c.id] ?? []);
-    sections.push(make(`custom:${c.id}`, c.name, c.name.length > 18 ? `${c.name.slice(0, 17)}…` : c.name, all.filter(r => keys.has(r.key)), c));
+    const s = make(`custom:${c.id}`, c.name, c.name.length > 18 ? `${c.name.slice(0, 17)}…` : c.name, all.filter(r => keys.has(r.key)), c);
+    const error = customErrors[c.id];
+    sections.push(error ? { ...s, filterError: error } : c.id in customKeys ? s : { ...s, reading: true });
   }
   return { sections, rows, stacks, repos, oneRepo: repos.length <= 1 || !!repo, all: sortRows(all, "updated", stacks, "all"), noun: pageNoun(repos) };
 }
@@ -673,12 +681,14 @@ export function reviewCount(inbox: Pick<Inbox, "sections">, now: number): { coun
 export const AGENT_ROWS = 25;
 /** pr_inbox's answer: each section with each PR's key, url, word, status words and the pr_batch actions it takes. */
 export function inboxForAgent(v: PrInboxView, now: number) {
-  const inbox = buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys });
+  const inbox = buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys, customErrors: v.customErrors });
   return {
     noun: inbox.noun.Many, logins: v.logins, readAt: v.at ? new Date(v.at).toISOString() : null, error: v.error,
     ...(v.waitUntil ? { githubWait: `GitHub limit low · updates again at ${new Date(v.waitUntil).toISOString()}` } : {}),
-    sections: inbox.sections.filter(s => s.count && s.id !== "all").map(s => ({
+    // A custom section shows even when empty, with its filter and GitHub's refusal (invariant 375).
+    sections: inbox.sections.filter(s => (s.count || s.custom) && s.id !== "all").map(s => ({
       id: s.id, name: s.name, count: s.count,
+      ...(s.custom ? { filter: s.custom.filter, ...(s.filterError ? { filterError: s.filterError } : {}), ...(s.reading ? { reading: true } : {}) } : {}),
       prs: s.rows.slice(0, AGENT_ROWS).map(r => ({
         key: r.key, url: r.pr.url, title: r.pr.title, author: r.pr.author.login, state: r.pr.state,
         word: r.word.text || null, status: statusGlyphs(r.pr).filter(g => !g.unknown).map(g => g.words),

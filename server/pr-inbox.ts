@@ -6,6 +6,7 @@ import { isGithubOff } from "../shared/github-setup";
 import { sniffImageType, MAX_IMAGE_BYTES } from "../shared/images";
 import { changeNoun, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
 import type { Pr } from "../shared/model";
+import { checkSections } from "../shared/pr-sections";
 import {
   BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, prSectionsSchema, threadRefusal, threadWhere,
   type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type PrFile, type PrPatch, type ReviewThread, type ThreadAction, type ThreadPlan,
@@ -151,7 +152,7 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
 }
 
 type Cache = {
-  prs: InboxPr[]; logins: string[]; gitlabLogins?: string[]; customKeys: Record<string, string[]>; at: number; error: string | null; waitUntil: number | null;
+  prs: InboxPr[]; logins: string[]; gitlabLogins?: string[]; customKeys: Record<string, string[]>; customErrors?: Record<string, string>; at: number; error: string | null; waitUntil: number | null;
   /** Read for review requests alone while the page is off: GitHub only, so the page reads again before it shows it. */
   partial?: boolean;
   /** Why GitHub's part failed (the error itself), so a review-requests reader fails as it did rather than reading "none". */
@@ -300,14 +301,14 @@ export class PrInbox {
     }
     const gh = new Set(prev?.gitlabLogins ?? []);
     const waiting = prev?.waitUntil && prev.waitUntil > this.now();
-    const github = !await this.githubListable() ? { prs: [], logins: [], customKeys: {}, error: null, waitUntil: null }
+    const github = !await this.githubListable() ? { prs: [], logins: [], customKeys: {}, customErrors: {}, error: null, waitUntil: null }
       // GitHub's reserve: its rows stay as they were until the reset; GitLab still reads.
-      : waiting ? { prs: prev.prs.filter(p => isGithubRepo(p.repo)), logins: prev.logins.filter(l => !gh.has(l)), customKeys: prev.customKeys, error: prev.error, waitUntil: prev.waitUntil, githubFailure: prev.githubFailure }
+      : waiting ? { prs: prev.prs.filter(p => isGithubRepo(p.repo)), logins: prev.logins.filter(l => !gh.has(l)), customKeys: prev.customKeys, customErrors: prev.customErrors ?? {}, error: prev.error, waitUntil: prev.waitUntil, githubFailure: prev.githubFailure }
       : await this.githubSearch(prev, since);
     const prs = [...github.prs, ...gitlab];
     for (const p of gitlab) { const w = await this.d.workspaceOf(prKeyOf(p.repo, p.number)).catch(() => null); if (w) p.workspace = w; }
     const logins = [...new Set([...github.logins, ...gitlabLogins])];
-    this.cache = { prs, logins, gitlabLogins: [...new Set(gitlabLogins)], customKeys: github.customKeys, at: this.now(), error: github.error ?? gitlabErrors[0] ?? null, waitUntil: github.waitUntil,
+    this.cache = { prs, logins, gitlabLogins: [...new Set(gitlabLogins)], customKeys: github.customKeys, customErrors: github.customErrors ?? {}, at: this.now(), error: github.error ?? gitlabErrors[0] ?? null, waitUntil: github.waitUntil,
       ...!withGitlab ? { partial: true } : {}, ...github.githubFailure !== undefined ? { githubFailure: github.githubFailure } : {} };
     void this.prune(prs);
     return this.cache;
@@ -316,7 +317,7 @@ export class PrInbox {
    * GitHub's part of a read: one search per gh account. An account that fails leaves the others' rows; every account
    * failing, or a failure with nothing found (the failed one may hold them), keeps the GitHub rows it had.
    */
-  private async githubSearch(prev: Cache | null, since: number): Promise<Pick<Cache, "prs" | "logins" | "customKeys" | "error" | "waitUntil" | "githubFailure">> {
+  private async githubSearch(prev: Cache | null, since: number): Promise<Pick<Cache, "prs" | "logins" | "customKeys" | "customErrors" | "error" | "waitUntil" | "githubFailure">> {
     try {
       if (!this.d.api.graphqlAs) throw new Error("GitHub search isn't available here.");
       const accounts = await this.d.api.accounts().catch(e => { if (isGithubOff(e)) throw e; return [] as string[]; });
@@ -339,13 +340,23 @@ export class PrInbox {
       for (const p of prs) { const w = await this.d.workspaceOf(prKeyOf(p.repo, p.number)).catch(() => null); if (w) p.workspace = w; }
       const customKeys = Object.fromEntries(customs.map((c, i) => [c.id, [...new Set(replies.flatMap(r => (r?.data?.[`c${i}`]?.nodes ?? []).map(keyOf)).filter((k): k is string => !!k))]]));
       const low = replies.map(r => r?.data?.rateLimit).find(rl => rl && typeof rl.remaining === "number" && typeof rl.limit === "number" && rl.remaining < rl.limit * RESERVE);
-      const errors = replies.flatMap(r => r?.errors ?? []).map((e: Node) => String(e?.message ?? "")).filter(Boolean);
-      return { prs, logins, customKeys, error: !prs.length && errors.length ? errors[0]! : null, waitUntil: low ? Date.parse(low.resetAt) || this.now() + 3_600_000 : null };
+      // A custom section's filter GitHub refuses comes back as an error on its own alias (path ["c0"]) beside the rest
+      // of the answer: it belongs to that section's card (invariant 375), never to the page's error line.
+      const aliasOf = (e: Node) => { const head = Array.isArray(e?.path) ? String(e.path[0] ?? "") : ""; return /^c\d+$/.test(head) ? head : null; };
+      const customErrors: Record<string, string> = {};
+      customs.forEach((c, i) => {
+        // An account that searched it fine wins: another account may only lack access to that repository or person.
+        if (replies.some(r => Array.isArray(r?.data?.[`c${i}`]?.nodes))) return;
+        const refused = replies.flatMap(r => r?.errors ?? []).find((e: Node) => aliasOf(e) === `c${i}`);
+        if (refused) { customErrors[c.id] = String(refused?.message ?? "GitHub refused this filter."); delete customKeys[c.id]; }
+      });
+      const errors = replies.flatMap(r => r?.errors ?? []).filter((e: Node) => !aliasOf(e)).map((e: Node) => String(e?.message ?? "")).filter(Boolean);
+      return { prs, logins, customKeys, customErrors, error: !prs.length && errors.length ? errors[0]! : null, waitUntil: low ? Date.parse(low.resetAt) || this.now() + 3_600_000 : null };
     } catch (error) {
       const e = error as { rateLimited?: boolean; resetAt?: number; message?: string };
       const message = isGithubOff(error) ? "GitHub isn't set up on this host. Sign in with gh auth login to see your pull requests." : e?.rateLimited ? "GitHub limit low" : e?.message ?? String(error);
       const gh = new Set(prev?.gitlabLogins ?? []);
-      return { prs: (prev?.prs ?? []).filter(p => isGithubRepo(p.repo)), logins: (prev?.logins ?? []).filter(l => !gh.has(l)), customKeys: prev?.customKeys ?? {}, error: message, waitUntil: e?.rateLimited ? e.resetAt ?? this.now() + 600_000 : null, githubFailure: error ?? new Error(message) };
+      return { prs: (prev?.prs ?? []).filter(p => isGithubRepo(p.repo)), logins: (prev?.logins ?? []).filter(l => !gh.has(l)), customKeys: prev?.customKeys ?? {}, customErrors: prev?.customErrors ?? {}, error: message, waitUntil: e?.rateLimited ? e.resetAt ?? this.now() + 600_000 : null, githubFailure: error ?? new Error(message) };
     }
   }
   private async prune(prs: InboxPr[]) {
@@ -358,7 +369,7 @@ export class PrInbox {
   private viewSync(c: Cache | null, seen: Record<string, number>, sections: PrSections): PrInboxView {
     for (const [k, o] of this.outcomes) if (cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
-    return { prs: c?.prs ?? [], logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes), reading: !!this.inflight };
+    return { prs: c?.prs ?? [], logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, customErrors: c?.customErrors ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes), reading: !!this.inflight };
   }
 
   private withWrites(prs: InboxPr[]): InboxPr[] {
@@ -374,10 +385,9 @@ export class PrInbox {
     return { ok: true };
   }
 
+  /** The page's gear and Add section, and `set_pr_sections`: one whole value, checked by the same rules (invariant 375). */
   async setSections(next: PrSections) {
-    const parsed = prSectionsSchema.parse(next);
-    const ids = parsed.custom.map(c => c.id);
-    if (new Set(ids).size !== ids.length) throw new Error("Two custom sections have the same id.");
+    const parsed = checkSections(next);
     const before = await this.sections();
     this.sectionsValue = parsed; this.sectionsStore!.set(parsed);
     // A new or changed filter is one more alias in the next search: read again on the page's next ask.

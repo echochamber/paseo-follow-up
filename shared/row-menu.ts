@@ -62,6 +62,14 @@ export const ROW_ACTIONS = {
   pr_auto_merge: { tool: "pr_batch", note: "action: \"auto_merge\" or \"auto_merge_off\"." },
   pr_draft: { tool: "pr_batch", note: "action: \"draft\"." },
   pr_pick_reviewers: { tool: "pr_batch", note: "action: \"add_reviewers\" with reviewers: the logins picked." },
+  // A Pull requests section card's gear (shared/pr-sections.ts, invariant 375): each sends the whole new sections value.
+  section_sort: { tool: "set_pr_sections", note: "prefs[<section id>].sort." },
+  section_fold: { tool: "set_pr_sections", note: "prefs[<section id>].folded." },
+  section_hide: { tool: "set_pr_sections", note: "prefs[<section id>].hidden; false brings it back." },
+  section_rename: { tool: "set_pr_sections", note: "custom[i].name." },
+  section_filter: { tool: "set_pr_sections", note: "custom[i].filter, in GitHub's search words." },
+  section_move: { tool: "set_pr_sections", note: "custom's order is the page's order." },
+  section_delete: { tool: "set_pr_sections", note: "custom without it." },
 } as const satisfies Record<string, { tool: string; note?: string } | { exempt: string }>;
 export type RowActionId = keyof typeof ROW_ACTIONS;
 
@@ -75,6 +83,8 @@ export type RowMenuItem = {
   arg?: string;
   /** Supporting text under the label (a question's title). */
   hint?: string;
+  /** A submenu's choice that is in effect now (a section's sort): a check in the popover, a filled chip on touch. */
+  current?: boolean;
   /** A submenu that opens in place (Later). */
   children?: RowMenuItem[];
   /** Destructive: asks first with this line. Several lines (`\n`): the first is the step's question, set as its title. */
