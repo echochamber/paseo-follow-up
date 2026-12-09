@@ -2,7 +2,7 @@
 // only when its words do. On web the field's height is its scroll height, read at the width it had then; a field
 // whose width changes under a draft (Home's detail pane resized by its divider, a phone browser rotated, a pane that
 // mounted before it was laid out) kept the old height: too tall after widening, scrolling inside after narrowing, or
-// at its maximum when first measured at zero width (the Overseer panel's renders, 2026-12-08). All data is invented.
+// at its maximum when first measured at zero width. All data is invented.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";

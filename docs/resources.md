@@ -15,8 +15,13 @@ loaded for an hour.
   transcript on disk, read-only: the last 512 KB, never credentials.
 - **The active window.** `server/agent-load.ts` defines it (`workspaceActive`, `activeWindowMs`; default
   `DEFAULT_ACTIVE_WINDOW_DAYS` = 3 days, Settings → Following → Advanced) and `conversationGone`. Dormant workspaces
-  get no observation, and Auto-send never targets a main agent the developer hasn't messaged within the window. Loaded
-  or not doesn't decide a send (Q177): a send resumes an unloaded agent, which is the point of sending.
+  get no observation, and Auto-send never targets a main agent not in use within the window. In use
+  (`recentlyUsed`) is the developer's last message or the main agent's own work, `Workspace.mainUseAt` (invariant 1,
+  `a-working-agent-is-in-use`): its own Follow-up calls (`OWN_USE_CALLS`), turns another agent or its schedule started
+  (`ownTurn`, from the turn read already kept) and messages it asked for (`OWN_USE_KINDS`, from the queue's `onSent`).
+  Follow-up's repair and recovery turns, and calls made in them, never count. `markInUse` writes at most once an hour
+  (`USE_MARK_MS`), and nothing reads an agent to decide it. Loaded or not doesn't decide a send (Q177): a send resumes
+  an unloaded agent, which is the point of sending.
 - **A few Auto-send turns at a time.** At most `maxAutoSends` (default 2, Settings → Following → Advanced) turns
   Auto-send started run at once, machine-wide, so resuming many agents never floods Paseo (invariant 133). The rest
   wait, oldest first.
@@ -154,7 +159,7 @@ the Overseer, a recovery agent). Invariant 203 (`follow-up-model-use-is-bounded`
   the baseline (`backlogOnly`) waits on the developer with `BASELINE_REASON`, as the workspace's Needs-you send item
   with its Send button; one with any later condition goes as usual, the old ones riding along. Turning Auto-send off
   drops the baseline. Dormant, archived and stale workspaces were never auto-sent (invariant 1); a stale one's item keeps its own
-  line (`STALE_REASON`, "you haven't messaged this agent lately") ahead of the baseline's. There is no "send every
+  line (`STALE_REASON`, "this agent hasn't been in use lately") ahead of the baseline's. There is no "send every
   backlog" button: it would start every one of those turns at once, the burst this exists to stop.
 - **What a user can switch off.** Settings → Following → Auto-send for new workspaces (and each workspace's own switch),
   Settings → Agents → AI priority, and the Summaries daily cap. The Overseer runs only after its Start click.

@@ -1,1 +1,0 @@
-- With two Paseo hosts open in one window, an answer you send on one host is no longer lost if the page reloads before it is confirmed, and display choices made on one host no longer undo the other's.

@@ -41,6 +41,7 @@ import { compactPrStatus, checksState } from "../shared/pr-status";
 import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
 import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
+import { SendButton } from "./send-control";
 import type { RowChip, RowChips } from "../shared/row-chips";
 import { CHIP_SLOP_DOWN } from "../shared/row-chips";
 import { linkedQuestion } from "../shared/task-status";
@@ -780,7 +781,9 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       } else if (n.kind === "send") {
         // The index row's glyph and colour (needLook): one ask wears one icon in the row and the reader.
         const l = needLook({ kind: "item", item: n });
+        // Its Send is here (invariant 317): the Messages strip below leaves a send that waits on you to Needs you.
         body = <>{head(l.icon, headlineColor(l.tone, c), `Send ${n.what}`, needWords(n, w).line ?? undefined)}{briefWords}
+          <View style={{ flexDirection: "row", marginTop: 12, marginBottom: 4 }}><SendButton w={w} item={n} theme={theme} compact={compact} /></View>
           <View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.messages}</View>
           {failingPrs(w).map(p => <View key={p.key} style={{ marginTop: 18, paddingTop: 16, borderTopWidth: 1, borderTopColor: c.border }}>
             <PrDetail workspace={w} prKey={p.key} intent={null} theme={theme} compact={compact} browserReady={browserReady} />
@@ -794,7 +797,7 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
     }
     case "answer": {
       const r = parts.asked.find(x => x.id === open.id);
-      body = r ? <AnswerReader r={r} w={w} theme={theme} compact={compact} now={now} openAgent={openAgent} head={head} /> : <Text style={t.meta}>This question is no longer kept.</Text>;
+      body = r ? <AnswerReader r={r} w={w} theme={theme} compact={compact} now={now} openAgent={openAgent} head={head} onRead={onAnswered} /> : <Text style={t.meta}>This question is no longer kept.</Text>;
       break;
     }
     case "questions": body = <View style={{ marginHorizontal: compact ? -16 : -12, marginTop: compact ? -12 : -12 }}>
@@ -1066,17 +1069,18 @@ function BackButton({ theme, compact, onPress, top }: { theme: Theme; compact: b
 }
 
 /**
- * An answer to the developer's own question, opened: the question, the whole answer, Done · Reply · Make a task · Open
+ * An answer to the developer's own question, opened: the question, the whole answer, Read · Reply · Make a task · Open
  * chat (Your questions' own item). Opening it reads it (`seen`, invariant 259), so it settles: the index row folds into
- * Your questions while the reader keeps it.
+ * Your questions while the reader keeps it. Read moves the reader on like an answered ask (`onAnswered`: the next ask,
+ * else the overview), so nothing read stays on screen with its Read still live (invariant 318).
  */
-function AnswerReader({ r, w, theme, compact, now, openAgent, head }: { r: ContextRequest; w: Workspace; theme: Theme; compact: boolean; now: number; openAgent?: (id: string) => void;
+function AnswerReader({ r, w, theme, compact, now, openAgent, head, onRead }: { r: ContextRequest; w: Workspace; theme: Theme; compact: boolean; now: number; openAgent?: (id: string) => void; onRead: () => void;
   head: (icon: string, color: string, title: string, meta?: ReactNode) => ReactNode }) {
   const c = theme.colors;
   const { source } = useContextStore();
   useEffect(() => { if (unreadAnswer(r) && source?.questionAction) void source.questionAction({ id: r.id, action: "seen" }).catch(() => undefined); }, [r.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return <>{head("MessageSquareReply", c.foregroundMuted, "Your question", answerMeta(r, now, w.mainAgentId))}
-    <View style={{ marginHorizontal: compact ? -16 : -12, marginTop: -12 }}><AnswerItem r={r} theme={theme} compact={compact} now={now} mainAgentId={w.mainAgentId} openAgent={openAgent} meta={false} /></View>
+    <View style={{ marginHorizontal: compact ? -16 : -12, marginTop: -12 }}><AnswerItem r={r} theme={theme} compact={compact} now={now} mainAgentId={w.mainAgentId} openAgent={openAgent} meta={false} onRead={onRead} /></View>
   </>;
 }
 
