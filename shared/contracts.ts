@@ -457,7 +457,7 @@ export const setPrSectionsRpc = defineRpc({ name: "follow.set-pr-sections", inpu
 /** Pick reviewers… (invariant 371): add_reviewers asks these logins (or org/team) instead of the saved list. */
 const batchReviewers = z.array(reviewerLoginSchema).min(1).max(MAX_REVIEWERS).optional();
 export const prBatchPlanRpc = defineRpc({ name: "follow.pr-batch-plan", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX) }), output: z.object({ action: batchKindSchema, runs: z.array(z.object({ key: z.string(), head: z.string() })), refused: z.array(refusalSchema), first: z.array(z.string()) }) });
-export const prBatchRpc = defineRpc({ name: "follow.pr-batch", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX), reviewers: batchReviewers }), output: z.object({ results: z.array(z.object({ key: z.string(), state: z.string(), result: z.string() })), refused: z.array(refusalSchema) }) });
+export const prBatchRpc = defineRpc({ name: "follow.pr-batch", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX), reviewers: batchReviewers }), output: z.object({ results: z.array(z.object({ key: z.string(), state: z.string(), result: z.string(), reviewers: z.array(z.string()).optional() })), refused: z.array(refusalSchema) }) });
 
 // PR statistics (docs/pr-stats.md): the model the page and pr_stats read, Settings → PR statistics, and its writes.
 export const prStatsRpc = defineRpc({ name: "follow.pr-stats", input: prStatsInputSchema, output: prStatsOutputSchema });

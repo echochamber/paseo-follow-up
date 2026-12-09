@@ -444,8 +444,16 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **Actions** (invariant 327): a row's primary (Approve, Merge, Add reviewers, Auto-merge, Ready for review; Open opens
   it on GitHub), the pane's buttons, the stack's Merge stack and the batch bar for selected rows all run
   `follow.pr-batch`, which `pr_batch` runs too. A tracked PR goes through its workspace's PR actions; any other through
-  `PrActions.inboxAct`, pinned to the head the row showed. Auto-merge's Undo is turning it off, Ready for review's is
-  Back to draft.
+  `PrActions.inboxAct`, pinned to the head the row showed.
+- **Undo** (invariant 372; `shared/pr-undo.ts`): after Auto-merge, Turn off auto-merge, Ready for review, Mark as draft,
+  Add reviewers or Pick reviewers…, one toast for the whole batch ("Auto-merge on for #12", "Reviewers asked on 3 PRs")
+  offers Undo for 8 s (`UNDO_MS`, Follow-up's own ToastHost: Paseo's toast carries no button). Undo runs the inverse
+  through `follow.pr-batch` (`UNDO_OF`): auto_merge ↔ auto_merge_off, ready ↔ draft, add_reviewers → remove_reviewers,
+  which takes back exactly who each PR was asked (the batch answers `reviewers` per PR; GitHub `DELETE
+  …/requested_reviewers`, GitLab `glab mr update --reviewer -login`). An agent undoes the same way: each inverse is a
+  `pr_batch` action with the same plan → confirm. Merge and Approve have no Undo. A batch's plan reads the page's own
+  writes for `WRITE_KEEP_MS` (`afterWrite`), since GitHub's search lags a write and a row read as before would refuse
+  the Undo ("auto-merge is off"); the rows stay as read, so none jumps section under the developer.
 - **The pane** opens beside the list (a resizable split; on a phone, its own screen): the title, branch and changes, the
   actions, the stack, and the description (`follow.pr-detail`). GitHub bodies mix in HTML, which the page never renders
   as HTML: `bodyMarkdown` turns `<img>` into Markdown images, keeps `<details>` and `<summary>` for the parser and drops
