@@ -47,13 +47,18 @@ export type OverseerPanelProps = {
   focus?: number; pending?: string | null;
   agentId: string | null; agentModel: string | null; restartWith: string | null; configured: string | null;
   deps: HomeDeps; navigation: Nav; onBack?: () => void;
+  /**
+   * Opened on purpose (the Overseer row, `view=overseer`, the phone's screen): showing it reads today's message at
+   * once. False for Home's detail pane with nothing selected, where it reads only once looked at (`useSeenOnShow`).
+   */
+  opened?: boolean;
 };
 
 /** "Codex · GPT-6-Luna · low" → "GPT-6-Luna · low": the button already says it's the Overseer's provider change. */
 const short = (summary: string) => summary.split(" · ").slice(1).join(" · ") || summary;
 
 export function OverseerPanel(props: OverseerPanelProps) {
-  const { theme, compact, o, model, catchUp = null, onRow, focus = 0, pending = null, agentId, agentModel, restartWith, configured, deps, navigation, onBack } = props;
+  const { theme, compact, o, model, catchUp = null, onRow, focus = 0, pending = null, agentId, agentModel, restartWith, configured, deps, navigation, onBack, opened = true } = props;
   const c = theme.colors; const t = text(c, compact);
   const toast = useToast();
   const { inbox, extras } = deps.sources;
@@ -61,12 +66,12 @@ export function OverseerPanel(props: OverseerPanelProps) {
   const onLayout = useCallback((e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width)), []);
   const side = panelLayout(width, compact) === "side";
 
-  // Today's message: read when its row signal moves, marked read once shown with its dot on (host-scoped).
+  // Today's message: read when its row signal moves, marked read once seen with its dot on (host-scoped).
   const day = useSyncExternalStore(extras.subscribe, extras.day, extras.day);
   // While the sources invite shows in Needs you, it is the one call to action: the message's footer drops its Connect button.
   const inviteShows = useSyncExternalStore(extras.subscribe, () => !!extras.alerts?.().some(isInvite), () => false);
   const { view, regenerate } = useDailyMessage(day?.key ?? "");
-  useSeenOnShow(!!day?.dot && !!view, useCallback(() => void extras.seenDay(), [extras]));
+  useSeenOnShow(!!day?.dot && !!view, useCallback(() => void extras.seenDay(), [extras]), opened, width > 0);
   // Showing a message that read Linear is the developer's read of the queue (a-change-is-against-what-you-last-saw):
   // one `open` per mount, as the brief pane's Since block did, so the next message's Since counts from here.
   const compassOn = useFeatureOn("compass");

@@ -187,7 +187,10 @@ never by a resume or a poll, and is dropped when the day changes or Cards in cha
 unread dot in ink (never the accent: green means running or finished in these lists; never amber: amber means needs
 you) until the developer opens the message on any device
 (`seenAt`, host-scoped, `follow.daily-message-seen`). The home feed carries the signal (`day`); on Paseo 0.15 the
-Overseer's 15 s poll reads it. The Overseer row and the chat card open the Overseer panel, which marks it read. Home's
+Overseer's 15 s poll reads it. The Overseer row and the chat card open the Overseer panel, which marks it read at once.
+Home's detail pane with nothing selected shows the panel too, but there it counts as read only once it has been on
+screen in a visible, focused window (on a phone: the app active) for `SEEN_DWELL_MS` (`useSeenOnShow`): a window left
+open behind another at 09:00 keeps the dot. Home's
 Morning brief row and its brief pane are gone.
 
 ## The Overseer panel

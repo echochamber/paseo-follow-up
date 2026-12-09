@@ -12833,12 +12833,17 @@ async function dayMessageShots({ shoot, call, home }) {
   const dotted = page => visible(page.getByRole("button", { name: /^Overseer\. Unread today/ }));
   for (const theme of ["light", "dark"]) {
     await shoot(`day-message-dot-sidebar-${theme}`, DESKTOP, theme, async page => {
+      // A window open behind another one at 09:00 (visible, not focused): Home's default pane shows the message but
+      // nobody is looking, so the dot stays (useSeenOnShow). The pane opened on purpose reads it below.
+      await page.addInitScript(() => { Document.prototype.hasFocus = () => false; });
       await page.goto(`${ORIGIN}/settings/sidebar`);
       await page.getByText("Default view", { exact: true }).first().click();
       await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
       await openHome(page);
       await page.getByTestId("plugin-sidebar-view").getByTestId("follow-up-day-dot").first().waitFor({ timeout: 60_000 });
-      await page.waitForTimeout(600);
+      // Longer than the dwell (SEEN_DWELL_MS), so a read that shouldn't happen would have.
+      await page.waitForTimeout(2500);
+      if ((await call("follow.daily-message", {})).seenAt) throw new Error("Home's default pane in an unfocused window marked the message read");
     });
     await shoot(`day-message-dot-home-phone-${theme}`, PHONE, theme, async page => { await openHome(page); await page.setViewportSize(PHONE); await dotted(page).waitFor({ timeout: 60_000 }); await page.waitForTimeout(600); });
   }
