@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { callName } from "../shared/tool-name";
+import { mcpIdentity } from "../shared/tool-name";
 import { followCall } from "../shared/chat";
-import { askedElsewhere } from "../shared/ask-shape";
+import { askedElsewhere, isFollowUpCall } from "../shared/ask-shape";
 import { stepOf } from "../shared/turn";
 
 // Paseo 0.20.3 names the MCP server and tool on timeline tool calls (`mcp: { server, tool }`, getpaseo/paseo#12492).
@@ -12,12 +12,12 @@ import { stepOf } from "../shared/turn";
 const call = (name: string, mcp?: { server: string; tool: string }, extra: Record<string, unknown> = {}) =>
   ({ type: "tool_call" as const, callId: `c-${name}`, name, status: "completed" as const, error: null, detail: { type: "unknown", input: {}, output: null }, ...(mcp ? { mcp } : {}), ...extra });
 
-test("callName: Paseo's MCP identity as server.tool when set, else the provider's name", () => {
-  assert.equal(callName({ name: "odd_spelling", mcp: { server: "paseo", tool: "follow_register_pr" } }), "paseo.follow_register_pr");
-  assert.equal(callName({ name: "mcp__paseo__follow_register_pr" }), "mcp__paseo__follow_register_pr");
-  assert.equal(callName({ name: "Bash", mcp: null }), "Bash");
-  assert.equal(callName({ name: "Bash", mcp: { server: 7 } }), "Bash", "a malformed identity is ignored");
-  assert.equal(callName({}), "");
+test("mcpIdentity: Paseo's server and tool when both are set, else null", () => {
+  assert.deepEqual(mcpIdentity({ mcp: { server: "paseo", tool: "follow_register_pr" } }), { server: "paseo", tool: "follow_register_pr" });
+  assert.equal(mcpIdentity({}), null);
+  assert.equal(mcpIdentity({ mcp: null }), null);
+  assert.equal(mcpIdentity({ mcp: { server: 7, tool: "x" } }), null, "a malformed identity is ignored");
+  assert.equal(mcpIdentity({ mcp: { server: "paseo", tool: "" } }), null);
 });
 
 test("a Follow-up call reads as ours from its MCP identity, whatever the provider spelled", () => {
@@ -41,4 +41,20 @@ test("another tool's ask counts; a Follow-up ask spelled oddly doesn't count as 
   assert.equal(askedElsewhere([followAsk]), false);
   const boardAsk = call("pi_board_ask", { server: "quill-board", tool: "board_question_ask" }, { detail: { type: "unknown", input: ask, output: null } });
   assert.equal(askedElsewhere([boardAsk]), true);
+});
+
+test("with Paseo's MCP identity, a follow_ tool is ours only on Paseo's server or Follow-up's own", () => {
+  const ask = { question: "Which glaze?", options: [{ label: "Celadon" }, { label: "Tenmoku" }] };
+  // Another server's tool that happens to be named follow_ask_question is that server's ask, not Follow-up's.
+  const foreign = call("pi_kiln_ask", { server: "kiln-board", tool: "follow_ask_question" }, { detail: { type: "unknown", input: ask, output: null } });
+  assert.equal(isFollowUpCall(foreign), false);
+  assert.equal(askedElsewhere([foreign]), true);
+  assert.equal(followCall(foreign), null);
+  // Follow-up's own, under Paseo's server or its own stdio server.
+  assert.equal(isFollowUpCall(call("x", { server: "paseo", tool: "follow_ask_question" })), true);
+  assert.equal(isFollowUpCall(call("x", { server: "follow-up", tool: "needs_you" })), true);
+  assert.equal(isFollowUpCall(call("x", { server: "paseo", tool: "list_agents" })), false);
+  // No identity: the provider's name decides, as before.
+  assert.equal(isFollowUpCall(call("mcp__paseo__follow_ask_question")), true);
+  assert.equal(isFollowUpCall(call("Bash")), false);
 });

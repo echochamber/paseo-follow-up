@@ -5,8 +5,7 @@ import type { RunEntry } from "./scopes";
 import { providerCaps } from "../shared/provider-support";
 import { messageSender } from "../shared/message-sender";
 import { startsTurn } from "./turn-timeline";
-import { askedElsewhere, FOLLOW_UP_TOOL, READ_ONLY_TOOL } from "../shared/ask-shape";
-import { callName } from "../shared/tool-name";
+import { askedElsewhere, isFollowUpCall, READ_ONLY_TOOL } from "../shared/ask-shape";
 import { compactionOnly } from "./inbox-classifier";
 
 /**
@@ -83,7 +82,7 @@ function changedSomething(items: readonly unknown[] | null): boolean {
     if (typeof item.name !== "string") return false;
     // An ask to the developer through another tool changes nothing in the work (other-ask-tool-counts-as-asked).
     // A read or a schema load changes nothing (sync-only-after-a-changing-turn, the Stop hook's rule too).
-    return !FOLLOW_UP_TOOL.test(callName(item)) && !READ_ONLY_TOOL.test(item.name) && !askedElsewhere([i]);
+    return !isFollowUpCall(item) && !READ_ONLY_TOOL.test(item.name) && !askedElsewhere([i]);
   });
 }
 
@@ -199,7 +198,7 @@ export class TurnEnd {
     const now = (this.d.now ?? Date.now)();
     // a-bookkeeping-turn-asks-nothing: the run file moved, the tree didn't, and no Follow-up tool ran.
     const start = before ? await before : null;
-    const bookkeeping = !!start && !!this.d.print && bookkeepingTurn(start, await this.d.print(agent.id).catch(() => null), turnCalls(items).some((c: unknown) => FOLLOW_UP_TOOL.test(callName(c as { name?: unknown }))));
+    const bookkeeping = !!start && !!this.d.print && bookkeepingTurn(start, await this.d.print(agent.id).catch(() => null), turnCalls(items).some((c: unknown) => isFollowUpCall(c as { name?: unknown })));
     const runLine = base.entry.run ? await this.d.runLine?.(agent.id, false).catch(() => null) ?? null : null;
     const { text, receipt } = turnEndCheck({ ...base, provider: agent.provider, items, startedAt, now, bookkeeping, runLine, hooksRun, instructions: this.instructions.get(agent.id) ?? null });
     if (text && runLine) await this.d.runLine?.(agent.id, true).catch(() => null);

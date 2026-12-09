@@ -5111,7 +5111,7 @@ async function firstFrameShots({ shoot, billing, out }) {
  * and starts Follow-up's client on a plugin reload and, on 0.19.0 to 0.20.2's web app, on a popstate navigation. Paseo
  * 0.20.3 keeps plugin clients through a popstate (getpaseo/paseo#11916, #12521), so there the popstate trial turns
  * around: the client must not stop (the last-known record, written only when a client stops, stays cleared) and no
- * surface may blank for more than `MAX_MISSING` frames. Every Follow-up
+ * surface may miss a single frame (invariant 213: no stop, no blank frame; the 0.20.3 trial measured 0). Every Follow-up
  * request and subscribe is held on the page's socket from just before the restart, so nothing the worker sends can
  * fill the new client: each surface on screen before (the chat's header button and pill; Home) must be back within
  * one frame of the new client drawing anything, from what the last client kept, and still there while the worker's
@@ -5185,8 +5185,9 @@ async function restartShots({ shoot, cli, out, billing }) {
     }
     const bad = expectRestart
       ? Object.entries(surfaces).filter(([, v]) => v.afterClientDraws > MAX_MISSING || !v.atEnd).map(([k, v]) => `${k} out ${v.afterClientDraws} frames after the client drew (${v.blankMs} ms in all)${v.atEnd ? "" : ", still out"}`)
-      // No restart: the client stays, so a surface has no reason to leave the screen at all.
-      : Object.entries(surfaces).filter(([, v]) => v.missingFrames > MAX_MISSING || !v.atEnd).map(([k, v]) => `${k} out ${v.missingFrames} frames (${v.blankMs} ms) with no restart${v.atEnd ? "" : ", still out"}`);
+      // No restart: the client stays, so a surface has no reason to leave the screen at all. Not even one frame:
+      // MAX_MISSING is a restart's allowance, and the 0.20.3 trial measured 0 missing frames on every surface.
+      : Object.entries(surfaces).filter(([, v]) => v.missingFrames > 0 || !v.atEnd).map(([k, v]) => `${k} out ${v.missingFrames} frames (${v.blankMs} ms) with no restart${v.atEnd ? "" : ", still out"}`);
     if (!Object.keys(surfaces).length) bad.push("no Follow-up surface on screen before the restart");
     if (expectRestart && !restarted) bad.push("nothing restarted");
     if (stopped) bad.push("Follow-up's client stopped on a popstate, which Paseo 0.20.3 no longer does");
