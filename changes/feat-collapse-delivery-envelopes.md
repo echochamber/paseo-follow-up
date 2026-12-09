@@ -1,0 +1,1 @@
+- Collapse structured Follow-up delivery envelopes in chat previews to clean summaries with a "Show raw" toggle.

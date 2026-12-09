@@ -219,3 +219,35 @@ test("one inline Markdown parser: only rich-text.tsx and card-md.ts read Markdow
   assert.match(card, /parseInline\(/, "card text reads its inline marks with parseInline");
   assert.doesNotMatch(card, /\\\*\\\*/, "no second bold regex");
 });
+
+test("TurnView message envelopes collapse via answerLine and offer Show raw / Hide raw in full mode", async () => {
+  const { TurnView } = await import("../client/turn-view");
+  const envelope = "Follow-up answer Q7 (After inspecting Batch 7 (#21 to #23), how should we proceed?): Something else — \"Include links\"\nNone of your options: the developer's own answer is in the quotes.";
+  let r: ReturnType<typeof create> | undefined;
+  const orig = console.error; console.error = () => {};
+  try {
+    await act(async () => {
+      r = create(createElement(TurnView, {
+        turn: { empty: false, rows: [{ kind: "message", from: "Follow-up", text: envelope }] },
+        theme: { colors } as never,
+        compact: false,
+        full: true,
+      }));
+    });
+  } finally { console.error = orig; }
+  const collect = (j: unknown, out: string[] = []): string[] => {
+    if (typeof j === "string") out.push(j);
+    else if (j && typeof j === "object") for (const ch of (j as { children?: unknown[] }).children ?? []) collect(ch, out);
+    return out;
+  };
+  const before = collect(r!.toJSON()).join("");
+  assert.ok(before.includes('Answered: Something else · "Include links"'), "shows parsed envelope summary");
+  assert.ok(!before.includes("None of your options"), "hides raw envelope boilerplate by default");
+  const toggle = r!.root.findAll(n => n.props.accessibilityRole === "button" && n.props.accessibilityLabel === "Show raw delivery message")[0];
+  assert.ok(toggle, "offers Show raw button in full mode");
+  await act(async () => { (toggle!.props.onPress as () => void)(); });
+  const after = collect(r!.toJSON()).join("");
+  assert.ok(after.includes("None of your options"), "Show raw expands the full envelope");
+  const hide = r!.root.findAll(n => n.props.accessibilityRole === "button" && n.props.accessibilityLabel === "Hide raw delivery message")[0];
+  assert.ok(hide, "updates button label to Hide raw");
+});

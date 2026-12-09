@@ -302,11 +302,17 @@ export function branchFor(title: string): string {
 export function answerLine(text: string): string | null {
   // A message carrying several parts (shared/queue.ts) previews by its first, the answer.
   text = envelopeParts(text)[0] ?? text;
-  const m = /^Follow-up answer [A-Z]*\d+(?: \([^)]*\))?: ([A-Z])\s*[—-]\s*([^\n]+)/.exec(text.trim());
+  const single = parseAnswerMessage(text);
+  if (single) {
+    const detail = single.label ?? (single.words ? `"${single.words}"` : null);
+    return detail ? `Answered: ${single.choice} · ${detail}` : `Answered: ${single.choice}`;
+  }
+  const m = /^Follow-up answer [A-Z]*\d+(?: \(.+?\))?: ([A-Z])\s*[—-]\s*([^\n]+)/.exec(text.trim());
   if (m) return `Answered: ${m[1]} · ${m[2].trim()}`;
   // Several decisions answered together: each pick by its label, so the preview says what was decided.
   const several = parseAnswersMessage(text);
-  return several ? `Answered: ${several.answers.map((a, i) => `${i + 1}. ${a.choice ? `${a.choice} · ${a.label}` : "skipped"}`).join("; ")}` : null;}
+  return several ? `Answered: ${several.answers.map((a, i) => `${i + 1}. ${a.choice ? `${a.choice} · ${a.label}` : "skipped"}`).join("; ")}` : null;
+}
 
 // ---------- the Overseer's start gate (the-overseer-starts-what-the-developer-asked) ----------
 //
