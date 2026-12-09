@@ -223,6 +223,25 @@ export function taskWord(status: string, waiting: boolean, answered: boolean): s
   return status === "waiting" ? "Waiting" : status === "pending" ? "Not started" : status === "working" ? "In progress" : status === "done" ? "Done" : status === "waived" ? "Waived" : status;
 }
 
+/**
+ * One count of a workspace's PRs for the whole new view (invariant 343, counts-agree): open is every PR not merged or
+ * closed (finishedPr, invariant 271), and the header, the index's Pull requests, the dock and the Overview's tile all
+ * say it, with merged and closed beside it. 2026-12-08 review: the header read "3 of 17 PRs merged" (the stack bar's
+ * tally), the tile "17" and the index "14".
+ */
+export function prTally(w: Pick<Workspace, "prs">): { open: number; merged: number; closed: number; total: number } {
+  const open = w.prs.filter(p => !finishedPr(p)).length;
+  const closed = w.prs.filter(p => finishedPr(p) && p.snapshot?.state === "CLOSED").length;
+  return { open, merged: w.prs.length - open - closed, closed, total: w.prs.length };
+}
+/** The tally in words: "14 open, 3 merged", "14 open, 3 merged, 1 closed", "All 17 merged", "No PRs registered yet". */
+export function prTallyText(t: ReturnType<typeof prTally>): string {
+  if (!t.total) return "No PRs registered yet";
+  const done = [t.merged ? `${t.merged} merged` : null, t.closed ? `${t.closed} closed` : null].filter(Boolean).join(", ");
+  if (!t.open) return t.closed && !t.merged ? `All ${t.total} closed` : `All ${t.total} ${t.closed ? "done: " + done : "merged"}`;
+  return done ? `${t.open} open, ${done}` : `${t.open} open`;
+}
+
 export function sectionSummary(s: IndexSection, w: Workspace, now: number, ctx: {
   rows: readonly (Pick<InboxRow, "agentId" | "status"> & Partial<NowRow>)[];
   /** Every agent's subagent counts (follow.inbox-list `subagents`, invariant 316): never read off the rows. */
@@ -246,7 +265,7 @@ export function sectionSummary(s: IndexSection, w: Workspace, now: number, ctx: 
       const approved = open.filter(p => prTone(p) === "approved").length;
       const state = fix ? `${fix} to fix` : look ? `${plural(look, "needs", "need")} a look` : approved ? `${approved} approved` : open.length ? "in review" : w.prs.length ? "all merged" : null;
       // Open PRs only (invariant 271): a merged or closed PR is settled (finishedPr), behind "Show all N".
-      const live = w.prs.filter(p => !finishedPr(p)).length;
+      const live = prTally(w).open;
       return { count: live, state, tone: unhandled ? "danger" : fix ? "plain" : look ? "warning" : "plain", ...(w.prs.length > live ? { all: w.prs.length } : {}) };
     }
     case "agents": {
@@ -401,7 +420,8 @@ export function dockTiles(s: { prs: SectionSummary; tasks: SectionSummary; resou
     : s.found ? [{ key: "resources", label: "Resources", icon: "Pin", count: null, words: `${s.found} found`, tone: "plain", muted: true }] : [];
   return [
     ...resources,
-    { key: "cards", label: "Cards", icon: "LayoutList", count: s.cards, words: null, tone: "plain", muted: false },
+    // Progress cards: a tile only once there is one (no "Cards 0" beside Needs you).
+    ...(s.cards ? [{ key: "cards", label: "Cards", icon: "LayoutList", count: s.cards, words: null, tone: "plain", muted: false } satisfies DockTile] : []),
     { key: "agents", label: "Agents", icon: "Bot", count: s.agents, words: null, tone: "plain", muted: false },
     { key: "prs", label: "PRs", icon: "GitPullRequest", count: s.prs.count, words: urgent(s.prs), tone: s.prs.tone, muted: false },
     { key: "tasks", label: "Tasks", icon: "ListChecks", count: s.tasks.count, words: urgent(s.tasks), tone: s.tasks.tone, muted: false },
