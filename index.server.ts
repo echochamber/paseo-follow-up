@@ -162,7 +162,7 @@ import { COMPASS } from "./shared/compass";
 import { liveRun, NoSourceError, sourceDirectory } from "./server/source-tools";
 import { AgentReader, SourceToolsStore } from "./server/source-hosts";
 import { anySourceOn, SourceSetup, SourceSetupStore } from "./server/source-setup";
-import { INVITE_KEY } from "./shared/source-setup";
+import { countedAlerts, INVITE_KEY } from "./shared/source-setup";
 import { AboutService, AboutStore, liveSources, rootHistory, type AboutContext } from "./server/about";
 import { LinkedService, LinkedStore, liveLinkedSources, type LinkResult } from "./server/linked";
 import { workspaceRefs } from "./shared/linked-extract";
@@ -2203,7 +2203,7 @@ export default function contribute(server: PluginServerContext) {
       contextRequests.list(), nobodyOnIt().catch(() => undefined), ranker?.calendarToday(now).catch(() => null) ?? Promise.resolve(null), briefClock()]);
     const tracked = state.workspaces.filter(w => w.enable_tracking);
     const home = await homeAlerts().catch(() => []);
-    const raised = raisedLeads(home, queue?.needs ?? []);
+    const raised = raisedLeads(countedAlerts(home), queue?.needs ?? []);
     const model = buildHome({ rows: list.rows, tracked, paseo: paseoList, now, sort: (settings as { home_sort?: SortMode }).home_sort, priorities, questions: context, raised: raised.length });
     const since = lastWorkdayEnd(now);
     const merged = tracked.flatMap(w => w.prs.flatMap(p => p.snapshot?.state === "MERGED" && p.snapshot.mergedAt && Date.parse(p.snapshot.mergedAt) >= since
@@ -2454,7 +2454,8 @@ export default function contribute(server: PluginServerContext) {
     const row = await sourceSetup.invite({ hasData: snapshot.workspaces.some(w => !w.archived), anyOn: anySourceOn(file.sources.on), defaultsOn: sourceDirectory().host() !== "agent", setupOn });
     return row ? [row] : [];
   };
-  const homeAlerts = async () => [...agentApprovals.rows(), ...await sourcesInvite().catch(() => []), ...await alerts.homeRows()];
+  // The invite goes last: a suggestion, after every row that needs the developer, and no count includes it (countedAlerts).
+  const homeAlerts = async () => [...agentApprovals.rows(), ...await alerts.homeRows(), ...await sourcesInvite().catch(() => [])];
   handle(rpc.approvalActRpc, async ({ id, decision }, context) => { await requireReady(); return agentApprovals.act(id, decision, actorOf(context)); });
   // Settings → Display is host-scoped: read it here, write it through the host's settings RPC, as the screen does.
   const displayBridge = {

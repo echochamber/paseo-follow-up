@@ -6,6 +6,7 @@
 //
 // Invariant 339 the-panel-says-each-thing-once: no Needs-you row here (Needs you is beside it; the message's Catch up
 // covers it), and no workspace twice (shared/overseer-panel.ts whatsMoving).
+import { isInvite } from "../shared/source-setup";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import { useRpc, type PluginScreenProps } from "@getpaseo/plugin/client";
@@ -62,6 +63,8 @@ export function OverseerPanel(props: OverseerPanelProps) {
 
   // Today's message: read when its row signal moves, marked read once shown with its dot on (host-scoped).
   const day = useSyncExternalStore(extras.subscribe, extras.day, extras.day);
+  // While the sources invite shows in Needs you, it is the one call to action: the message's footer drops its Connect button.
+  const inviteShows = useSyncExternalStore(extras.subscribe, () => !!extras.alerts?.().some(isInvite), () => false);
   const { view, regenerate } = useDailyMessage(day?.key ?? "");
   useSeenOnShow(!!day?.dot && !!view, useCallback(() => void extras.seenDay(), [extras]));
   // Showing a message that read Linear is the developer's read of the queue (a-change-is-against-what-you-last-saw):
@@ -140,7 +143,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
     {restartRow}
   </View>;
 
-  const message = view ? <DailyMessageView theme={theme} compact={compact} view={view} regenerate={() => void regenerate()} navigation={navigation} onRow={onRow} onSetup={o ? () => void startSetup() : () => deps.openSettings("brief")} catchUp={catchUp} openQueue={compassOn ? deps.openQueue : undefined} /> : null;
+  const message = view ? <DailyMessageView theme={theme} compact={compact} view={view} regenerate={() => void regenerate()} navigation={navigation} onRow={onRow} onSetup={inviteShows ? undefined : o ? () => void startSetup() : () => deps.openSettings("brief")} catchUp={catchUp} openQueue={compassOn ? deps.openQueue : undefined} /> : null;
   const moving = <MovingSection theme={theme} compact={compact} model={model} view={view} onRow={onRow} />;
 
   const started = !!o && o.state !== "start";

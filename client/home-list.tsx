@@ -61,6 +61,8 @@ export type HomeListProps = {
   afterNeeds?: ReactNode;
   /** Decision Q8's raised Linear issues, drawn first in Needs you when `model.raised` counts any. */
   raised?: ReactNode;
+  /** A suggestion row drawn last in Needs you, counted nowhere (the sources invite). */
+  suggested?: ReactNode;
   /** Phones: the action under the "Nothing followed yet" empty state. */
   emptyAction?: ReactNode;
   /** While searching: one flat ranked list instead of the groups. */
@@ -114,7 +116,7 @@ const noMenu: OpenRowMenu = () => undefined;
 /** Where a phone row's text starts: its 14 padding, the 18 glyph, the 10 gap. Older's explainer lines up with it. */
 export const TOUCH_ROW_TEXT = 14 + 18 + 10;
 
-export function HomeList({ model, theme, dense = false, touch, selectedKey, onSelect, renderExpanded, header, footer, top, afterNeeds, raised, emptyAction, results, hits = null, activeResult = 0, onResult, filter = null, arranged = null, view = DEFAULT_HOME_VIEW, facts, overseer = null, stackOverseer = false, asking = false, menu, onSendNow, keys, selectedBg, overseerInResults = false, overseerActive = false, activeBg, onChip }: HomeListProps) {
+export function HomeList({ model, theme, dense = false, touch, selectedKey, onSelect, renderExpanded, header, footer, top, afterNeeds, raised, suggested, emptyAction, results, hits = null, activeResult = 0, onResult, filter = null, arranged = null, view = DEFAULT_HOME_VIEW, facts, overseer = null, stackOverseer = false, asking = false, menu, onSendNow, keys, selectedBg, overseerInResults = false, overseerActive = false, activeBg, onChip }: HomeListProps) {
   const c = theme.colors;
   const onOpen = useRowOpen(keys?.onOpen);
   const [openMenu, setOpenMenu] = useState<RowMenuOpen | null>(null);
@@ -134,9 +136,9 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
   const toggle = useCallback((key: string) => { if (key === "needs") setNeedsClosed(v => !v); else writeHomeGroupOpen(key, !homeGroupOpen(key)); }, []);
   const toggleProject = useCallback((p: string) => setOpenProjects(s => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n; }), []);
 
-  const entries = useMemo(() => listEntries({ model, closed, openProjects, pages, results, hits, filter, overseer: !!overseer, touch, afterNeeds: !!afterNeeds, arranged, overseerInResults }),
+  const entries = useMemo(() => listEntries({ model, closed, openProjects, pages, results, hits, filter, overseer: !!overseer, touch, afterNeeds: !!afterNeeds, suggested: !!suggested, arranged, overseerInResults }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [model, closed, openProjects, pages, results, hits, filter, !!overseer, touch, !!afterNeeds, arranged, overseerInResults]);
+    [model, closed, openProjects, pages, results, hits, filter, !!overseer, touch, !!afterNeeds, !!suggested, arranged, overseerInResults]);
   // a-clicked-row-holds-its-place (#397): a row whose chip just sent stays where it was, showing "Sent", until its
   // line clears, even when the send takes it out of Needs you; rows nobody touched come and go as usual.
   const heldV = useHeldVersion();
@@ -177,6 +179,7 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
       </View>;
       case "slot": return <View style={{ paddingVertical: 10 }}>{afterNeeds}</View>;
       case "raised": return <>{raised}</>;
+      case "suggested": return <>{suggested}</>;
       case "hold": return <HoldLine theme={theme} text={item.text} dense={dense} touch={touch} />;
       // The list's own Row (search-row-is-the-list-row); the keyboard-active result wears the selected style.
       // A live result carries its row's Display details too (title source, PR, branch, project), so a narrow list (the
@@ -234,7 +237,7 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
         </View>;
       }
     }
-  }, [theme, c, dense, touch, selectedKey, onSelect, renderExpanded, toggle, toggleProject, activeResult, onResult, pickResult, model, overseer?.state, overseer?.line, overseer?.dot, overseer?.ranges, stackOverseer, asking, afterNeeds, raised, emptyAction, onMenu, menuKey, onSendNow, selectedBg, onOpen, view, facts, overseerActive, activeBg, onChip]);
+  }, [theme, c, dense, touch, selectedKey, onSelect, renderExpanded, toggle, toggleProject, activeResult, onResult, pickResult, model, overseer?.state, overseer?.line, overseer?.dot, overseer?.ranges, stackOverseer, asking, afterNeeds, raised, suggested, emptyAction, onMenu, menuKey, onSendNow, selectedBg, onOpen, view, facts, overseerActive, activeBg, onChip]);
 
   const listRef = useRef<NativeFlatList<Entry>>(null);
   const rootRef = useRef<View>(null);

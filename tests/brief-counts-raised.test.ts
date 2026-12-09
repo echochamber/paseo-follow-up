@@ -39,7 +39,7 @@ test("an approval request as AgentApprovals files it is counted in Needs you", a
 
 test("the daily message's model counts Home-level rows the way Home does (the worker hands buildHome the same leads)", async () => {
   const server = await readFile(new URL("../index.server.ts", import.meta.url), "utf8");
-  assert.match(server, /const raised = raisedLeads\(home, queue\?\.needs \?\? \[\]\);\s*\n\s*const model = buildHome\(\{[^\n]*raised: raised\.length/, "the message's model takes homeAlerts() and the queue's needs as Home does");
+  assert.match(server, /const raised = raisedLeads\(countedAlerts\(home\), queue\?\.needs \?\? \[\]\);\s*\n\s*const model = buildHome\(\{[^\n]*raised: raised\.length/, "the message's model takes homeAlerts() and the queue's needs as Home does (the invite counted nowhere)");
   assert.match(server, /homeAlerts\(\)/, "Home's one list of Home-level rows, approval requests included");
 });
 

@@ -169,7 +169,7 @@ style), the same on desktop and phones; Home's own headers keep theirs.
 | Your main tasks | What Needs you doesn't list: issues nobody's on that aren't action items, reviews asked of the developer, then running or waiting workspaces in Home's order (AI priority when it's on); never a workspace with a Needs-you row, never one twice; at most 3, and no section when none is left | `mainTasks` |
 | Since yesterday | The Since block's lines (the queue's changes, what Compass heard), PRs merged since the last workday ended, rows cleared | the worker's models, no read of its own |
 | The day | The day line, when the morning read kept today's meetings | `dayLine` |
-| Footer | Regenerate · "Updated 09:02 · Linear, Slack, GitHub" (the chat card: "updated 09:02") · Connect more. No source on: no card, the footer's ghost "Connect Slack, Linear or your calendar" in place of Connect more (the Needs-you invite is the one call to action; Catch up stays the panel's only filled button) | `readWords` |
+| Footer | Regenerate · "Updated 09:02 · Linear, Slack, GitHub" (the chat card: "updated 09:02") · Connect more. No source on: no card; the footer's ghost "Connect Slack, Linear or your calendar" in place of Connect more, only while no invite row shows (the invite is then the one call to action); Catch up stays the panel's only filled button | `readWords` |
 
 **When.** Once each workday after the sweep time, from the worker's one loop, after the round's reads are back; a
 tight governor makes it wait, still due. And on Regenerate (the footer's button or `regenerate_day`): at most once per
@@ -257,7 +257,10 @@ with a `code`, no user info, and never the same address twice (only its hash is 
 **The invite** (`inviteShown`): one Needs-you row, "Connect Slack, Linear or your calendar to your day" · Set up · the
 two-click Remove, on a host with tracked workspaces where no source is on or ever was, whose sources don't start on by
 themselves (not mcpproxy), while the Overseer is on. Remove is recorded in `source-setup.json` (`follow.dismiss`
-`{alert: "follow-up/sources-invite"}`, with Undo), so it never comes back on any device.
+`{alert: "follow-up/sources-invite"}`, with Undo), so it never comes back on any device. It is a suggestion: its row
+sits last in Needs you (Home and the sidebar view) and no number counts it (`countedAlerts`): Needs you's header and
+strip, the sidebar badge and the message's Catch up all count the rows that need the developer. While it shows, it is
+the one call to action, so the message's footer has no Connect button; after Remove the footer offers it.
 
 **Nothing runs unset**: a fresh install's Sources switch (`enable_compass`) starts off, written once at its first start
 (`freshDefault`); turning a source on (Settings, the Ready card, `set_compass`) turns it on while that default still

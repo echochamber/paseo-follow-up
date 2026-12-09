@@ -1,3 +1,4 @@
+import { countedAlerts, isInvite } from "../shared/source-setup";
 import * as sdk from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/client";
 import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
@@ -145,8 +146,10 @@ export function inboxSidebarView(sources: HomeSources, openOverseer: () => void,
         keys={{ mode: "focus", onOpen: onSelect }}
         // The open chat's row wears Paseo's own selected-item fill, so it reads like a selected native item.
         selectedBg={sidebarSelected(c)}
-        raised={<AlertRows theme={view.theme} compact={touch} stacked alerts={alerts} titleOf={id => sources.paseo.all().find(w => w.id === id)?.name ?? null} onDismissed={sources.extras.refreshQueue}
+        raised={<AlertRows theme={view.theme} compact={touch} stacked alerts={countedAlerts(alerts)} titleOf={id => sources.paseo.all().find(w => w.id === id)?.name ?? null} onDismissed={sources.extras.refreshQueue}
           openAgent={id => { const ref = agentRef.get(id); if (ref) view.navigation.openAgent(ref); }} />}
+        // The sources invite: last in Needs you, counted nowhere.
+        suggested={alerts.some(isInvite) ? <AlertRows theme={view.theme} compact={touch} stacked alerts={alerts.filter(isInvite)} titleOf={() => null} onDismissed={sources.extras.refreshQueue} /> : undefined}
         // Phones (2.7.0): a thin bar; the filter's and badges' 44 targets give it its rhythm, and the badges' box tucks into
         // the bottom padding, so the first workspace sits right under them.
         // One control row: the filter takes the width, the sort is an icon. A layout hint may sit below. zIndex keeps the

@@ -205,6 +205,13 @@ export function inviteShown(i: { hasData: boolean; anyOn: boolean; everOn: boole
   return i.hasData && !i.anyOn && !i.everOn && !i.removedAt && !i.defaultsOn && i.setupOn;
 }
 export const INVITE_KEY = "sources-invite";
+/** The sources invite's row (source "follow-up", key INVITE_KEY). */
+export const isInvite = (a: { source: string; key: string }): boolean => a.source === "follow-up" && a.key === INVITE_KEY;
+/**
+ * The Home-level rows that count: everything but the invite. The invite is a suggestion: its row sits last in Needs
+ * you, but no number counts it (Needs you's, the sidebar badge, the strip, the brief), so every count agrees.
+ */
+export const countedAlerts = <A extends { source: string; key: string }>(alerts: readonly A[]): A[] => alerts.filter(a => !isInvite(a));
 export const INVITE_TITLE = "Connect Slack, Linear or your calendar to your day";
 export const INVITE_DETAIL = "Asks to you, raised issues and your meetings, in the Overseer each morning";
 

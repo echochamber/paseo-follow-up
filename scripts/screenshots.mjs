@@ -13004,6 +13004,17 @@ async function overseerSetupShots({ shoot, call, home }) {
   const r = await call("follow.regenerate-day", {});
   if (!["started", "running"].includes(r.state)) throw new Error(`regenerate-day answered ${r.state}`);
   await until("the day's first message", async () => { const d = await call("follow.daily-message", {}); return !d.running && !!d.message; }, { tries: 240, every: 250 });
+  // The invite sits below every other Needs-you row, and Needs you's count leaves it out (its header reads the rows that need you).
+  const inviteLast = async (page, scope = page) => {
+    const y = async l => (await visible(l).boundingBox())?.y ?? -1;
+    const invite = await y(scope.getByText(INVITE_TITLE, { exact: true }));
+    for (const name of ["Billing retries", "Onboarding email"]) {
+      const at = await y(scope.getByText(name, { exact: true }));
+      if (at < 0 || at > invite) throw new Error(`invite: not last in Needs you (${name} at ${at}, invite at ${invite})`);
+    }
+    const counts = await scope.getByText(/^\d+$/).filter({ visible: true }).allInnerTexts().catch(() => []);
+    if (counts.includes("3")) throw new Error(`invite: a Needs-you count includes it (${counts.join(",")})`);
+  };
   // The invite and Settings → Sources first, before setup starts (the invite is for a host that never set up).
   for (const theme of ["light", "dark"]) {
     for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
@@ -13020,9 +13031,12 @@ async function overseerSetupShots({ shoot, call, home }) {
         await row.waitFor({ timeout: 60_000 });
         await row.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
         if (await page.getByText(/No GitHub token/).filter({ visible: true }).count()) throw new Error("invite: a GitHub token error is on screen");
-        // Said once: the invite is the call to action; the panel's no-sources state is a ghost button in its footer, no card.
+        // A suggestion: last in Needs you, and counted nowhere (Needs you says 2 with the invite and two rows).
+        await inviteLast(page);
+        // Said once: while the invite shows, the panel has no card and no Connect button of its own.
         if (device === "desktop") {
-          await visible(page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: "Connect Slack, Linear or your calendar", exact: true })).waitFor({ timeout: 60_000 });
+          await visible(page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: "Regenerate", exact: true })).waitFor({ timeout: 60_000 });
+          if (await page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: "Connect Slack, Linear or your calendar", exact: true }).filter({ visible: true }).count()) throw new Error("invite: the panel's Connect button shows beside the invite");
           if (await page.getByText(/to see asks and changes here/).filter({ visible: true }).count()) throw new Error("invite: the panel still shows the zero-sources card");
           if (await page.getByRole("button", { name: "Set up", exact: true }).filter({ visible: true }).count() !== 1) throw new Error("invite: Set up is said more than once");
         }
@@ -13035,6 +13049,7 @@ async function overseerSetupShots({ shoot, call, home }) {
       await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
       await openHome(page);
       await visible(page.getByTestId("plugin-sidebar-view").getByText(INVITE_TITLE, { exact: true })).waitFor({ timeout: 60_000 });
+      await inviteLast(page, page.getByTestId("plugin-sidebar-view"));
     });
     // Remove takes two clicks in place: the x arms Keep and Remove on the same spot.
     await shoot(`overseer-setup-invite-remove-desktop-${theme}`, DESKTOP, theme, async page => {
@@ -13061,6 +13076,8 @@ async function overseerSetupShots({ shoot, call, home }) {
     await visible(page.getByRole("button", { name: /^Keep / })).waitFor();
     await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}`, exact: true })).click();
     await until("the invite leaves Home", async () => !(await page.getByText(INVITE_TITLE, { exact: true }).filter({ visible: true }).count()), { tries: 40, every: 250 });
+    // With no invite row, the panel's footer offers the Connect button instead.
+    await visible(page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: "Connect Slack, Linear or your calendar", exact: true })).waitFor({ timeout: 30_000 });
   });
   await call("follow.dismiss", { alert: `follow-up/${INVITE_KEY}`, undo: true }).catch(() => null);
   await call("follow.source-setup-start", {});
