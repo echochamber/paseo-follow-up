@@ -3891,7 +3891,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    none ships through Graphite (`viaGraphite`). Its reads back off like GitHub's (`dueForRead`; a hot MR with nothing
    changed costs two calls a tick, the MR and its approvals; jobs only while the pipeline runs or moved; discussions while
    one is unresolved, when notesPrint moves, on Refresh or every 10 min, so an approval or a resolve, which move no MR
-   field on gitlab.com, shows the next tick: `gitlab-hot-reads-cost-two-calls`) and a failed read never blanks a known MR. A 429 pauses that host like GitHub's out-of-budget
+   field on gitlab.com, shows the next tick: `gitlab-hot-reads-cost-two-calls`) and a failed read never blanks a known MR. An HTTP status comes only from where glab puts one (`HTTP nnn`, or a
+   status leading a line), never from a URL in a network error (`glab-status-only-from-glab`). A 429 pauses that host like GitHub's out-of-budget
    (`gitlab-rate-limit-pauses-the-host`): last snapshot kept with "GitLab is rate-limiting requests; status as of
    HH:MM UTC" (a Refresh answers at once with it), no read there until the pause ends (one
    minute, doubling to 15, at least GitLab's Retry-After when glab prints one). A Refresh costs three calls an MR and
