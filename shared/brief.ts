@@ -209,7 +209,12 @@ export type BriefContent = Pick<Brief, "source" | "kind" | "ask" | "askedAt" | "
 const line = (text: string, max = 140) => { const t = text.replace(/\s+/g, " ").trim(); return t.length > max ? `${t.slice(0, max - 1)}…` : t; };
 const letter = (i: number) => String.fromCharCode(65 + i);
 const move = (kind: BriefMove["kind"], label: string, extra: Partial<BriefMove> = {}): BriefMove => ({ kind, label, prKey: null, url: null, agentId: null, ...extra });
-export const FALLBACK_ASK = "No ask stated. Its last paragraph is right above; nothing is guessed.";
+/** A turn that ended without saying what it needs: the chat's card, right under the agent's reply. Plain words, no term of Follow-up's own. */
+export const FALLBACK_ASK = "It didn't say what it needs from you. Its last message is right above.";
+/** The same turn's one-line reason where its own last line isn't known (an update row, the inbox's reason line). */
+export const NO_ASK_LINE = "See its last message";
+/** The finish detail Follow-up writes for a turn that ended while it was offline: its own note, never the agent's words. */
+export const OFFLINE_FINISH = "Finished while Follow-up was offline";
 
 function fromAgent(call: NeedsYouCall): Pick<BriefContent, "kind" | "ask" | "decisions" | "context" | "links"> {
   return {
@@ -316,10 +321,10 @@ export function briefOrigin(source: BriefSource): BriefOrigin {
   return "structured";
 }
 
-/** The inbox row's reason line for an open brief: "Decision · Pick how…". The fallback reads "No ask stated". */
+/** The inbox row's reason line for an open brief: "Decision · Pick how…". The fallback reads NO_ASK_LINE. */
 export function briefLine(b: Pick<Brief, "source" | "ask" | "state">): string | null {
   if (b.state !== "open") return null;
-  return b.source === "none" ? "No ask stated" : b.ask;
+  return b.source === "none" ? NO_ASK_LINE : b.ask;
 }
 
 /**
