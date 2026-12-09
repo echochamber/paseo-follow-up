@@ -851,24 +851,6 @@ export function followUpLog(workspaces: Workspace[], since: number): LogLine[] {
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.key.localeCompare(b.key));
 }
 
-export type BriefPaneModel = {
-  headline: string;
-  /** The row the headline points at, so the pane can offer it as the first move. */
-  first: Workstream | null;
-  waiting: string | null;
-  cleared: string | null;
-  away: { count: number; top: LogLine[] };
-  counts: HomeCounts;
-};
-
-const MOVE: Partial<Record<HeadlineKey, string>> = {
-  permission: "It's waiting on a permission.", error: "It stopped on an error.", paused: "It's paused until you look.", blocked: "Follow-up is blocked on it.",
-  decision: "The agent is blocked on your answer.", question: "The agent is waiting on your answer.", merge: "It's approved and ready to merge.",
-  reviewers: "Its PR has no reviewers yet.", repairs: "Fixes are ready to send.", finish: "Its work is in: ask the main agent to check and declare Done.", review: "It has review feedback.", action: "It needs something only you can do.",
-  finished: "It finished; read it when you like.", pr_closed: "Its PR closed without merging.", pr_merged: "Its PR merged.",
-};
-const keyOfWord = (word: string | null): HeadlineKey | null => (Object.entries(HEADLINE_WORD).find(([, w]) => w === word)?.[0] as HeadlineKey | undefined) ?? null;
-
 /**
  * A Needs-you row with no workspace (another plugin's Home-level ask, an agent's request for approval, a raised issue):
  * they head the Needs-you group, so the brief's headline starts with the first of them (invariant 311).
@@ -877,45 +859,6 @@ export type RaisedLead = { title: string; urgent: boolean };
 /** Home-level rows as Needs you draws them: other plugins' asks (critical first, as given), then Nobody's on it. */
 export function raisedLeads(alerts: readonly { title: string; severity: string }[], nobody: readonly { title: string }[]): RaisedLead[] {
   return [...alerts.map(a => ({ title: a.title, urgent: a.severity === "critical" })), ...nobody.map(n => ({ title: n.title, urgent: false }))];
-}
-
-/** Brief pane v0 (design §4): a headline that names the first move, the waiting note, what cleared, Done while away. */
-/** `counts`: Home's status counts as the list shows them (arrangedCounts), the one Needs-you number; absent, the model's own. */
-/**
- * Invariant 311 (the-brief-counts-and-lists-what-needs-you-lists): the headline counts exactly what Needs you lists, Home-level
- * rows (`raised`, in the order they head the group) included, and never says "Nothing needs you" while it lists one.
- */
-export function briefPane(input: { model: HomeModel; rows: InboxRow[]; tracked: Workspace[]; now: number; counts?: HomeCounts; raised?: readonly RaisedLead[] }): BriefPaneModel {
-  const { model, rows, tracked, now } = input;
-  const since = lastWorkdayEnd(now);
-  const get = (id: HomeGroupId) => model.groups.find(g => g.id === id)?.items ?? [];
-  const needs = get("needs"), sending = get("sending"), waiting = get("waiting");
-  // invariant 240: "N running" counts every workspace with a running agent, whichever group it's in.
-  const running = model.running ?? get("running").length;
-  const raised = input.raised ?? [];
-  // Home-level rows head the group, so the first of them is the first move; then the first workspace row.
-  const lead = raised[0];
-  const first = lead ? null : needs[0] ?? null;
-  // The one Needs-you number (invariant 249): the brief line beside this headline says the same count.
-  const total = Math.max(input.counts?.needs ?? homeCounts(model).needs, raised.length + needs.length);
-  const more = total > 1 ? ` ${plural(total - 1, "other thing", "other things")} after that.` : "";
-  let headline: string;
-  if (lead) headline = `Start with ${lead.title.trim().replace(/[.?!:]+$/, "")}. ${lead.urgent ? "It's urgent." : "It needs you."}${more}`;
-  else if (first) {
-    const key = keyOfWord(first.word);
-    headline = `Start with ${first.title}. ${(key && MOVE[key]) ?? "It needs you."}${more}`;
-  } else if (total > 0) headline = `${plural(total, "thing needs", "things need")} you.`;
-  else headline = sending.length || running
-    ? `Nothing needs you. ${[running ? `${running} running` : "", sending.length ? `${sending.length} sending` : ""].filter(Boolean).join(", ")}.`
-    : "Nothing needs you.";
-  const oldestWait = waiting[0];
-  const waitingNote = oldestWait ? `${oldestWait.title}${oldestWait.pr ? ` (${oldestWait.pr.label})` : ""}: ${oldestWait.line || "waiting"}${waiting.length > 1 ? `, and ${waiting.length - 1} more waiting on others` : ""}.` : null;
-  const merged = tracked.flatMap(w => w.prs).filter(p => p.snapshot?.state === "MERGED" && p.snapshot.mergedAt && Date.parse(p.snapshot.mergedAt) >= since).length;
-  const signed = rows.filter(r => r.signedOffAt && Date.parse(r.signedOffAt) >= since).length;
-  const cleared = merged || signed ? [merged ? `${plural(merged, "PR")} merged` : "", signed ? `${signed} marked read` : ""].filter(Boolean).join(", ") : null;
-  const log = followUpLog(tracked, since);
-  return { headline, first, waiting: waitingNote, cleared, away: { count: log.length, top: log.slice(0, 4) },
-    counts: input.counts ?? homeCounts(model) };
 }
 
 /** "Mon 18:00": when "since you were away" starts, for the pane's labels. */

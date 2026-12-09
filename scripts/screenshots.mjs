@@ -52,7 +52,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "day-message", "overseer-panel", "overseer-setup"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -2546,6 +2546,7 @@ async function seed({ call, home }) {
   if ((only.includes("keyboard-room") || only.includes("enter-send"))) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
   if (only.includes("needs-you-chips")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key) || NYC_STATES.includes(w)));
   if (only.includes("overseer-pane")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key)));
+  if (only.includes("day-message") || only.includes("overseer-panel") || only.includes("overseer-setup")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "email"].includes(w.key)));
   // Geometry checks need one question, one repair and one permission row, not the full README inventory.
   // optimistic-answers needs one lone question and one chat card; the clock only moves forward (pn-one sits before the last needs-you states).
   if (only.includes("optimistic-answers")) specs.splice(0, specs.length, ...specs.filter(w => !NEEDS_YOU_STATES.includes(w) && !PICK_NOTES.includes(w) || ["ny-lone", "pn-one"].includes(w.key)));
@@ -4736,7 +4737,6 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("settings-tabs")) await settingsTabsShots({ shoot, out });
   if (only.includes("settings-search")) await settingsSearchShots({ shoot, out });
   if (only.includes("morning-brief")) await morningBriefShots({ shoot, call, home });
-  if (only.includes("daily-brief")) await dailyBriefShots({ shoot, home, call, seeded });
   if (only.includes("compass")) await compassShots({ shoot, call, home, seeded });
   if (only.includes("compass-suggest")) await compassSuggestShots({ shoot, call, home, seeded });
   if (only.includes("compass-readers")) await compassReadersShots({ shoot, call, home });
@@ -5089,6 +5089,9 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("keyboard-room")) await keyboardRoomShots({ shoot, call, home });
   if (only.includes("enter-send")) await enterSendShots({ shoot, call, home, out });
   if (only.includes("overseer-pane")) await overseerPaneShots({ shoot, call, home });
+  if (only.includes("day-message")) await dayMessageShots({ shoot, call, home });
+  if (only.includes("overseer-panel")) await overseerPanelShots({ shoot, call, home });
+  if (only.includes("overseer-setup")) await overseerSetupShots({ shoot, call, home });
   if (only.includes("search-wrap")) await searchWrapShots({ shoot, out });
   if (only.includes("strip-wrap")) await stripWrapShots({ shoot, out });
   if (only.includes("more-context")) await moreContextShots({ shoot, call });
@@ -11566,69 +11569,6 @@ async function briefSinceShots({ shoot, call, home }) {
 }
 
 /**
- * The daily brief (docs/morning-brief.md#the-daily-brief, invariant 197): Home's brief pane with today's meetings,
- * the day line and Needs you today, desktop and phone, light and dark. The meetings are seeded as ranker.json's
- * `calendar` (what the morning read keeps; the brief reads no calendar of its own) on the view's own day, and the queue
- * as linear-queue.json, so a raised issue nobody's on heads the list. Fictional titles only.
- */
-async function dailyBriefShots({ shoot, home, call, seeded }) {
-  const dir = join(home, "plugin-data", "follow-up");
-  const now = BASE + VIEW;
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-  // Meetings as offsets from the view's start of day in the host's zone (the clock the worker reads).
-  const midnight = now - (now - new Date(`${day}T00:00:00`).getTime());
-  const at = (h, m = 0) => new Date(midnight + (h * 60 + m) * 60_000).toISOString();
-  const events = [
-    { title: "Standup", start: at(9, 30), end: at(9, 45), url: "https://calendar.example.com/e/standup" },
-    { title: "Pricing review", start: at(11), end: at(12), url: "https://calendar.example.com/e/pricing" },
-    { title: "Platform sync", start: at(16, 30), end: at(17), url: null },
-  ];
-  const seed = async () => {
-    let state = {}; try { state = JSON.parse(await fs.readFile(join(dir, "ranker.json"), "utf8")); } catch { /* fresh */ }
-    await fs.writeFile(join(dir, "ranker.json"), JSON.stringify({ version: 1, lastHash: null, lastRunAt: null, lastModelAt: null, day: null, runsToday: 0, health: {}, notStarted: [], last: null, slackSince: null, errors: {}, planning: null, prev: {}, model: null,
-      ...state, calendar: { day, at: new Date(now - 3 * 3600_000).toISOString(), events } }));
-    await fs.writeFile(join(dir, "linear-queue.json"), JSON.stringify(briefSinceQueue()));
-  };
-  // The previous view, then the new one (Display enable_workspace_view_beta, set the way an agent sets it): the brief is Home's,
-  // the same either way, and with the setting on a phone's Needs you today line opens its workspace in the new view.
-  const agentId = seeded.workspaces[0].agentId;
-  for (const on of [false, true]) {
-    await actPlanned(call, agentId, "set_display", { values: { enable_workspace_view_beta: on } });
-    for (const theme of ["light", "dark"]) for (const [device, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) await briefShot(on, theme, device, viewport);
-    for (const theme of ["light", "dark"]) if (on) await seed(), await shoot(`daily-brief-on-line-phone-${theme}`, PHONE, theme, async page => {
-      await page.setViewportSize(PHONE);
-      await openHome(page);
-      await page.getByText("Morning brief", { exact: true }).filter({ visible: true }).first().click();
-      await page.getByText(/^Needs you today · \d+$/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
-      await page.getByText("Search filters", { exact: true }).filter({ visible: true }).first().click();
-      await page.locator('[data-testid="follow-up-view-home"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
-      const inNew = await page.locator('[data-testid="follow-up-index"], [data-testid="follow-up-reader"]').filter({ visible: true }).count();
-      if (!inNew) failures.push(`daily-brief-on-line-phone-${theme}: the line didn't open the new workspace view`);
-      await page.waitForTimeout(1500);
-    });
-  }
-  await actPlanned(call, agentId, "set_display", { values: { enable_workspace_view_beta: false } });
-  async function briefShot(on, theme, device, viewport) {
-    await seed();
-    await shoot(`daily-brief${on ? "-on" : ""}-${device}-${theme}`, viewport, theme, async page => {
-      await page.setViewportSize(viewport);
-      await openHome(page);
-      if (viewport.width < 768) await page.getByText("Morning brief", { exact: true }).filter({ visible: true }).first().click();
-      await page.getByText(viewport.width < 768 ? /^Needs you today · \d+$/ : /^Already sorted$/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
-      await page.getByLabel(/^Today's meetings:/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
-      await page.waitForTimeout(400);
-      // A Since line's ⋯ never wraps onto a line of its own: it shares a line with the last action button.
-      const more = await page.getByRole("button", { name: /^More ways to start / }).filter({ visible: true }).first().boundingBox();
-      const last = await page.getByRole("button", { name: /^Plan as artifact/ }).filter({ visible: true }).first().boundingBox();
-      if (!more || !last) throw new Error("daily-brief: no Since line actions to check");
-      const mid = b => b.y + b.height / 2;
-      if (Math.abs(mid(more) - mid(last)) > 4) failures.push(`daily-brief-${device}-${theme}: ⋯ wrapped onto its own line`);
-      await page.mouse.move(Math.round(viewport.width / 2), 8);
-    });
-  }
-}
-
-/**
  * Settings search (`--only settings-search`, invariant 268, docs/settings.md#search): the field empty and focused with /,
  * a query reaching several categories, a typo, no match (with and without a closest category), and a picked result
  * marked in its own tab after the switch, desktop and 390 px, light and dark. Writes settings-search.json; any failed
@@ -13435,6 +13375,369 @@ async function overseerPaneShots({ shoot, call, home }) {
   await all("unloaded", page => page.getByText(/^Saved chat/));
 }
 
+/**
+ * Today's full message, written to daily-message.json unseen (the worker re-reads a file it didn't write): built by the
+ * same function the worker uses, over invented inputs. Audit log export is the seeded working workspace; the others have
+ * Needs-you rows. Shared by `day-message` and `overseer-panel`.
+ */
+async function seedFullDay({ call, home, now }) {
+  // The full message: built by the same function the worker uses, over invented inputs, at the worker's own time.
+  const { buildDailyMessage, validAsks } = await tsImport("../shared/daily-message.ts", import.meta.url);
+  const list = await call("follow.list", {});
+  const ws = (list.workspaces ?? list).filter(w => w.id).slice(0, 3);
+  const working = w => w.title === "Audit log export";
+  const cand = (id, who, text) => ({ id, where: "DM", who, text, at: null, url: null });
+  const cands = [cand("c1", "Dana", "can you take the retry bug before Thursday?"), cand("c2", "Omar", "need a yes on the onboarding copy today")];
+  const full = buildDailyMessage({
+    now, timeZone: "UTC", trigger: "developer",
+    linear: [
+      { id: "ACME-412", icon: "ArrowUp", warn: false, head: "ACME-412 raised Low → Medium", sub: "Checkout times out on retry", meta: "by Priya", source: "ACME-412", workspace: null, url: "https://linear.example/ACME-412" },
+      { id: "ACME-388", icon: "UserPlus", warn: false, head: "ACME-388 assigned to you", sub: "Export CSV drops headers", meta: null, source: "ACME-388", workspace: null, url: "https://linear.example/ACME-388" },
+    ],
+    merged: [{ title: "Saved views", number: 205, repo: "example/app", url: "https://github.com/example/app/pull/205", at: new Date(now - 14 * 3600_000).toISOString() }, { title: "Retry jitter", number: 211, repo: "example/app", url: null, at: new Date(now - 12 * 3600_000).toISOString() }],
+    reviews: [{ title: "Webhook signing", number: 219, repo: "example/api", author: "Lee", url: "https://github.com/example/api/pull/219" }],
+    cleared: { line: "2 cleared on their own", titles: ["Invoice PDFs", "Push settings"] },
+    // Home's groups, as seeded: Audit log export is working, the other two have Needs-you rows (Catch up covers them,
+    // so they are no main tasks). Splitting by position once put a Needs-you workspace in Your main tasks.
+    needs: ws.filter(w => !working(w)).map(w => ({ key: `ws:${w.id}`, agentId: w.mainAgentId ?? w.id, workspaceId: w.id, title: w.title, group: "needs", line: "Waiting on your answer to Q1", word: "Question", pr: null, project: null })),
+    others: ws.filter(working).map((w, i) => ({ key: `ws:${w.id}`, agentId: w.mainAgentId ?? w.id, workspaceId: w.id, title: w.title, group: "running", line: ["Fixing the flaky export test"][i] ?? "Working", word: null, pr: null, project: null })),
+    nobody: [{ key: "ACME-431", title: "Webhook retries drop events", url: "https://linear.example/ACME-431", due: null, raisedTo: 1, at: new Date(now - 3 * 3600_000).toISOString(), reasons: [] }],
+    meetings: [{ title: "Standup", start: new Date(now + 3600_000).toISOString(), end: new Date(now + 5400_000).toISOString(), url: null }, { title: "Design review", start: new Date(now + 5 * 3600_000).toISOString(), end: new Date(now + 6 * 3600_000).toISOString(), url: null }],
+    asks: validAsks(cands, { asks: [{ id: "c1", title: "Take the retry bug before Thursday", quote: "take the retry bug" }, { id: "c2", title: "Approve the onboarding copy", quote: "need a yes" }] }),
+    chatLabel: "Slack", sources: ["Linear", "GitHub", "Slack", "Calendar"], readAt: new Date(now).toISOString(),
+  });
+  const file = join(home, "plugin-data", "follow-up", "daily-message.json");
+  const saved = JSON.parse(await fs.readFile(file, "utf8"));
+  await fs.writeFile(file, JSON.stringify({ ...saved, message: full, seenAt: null }, null, 2));
+  await until("the full message", async () => (await call("follow.daily-message", {})).message?.title === full.title, { tries: 120, every: 250 });
+  return full;
+}
+
+/**
+ * The daily message (`--only day-message`, invariants 323-325): zero sources first (Regenerate with nothing connected:
+ * no reads, no model), then a full message written to daily-message.json (the worker re-reads a file it didn't write),
+ * unseen, so the Overseer row wears its dot in the sidebar view and on Home; then Home's Overseer pane drawing it, and
+ * the chat card in the Overseer's chat. Every string and number is invented.
+ */
+async function dayMessageShots({ shoot, call, home }) {
+  const visible = l => l.filter({ visible: true }).first();
+  await call("follow.overseer-start", {});
+  // Zero sources: with Compass off the day reads nothing and calls no model (it gates the reads, not Regenerate), so the
+  // message is built from GitHub and the workspaces alone, as on a host with no source connected.
+  await call("follow.set-feature", { id: "compass", on: false });
+  const r = await call("follow.regenerate-day", {});
+  if (r.state !== "started") throw new Error(`regenerate-day answered ${r.state}`);
+  let zero = null;
+  await until("the zero-source message", async () => { const d = await call("follow.daily-message", {}); zero = d.message; return !d.running && !!zero; }, { tries: 240, every: 250 });
+  if (zero.sources.some(x => x !== "GitHub") || zero.actions !== null) throw new Error(`zero sources read something: ${JSON.stringify({ sources: zero.sources, actions: zero.actions })}`);
+  const pane = (size, wait) => async page => {
+    await openHome(page); if (size) await page.setViewportSize(size);
+    await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
+    await visible(wait(page)).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(800);
+    if (await scrollsSideways(page)) throw new Error("the day message scrolls sideways");
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`day-message-zero-${theme}`, DESKTOP, theme, pane(null, page => page.getByText(zero.headline, { exact: true })));
+    await shoot(`day-message-zero-phone-${theme}`, PHONE, theme, pane(PHONE, page => page.getByText(zero.headline, { exact: true })));
+  }
+  await call("follow.set-feature", { id: "compass", on: true });
+  const full = await seedFullDay({ call, home, now: Date.parse(zero.createdAt) + 60_000 });
+  // The dot, before anything opens the message: the sidebar view (desktop) and Home's row (desktop and phone).
+  const dotted = page => visible(page.getByRole("button", { name: /^Overseer\. Unread today/ }));
+  for (const theme of ["light", "dark"]) {
+    await shoot(`day-message-dot-sidebar-${theme}`, DESKTOP, theme, async page => {
+      // A window open behind another one at 09:00 (visible, not focused): Home's default pane shows the message but
+      // nobody is looking, so the dot stays (useSeenOnShow). The pane opened on purpose reads it below.
+      await page.addInitScript(() => { Document.prototype.hasFocus = () => false; });
+      await page.goto(`${ORIGIN}/settings/sidebar`);
+      await page.getByText("Default view", { exact: true }).first().click();
+      await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+      await openHome(page);
+      await page.getByTestId("plugin-sidebar-view").getByTestId("follow-up-day-dot").first().waitFor({ timeout: 60_000 });
+      // Longer than the dwell (SEEN_DWELL_MS), so a read that shouldn't happen would have.
+      await page.waitForTimeout(2500);
+      if ((await call("follow.daily-message", {})).seenAt) throw new Error("Home's default pane in an unfocused window marked the message read");
+    });
+    await shoot(`day-message-dot-home-phone-${theme}`, PHONE, theme, async page => { await openHome(page); await page.setViewportSize(PHONE); await dotted(page).waitFor({ timeout: 60_000 }); await page.waitForTimeout(600); });
+  }
+  if ((await call("follow.daily-message", {})).seenAt) throw new Error("showing the row marked the message read");
+  for (const theme of ["light", "dark"]) {
+    await shoot(`day-message-full-${theme}`, DESKTOP, theme, pane(null, page => page.getByText("Take the retry bug before Thursday")));
+    await shoot(`day-message-full-phone-${theme}`, PHONE, theme, pane(PHONE, page => page.getByText("Take the retry bug before Thursday")));
+  }
+  if (!(await call("follow.daily-message", {})).seenAt) throw new Error("opening the message didn't mark it read");
+  // The chat card: Regenerate's first message of the day was appended to the loaded Overseer's chat (DayTimeline).
+  // Desktop: Enter on the Overseer's row opens its chat (the-selected-workspace-opens-with-enter); the phone opens the
+  // same chat's address at its own size.
+  let chatUrl = null;
+  for (const [name, size] of [["card", DESKTOP], ["card-phone", PHONE]]) for (const theme of ["light", "dark"]) {
+    await shoot(`day-message-${name}-${theme}`, size, theme, async page => {
+      if (!chatUrl) {
+        await openHome(page);
+        await visible(page.getByRole("button", { name: /^Overseer\. / })).focus(); await page.keyboard.press("Enter");
+        await visible(page.getByRole("link", { name: /Open today's message$/ })).waitFor({ timeout: 60_000 });
+        chatUrl = page.url();
+      } else await page.goto(chatUrl);
+      await page.setViewportSize(size);
+      await visible(page.getByRole("link", { name: /Open today's message$/ })).waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(800);
+    });
+  }
+}
+
+/**
+ * The Overseer panel (`--only overseer-panel`, invariants 338 and 339): one component in three places. Wide: the
+ * sidebar view's Overseer row opens it on Follow-up's screen, full width, message and conversation side by side. Narrow:
+ * Home's detail pane with nothing selected (it replaced the brief pane). Phone: the row opens it full screen, stacked,
+ * the reply box pinned. Then the chat card opens it too. Checks: no workspace twice (What's moving leaves out the main
+ * task's workspace and every Needs-you one), nothing scrolls sideways. Every string and number is invented.
+ */
+async function overseerPanelShots({ shoot, call, home }) {
+  const visible = l => l.filter({ visible: true }).first();
+  const started = await call("follow.overseer-start", {});
+  const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8").catch(() => "{}"));
+  scripts[`agent:${started.agentId}`] = [{ item: { type: "assistant_message", text: "Two workspaces wait on you. Billing retries needs your pick on the retry rule, and Onboarding email has a question about the copy. Audit log export is still running its tests." } }];
+  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
+  await call("follow.overseer-ask", { text: "What's blocked right now?" });
+  const r = await call("follow.regenerate-day", {});
+  if (!["started", "running"].includes(r.state)) throw new Error(`regenerate-day answered ${r.state}`);
+  let zero = null;
+  await until("the day's first message", async () => { const d = await call("follow.daily-message", {}); zero = d.message; return !d.running && !!zero; }, { tries: 240, every: 250 });
+  const full = await seedFullDay({ call, home, now: Date.parse(zero.createdAt) + 60_000 });
+  const reply = page => page.getByText(/^Two workspaces wait on you/);
+  const check = async (page, name) => {
+    await visible(page.getByText(full.headline, { exact: true })).waitFor({ timeout: 60_000 });
+    await visible(reply(page)).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(800);
+    if (await scrollsSideways(page)) throw new Error(`${name}: the panel scrolls sideways`);
+    await items(page, name);
+  };
+  // Action items: each says why on its meta line; a quote that only repeats its title is hidden; Open a workspace is
+  // a quiet button beside the meta line where it fits (2026-12-09 polish).
+  const items = async (page, name) => {
+    const why = visible(page.getByText("Linear · raised to Urgent · assigned to you, no workspace on it", { exact: true }));
+    await why.waitFor({ timeout: 30_000 });
+    if (await page.getByText("“take the retry bug”", { exact: true }).filter({ visible: true }).count()) throw new Error(`${name}: a quote that repeats its title shows`);
+    if (!await page.getByText("“need a yes”", { exact: true }).filter({ visible: true }).count()) throw new Error(`${name}: a quote that says more is gone`);
+    const open = visible(page.getByRole("button", { name: /^Open a workspace for ACME-431/ }));
+    const [w, b] = [await why.boundingBox(), await open.boundingBox()];
+    if (!w || !b || b.y > w.y + w.height + 2 && b.x > w.x + 40) throw new Error(`${name}: Open a workspace is neither beside the meta line nor wrapped under it`);
+    const bg = await open.evaluate(el => getComputedStyle(el).backgroundColor);
+    if (!/rgba\(0, 0, 0, 0\)|transparent/.test(bg)) throw new Error(`${name}: Open a workspace is filled (${bg})`);
+  };
+  const sidebarOn = async page => {
+    await page.goto(`${ORIGIN}/settings/sidebar`);
+    const option = page.getByText("Default view", { exact: true }).first();
+    if (!await option.waitFor({ timeout: 10_000 }).then(() => true, () => false)) return false;
+    await option.click();
+    await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+    return true;
+  };
+  const fromCard = async page => {
+    await openHome(page);
+    await visible(page.getByRole("button", { name: "Open full" })).click();
+    const card = visible(page.getByRole("link", { name: /Open today's message$/ }));
+    await card.waitFor({ timeout: 60_000 }); await card.click();
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`overseer-panel-wide-${theme}`, DESKTOP, theme, async page => {
+      // The sidebar view's Overseer row; a Paseo without sidebar views (no Default view setting) opens the same
+      // full-width screen (`view=overseer`) from the day's chat card instead.
+      if (await sidebarOn(page)) {
+        await openHome(page);
+        await page.getByTestId("plugin-sidebar-view").getByRole("button", { name: /^Overseer\. / }).first().click();
+      } else await fromCard(page);
+      await check(page, "wide");
+      // Side by side: the conversation's column starts right of the message.
+      const [m, cv] = [await visible(page.getByText(full.headline, { exact: true })).boundingBox(), await visible(reply(page)).boundingBox()];
+      if (!m || !cv || cv.x < m.x + m.width) throw new Error("wide: the conversation isn't beside the message");
+    });
+    await shoot(`overseer-panel-narrow-${theme}`, DESKTOP, theme, async page => { await openHome(page); await check(page, "narrow"); });
+    await shoot(`overseer-panel-phone-${theme}`, PHONE, theme, async page => {
+      await openHome(page); await page.setViewportSize(PHONE);
+      await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
+      await visible(page.getByText(full.headline, { exact: true })).waitFor({ timeout: 60_000 });
+      await visible(page.getByPlaceholder("Ask, or give a task")).waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(800);
+      if (await scrollsSideways(page)) throw new Error("phone: the panel scrolls sideways");
+      await items(page, "phone");
+    });
+  }
+  // What's moving says each thing once: Audit log export is a main task, so it isn't listed again.
+  await shoot("overseer-panel-moving-light", DESKTOP, "light", async page => {
+    await openHome(page); await check(page, "moving");
+    const audit = await page.getByTestId("follow-up-overseer-panel").getByText("Audit log export", { exact: true }).filter({ visible: true }).count();
+    if (audit !== 1) throw new Error(`Audit log export shows ${audit} times in the panel (its main task only)`);
+  });
+  // The queue's link sits in the message's footer, beside Regenerate (a link, not a Since yesterday line).
+  for (const theme of ["light", "dark"]) await shoot(`overseer-panel-footer-${theme}`, DESKTOP, theme, async page => {
+    await fromCard(page); await check(page, "footer");
+    const panel = page.getByTestId("follow-up-overseer-panel");
+    const queue = visible(panel.getByRole("button", { name: "Your Linear queue" }));
+    await queue.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
+    const [q, regen] = [await queue.boundingBox(), await visible(panel.getByRole("button", { name: "Regenerate" })).boundingBox()];
+    if (!q || !regen || Math.abs((q.y + q.height / 2) - (regen.y + regen.height / 2)) > 6 || q.x < regen.x + regen.width) throw new Error("footer: Your Linear queue isn't beside Regenerate");
+    if (await panel.getByText("Every issue by priority", { exact: true }).filter({ visible: true }).count()) throw new Error("footer: the queue is still a Since yesterday line");
+  });
+  // The day's chat card opens the panel (full width, the native chat behind it).
+  for (const theme of ["light", "dark"]) await shoot(`overseer-panel-from-card-${theme}`, DESKTOP, theme, async page => { await fromCard(page); await check(page, "from-card"); });
+}
+
+/**
+ * overseer-setup (setup by conversation, docs/morning-brief.md#setup-by-conversation): the invite on Home, Settings →
+ * Sources' Start setup, then the Overseer's setup turn drawn as cards in its panel (desktop wide and phone, light and
+ * dark): what I found and the test reads, the connect card (Apply / Cancel), the sign-in cards (a CLI login's link and
+ * paste field with one button; a connector's link), the Ready card's switches and Build today's message, which must be
+ * on screen once the conversation scrolls to its newest card. The fixture plays the turn; every name is invented.
+ */
+const INVITE_TITLE = "Connect Slack, Linear or your calendar to your day";
+/** shared/source-setup.ts INVITE_KEY (this script imports no TypeScript). */
+const INVITE_KEY = "sources-invite";
+async function overseerSetupShots({ shoot, call, home }) {
+  const visible = l => l.filter({ visible: true }).first();
+  const out = v => ({ type: "unknown", output: JSON.stringify(v) });
+  const card = (n, name, input, output) => ({ item: { type: "tool_call", callId: `setup-${n}`, name: `mcp__paseo__follow_${name}`, status: "completed", error: null, detail: { ...out(output), input } } });
+  const msg = text => ({ item: { type: "assistant_message", text } });
+  const explain = [{ kind: "Linear or Jira", gives: "Your queue, what was raised overnight, Open a workspace on an issue" }, { kind: "Slack or Teams", gives: "Asks to you from DMs and the channels you pick" }, { kind: "Google Calendar or Outlook", gives: "Your meetings on the day line, so tasks fit the gaps" }];
+  const turn = [
+    card(1, "sources_scan", {}, { explain, found: [
+      { server: "acme-issues", label: "acme-issues", kind: "Linear", via: "Claude Code", state: "Connected", tone: "ok", tested: null },
+      { server: "acme-chat", label: "acme-chat", kind: "Slack", via: "claude.ai connector", state: "Needs sign-in", tone: "warn", tested: null },
+      { server: "acme-wiki", label: "acme-wiki", kind: null, via: "Claude Code", state: "Connected", tone: "ok", tested: null },
+    ], github: "Already on: merges and reviews asked of you" }),
+    card(2, "source_test", { server: "acme-issues" }, { server: "acme-issues", label: "acme-issues", ok: true, count: 23, noun: "issues", line: "Read 23 issues" }),
+    msg("Linear reads fine. Your calendar isn't set up for Claude Code here, so this adds it for your user:"),
+    card(3, "source_connect", { name: "acme-cal", url: "https://cal.acme.example/mcp" }, { dryRun: true, planId: "plan-cal", tool: "source_connect", change: { name: "acme-cal", url: "https://cal.acme.example/mcp" },
+      before: { command: "claude mcp add --transport http --scope user acme-cal https://cal.acme.example/mcp", scope: "your user settings, so every project can read it", name: "acme-cal" } }),
+    card(4, "source_sign_in", { server: "acme-tracker" }, { server: "acme-tracker", label: "acme-tracker", url: "https://auth.acme.example/authorize?client_id=demo&redirect_uri=http%3A%2F%2Flocalhost%3A41873%2Fcallback", paste: true, connector: false }),
+    card(5, "source_sign_in", { server: "acme-chat" }, { server: "acme-chat", label: "acme-chat", url: "https://claude.ai/settings/connectors", paste: false, connector: true }),
+    msg("Once you've signed in, I'll test them. Here's what your day would read:"),
+    card(6, "set_compass", { inputs: { on: { "mcp:acme-issues": true, "mcp:acme-cal": true, "mcp:acme-wiki": false } } }, { dryRun: true, planId: "plan-on", tool: "set_compass", change: { inputs: { on: { "mcp:acme-issues": true, "mcp:acme-cal": true, "mcp:acme-wiki": false } } } }),
+  ];
+  const started = await call("follow.overseer-start", {});
+  const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8").catch(() => "{}"));
+  scripts["Set up my sources."] = turn;
+  scripts[`agent:${started.agentId}`] = [msg("Ready when you are.")];
+  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
+  const r = await call("follow.regenerate-day", {});
+  if (!["started", "running"].includes(r.state)) throw new Error(`regenerate-day answered ${r.state}`);
+  await until("the day's first message", async () => { const d = await call("follow.daily-message", {}); return !d.running && !!d.message; }, { tries: 240, every: 250 });
+  // The invite sits below every other Needs-you row, and Needs you's count leaves it out (its header reads the rows that need you).
+  const inviteLast = async (page, scope = page) => {
+    const y = async l => (await visible(l).boundingBox())?.y ?? -1;
+    const invite = await y(scope.getByText(INVITE_TITLE, { exact: true }));
+    for (const name of ["Billing retries", "Onboarding email"]) {
+      const at = await y(scope.getByText(name, { exact: true }));
+      if (at < 0 || at > invite) throw new Error(`invite: not last in Needs you (${name} at ${at}, invite at ${invite})`);
+    }
+    const counts = await scope.getByText(/^\d+$/).filter({ visible: true }).allInnerTexts().catch(() => []);
+    if (counts.includes("3")) throw new Error(`invite: a Needs-you count includes it (${counts.join(",")})`);
+  };
+  // The invite and Settings → Sources first, before setup starts (the invite is for a host that never set up).
+  for (const theme of ["light", "dark"]) {
+    for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+      await shoot(`overseer-setup-settings-${device}-${theme}`, vp, theme, async page => {
+        await openSettingsAt(page, "brief", vp);
+        await visible(page.getByText("Let the Overseer connect your tools", { exact: true })).waitFor({ timeout: 60_000 });
+        await visible(page.getByRole("button", { name: "Start setup" })).waitFor();
+        if (await scrollsSideways(page)) throw new Error("settings: Sources scrolls sideways");
+      });
+      await shoot(`overseer-setup-invite-${device}-${theme}`, vp, theme, async page => {
+        await openHome(page); if (device === "phone") await page.setViewportSize(PHONE);
+        // The invite is a teammate's whole way in: it must show on this host (no mcpproxy, nothing turned on yet).
+        const row = visible(page.getByText(INVITE_TITLE, { exact: true }));
+        await row.waitFor({ timeout: 60_000 });
+        await row.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
+        if (await page.getByText(/No GitHub token/).filter({ visible: true }).count()) throw new Error("invite: a GitHub token error is on screen");
+        // A suggestion: last in Needs you, and counted nowhere (Needs you says 2 with the invite and two rows).
+        await inviteLast(page);
+        // Said once: while the invite shows, the panel has no card and no Connect button of its own.
+        if (device === "desktop") {
+          await visible(page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: "Regenerate", exact: true })).waitFor({ timeout: 60_000 });
+          if (await page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: "Connect Slack, Linear or your calendar", exact: true }).filter({ visible: true }).count()) throw new Error("invite: the panel's Connect button shows beside the invite");
+          if (await page.getByText(/to see asks and changes here/).filter({ visible: true }).count()) throw new Error("invite: the panel still shows the zero-sources card");
+          if (await page.getByRole("button", { name: "Set up", exact: true }).filter({ visible: true }).count() !== 1) throw new Error("invite: Set up is said more than once");
+        }
+      });
+    }
+    // The sidebar view is Home's list, so the invite is there too.
+    await shoot(`overseer-setup-invite-sidebar-${theme}`, SIDEBAR, theme, async page => {
+      await page.goto(`${ORIGIN}/settings/sidebar`);
+      await page.getByText("Default view", { exact: true }).first().click();
+      await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+      await openHome(page);
+      await visible(page.getByTestId("plugin-sidebar-view").getByText(INVITE_TITLE, { exact: true })).waitFor({ timeout: 60_000 });
+      await inviteLast(page, page.getByTestId("plugin-sidebar-view"));
+    });
+    // Remove takes two clicks in place: the x arms Keep and Remove on the same spot.
+    await shoot(`overseer-setup-invite-remove-desktop-${theme}`, DESKTOP, theme, async page => {
+      await openHome(page);
+      const row = visible(page.getByText(INVITE_TITLE, { exact: true }));
+      await row.waitFor({ timeout: 60_000 }); await row.hover();
+      await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}` })).click();
+      await visible(page.getByRole("button", { name: /^Keep / })).waitFor();
+      await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}`, exact: true })).waitFor();
+      // Set up steps aside while Remove is armed, so Keep never slides over the green button.
+      if (await page.getByRole("button", { name: "Set up", exact: true }).filter({ visible: true }).count()) throw new Error("invite armed: Set up still shows beside Keep");
+      page.keepPointer = true; page.keepFocus = true;
+      await page.waitForTimeout(300);
+    });
+  }
+  // The second click removes it for good (recorded): it leaves Home, and Undo brings it back for the shots after.
+  await shoot("overseer-setup-invite-removed-desktop-light", DESKTOP, "light", async page => {
+    // Each pass (the wide copy too) starts with the invite there: a pass before this one removed it.
+    await call("follow.dismiss", { alert: `follow-up/${INVITE_KEY}`, undo: true }).catch(() => null);
+    await openHome(page);
+    const row = visible(page.getByText(INVITE_TITLE, { exact: true }));
+    await row.waitFor({ timeout: 60_000 }); await row.hover();
+    await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}` })).click();
+    await visible(page.getByRole("button", { name: /^Keep / })).waitFor();
+    await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}`, exact: true })).click();
+    await until("the invite leaves Home", async () => !(await page.getByText(INVITE_TITLE, { exact: true }).filter({ visible: true }).count()), { tries: 40, every: 250 });
+    // With no invite row, the panel's footer offers the Connect button instead.
+    await visible(page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: "Connect Slack, Linear or your calendar", exact: true })).waitFor({ timeout: 30_000 });
+  });
+  await call("follow.dismiss", { alert: `follow-up/${INVITE_KEY}`, undo: true }).catch(() => null);
+  await call("follow.source-setup-start", {});
+  await until("setup's turn", async () => { const s = await call("follow.source-setup-state", {}); return s.active; }, { tries: 60, every: 250 });
+  const panel = page => page.getByTestId("follow-up-overseer-panel");
+  const open = async (page, device) => {
+    if (device === "phone") { await openHome(page); await page.setViewportSize(PHONE); await visible(page.getByRole("button", { name: /^Overseer\. / })).click(); }
+    else { await openHome(page); }
+    await visible(panel(page).getByText("Setting up your sources", { exact: true })).waitFor({ timeout: 60_000 });
+    await visible(panel(page).getByText("Ready: what your day reads", { exact: true })).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(1600);
+  };
+  const at = async (page, words) => { const el = visible(panel(page).getByText(words, { exact: true })); await el.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); };
+  for (const theme of ["light", "dark"]) {
+    for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+      // The newest card is on screen without a scroll, its last button included (the open point from the design).
+      await shoot(`overseer-setup-ready-${device}-${theme}`, vp, theme, async page => {
+        await open(page, device);
+        const build = visible(panel(page).getByRole("button", { name: "Build today's message" }));
+        const box = await build.boundingBox(); const h = page.viewportSize().height;
+        if (!box || box.y < 0 || box.y + box.height > h) throw new Error(`ready: Build today's message is out of view (${box ? Math.round(box.y) : "none"} in ${h})`);
+        if (await scrollsSideways(page)) throw new Error("setup: the panel scrolls sideways");
+      });
+      await shoot(`overseer-setup-found-${device}-${theme}`, vp, theme, async page => { await open(page, device); await at(page, "What connecting gives you"); });
+      await shoot(`overseer-setup-connect-${device}-${theme}`, vp, theme, async page => {
+        await open(page, device); await at(page, "Connect acme-cal");
+        await visible(panel(page).getByRole("button", { name: "Apply" })).waitFor();
+      });
+      await shoot(`overseer-setup-sign-in-${device}-${theme}`, vp, theme, async page => {
+        await open(page, device); await at(page, "acme-tracker needs a sign-in");
+        // One button: I signed in, until an address is pasted; then Finish sign-in only.
+        const card = panel(page);
+        if (await card.getByRole("button", { name: "Finish sign-in" }).filter({ visible: true }).count()) throw new Error("sign-in: Finish shows before a paste");
+        await visible(card.getByLabel("The address the sign-in ended on")).fill("http://localhost:41873/callback?code=demo&state=demo");
+        await visible(card.getByRole("button", { name: "Finish sign-in" })).waitFor();
+        await page.waitForTimeout(300);
+      });
+    }
+  }
+}
+
 function pick(key) { const w = [...NEEDS_YOU_STATES, ...PICK_NOTES, ...MERGE_CLICK_STATES].find(x => x.key === key); return { title: w.title, prompt: w.prompt }; }
 
 /**
@@ -14162,10 +14465,14 @@ try {
     await fs.rename(join(bin, "gh"), join(bin, "gh-fixture"));
     await fs.writeFile(join(bin, "gh"), `#!/bin/sh\nif [ "$1" = api ] && [ "$2" = user ]; then echo '{"login":"alice-example"}'; exit 0; fi\nexec ${JSON.stringify(join(bin, "gh-fixture"))} "$@"\n`); await fs.chmod(join(bin, "gh"), 0o700);
   }
-  github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overview-v4") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}), ...(only.includes("prs") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+  github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overview-v4") || only.includes("overseer-setup") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
+    // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
+    ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
+    ...(only.includes("prs") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
-  // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool.
-  const noMcpproxy = !!variant;
+  // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
+  // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.
+  const noMcpproxy = !!variant || only.includes("overseer-setup");
   await fs.writeFile(join(home, "linear-fixture.json"), JSON.stringify(linearIssues()));
   await fs.writeFile(join(home, "linear-list.json"), JSON.stringify(only.includes("new") || only.includes("compass-suggest") || only.includes("switches") || only.includes("gallery") || only.includes("frames") ? newIssues() : []));
   if (!noMcpproxy) {
@@ -14176,6 +14483,8 @@ try {
   }
   if (argv.includes("--rename-review")) { await fs.writeFile(join(bin, "claude"), fakeClaude(join(home, "claude-mode"))); await fs.chmod(join(bin, "claude"), 0o700); }
   else if (only.includes("morning-brief")) { await fs.writeFile(join(bin, "claude"), fakeAskClaude()); await fs.chmod(join(bin, "claude"), 0o700); }
+  // overseer-setup: Claude Code with no MCP servers yet (`claude mcp list`), and nothing else it answers: no model runs.
+  else if (only.includes("overseer-setup")) { await fs.writeFile(join(bin, "claude"), `#!/bin/sh\ncase "$1 $2" in "mcp list") echo "No MCP servers configured."; exit 0;; esac\ncase "$1" in --version|-v) echo "claude 1.0.0 (stand-in)"; exit 0;; esac\nexit 1\n`); await fs.chmod(join(bin, "claude"), 0o700); }
   else if (only.includes("compass") || only.includes("compass-suggest") || only.includes("compass-readers") || only.includes("switches")) { await fs.writeFile(join(bin, "claude"), fakeCompassClaude()); await fs.chmod(join(bin, "claude"), 0o700); }
   // switches only: every mcpproxy and claude run is logged (real ms, its arguments), for the off-means-off count.
   if (only.includes("switches")) for (const name of ["mcpproxy", "claude"]) {
@@ -14191,9 +14500,23 @@ try {
   // view-r: the same file, off (no meter, nothing held) until the ov-held-* shots put the host's CPU under load.
   if (only.includes("view-r") && !process.env.FOLLOW_SHOTS_CGROUP) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 220, on: false })); }
 
-  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, FOLLOW_UP_HOOKED_PROVIDERS: FIXTURE_PROVIDER, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) || only.includes("your-questions") ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), ...(only.includes("send-setup") || only.includes("approvals") ? { FOLLOW_UP_SEND_TO_PASEO_SOURCE: join(root, "send-to-paseo-stub") } : {}), ...(only.includes("gitlab") ? { FOLLOW_UP_GLAB_BIN: fileURLToPath(new URL("../tests/fixtures/fake-glab.mjs", import.meta.url)), FAKE_GLAB_FIXTURE: join(root, "glab-fixture.json") } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...(variant && !variant.gh ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
+  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, FOLLOW_UP_HOOKED_PROVIDERS: FIXTURE_PROVIDER, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("day-message") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) || only.includes("your-questions") ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), ...(only.includes("send-setup") || only.includes("approvals") ? { FOLLOW_UP_SEND_TO_PASEO_SOURCE: join(root, "send-to-paseo-stub") } : {}), ...(only.includes("gitlab") ? { FOLLOW_UP_GLAB_BIN: fileURLToPath(new URL("../tests/fixtures/fake-glab.mjs", import.meta.url)), FAKE_GLAB_FIXTURE: join(root, "glab-fixture.json") } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...(variant && !variant.gh ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
   // No gh at all: harnessEnv stubs it with an exit-127 script, and a stranger's host has none.
   if (variant && !variant.gh) await fs.rm(join(root, ".harness-stubs", "gh"), { force: true });
+  // overseer-setup: no mcpproxy anywhere on PATH (spawning it is ENOENT, as on a host that never installed it): the stub
+  // goes, and so does every directory outside the run that holds a real one (the stubs still shadow claude, gh and the rest).
+  if (only.includes("overseer-setup")) {
+    await fs.rm(join(root, ".harness-stubs", "mcpproxy"), { force: true });
+    // A directory that holds one is replaced by a copy of its links without it, so paseo, node and the rest still resolve.
+    const dirs = [];
+    for (const [i, d] of env.PATH.split(":").entries()) {
+      if (d.startsWith(root) || !existsSync(join(d, "mcpproxy"))) { dirs.push(d); continue; }
+      const shadow = join(root, `path-without-mcpproxy-${i}`); await fs.mkdir(shadow, { recursive: true });
+      for (const name of await fs.readdir(d)) if (name !== "mcpproxy") await fs.symlink(join(d, name), join(shadow, name)).catch(() => undefined);
+      dirs.push(shadow);
+    }
+    env.PATH = dirs.join(":");
+  }
   // A plugin install builds the plugin, which takes minutes on a busy machine; everything else answers in seconds.
   const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: args[1] === "install" ? 600000 : 120000, maxBuffer: 1 << 22 })).stdout);
   const daemonLog = openSync(join(root, "daemon.log"), "a");

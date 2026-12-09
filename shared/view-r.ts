@@ -317,7 +317,8 @@ export function stackRows(prs: readonly Pr[], toneOf: (p: Pr) => PrTone = prTone
     const look = tones.filter(t => t === "warning").length;
     const merged = tones.filter(t => t === "merged").length;
     // A GitLab stack spells its noun out ("2 merge requests"); GitHub keeps the "PRs" abbreviation.
-    const count = mine.every(p => forgeOf(p.repo) === "gitlab") ? plural(mine.length, changeNoun(mine.map(p => p.repo)).one, changeNoun(mine.map(p => p.repo)).many) : plural(mine.length, "PR");
+    const noun = changeNoun(mine.map(p => p.repo));
+    const count = mine.every(p => forgeOf(p.repo) === "gitlab") ? plural(mine.length, noun.one, noun.many) : plural(mine.length, noun.short, noun.shorts);
     const words = [count, fix ? `${fix} to fix` : look ? `${look} to look at` : merged === mine.length ? "all merged" : merged ? `${merged} merged` : null].filter(Boolean).join(" · ");
     return [{ kind: "stack", stack, prs: mine, worst, words }, i];
   });

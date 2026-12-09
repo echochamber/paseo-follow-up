@@ -55,14 +55,14 @@ test("the Working chip counts every workspace with a running agent; Needs you an
 test("picking Working lists every running workspace; a Needs-you row keeps its ask and its '· N running'", () => {
   const m = model();
   const arranged = arrangeHome(m, DEFAULT_HOME_VIEW, facts);
-  const rows = listEntries({ model: m, closed: new Set(), openProjects: new Set(), pages: {}, briefLine: undefined, results: null, hits: null, filter: "running", overseer: false, touch: false, afterNeeds: false, arranged })
+  const rows = listEntries({ model: m, closed: new Set(), openProjects: new Set(), pages: {}, results: null, hits: null, filter: "running", overseer: false, touch: false, afterNeeds: false, arranged })
     .filter(e => e.type === "row").map(e => (e as { s: { workspaceId: string; group: string; word: string | null; running?: number } }).s);
   assert.deepEqual(rows.map(s => s.workspaceId).sort(), ["w-gust", "w-reel", "w-spin", "w-tide"], "pinned ones included");
   const gust = rows.find(s => s.workspaceId === "w-gust")!;
   assert.equal(gust.group, "needs");
   assert.equal(gust.word, "Review", "its ask line stays");
   assert.equal(runningMark(gust as never), "1 running");
-  const header = listEntries({ model: m, closed: new Set(), openProjects: new Set(), pages: {}, briefLine: undefined, results: null, hits: null, filter: "running", overseer: false, touch: false, afterNeeds: false, arranged })
+  const header = listEntries({ model: m, closed: new Set(), openProjects: new Set(), pages: {}, results: null, hits: null, filter: "running", overseer: false, touch: false, afterNeeds: false, arranged })
     .find(e => e.type === "header") as { count: number } | undefined;
   assert.equal(header?.count, 4, "the filtered list's header says the chip's number");
   assert.ok(!rows.some(s => s.workspaceId === "w-idle"), "an idle Needs-you workspace isn't working");
