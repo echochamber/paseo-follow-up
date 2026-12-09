@@ -1,5 +1,5 @@
 import { approvalActInput, approvalActOutput } from "./approvals";
-import { FEATURE_IDS, type FeatureId } from "./features.mjs";
+import { FEATURE_CATEGORIES, FEATURE_IDS, type FeatureCategory, type FeatureId } from "./features.mjs";
 import { workspaceBundleSchema } from "./workspace-transfer";
 import { queueViewSchema } from "./queue";
 import { QUESTION_REF } from "./outside-run";
@@ -409,7 +409,7 @@ export const setOutsideRunsRpc = defineRpc({ name: "follow.set-outside-runs", in
  * The big features' one switch each (shared/features.mjs, invariant 242): Settings, the usage page and the agent action
  * `set_feature` read and write them here, and nowhere else. The switch lives in the field it always had.
  */
-export const featureStateSchema = z.object({ id: z.enum(FEATURE_IDS as [FeatureId, ...FeatureId[]]), label: z.string(), category: z.enum(["new", "brief", "agents"]), on: z.boolean(), does: z.string(), off: z.string() });
+export const featureStateSchema = z.object({ id: z.enum(FEATURE_IDS as [FeatureId, ...FeatureId[]]), label: z.string(), category: z.enum(FEATURE_CATEGORIES as [FeatureCategory, ...FeatureCategory[]]), on: z.boolean(), does: z.string(), off: z.string() });
 export const featuresViewSchema = z.object({ features: z.array(featureStateSchema) });
 export const featuresRpc = defineRpc({ name: "follow.features", input: z.object({}), output: featuresViewSchema });
 export const setFeatureRpc = defineRpc({ name: "follow.set-feature", input: z.strictObject({ id: z.enum(FEATURE_IDS as [FeatureId, ...FeatureId[]]), on: z.boolean() }), output: featuresViewSchema });
