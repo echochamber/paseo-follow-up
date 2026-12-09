@@ -1,3 +1,4 @@
+import { writeFileAtomic } from "./atomic-write";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -556,9 +557,7 @@ export function handoffSummary(steps: TailStep[]): string {
 
 /** Write JSON to a temp file, then rename: readers never see half a file. */
 export async function atomic(path: string, value: unknown) {
-  const temporary = `${path}.${randomUUID()}`;
-  await writeFile(temporary, JSON.stringify(value), { mode: 0o600 });
-  await rename(temporary, path);
+  await writeFileAtomic(path, JSON.stringify(value));
 }
 
 /**
