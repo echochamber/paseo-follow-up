@@ -483,6 +483,16 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   under the head, held at the pane's top while it scrolls, reads Description · Conversation N · Files N and jumps to
   each. Agents read the files in `pr_detail` (`files_after` pages them) and one file's patch with `pr_patch`
   (clipped at 20,000 characters).
+- **One PR detail** (invariant 377, `one-pr-detail`): the description, conversation and files are one component,
+  `PrDetailBody` (`client/pr-detail.tsx`), drawn by the pane and by the workspace view's PR sheet
+  (`client/pr-sheet.tsx`, Home, the panel, the pill and the brief open it). Each brings its own facts: the pane its
+  status glyphs, checks, reviewers and labels; the sheet its workspace's facts (required and optional checks with Add to
+  repairs, threads, reviewers, the deploy, how fresh the read is) and its merge and reviewer controls, kept in its
+  `DialogFrame` with the links under the body (invariant 43). In a box 680 px and over the facts stand in a column beside
+  the reading, else above it. The sheet reads `follow.pr-detail` only while it is open and the Pull requests feature is
+  on (invariant 328; off, it shows its status as before), keyed by the PR's head and newest thread
+  (`subjectOfWorkspacePr`, `shared/pr-subject.ts`), the same read, cache and budget as the pane's. A GitLab merge
+  request shows its description only, as in the pane.
 - **Keys** (desktop web, invariant 370; `shared/prs-keys.ts`): J/K or ↑/↓ move a row cursor (Home/End jump), G jumps
   to the next section's first row, ↵ or O opens the row in the pane (with the pane open, the cursor carries it), X
   selects the row, ⇧J/⇧K and ⇧click select up or down from where the selection started, M merges and A approves the
