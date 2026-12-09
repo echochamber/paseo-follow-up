@@ -120,8 +120,8 @@ test("gitlab-host-check-is-lazy: nothing asked before start-up, never for github
 });
 
 test("changeNoun: merge request only when every repository is on GitLab", () => {
-  const pr = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests", short: "PR", shorts: "PRs" };
-  const mr = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests", short: "MR", shorts: "MRs" };
+  const pr = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests", short: "PR", shorts: "PRs", site: "GitHub" };
+  const mr = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests", short: "MR", shorts: "MRs", site: "GitLab" };
   assert.deepEqual(changeNoun(["example/app", "example/web"]), pr, "all GitHub");
   assert.deepEqual(changeNoun([GL, "gitlab.com/acme/site"]), mr, "all GitLab");
   assert.deepEqual(changeNoun([GL, "example/app"]), pr, "mixed");
