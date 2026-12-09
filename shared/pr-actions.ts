@@ -115,6 +115,12 @@ export function graphiteBlocker(status: string | null | undefined): string {
  */
 /** Without a running pipeline GitLab merges at once instead of waiting, so When ready waits for one. */
 export const GITLAB_NO_PIPELINE = "No pipeline is running for it, so GitLab would merge it at once. Use Merge, or wait for its pipeline.";
+/**
+ * GitLab's When ready waits only for a pipeline running on the MR's head: one on an older commit counts as none, so
+ * GitLab would merge at once (gitlab-when-ready-needs-the-head-pipeline).
+ */
+export const gitlabPipelineOnHead = (s: Pick<Snapshot, "head" | "checksPending" | "checksRunning"> & { checksHead?: string | null } | null | undefined) =>
+  !!s && !!(s.checksPending || s.checksRunning) && (!s.checksHead || s.checksHead === s.head);
 export const forgeMerges = (s: Pick<Snapshot, "prWorkflow"> | null | undefined) => s?.prWorkflow === "github" || s?.prWorkflow === "gitlab";
 /** The forge a direct-flow PR ships on, for sentences ("Waiting for GitLab to confirm."). */
 export const forgeName = (s: Pick<Snapshot, "prWorkflow"> | null | undefined) => s?.prWorkflow === "gitlab" ? "GitLab" : "GitHub";

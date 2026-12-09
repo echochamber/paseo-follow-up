@@ -5,7 +5,7 @@ import { cadence, dueForRead, GITLAB_RESERVE, paceKey, paceLimited, paceNow, pac
 import { cacheAge } from "../shared/cache-age";
 import { gitlabMrApi, gitlabParts, gitlabProjectApi, repoUrl, prKeyOf } from "../shared/forge";
 import { GITLAB_USER } from "../shared/reviewers";
-import { GITLAB_NO_PIPELINE } from "../shared/pr-actions";
+import { GITLAB_NO_PIPELINE, gitlabPipelineOnHead } from "../shared/pr-actions";
 import { GithubWriteError, ReviewRequestError, type Observation } from "./github";
 import { httpStatusOf } from "./http-status";
 
@@ -322,19 +322,20 @@ export class Gitlab {
   async autoMerge(pr: Pick<Pr, "repo" | "number">, o: { enable: true; method?: Method | null; head: string } | { enable: false }): Promise<void | { merged: true }> {
     const fallback = "GitLab did not confirm the auto-merge change. Check state before trying again.";
     if (o.enable) {
-      // GitLab merges at once when nothing is left to wait for, so When ready needs a running pipeline: read it fresh first.
-      // Under the host's reserve, a read REFRESH_REUSE_MS old or newer stands (gitlab-actions-spare-the-reserve).
+      // GitLab merges at once when nothing is left to wait for, so When ready needs a pipeline running on the head: read
+      // it fresh first. Under the host's reserve, a read REFRESH_REUSE_MS old or newer stands (gitlab-actions-spare-the-
+      // reserve). A pipeline on an older commit counts as none (gitlab-when-ready-needs-the-head-pipeline).
       const key = prKeyOf(pr.repo, pr.number), last = this.last.get(key)?.snapshot;
       if (last && this.underReserve(gitlabParts(pr.repo).host) && this.recent({ key })) {
         this.stats.spared++;
-        if (!(last.checksRunning || last.checksPending)) throw new GithubWriteError(GITLAB_NO_PIPELINE, false);
+        if (!gitlabPipelineOnHead(last) || last.head !== o.head) throw new GithubWriteError(GITLAB_NO_PIPELINE, false);
       } else {
         const mr = await this.call(pr.repo, gitlabMrApi(pr.repo, pr.number)).catch(error => {
           if (rateLimited(error)) throw this.writeFailed(pr.repo, error, fallback, "When ready wasn't turned on");
           return null;
         }) as Node | null;
         if (!mr) throw new GithubWriteError("Couldn't read the merge request from GitLab, so When ready wasn't turned on. Try again.", false);
-        if (!pipelineRunning(mr)) throw new GithubWriteError(GITLAB_NO_PIPELINE, false);
+        if (!pipelineRunning(mr) || (typeof mr.head_pipeline.sha === "string" && mr.head_pipeline.sha !== mr.sha)) throw new GithubWriteError(GITLAB_NO_PIPELINE, false);
       }
     }
     if (o.enable) {
