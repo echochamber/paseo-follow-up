@@ -116,9 +116,12 @@ repository):
 | Retarget a stacked MR | `glab mr update <iid> --target-branch <trunk>` after its parent merges, when GitLab didn't |
 | Add reviewers | `glab mr update <iid> --reviewer +<username>` (usernames only; GitLab has no team reviewers) |
 
-The merge method is the repository's saved one (`--squash` or `--rebase`); with none saved no strategy flag is passed
-and the project's own squash setting applies. Auto-merge needs no repository switch (`autoMergeAllowed`). A refusal is
-certain and quotes GitLab ("GitLab refused it: …"); a timeout is uncertain (check before retrying), as on GitHub. The
+The merge method is the repository's saved one: squash sends `squash=true`; merge, rebase or none saved sends nothing,
+so the project's own merge method and squash setting apply. Auto-merge needs no repository switch (`autoMergeAllowed`). A refusal is
+certain and quotes GitLab ("GitLab refused it: …"); a timeout is uncertain (check before retrying), as on GitHub.
+A 429 (`glab: … (HTTP 429)`) on any write is certain too, since GitLab refused before doing anything: "GitLab is
+rate-limiting requests right now; nothing was merged. Try again in a minute." It also starts the host's read pause
+(`gitlab-rate-limit-pauses-the-host`). A glab killed on the timeout stays uncertain whatever it printed. The
 reader fills `reviewers` (asked, approved, the author), so Add reviewers is confirmed from the MR and a team-review
 repository's MR with nobody asked shows Add reviewers. Reviewer suggestions stay GitHub-only: the picker takes typed
 GitLab usernames and says "Suggestions aren't on GitLab yet."

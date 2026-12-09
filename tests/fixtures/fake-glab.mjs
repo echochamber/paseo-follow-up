@@ -19,6 +19,10 @@ if (process.env.FAKE_GLAB_LOG) appendFileSync(process.env.FAKE_GLAB_LOG, `${args
 const at = args.indexOf("--hostname");
 const host = at >= 0 ? args[at + 1] : process.env.GITLAB_HOST || "gitlab.com";
 if (args[0] === "auth" && args[1] === "status") process.exit(Object.keys(fixture).some(k => k.startsWith(`${host} `)) ? 0 : 1);
+// FAKE_GLAB_HANG (ms): sleep that long before answering, for a write's timeout.
+if (process.env.FAKE_GLAB_HANG) await new Promise(r => setTimeout(r, Number(process.env.FAKE_GLAB_HANG)));
+// The rate limit refuses writes (`mr update`, `api --method …`) the same way as reads.
+if (args[0] !== "auth" && process.env.FAKE_GLAB_RATE_LIMIT && existsSync(process.env.FAKE_GLAB_RATE_LIMIT)) { process.stdout.write("Retry later\n"); process.stderr.write("glab: HTTP 429\n"); process.exit(1); }
 // Writes: `glab mr merge|update <iid> --repo <project URL> …`. The fixture's "<host> mr <merge|update> <iid>" entry is
 // the answer ({"$status": n, "message"} refuses it, the way glab 1.132.0 prints a refusal); without one it succeeds.
 if (args[0] === "mr" && (args[1] === "merge" || args[1] === "update")) {
@@ -31,7 +35,6 @@ if (args[0] === "mr" && (args[1] === "merge" || args[1] === "update")) {
 }
 if (args[0] !== "api") { process.stderr.write(`fake glab: unknown command ${args[0]}\n`); process.exit(2); }
 if (at >= 0 && host.includes(":")) { process.stderr.write("\n   ERROR  \n\n  error parsing --hostname: invalid hostname.\n\n"); process.exit(1); }
-if (process.env.FAKE_GLAB_RATE_LIMIT && existsSync(process.env.FAKE_GLAB_RATE_LIMIT)) { process.stdout.write("Retry later\n"); process.stderr.write("glab: HTTP 429\n"); process.exit(1); }
 const path = args.at(-1);
 const bare = path.replace(/[?&](?:per_page|page)=\d+/g, "").replace(/^([^?]*)&/, "$1?");
 const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);

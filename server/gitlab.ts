@@ -92,11 +92,11 @@ export function glabApi(env: NodeJS.ProcessEnv = process.env): GlabApi {
  * argument array, never a shell.
  */
 export type GlabRun = (args: string[], host: string) => Promise<string>;
-export function glabRun(env: NodeJS.ProcessEnv = process.env): GlabRun {
+export function glabRun(env: NodeJS.ProcessEnv = process.env, timeoutMs = TIMEOUT_MS): GlabRun {
   const bin = env.FOLLOW_UP_GLAB_BIN || "glab";
   return (args, host) => new Promise((resolve, reject) => {
     const { env: runEnv } = glabArgs(host, "", env);
-    execFile(bin, args, { env: runEnv, cwd: tmpdir(), timeout: TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+    execFile(bin, args, { env: runEnv, cwd: tmpdir(), timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
       if (error) { reject(Object.assign(error, { stderr: String(stderr ?? "") })); return; }
       resolve(String(stdout));
     });
@@ -118,16 +118,25 @@ export function glabMergeArgs(repo: string, iid: number, o: { method?: Method | 
 export const glabRetargetArgs = (repo: string, iid: number, base: string) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", "--target-branch", base];
 /** `glab mr update` adding reviewers (`+login` adds, never replaces who is already asked). */
 export const glabReviewerArgs = (repo: string, iid: number, logins: string[]) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", ...logins.flatMap(l => ["--reviewer", `+${l}`])];
-/** A failed glab write: GitLab's own refusal (certain), or a timeout or lost connection (uncertain: check before retrying). */
-function writeError(error: unknown, fallback: string): GithubWriteError {
+/** What a rate-limited write says: GitLab refused it before doing anything, so it's certain. */
+export const gitlabRateLimited = (nothing: string) => `GitLab is rate-limiting requests right now; ${nothing}. Try again in a minute.`;
+/**
+ * A failed glab write: GitLab's own refusal (certain), or a timeout or lost connection (uncertain: check before
+ * retrying). A 429 (`glab: … (HTTP 429)`) is a refusal before anything happened, so it's certain too, unless glab was
+ * killed on the timeout (whatever it printed, the request may still have gone through).
+ */
+function writeError(error: unknown, fallback: string, nothing = "nothing changed"): GithubWriteError {
   // glab's notices aren't the error: a deprecation warning can be the first line, and "!" lines are its warnings.
   const lines = String((error as { stderr?: string }).stderr ?? "").split("\n").map(l => l.trim()).filter(l => l && !/^ERROR$/i.test(l) && !/^DEPRECATION WARNING/i.test(l) && !l.startsWith("!"));
   const timedOut = (error as { killed?: boolean }).killed || /timed? ?out|ETIMEDOUT|ECONNRESET|EAI_AGAIN|connection/i.test(lines.join("\n"));
   const line = lines[0]?.replace(/^(?:glab:|ERROR|X)\s*:?\s*/i, "").slice(0, 300);
   if ((error as NodeJS.ErrnoException).code === "ENOENT") return new GithubWriteError("glab isn't installed on this machine, so Follow-up can't act on GitLab merge requests.", false);
+  if (!(error as { killed?: boolean }).killed && rateLimited(error)) return new GithubWriteError(gitlabRateLimited(nothing), false);
   if (!timedOut && line) return new GithubWriteError(`GitLab refused it: ${line}`, false);
   return new GithubWriteError(fallback, true);
 }
+
+const rateLimited = (error: unknown) => (error instanceof GlabError ? error.status : glabStatus(String((error as { stderr?: string }).stderr ?? ""))) === 429;
 
 /** Jobs that still run (or wait to): their pipeline isn't done. */
 const RUNNING_JOB = new Set(["created", "pending", "running", "preparing", "waiting_for_resource", "waiting_for_callback", "scheduled", "canceling"]);
@@ -268,24 +277,32 @@ export class Gitlab {
   /** `budgets`: the read budgets keyed per forge host, shared with Github's (one governor); each host's pace is `paceKey(host)`. */
   constructor(private api: GlabApi = glabApi(), private now = Date.now, private budgets = new Map<string, Budget>(), private run: GlabRun = glabRun()) {}
 
-  private async write(repo: string, args: string[], uncertain: string): Promise<string> {
-    try { return await this.run(args, gitlabParts(repo).host); } catch (error) { throw writeError(error, uncertain); }
+  private async write(repo: string, args: string[], uncertain: string, nothing?: string): Promise<string> {
+    try { return await this.run(args, gitlabParts(repo).host); } catch (error) { throw this.writeFailed(repo, error, uncertain, nothing); }
+  }
+  /** writeError, and a 429 on a write starts the host's read pause too (the same budget). */
+  private writeFailed(repo: string, error: unknown, uncertain: string, nothing?: string): GithubWriteError {
+    if (!(error as { killed?: boolean }).killed && rateLimited(error)) this.limit(gitlabParts(repo).host);
+    return writeError(error, uncertain, nothing);
   }
   /** Merge one MR now, at the head the developer saw. */
   async merge(pr: Pick<Pr, "repo" | "number">, o: { method?: Method | null; head: string }): Promise<void> {
-    await this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { ...o, auto: false }), "GitLab did not confirm the merge. Check state before trying again.");
+    await this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { ...o, auto: false }), "GitLab did not confirm the merge. Check state before trying again.", "nothing was merged");
   }
   /** When ready: GitLab's auto-merge (merge when the pipeline succeeds) on, pinned to the head, or off. */
   async autoMerge(pr: Pick<Pr, "repo" | "number">, o: { enable: true; method?: Method | null; head: string } | { enable: false }): Promise<void> {
     const fallback = "GitLab did not confirm the auto-merge change. Check state before trying again.";
     if (o.enable) {
       // GitLab merges at once when nothing is left to wait for, so When ready needs a running pipeline: read it fresh first.
-      const mr = await this.call(pr.repo, gitlabMrApi(pr.repo, pr.number)).catch(() => null) as Node | null;
+      const mr = await this.call(pr.repo, gitlabMrApi(pr.repo, pr.number)).catch(error => {
+        if (rateLimited(error)) throw this.writeFailed(pr.repo, error, fallback, "When ready wasn't turned on");
+        return null;
+      }) as Node | null;
       if (!mr) throw new GithubWriteError("Couldn't read the merge request from GitLab, so When ready wasn't turned on. Try again.", false);
       if (!pipelineRunning(mr)) throw new GithubWriteError(GITLAB_NO_PIPELINE, false);
     }
     if (o.enable) {
-      const out = await this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { method: o.method, head: o.head, auto: true }), fallback);
+      const out = await this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { method: o.method, head: o.head, auto: true }), fallback, "When ready wasn't turned on");
       let state: unknown; try { state = (JSON.parse(out) as Node)?.state; } catch { /* not JSON: nothing to tell */ }
       if (state === "merged") throw new GithubWriteError("GitLab merged it at once instead of waiting for the pipeline.", false);
       return;
@@ -303,7 +320,7 @@ export class Gitlab {
     if (!logins.length || logins.some(l => !GITLAB_USER.test(l))) throw new ReviewRequestError("GitLab asks people by username; it has no team reviewers. Pick GitLab usernames.", false);
     try { await this.run(glabReviewerArgs(pr.repo, pr.number, logins), gitlabParts(pr.repo).host); }
     catch (error) {
-      const e = writeError(error, "GitLab did not confirm the review request. Check state before retrying.");
+      const e = this.writeFailed(pr.repo, error, "GitLab did not confirm the review request. Check state before retrying.", "no one was asked");
       throw new ReviewRequestError(e.uncertain ? e.message : `${e.message.replace(/^GitLab refused it: /, "GitLab refused the review request: ")}`, e.uncertain);
     }
   }

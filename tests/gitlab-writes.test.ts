@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Gitlab, glabApi, glabMergeArgs, glabRetargetArgs, glabReviewerArgs, glabRun, reviewersOf } from "../server/gitlab";
+import { Gitlab, gitlabRateLimited, glabApi, glabMergeArgs, glabRetargetArgs, glabReviewerArgs, glabRun, reviewersOf } from "../server/gitlab";
 import { Github, GithubWriteError, ReviewRequestError } from "../server/github";
 import { PrActions } from "../server/pr-actions";
 import { BrowserBridge } from "../server/browser-bridge";
@@ -71,6 +71,31 @@ test("Gitlab writes run the fake glab; a refusal is certain and says GitLab's wo
   await assert.rejects(eager.autoMerge(mr(20), { enable: true, head: "sha-20" }), (e: unknown) => e instanceof GithubWriteError && !e.uncertain && /merged it at once/.test(e.message));
   const missing = new Gitlab(glabApi(env(log)), Date.now, undefined, glabRun({ ...env(log), FOLLOW_UP_GLAB_BIN: join(dir, "no-glab") }));
   await assert.rejects(missing.merge(mr(18), { head: "x" }), /glab isn't installed/);
+});
+
+test("a 429 on any GitLab write is a certain refusal that pauses the host's reads; a timeout stays uncertain", async t => {
+  const dir = await tempDir(t, "follow-glab-limit-");
+  const log = join(dir, "calls.log"), limit = join(dir, "limited");
+  const limited = { ...env(log), FAKE_GLAB_RATE_LIMIT: limit };
+  const lab = new Gitlab(glabApi(limited), Date.now, undefined, glabRun(limited));
+  await writeFile(limit, "");
+  const refused = (nothing: string) => (e: unknown) => e instanceof GithubWriteError && !e.uncertain && e.message === gitlabRateLimited(nothing);
+  await assert.rejects(lab.merge(mr(18), { head: "sha-18" }), refused("nothing was merged"));
+  await assert.rejects(lab.autoMerge(mr(20), { enable: true, head: "sha-20" }), refused("When ready wasn't turned on"), "its fresh read gets the 429");
+  await assert.rejects(lab.autoMerge(mr(18), { enable: false }), refused("nothing changed"));
+  await assert.rejects(lab.retarget(mr(18), "main"), refused("nothing changed"));
+  await assert.rejects(lab.requestReviewers(mr(18), ["jane.doe"]), (e: unknown) => e instanceof ReviewRequestError && !e.uncertain && e.message === gitlabRateLimited("no one was asked"));
+  assert.equal(gitlabRateLimited("nothing was merged"), "GitLab is rate-limiting requests right now; nothing was merged. Try again in a minute.");
+  // The write's 429 started the host's read pause: no read goes out, and the MR says when reads resume.
+  const calls = (await readFile(log, "utf8")).trim().split("\n").length;
+  const read = await lab.observe([mr(21, { snapshot: null })], { fresh: new Set([`${REPO}#21`]) });
+  assert.match(read.get(`${REPO}#21`)!.error!, /reads again after/);
+  assert.equal((await readFile(log, "utf8")).trim().split("\n").length, calls, "no read during the pause");
+  // A timeout: glab killed mid-call (even after printing a 429) may still have merged, so it stays uncertain.
+  const slow = new Gitlab(glabApi(env(log)), Date.now, undefined, glabRun({ ...env(log), FAKE_GLAB_HANG: "5000" }, 300));
+  await assert.rejects(slow.merge(mr(18), { head: "sha-18" }), (e: unknown) => e instanceof GithubWriteError && e.uncertain && /did not confirm the merge/.test(e.message));
+  const killed = new Gitlab(glabApi(env(log)), Date.now, undefined, async () => { throw Object.assign(new Error("killed"), { killed: true, stderr: "glab: HTTP 429\n" }); });
+  await assert.rejects(killed.retarget(mr(18), "main"), (e: unknown) => e instanceof GithubWriteError && e.uncertain);
 });
 
 test("the write funnel: Github hands a GitLab merge request's writes to the on-demand GitLab module, a GitHub PR never", async () => {
