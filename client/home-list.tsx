@@ -104,7 +104,8 @@ export type HomeListProps = {
    * Enter opens (the sidebar view). `scope`: where the keys count (default: this list); `claimBody`: also with
    * nothing focused.
    */
-  keys?: { mode: "select" | "focus"; onOpen: (key: string) => void; onKeys?: () => void; scope?: { current: unknown }; claimBody?: boolean };
+  keys?: { mode: "select" | "focus"; onOpen: (key: string) => void; onKeys?: () => void; scope?: { current: unknown }; claimBody?: boolean;
+    /** The surface's own keys past the walk (Home's P): `useListKeys` `onExtra`. */ onExtra?: Parameters<typeof useListKeys>[0]["onExtra"] };
   /** The selected row's fill. Paseo's sidebar view passes its own selected-item colour (sidebarSelected); Home: surface2. */
   selectedBg?: string;
   /** Needs-you rows' one-click chips (client/row-chips.tsx useRowChipActions). Absent: no chip line. */
@@ -250,7 +251,7 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
     enabled: !!keys && !touch, order, mode: keys?.mode ?? "focus",
     selectedKey,
     scope: () => (keys?.scope?.current ?? rootRef.current) as { contains(n: unknown): boolean; checkVisibility?(): boolean } | null,
-    claimBody: keys?.claimBody, onSelect, onOpen: key => keys?.onOpen(key), onKeys: keys?.onKeys ? () => keys.onKeys?.() : undefined,
+    claimBody: keys?.claimBody, onSelect, onOpen: key => keys?.onOpen(key), onKeys: keys?.onKeys ? () => keys.onKeys?.() : undefined, onExtra: keys?.onExtra ? (e, x) => keys.onExtra?.(e, x) ?? false : undefined,
     reveal: key => { const index = data.findIndex(e => e.key === key); if (index >= 0) listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false }); },
   });
   // Keep the keyboard-active result in view.
