@@ -30,7 +30,7 @@ import { useFeatureOn } from "./features";
 import { DailyMessageView, LineRow, Section, sectionHead, useDailyMessage, useSeenOnShow, type DayView } from "./daily-message";
 import type { OverseerRowState } from "./home-list";
 import { ReplyBox, useAgentLive, type HomeDeps } from "./home";
-import { SetupProvider, useSetupState, useStartSetup } from "./source-setup";
+import { SETUP_CARD_ID, SetupProvider, useSetupState, useStartSetup } from "./source-setup";
 
 type Nav = PluginScreenProps["navigation"];
 
@@ -108,6 +108,10 @@ export function OverseerPanel(props: OverseerPanelProps) {
     if (!setup || !setupRows) return;
     // Twice: once the rows are drawn, and again after the cards' own reads (tested lines, Added) settle their height.
     const end = () => {
+      // Web: the newest card's bottom edge to the bottom of whatever scrolls it (the pane, or the page around it).
+      const doc = (globalThis as { document?: { querySelectorAll(q: string): ArrayLike<{ scrollIntoView(o: object): void }> } }).document;
+      const cards = doc?.querySelectorAll(`[data-testid="${SETUP_CARD_ID}"]`);
+      if (cards?.length) { cards[cards.length - 1].scrollIntoView({ block: "end", behavior: "auto" }); return; }
       const v = convoScroll.current as { scrollToEnd?(o: { animated: boolean }): void; getScrollableNode?(): { scrollTop: number; scrollHeight: number } | null } | null;
       const node = v?.getScrollableNode?.();
       if (node) node.scrollTop = node.scrollHeight; else v?.scrollToEnd?.({ animated: false });

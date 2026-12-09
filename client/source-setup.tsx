@@ -65,11 +65,13 @@ export function SetupProvider({ theme, send, children }: SetupCtx & { children: 
 }
 
 const mono = "ui-monospace, Menlo, monospace";
+/** Every setup card's frame: the panel scrolls the newest one into view (web). */
+export const SETUP_CARD_ID = "follow-up-setup-card";
 const clock = (iso: string) => { try { return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); } catch { return ""; } };
 
 function Frame({ c, compact, icon, title, tone, children }: { c: Colors; compact: boolean; icon: string; title: string; tone?: string; children?: ReactNode }) {
   const t = text(c, compact);
-  return <View style={{ borderWidth: 1, borderColor: tone ?? c.border, borderRadius: 10, backgroundColor: c.surface1, padding: compact ? 14 : 12, gap: 10 }}>
+  return <View testID={SETUP_CARD_ID} style={{ borderWidth: 1, borderColor: tone ?? c.border, borderRadius: 10, backgroundColor: c.surface1, padding: compact ? 14 : 12, gap: 10 }}>
     <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
       <View style={{ width: 24, height: 24, borderRadius: 6, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}><Icon name={icon} size={13} color={c.foreground} /></View>
       <Text accessibilityRole="header" style={[t.label, { flex: 1 }]}>{title}</Text>
