@@ -47,7 +47,7 @@ export function prRowMenu({ row, workspace, dispatch }: PrMenuInput): RowMenuIte
   const autoOff = p.autoMerge && forgeActs(p.repo, "auto_merge_off");
   const autoOn = !p.autoMerge && !p.draft && p.canMerge && forgeActs(p.repo, "auto_merge") && (s === "ready" || s === "noreviewers");
   if (autoOff) items.push({ key: "auto", action: "pr_auto_merge", label: "Turn off auto-merge", icon: "CircleOff", arg: "auto_merge_off" });
-  else if (autoOn) items.push({ key: "auto", action: "pr_auto_merge", label: "Auto-merge", icon: "GitMerge", arg: "auto_merge", hint: `${site} merges it once checks and reviews pass` });
+  else if (autoOn) items.push({ key: "auto", action: "pr_auto_merge", label: "Auto-merge", icon: "GitMerge", arg: "auto_merge", hint: "Once checks and reviews pass" });
   if (s === "waiting" && !p.draft && forgeActs(p.repo, "draft")) items.push({ key: "draft", action: "pr_draft", label: "Mark as draft", icon: "FilePen" });
   return items;
 }

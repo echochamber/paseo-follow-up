@@ -12223,7 +12223,9 @@ async function prsMenuShots({ shoot, call }) {
     await shoot(`prs-menu-phone-${theme}`, PHONE, theme, async page => {
       await open(page, PHONE);
       const key = await pick(page);
-      const box = await page.locator(`[data-pr-key="${key}"]`).first().boundingBox();
+      const target = page.locator(`[data-pr-key="${key}"]`).first();
+      await target.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+      const box = await target.boundingBox();
       await page.mouse.move(box.x + 120, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up();
       await page.waitForTimeout(700);
       const text = await menuText(page);
