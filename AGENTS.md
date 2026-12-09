@@ -2952,7 +2952,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      and on again restores them. Every gate asks the switch through the registry (`gate("<feature>:<what>")` on the
      worker, `useFeatureOn` on a screen), live without a reload. Settings (the first card of the feature's section, the
      rest muted under it), the usage page and the agent action `set_feature` (planned and confirmed) write through one
-     RPC, `follow.set-feature`. 2026-12-05, the developer: "make it easier to turn off and on completely big features in
+     RPC, `follow.set-feature`. `follow.features`'s contract takes its ids and categories from the registry
+     (`FEATURE_IDS`, `FEATURE_CATEGORIES`), never a list of its own: a hand-written category enum missed Pull requests'
+     "following", and the screens' read failed its own schema on every call (2026-12-09,
+     `tests/features-contract.test.ts`). 2026-12-05, the developer: "make it easier to turn off and on completely big features in
      follow-up, like dispatch and compass - I imagine a single toggle at their sections in the settings turning them on
      and off completely" ([docs/settings.md](docs/settings.md#feature-switches)).
    2026-12-03: a user asked how to switch Summaries off, and neither the Summary nor the chat's brief card had a switch. Guarded by `tests/off-means-fully-off.test.ts` (the registry covers every gate, off stops work and surfaces, on restores), `tests/about.test.ts` and `tests/brief-timeline.test.ts`.
