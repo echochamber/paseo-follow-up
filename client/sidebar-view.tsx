@@ -20,7 +20,7 @@ import { useArranged, useHomeCounts, useHomeModel, type HomeSources } from "./ho
 import { useRowMenu } from "./row-actions";
 import { RenameHost } from "./rename";
 import { resortHome, type Workstream } from "../shared/home";
-import { listOverseerRow, overseerRowTarget } from "../shared/overseer";
+import { listOverseerRow } from "../shared/overseer";
 import type { SearchKey } from "./search-key";
 
 /**
@@ -60,12 +60,12 @@ if (Platform.OS === "web") (globalThis as { document?: { addEventListener(t: str
 const modifiedPick = () => lastPress.modified && Date.now() - lastPress.at < 1_000;
 
 /**
- * `openOverseerHome`: Follow-up Home with the Overseer selected, where Start and Restart live. `openView`: a workspace's
+ * `openOverseer`: the Overseer panel on Follow-up's screen, full width. `openView`: a workspace's
  * view tab. `dockSide`: the workspace view in the side panel, beside a chat (invariant 135).
  */
 const noSubscribe = () => () => undefined;
 const noLabel = () => null;
-export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => void, openView: (workspaceId: string) => void, dockSide: (workspaceId: string) => void, searchKey?: SearchKey) {
+export function inboxSidebarView(sources: HomeSources, openOverseer: () => void, openView: (workspaceId: string) => void, dockSide: (workspaceId: string) => void, searchKey?: SearchKey) {
   return function NeedsYouSidebar(view: SidebarViewProps) {
     const refs = sdk as unknown as RefSdk;
     useSidebarViewMounted();
@@ -112,10 +112,9 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
     }, [full, activeAgent, activeWorkspace, overseer, overseerAgent]);
     const onSelect = useCallback((key: string) => {
       if (key === OVERSEER_KEY) {
-        // A live Overseer opens its chat like any row; Start, a failed restart and today's unread message need Home's
-        // Overseer pane (it hosts the message until the Overseer panel lands).
-        const ref = overseerAgent ? agentRef.get(overseerAgent) : undefined;
-        if (overseer && !overseer.dot && overseerRowTarget(overseer.state) === "chat" && ref) view.navigation.openAgent(ref); else openOverseerHome();
+        // The Overseer panel, full width on Follow-up's screen (invariant 338): today's message, What's moving and the
+        // conversation. Open full in its header opens the native chat.
+        openOverseer();
         return;
       }
       const s = full.byKey.get(key);

@@ -30,7 +30,7 @@ export const FEATURES = [
       { id: "dispatch:open", kind: "surface", where: "client/new.tsx", what: "openNew, the one path into the dialog" },
       { id: "dispatch:start", kind: "surface", where: "client/brief-since.tsx", what: "Start… and the actions on suggestions, Nobody's-on-it rows, the queue and the Since lines" },
       { id: "dispatch:toast", kind: "surface", where: "client/dispatch-toast.ts", what: "the toast that follows a dispatch while it starts, and its reads" },
-      { id: "dispatch:today", kind: "surface", where: "client/daily-brief.tsx", what: "an issue's line in Needs you today opening Dispatch" },
+      { id: "dispatch:today", kind: "surface", where: "client/daily-message.tsx", what: "an action item's Open a workspace and a main task's issue opening Dispatch" },
     ],
   },
   {
@@ -44,7 +44,7 @@ export const FEATURES = [
       { id: "compass:show", kind: "data", where: "index.server.ts", guards: ["compass.suggestions(", "compass.since(", "compass?.lines()", "compass.forRanker()", "compass?.digest()", "linearQueue?.needs().catch(", "priorityStore.read(); return"], what: "notes, suggestions, Nobody's-on-it rows, reason lines (a saved priority's Compass reason too), the Since block and the Overseer's Compass block" },
       { id: "compass:note", kind: "background", where: "index.server.ts", guards: ["compass!.note(", "compass!.why("], what: "pinning, telling and explaining notes (compass_note, why_suggested)" },
       { id: "compass:panel", kind: "surface", where: "client/why-it-matters.tsx", what: "the panel's Why it matters" },
-      { id: "compass:since", kind: "surface", where: "client/home.tsx", what: "the brief pane's Since block (the queue's changes and what Compass heard)" },
+      { id: "compass:since", kind: "surface", where: "client/overseer-panel.tsx", what: "the Overseer panel's read of the queue (moving its since) and the message's link to the queue screen" },
       { id: "compass:summary", kind: "surface", where: "client/settings.tsx", what: "Settings → Compass's line under the tab" },
     ],
   },

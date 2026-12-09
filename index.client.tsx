@@ -37,7 +37,6 @@ import { contributeInboxCommands, markSidebarViewOffered } from "./client/inbox"
 import { setAppLocaleSource } from "./client/i18n";
 import type { BriefDeps } from "./client/brief";
 import { inboxSidebarView, sidebarViewHost } from "./client/sidebar-view";
-import { OVERSEER_KEY } from "./client/home-list";
 import { contributeBrief } from "./client/brief";
 import { contributeDayCard } from "./client/daily-message";
 import { clientDropRpc, clientTimeZoneRpc, setOnboardingRpc } from "./shared/contracts";
@@ -169,6 +168,8 @@ export default function contribute(host: PluginClientContext) {
     noteDone: (agentId, cancel) => inbox.noteDone(agentId, cancel), endDone: agentId => inbox.endDone(agentId),
     holdAnswered: agentId => inbox.holdAnswered(agentId),
   };
+  // The Overseer panel alone, full width (client/overseer-panel.tsx): the sidebar's Overseer row and the day card.
+  const openOverseer = () => client.openScreen({ screenId: OVERVIEW, params: { view: "overseer", n: String(Date.now()) } });
   const openItem = (key: string, extra: { question?: string } = {}) => client.openScreen({ screenId: OVERVIEW, params: { item: key, ...(extra.question ? { question: extra.question } : {}) } });
   const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openQueue, openCatchUp, openStats, openHome: openOverview, openGroup, openItem, briefDeps, searchKey, newKey };
   const Overview = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact}><FollowHome {...props} deps={homeDeps} />{reportHost(props)}</KeyboardRoom>;
@@ -236,8 +237,8 @@ export default function contribute(host: PluginClientContext) {
     contributeRowBadges(host, store),
     contributeInboxCommands(client, inbox, openNext),
     contributeBrief(client, briefDeps),
-    // Today's message's card in the Overseer's chat: a tap opens it on Home (which marks it read).
-    contributeDayCard(client, { openOverseer: () => client.openScreen({ screenId: OVERVIEW, params: { item: OVERSEER_KEY, at: String(Date.now()) } }) }),
+    // Today's message's card in the Overseer's chat: a tap opens the Overseer panel (which marks it read).
+    contributeDayCard(client, { openOverseer }),
   ];
   // ⌘K "Follow-up: Ask the Overseer": opens Home on the Overseer with its reply box focused (1.4.0-beta.0). Listed
   // only while the Overseer is on, so it never leads to a dead end.
@@ -276,7 +277,7 @@ export default function contribute(host: PluginClientContext) {
   // Phase 2: only on hosts with the sidebar-view API (Paseo main after 2026-11-07).
   const views = sidebarViewHost(host);
   // Setup offers "Use Follow-up as your sidebar" only once the view is registered (invariant 289).
-  if (views) { markSidebarViewOffered(); removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: inboxSidebarView(sources, () => client.openScreen({ screenId: OVERVIEW, params: { item: OVERSEER_KEY, at: String(Date.now()) } }), openPanel, dockSide, searchKey) })); }
+  if (views) { markSidebarViewOffered(); removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: inboxSidebarView(sources, openOverseer, openPanel, dockSide, searchKey) })); }
 
   const offPageHide = onPageHide(() => keepLastKnown());
 

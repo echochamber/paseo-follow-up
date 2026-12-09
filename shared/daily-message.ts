@@ -21,7 +21,12 @@ export type MainTask = { id: string; title: string; why: string; open: MessageOp
  * Something someone asked of the developer, or an issue nobody's on: what Open a workspace starts from. `source` is
  * what Dispatch takes (an issue key or a link, or the ask's words when there is neither).
  */
-export type ActionItem = { id: string; kind: "chat" | "issue"; title: string; who: string; quote: string | null; url: string | null; source: string;
+export type ActionItem = { id: string; kind: "chat" | "issue"; title: string;
+  /**
+   * The meta line: where it came from and why it is an action item, from the rule that picked it (`actionWhy`):
+   * "Slack · Dana asked you in DM", "Linear · raised to Urgent · assigned to you, no workspace on it".
+   */
+  who: string; quote: string | null; url: string | null; source: string;
   /** The workspace already on it: the item shows it instead of Open a workspace. */
   workspace: { key: string; title: string } | null };
 export type DailyMessage = {
@@ -134,12 +139,41 @@ export function dispatchFor(a: Pick<ActionItem, "kind" | "source" | "title">): {
   return a.kind === "chat" ? { source: a.source, title: a.title.slice(0, 200) } : { source: a.source };
 }
 
-/** Issues nobody's on, as action items (no model: the queue already says why). */
-export function issueActions(nobody: readonly NobodyNeed[]): ActionItem[] {
-  return nobody.map(n => ({ id: `issue:${n.key}`, kind: "issue" as const, title: `${n.key} ${n.title}`, who: n.raisedTo === 1 ? "Linear · raised to Urgent" : n.raisedTo === 2 ? "Linear · raised to High" : "Linear · new, nobody's on it", quote: null, url: n.url, source: n.key, workspace: null }));
+const PRIORITY: Record<number, string> = { 1: "Urgent", 2: "High" };
+/**
+ * Why an issue nobody's on is an action item, from the rule that put it there (`nobodyNeeds`): the queue's raise (an
+ * issue assigned to the developer, raised to Urgent or High, with no workspace on it) or a Compass ask that routing
+ * made urgent (who said what, and its date). A raise of an issue a workspace already has is no item, only its Since line.
+ */
+export function issueWhy(n: Pick<NobodyNeed, "raisedTo" | "reasons">): string {
+  const first = n.reasons[0];
+  if (first?.from === "compass") return `Compass · ${first.line} · no workspace on it`;
+  const to = n.raisedTo ? PRIORITY[n.raisedTo] : null;
+  return to ? `Linear · raised to ${to} · assigned to you, no workspace on it` : "No workspace on it";
 }
 
-const PRIORITY: Record<number, string> = { 1: "Urgent", 2: "High" };
+/** Why a chat ask is an action item: someone asked the developer, and where ("Slack · Dana asked you in DM"). */
+export function askWhy(who: string | null, where: string, label: string | null = null): string {
+  const asked = `${who ? `${who} asked you` : "Asked of you"}${where ? ` in ${where}` : ""}`;
+  return label ? `${label} · ${asked}` : asked;
+}
+
+/**
+ * Whether an ask's quote says more than its title: a quote whose every word is already in the title ("take the retry
+ * bug" under "Take the retry bug before Thursday") is hidden, so the item says it once.
+ */
+export function quoteSaysMore(title: string, quote: string | null): boolean {
+  if (!quote) return false;
+  const words = (s: string) => s.toLowerCase().replace(/[’']/g, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const said = new Set(words(title));
+  return words(quote).some(w => !said.has(w));
+}
+
+/** Issues nobody's on, as action items (no model: the rule that picked each says why). */
+export function issueActions(nobody: readonly NobodyNeed[]): ActionItem[] {
+  return nobody.map(n => ({ id: `issue:${n.key}`, kind: "issue" as const, title: `${n.key} ${n.title}`, who: issueWhy(n), quote: null, url: n.url, source: n.key, workspace: null }));
+}
+
 /** What's in it, in a few words: the two loudest things, never a concept name. */
 export function messageHeadline(input: Pick<MessageInput, "linear" | "merged" | "reviews" | "cleared" | "nobody" | "chatLabel"> & { chatAsks: number }): string {
   const parts: string[] = [];
@@ -160,7 +194,8 @@ export function messageHeadline(input: Pick<MessageInput, "linear" | "merged" | 
 export function buildDailyMessage(input: MessageInput): DailyMessage {
   const z = zoned(input.now, input.timeZone);
   const date = dateWords(input.now, input.timeZone);
-  const chat = input.asks?.filter(a => a.kind === "chat") ?? [];
+  // A chat ask's meta line names the chat it came from ("Slack · Dana asked you in DM").
+  const chat = (input.asks?.filter(a => a.kind === "chat") ?? []).map(a => input.chatLabel && !a.who.startsWith(`${input.chatLabel} · `) ? { ...a, who: `${input.chatLabel} · ${a.who}` } : a);
   const actions = input.asks === null ? null : [...chat, ...issueActions(input.nobody)].slice(0, ACTIONS_MAX);
   const headline = messageHeadline({ ...input, chatAsks: chat.length });
   // An issue that is an action item isn't a main task too, and a main task's workspace isn't an action item's.
@@ -212,7 +247,7 @@ export function validAsks(candidates: readonly AskCandidate[], reply: AskReply):
     const title = squash(a.title).slice(0, TITLE_MAX);
     if (!c || used.has(c.id) || !title || !quote || !squash(c.text).includes(quote)) continue;
     used.add(c.id);
-    out.push({ id: `chat:${c.id}`, kind: "chat", title, who: [c.who, c.where].filter(Boolean).join(" · "), quote, url: c.url, source: c.url ?? quote, workspace: null });
+    out.push({ id: `chat:${c.id}`, kind: "chat", title, who: askWhy(c.who, c.where), quote, url: c.url, source: c.url ?? quote, workspace: null });
   }
   const order = new Map(candidates.map((c, i) => [`chat:${c.id}`, i]));
   return out.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));

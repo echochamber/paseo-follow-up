@@ -2,20 +2,21 @@
 // draws (Home's Overseer pane now, the Overseer panel in PR 3), and the chat card the worker appends to the Overseer's
 // chat once a day. The model is shared/daily-message.ts (invariant 323, the-day-is-one-message): this draws the file
 // the worker wrote, the same one `daily_message` returns.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { View } from "react-native";
 import { useRpc, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { dailyMessageRpc, dailyMessageSeenRpc, dispatchActionsRpc, dispatchRecordsRpc, dispatchRpc, dispatchUndoRpc, regenerateDayRpc } from "../shared/contracts";
-import { DAY_CARD_KIND, DAY_CARD_VERSION, dayCardSchema, dispatchFor, type ActionItem, type DailyMessage, type DayCard, type MessageLine, type MessageOpen } from "../shared/daily-message";
+import { clock, type DayLine } from "../shared/daily-brief";
+import { DAY_CARD_KIND, DAY_CARD_VERSION, dayCardSchema, dispatchFor, quoteSaysMore, type ActionItem, type DailyMessage, type DayCard, type MessageLine, type MessageOpen } from "../shared/daily-message";
 import type { DispatchRecord } from "../shared/dispatch";
 import { errorText } from "../shared/errors";
 import { Button, IconButton, text, type Theme } from "./kit";
 import { Pressable, Text } from "./text";
 import { withAlpha } from "./theme";
+import { appLookedAt, onLookedAtChange } from "./visibility";
 import { RichText } from "./rich-text";
 import { CatchUpButton } from "./catch-up";
-import { DayLineView } from "./daily-brief";
 import { openNew } from "./new";
 import { followDispatch } from "./dispatch-toast";
 import { openLinkQuietly } from "./open-link";
@@ -64,7 +65,7 @@ const clockOf = (iso: string, timeZone?: string) => new Date(iso).toLocaleTimeSt
  */
 export const sectionHead = (c: Theme["colors"]) => text(c, false).section;
 
-function Section({ theme, compact, title, count, open: initial = true, children }: { theme: Theme; compact: boolean; title: string; count?: number; open?: boolean; children: ReactNode }) {
+export function Section({ theme, compact, title, count, open: initial = true, children }: { theme: Theme; compact: boolean; title: string; count?: number; open?: boolean; children: ReactNode }) {
   const c = theme.colors;
   const [open, setOpen] = useState(initial);
   return <View style={{ gap: 4 }}>
@@ -78,7 +79,7 @@ function Section({ theme, compact, title, count, open: initial = true, children 
   </View>;
 }
 
-function LineRow({ theme, compact, icon, iconColor, title, meta, onPress, lead }: { theme: Theme; compact: boolean; icon?: string; iconColor?: string; title: string; meta: string | null; onPress?: () => void; lead?: ReactNode }) {
+export function LineRow({ theme, compact, icon, iconColor, title, meta, onPress, lead }: { theme: Theme; compact: boolean; icon?: string; iconColor?: string; title: string; meta: string | null; onPress?: () => void; lead?: ReactNode }) {
   const c = theme.colors; const t = text(c, compact);
   return <Pressable accessibilityRole={onPress ? "button" : undefined} onPress={onPress} disabled={!onPress}
     style={(s: Hover) => ({ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: compact ? 8 : 5, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: 6, minHeight: compact ? 44 : undefined,
@@ -92,7 +93,11 @@ function LineRow({ theme, compact, icon, iconColor, title, meta, onPress, lead }
   </Pressable>;
 }
 
-/** Open a workspace (Dispatch's first action, the same toast and Undo as the rest of Follow-up) and ⋯ (the Dispatch dialog). */
+/**
+ * Open a workspace (Dispatch's first action, the same toast and Undo as the rest of Follow-up) and ⋯ (the Dispatch
+ * dialog): quiet text buttons, always shown (a phone has no hover), beside the meta line where they fit and wrapping
+ * under it where they don't. Catch up stays the message's one filled button.
+ */
 function ActionRow({ theme, compact, a, first, navigation, onRow }: { theme: Theme; compact: boolean; a: ActionItem; first: boolean; navigation: Nav; onRow: (key: string) => void }) {
   const c = theme.colors; const t = text(c, compact);
   const send = useRpc(dispatchRpc), readActions = useRpc(dispatchActionsRpc), readRecords = useRpc(dispatchRecordsRpc), undo = useRpc(dispatchUndoRpc);
@@ -117,25 +122,28 @@ function ActionRow({ theme, compact, a, first, navigation, onRow }: { theme: The
     finally { setBusy(false); }
   };
   const buttons = a.workspace
-    ? <Button theme={theme} compact={compact} grow={compact} icon="SquareArrowOutUpRight" title={a.workspace.title} accessibilityLabel={`Open ${a.workspace.title}`} onPress={() => onRow(a.workspace!.key)} />
+    ? <Button theme={theme} compact={compact} kind="ghost" icon="SquareArrowOutUpRight" title={a.workspace.title} accessibilityLabel={`Open ${a.workspace.title}`} onPress={() => onRow(a.workspace!.key)} />
     : dispatchOn ? <>
-        <Button theme={theme} compact={compact} grow={compact} icon="Plus" title={busy ? "Opening…" : "Open a workspace"} loading={busy} accessibilityLabel={`Open a workspace for ${a.title}`} onPress={() => void start()} />
+        <Button theme={theme} compact={compact} kind="ghost" icon="Plus" title={busy ? "Opening…" : "Open a workspace"} loading={busy} accessibilityLabel={`Open a workspace for ${a.title}`} onPress={() => void start()} />
         <IconButton theme={theme} compact={compact} icon="Ellipsis" label={`More ways to start ${a.title}`} onPress={() => openNew({ source: a.source })} />
       </> : null;
-  return <View style={{ gap: 6, paddingVertical: compact ? 12 : 10, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
-    <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
-      <View style={{ width: 16, alignItems: "center", paddingTop: 2 }}><Icon name={a.kind === "chat" ? "MessageSquare" : "CircleDot"} size={14} color={c.foregroundMuted} /></View>
-      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-        <Text style={t.label}>{a.title}</Text>
-        <Text style={t.meta}>{a.who}</Text>
-        {!!a.quote && <Pressable accessibilityRole={a.url ? "link" : undefined} disabled={!a.url} onPress={() => a.url && openLinkQuietly(a.url)}
-          style={{ borderLeftWidth: 2, borderLeftColor: withAlpha(c.foregroundMuted, 0.35), paddingLeft: 8, marginTop: 4 }}>
-          <Text style={[t.meta, { color: c.foreground }]}>{`“${a.quote}”`}</Text>
-        </Pressable>}
+  const quote = quoteSaysMore(a.title, a.quote) ? a.quote : null;
+  const pad = compact ? 14 : 11; // Button's paddingHorizontal (client/kit.tsx)
+  return <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: compact ? 10 : 8, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
+    <View style={{ width: 16, alignItems: "center", paddingTop: 2 }}><Icon name={a.kind === "chat" ? "MessageSquare" : "CircleDot"} size={14} color={c.foregroundMuted} /></View>
+    <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+      <Text style={t.label}>{a.title}</Text>
+      {/* The meta line and the buttons share a row; the buttons wrap under it when the words leave no room. */}
+      {/* The button's own padding is pulled back, so wrapped under the line its icon starts where the words do. */}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 + pad }}>
+        <Text style={[t.meta, { flexShrink: 1 }]}>{a.who}</Text>
+        {buttons && <View style={{ flexDirection: "row", alignItems: "center", marginLeft: -pad }}>{buttons}</View>}
       </View>
-      {!compact && buttons && <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>{buttons}</View>}
+      {!!quote && <Pressable accessibilityRole={a.url ? "link" : undefined} disabled={!a.url} onPress={() => a.url && openLinkQuietly(a.url)}
+        style={{ borderLeftWidth: 2, borderLeftColor: withAlpha(c.foregroundMuted, 0.35), paddingLeft: 8, marginTop: 4 }}>
+        <Text style={[t.meta, { color: c.foreground }]}>{`“${quote}”`}</Text>
+      </Pressable>}
     </View>
-    {compact && buttons && <View style={{ flexDirection: "row", gap: 8, paddingLeft: 26 }}>{buttons}</View>}
   </View>;
 }
 
@@ -152,10 +160,13 @@ export function readWords(m: Pick<DailyMessage, "readAt" | "sources">, timeZone:
  * Today's message: date and what's in it, Catch up on what Needs you lists, then what to do first and what happened:
  * Action items, Your main tasks, Since yesterday, the day; and its footer (Regenerate · when it was updated and from what). Zero sources: the card that says what connecting adds.
  */
-export function DailyMessageView({ theme, compact, view, regenerate, navigation, onRow, onSetup, catchUp }: {
-  theme: Theme; compact: boolean; view: DayView; regenerate: () => void; navigation: Nav; onRow: (key: string) => void; onSetup?: () => void;
+export function DailyMessageView({ theme, compact, view, regenerate, navigation, onRow, onSetup, catchUp, openQueue }: {
+  theme: Theme; compact: boolean;
+  view: DayView; regenerate: () => void; navigation: Nav; onRow: (key: string) => void; onSetup?: () => void;
   /** "Catch up on N that need you": the workspaces Needs you lists, which Your main tasks leaves out. */
   catchUp?: { count: number; onPress: () => void } | null;
+  /** The queue screen (`?view=queue`): a link in the footer beside Regenerate, when the round read Linear. */
+  openQueue?: () => void;
 }) {
   const c = theme.colors; const t = text(c, compact);
   const dispatchOn = useFeatureOn("dispatch");
@@ -196,6 +207,7 @@ export function DailyMessageView({ theme, compact, view, regenerate, navigation,
         </View>
       : <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", paddingTop: 8, borderTopWidth: 1, borderTopColor: c.border }}>
           <Button theme={theme} compact={compact} icon="RefreshCw" title={view.running ? "Reading…" : "Regenerate"} loading={view.running} onPress={regenerate} />
+          {openQueue && m.sources.includes("Linear") && <Button theme={theme} compact={compact} kind="ghost" icon="ListOrdered" title="Your Linear queue" accessibilityHint="Every issue by priority" onPress={openQueue} />}
           <Text style={[t.meta, { flex: 1, minWidth: 160 }]}>{readWords(m, view.timeZone)}</Text>
           {onSetup && <Button theme={theme} compact={compact} kind="ghost" icon="Plug" title="Connect more" onPress={onSetup} />}
         </View>}
@@ -222,10 +234,51 @@ export function DayCardView({ card, theme, compact, onOpen }: { card: DayCard; t
 }
 
 
-/** Marks today's message read once, when a host shows it with its dot on. */
-export function useSeenOnShow(dot: boolean, seen: () => void) {
+// The day on one line (moved here from the brief pane, which the Overseer panel replaced).
+const pct = (m: number, d: DayLine) => `${((m - d.from) / (d.to - d.from)) * 100}%` as `${number}%`;
+
+/**
+ * Today on one line (DESIGN.md: colour carries meaning, so no status colour here): the track, meetings as solid marks,
+ * the longest open stretch still ahead as a quiet fill, now as a thin rule in ink.
+ */
+export function DayLineView({ day, theme, compact }: { day: DayLine; theme: Theme; compact: boolean }) {
+  const c = theme.colors; const t = text(c, compact);
+  const ticks = [day.from, ...[12 * 60, 16 * 60].filter(m => m > day.from && m < day.to), day.to];
+  const label = day.meetings.length
+    ? `Today's meetings: ${day.meetings.map(m => `${m.title} at ${m.time}`).join(", ")}.${day.now !== null ? ` Now ${clock(day.now)}.` : ""}${day.longest ? ` Longest open stretch ahead: ${clock(day.longest.from)} to ${clock(day.longest.to)}.` : ""}`
+    : "No meetings today.";
+  const span = (from: number, to: number) => ({ left: pct(from, day), width: pct(to - from + day.from, day) });
+  return <View accessible accessibilityLabel={label} style={{ height: 36 }}>
+    <View style={{ position: "absolute", left: 0, right: 0, top: 11, height: 2, borderRadius: 1, backgroundColor: c.border }} />
+    {day.longest && <View style={{ position: "absolute", ...span(day.longest.from, day.longest.to), top: 7, height: 10, borderRadius: 5, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border }} />}
+    {day.meetings.map((m, i) => <View key={`m${i}`} style={{ position: "absolute", ...span(m.from, m.from + Math.max(m.to - m.from, 12)), top: 5, height: 14, borderRadius: 3, backgroundColor: c.foregroundMuted }} />)}
+    {day.now !== null && <View style={{ position: "absolute", left: pct(day.now, day), top: 1, width: 2, height: 22, marginLeft: -1, borderRadius: 1, backgroundColor: c.foreground }} />}
+    {ticks.map((m, i) => <Text key={`t${m}`} importantForAccessibility="no" style={[t.small, { position: "absolute", top: 22, ...(i === 0 ? { left: 0 } : i === ticks.length - 1 ? { right: 0 } : { left: pct(m, day), marginLeft: -12, width: 24, textAlign: "center" as const }) }]}>{clock(m).slice(0, 2)}</Text>)}
+  </View>;
+}
+
+/** How long the message must be on screen, in a window the developer is looking at, before it counts as read. */
+export const SEEN_DWELL_MS = 1500;
+
+/**
+ * Marks today's message read once, when the developer has seen it with its dot on (the-dot-means-unseen). Opened on
+ * purpose (`opened`: the Overseer row, the day's chat card, the phone's screen) it is read at once. Shown on its own
+ * (Home's detail pane with nothing selected) it counts only once it has been on screen (`onScreen`) in a window being
+ * looked at (`appLookedAt`: visible and focused; on a phone the app active) for `SEEN_DWELL_MS`. 2026-12-09, PR 4's
+ * renders: Home's default pane marked the message read as soon as Home drew, even in a background window at 09:00,
+ * so a desktop never showed the dot.
+ */
+export function useSeenOnShow(dot: boolean, seen: () => void, opened = true, onScreen = true) {
+  const looked = useSyncExternalStore(onLookedAtChange, appLookedAt, appLookedAt);
   const done = useRef(false);
-  useEffect(() => { if (dot && !done.current) { done.current = true; seen(); } if (!dot) done.current = false; }, [dot, seen]);
+  useEffect(() => {
+    if (!dot) { done.current = false; return; }
+    if (done.current) return;
+    if (opened) { done.current = true; seen(); return; }
+    if (!looked || !onScreen) return;
+    const t = setTimeout(() => { if (appLookedAt()) { done.current = true; seen(); } }, SEEN_DWELL_MS);
+    return () => clearTimeout(t);
+  }, [dot, opened, looked, onScreen, seen]);
 }
 
 export function contributeDayCard(client: PluginClientContext, deps: { openOverseer: () => void }) {
