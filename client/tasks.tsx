@@ -19,6 +19,7 @@ import { runAction } from "./toasts";
 import { DeliveryGlyph } from "./messages";
 import { Field } from "./field";
 import { DialogFrame } from "./dialog-frame";
+import { numberOfKey } from "../shared/forge";
 
 // The agent's tasks, as the developer sees them (invariant tasks-are-the-agent-s, shared/task-view.ts): one collapsed
 // line by default, a row per open task saying what moves it, stale and due first, finished tasks in Activity.
@@ -164,7 +165,7 @@ function TaskRow({ row, w, theme, compact, open, onPress, openAgent, onSchedule,
   const reading = useDetailPending() && !evidence;
   // A row opens in place (no sheet for a two-line fact): the agent's whole note, its agent, and the developer's override.
   const detail = open && !inNeeds;
-  const prs = o.afterPrs.map(p => `#${p.split("#")[1]}`).join(", ");
+  const prs = o.afterPrs.map(p => `#${numberOfKey(p)}`).join(", ");
   return <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: detail ? c.surface1 : "transparent" }}>
     <Pressable accessibilityRole="button" aria-expanded={inNeeds ? undefined : open} accessibilityState={inNeeds ? undefined : { expanded: open }}
       accessibilityLabel={`Task: ${o.title}. ${row.meta}. ${inNeeds ? "Open it in Needs you" : open ? "Hide details" : "Show details"}`} onPress={onPress}

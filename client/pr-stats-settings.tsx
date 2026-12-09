@@ -11,10 +11,10 @@ import { Button, errorText, SubmitScope, text, type Theme } from "./kit";
 import { Pressable } from "./text";
 import { Field } from "./field";
 import { DialogFrame } from "./dialog-frame";
+import { GITHUB_REPO, isGithubRepo } from "../shared/forge";
 
 export const prStatsSettingsKey = ["follow-up", "pr-stats-settings"];
 type Row = StatsSettingsView["repos"][number];
-const REPO = /^[\w.-]+\/[\w.-]+$/;
 export const PR_STATS_INFO = "PR statistics show who opens PRs and whose PRs wait longest for a first review, from each repository's own GitHub data. Turn them on per repository. They read GitHub slowly in the background, stop whenever GitHub's limit drops under 40% so your agents and PR checks come first, and stay on this machine.";
 
 /**
@@ -42,7 +42,7 @@ export function PrStatsSettings({ theme, compact, onPage = false }: { theme: The
   const data = query.data;
   const withStats = data?.repos.filter(r => r.state !== "off") ?? [];
   const alreadyOn = data?.repos.find(r => r.repo === adding.trim() && r.state !== "off") ?? null;
-  const addValid = REPO.test(adding.trim()) && !alreadyOn;
+  const addValid = isGithubRepo(adding.trim()) && !alreadyOn;
   return <SettingsSection title="PR statistics" info={PR_STATS_INFO}>
     {query.isPending && <ActivityIndicator accessibilityLabel="Loading PR statistics settings" color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginVertical: 8 }} />}
     {query.error && <SettingsCard><SettingsAction label="Couldn't load PR statistics" hint={errorText(query.error)} actionLabel="Retry" onPress={() => void query.refetch()} /></SettingsCard>}
@@ -70,7 +70,7 @@ export function PrStatsSettings({ theme, compact, onPage = false }: { theme: The
             style={{ flex: compact ? undefined : 1, minWidth: 0, minHeight: compact ? 44 : 32, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, fontSize: compact ? 15 : 13, backgroundColor: c.surface0 }} />
           {!!adding.trim() && <Button theme={theme} compact={compact} grow={compact} icon="Plus" title="Add" disabled={!addValid} onPress={() => setOptIn(adding.trim())} />}
         </SubmitScope>
-        {!!adding.trim() && !alreadyOn && !REPO.test(adding.trim()) && <Text style={[t.meta, { paddingHorizontal: compact ? 16 : 14, paddingBottom: 10, marginTop: -4 }]}>Use owner/repo, like example/app.</Text>}
+        {!!adding.trim() && !alreadyOn && !isGithubRepo(adding.trim()) && <Text style={[t.meta, { paddingHorizontal: compact ? 16 : 14, paddingBottom: 10, marginTop: -4 }]}>Use owner/repo, like example/app.</Text>}
         {alreadyOn && <Text style={[t.meta, { paddingHorizontal: compact ? 16 : 14, paddingBottom: 10, marginTop: -4 }]}>{`${alreadyOn.repo} is already ${alreadyOn.state === "on" ? "on" : "listed above (paused): turn its switch on"}.`}</Text>}
       </SettingsCard>
       {!data.repos.length && <Text style={t.meta}>Repositories show here once Follow-up sees a PR in them or a project with a GitHub remote, or add one above.</Text>}
@@ -164,7 +164,7 @@ function RepoOptions({ row, theme, compact, busy, set }: { row: Row; theme: Them
   const field = { flex: 1, minWidth: 0, minHeight: compact ? 44 : 32, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, fontSize: compact ? 15 : 13, backgroundColor: c.surface0 } as const;
   const slug = teamDraft.trim().replace(/^@/, "");
   const draftTeam: StatsTeam | null = teamKind === "people" ? (logins(teamDraft).length ? { kind: "people", logins: logins(teamDraft) } : null)
-    : teamKind === "github" ? (/^[\w.-]+\/[\w.-]+$/.test(slug) ? { kind: "github", team: slug } : null) : { kind: "everyone" };
+    : teamKind === "github" ? (GITHUB_REPO.test(slug) ? { kind: "github", team: slug } : null) : { kind: "everyone" };
   const teamProblem = teamDraft.trim() && !draftTeam ? (teamKind === "people" ? "Add at least one login." : "Use org/team-slug, like example/backend.") : null;
   const teamChanged = !!draftTeam && JSON.stringify(draftTeam) !== JSON.stringify(s.team);
   const saveTeam = () => { if (draftTeam && teamChanged) set({ team: draftTeam }, draftTeam.kind === "people" ? `team: ${draftTeam.logins.length} people` : draftTeam.kind === "github" ? `team: @${draftTeam.team}` : "team: everyone"); };

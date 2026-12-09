@@ -18,6 +18,7 @@ import { inProgressHolds, sendDecision } from "./send-decision";
 
 export { REPAIR_KINDS, isRepair } from "./send-words";
 import { isRepair, sendItems } from "./send-words";
+import { numberOfKey, shortenKeys } from "./forge";
 
 export type RepairState = "queued" | "sent" | "capped" | "manual" | "person" | "done";
 export type RepairRow = {
@@ -55,9 +56,9 @@ export type MessageStrip = {
  */
 export const WAITS_ON_YOU = "waits for your Send";
 /** A task's title as a row shows it: the agent's instruction up to its first colon, without the PR it names (the chip carries it). */
-export const shortTitle = (t: Pick<Task, "title">) => t.title.split(": ")[0].replace(/ (on|for) [\w.-]+\/[\w.-]+#\d+/, "").replace(/[\w.-]+\/[\w.-]+#(\d+)/g, "#$1");
+export const shortTitle = (t: Pick<Task, "title">) => shortenKeys(t.title.split(": ")[0]);
 const agent = (w: Pick<Workspace, "mainAgentTitle">) => w.mainAgentTitle?.trim() || "the main agent";
-const prOf = (t: Pick<Task, "target">) => `#${t.target.split("#")[1] ?? t.target}`;
+const prOf = (t: Pick<Task, "target">) => `#${numberOfKey(t.target) ?? t.target}`;
 /** The message batches tasks ride in: never recovery, never the Done check (it isn't a task; it stays "Ready to finish"). */
 const message = (b: Batch) => !recoveryBatch(b) && !completionCheck(b);
 export const pendingMessage = (w: Workspace) => w.batches.find(b => b.state === "pending" && message(b));
