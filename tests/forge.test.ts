@@ -62,6 +62,26 @@ test("remotes: GitHub always, another host only when it is a known GitLab", () =
   assert.equal(githubRepoOf("https://gitlab.acme.dev/acme/app.git"), null);
 });
 
+test("a GitLab host with a port keeps it end to end: the URL and the remote give one key", () => {
+  const hosts = new GitlabHosts({ env: { GITLAB_HOST: "https://git.acme.dev:8443/" }, run: async () => false });
+  const key = "git.acme.dev:8443/platform/app";
+  assert.equal(prOfUrl("https://git.acme.dev:8443/platform/app/-/merge_requests/7")?.repo, key);
+  for (const r of ["https://git.acme.dev:8443/platform/app.git", "remote:git.acme.dev:8443/platform/app", "git@git.acme.dev:platform/app.git", "ssh://git@git.acme.dev:2222/platform/app.git"])
+    assert.equal(repoOfRemote(r, h => hosts.is(h), h => hosts.webHost(h)), key, r);
+  assert.equal(prUrl(key, 7), "https://git.acme.dev:8443/platform/app/-/merge_requests/7", "reads and links go to the port");
+  const plain = (h: string) => h === "gitlab.acme.dev";
+  assert.equal(repoOfRemote("https://gitlab.acme.dev:443/platform/tools/app.git", plain), GL, "https's own port is no port, as in a URL");
+  assert.equal(repoOfRemote("http://gitlab.acme.dev:80/platform/tools/app.git", plain), GL);
+  assert.equal(repoOfRemote("ssh://git@gitlab.acme.dev:2222/platform/tools/app.git", plain), GL, "an ssh port is not the web host's");
+});
+
+test("a GitLab host starts with a letter or digit", () => {
+  for (const repo of ["-acme.dev/platform/app", "-.acme.dev/platform/app"]) assert.equal(isRepo(repo), false, repo);
+  assert.equal(repoOfRemote("https://-acme.dev/platform/app.git", () => true), null);
+  assert.equal(prOfUrl("https://-acme.dev/platform/app/-/merge_requests/3"), null);
+  assert.equal(isRepo("9acme.dev/platform/app"), true);
+});
+
 test("gitlab-host-check-is-lazy: nothing asked before start-up, never for github.com, once per host", async () => {
   const asked: string[][] = [];
   let now = 0;
