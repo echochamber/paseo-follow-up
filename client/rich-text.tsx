@@ -354,7 +354,7 @@ const boxSize = (style: StyleProp<TextStyle>) => { const f = textOf(style).fontS
 function TaskBox({ done, colors: c, size }: { done: boolean; colors: Colors | undefined; size: number }) {
   const on = c?.accent ?? NEUTRAL;
   // Line-height-ish top margin so the box sits on the first line of the item's words, not above them.
-  return <View accessibilityRole="checkbox" accessibilityLabel={done ? "Done" : "Not done"} accessibilityState={{ checked: done, disabled: true }} aria-disabled
+  return <View accessibilityRole="checkbox" accessibilityLabel={done ? "Done" : "Not done"} accessibilityState={{ checked: done, disabled: true }} aria-checked={done} aria-disabled
     style={{ width: size, height: size, marginTop: Math.round(size * 0.22), flexShrink: 0, borderRadius: 3, borderWidth: 1.5,
       borderColor: done ? on : withAlpha(c?.foregroundMuted ?? NEUTRAL, 0.7), backgroundColor: done ? on : "transparent", alignItems: "center", justifyContent: "center" }}>
     {done ? <Icon name="Check" size={size - 4} color={c?.surface0 ?? "#ffffff"} /> : null}
@@ -363,8 +363,8 @@ function TaskBox({ done, colors: c, size }: { done: boolean; colors: Colors | un
 
 const alignOf = (a: MdAlign): TextStyle => a === "center" ? { textAlign: "center" } : a === "right" ? { textAlign: "right" } : {};
 const cellText = (cell: MdSpan[]) => cell.map(s => s.text).join("");
-/** Each column's share of the width: its longest cell's length, kept between 8 and 40, so short columns stay narrow and none starves. */
-const columnWeights = (head: MdSpan[][], rows: MdSpan[][][]) => head.map((h, j) => Math.max(8, Math.min(40, ...[h, ...rows.map(r => r[j] ?? [])].map(x => cellText(x).length))));
+/** Each column's share of the width: its longest cell's length up to 40, never under 10 or its head's length plus a little (a head never breaks mid-word), so short columns stay narrow and none starves. */
+export const columnWeights = (head: MdSpan[][], rows: MdSpan[][][]) => head.map((h, j) => Math.max(10, cellText(h).length + 4, Math.min(40, Math.max(...[h, ...rows.map(r => r[j] ?? [])].map(x => cellText(x).length)))));
 
 /**
  * A table that wraps: as a grid when every column gets room (tableFits), each cell's words wrapping inside it, else

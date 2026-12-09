@@ -113,6 +113,12 @@ test("RichText: a table draws its cells (no raw pipes), and stacks label: value 
   assert.ok(!text.includes("|") && !text.includes("---"), `no raw table marks: ${text}`);
   const right = r.root.findAll(n => (n.props.style as unknown) !== undefined && JSON.stringify(n.props.style).includes("\"textAlign\":\"right\""));
   assert.ok(right.length >= 1, "the delimiter row's alignment reaches the cell");
+  const { columnWeights } = await import("../client/rich-text");
+  const t = parseMarkdown("| Endpoint | Before |\n| --- | --- |\n| a long endpoint name that wraps over many words in its cell | 1 s |");
+  const [b] = t as [Extract<MdBlock, { kind: "table" }>];
+  assert.deepEqual(columnWeights(b.head, b.rows), [40, 10], "the longest cell sets a column's share (capped), the short one keeps the floor");
+  const [w] = parseMarkdown("| x | Percentage change |\n| - | - |\n| 1 | 2 |") as [Extract<MdBlock, { kind: "table" }>];
+  assert.deepEqual(columnWeights(w.head, w.rows), [10, 21], "a head's words fit its column");
   const table = r.root.findAll(n => typeof n.props.onLayout === "function" && n.props.accessibilityLabel === "Table, 3 columns, 1 row")[0];
   assert.ok(table, "the table box measures itself");
   await act(async () => { (table!.props.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { width: 200, height: 10 } } }); });
