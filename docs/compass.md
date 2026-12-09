@@ -17,7 +17,7 @@ place for everything AI priority reads (invariant 108, `one-place-for-priority-i
 - **What sets your priorities:** one list. First the Compass sources (the people and places the developer picked),
   then the built-in inputs, each with its role (`inputLabel`, `inputRole` in `shared/brief-sources.ts`): your Linear
   queue and review requests (Sets your priorities), your DMs and mentions, your calendar and your mail (Background),
-  your docs (Compass's doc places: the docs server is read only for the pages a source names). Every row, a source's
+  your docs (doc places: the docs server is read only for the pages a source names). Every row, a source's
   or a built-in input's, has one style: its name, one line with its role and what it reads, a warning when its last
   read failed, a chevron for the rest (a source's plan, reading notes, live notes and Edit source; an input's own
   setting: the queue's states, the chat window, the calendar's days) and its switch. Add a source and Read now sit
@@ -27,7 +27,7 @@ place for everything AI priority reads (invariant 108, `one-place-for-priority-i
   its row ("Shared this week's plan, Week of Nov 23 · Sun 18:05", with Open).
 - **How to read your Compass** and the glossary.
 - **When:** the morning read's time, changes since, the zone and the workdays (`set_brief_settings`).
-- **Connections:** what mcpproxy and GitHub let Follow-up read ("6 inputs read · Review requests needs attention above":
+- **Connections:** what your MCP servers (mcpproxy's, or Claude Code's and claude.ai's connectors) and GitHub let Follow-up read ("6 inputs read · Review requests needs attention above":
   a row's failure is said once, on its row), the servers it can't read, and Check sources again.
 
 `compass` returns all of it (`plan`, `inputs`, `brief` beside the sources), and `set_compass` changes all of it
@@ -179,7 +179,7 @@ after the note ends.
 
 ## On screen
 
-- **Home's reason line**: a Compass reason carries the compass glyph and ends "· Compass". A workspace the ranker gave
+- **Home's reason line**: a note's reason is its own words ("Dana: client call Tue"), with no glyph or feature name (`no-concept-names`). A workspace the ranker gave
   no reason shows its first live note instead ("Dana: client call Tue"; `noteLines`, soonest then strongest), on the
   workspace's main row only. The lines ride on `follow.priorities` and the Home feed as `compass`.
 - **The panel's Why it matters** (`client/why-it-matters.tsx`), under the goal: the AI priority line ("2nd of 14 in AI
@@ -187,7 +187,7 @@ after the note ends.
   open), who, role, when, where and until. Open message opens the source message. Ask the Overseer puts a question about
   the note in the Overseer's composer, unsent (hidden when the Overseer is off). ⋯ holds Tell the agent, Edit, Move to
   another workspace and Unpin (asks once). "+N more" shows the rest.
-- **Catch up**: a card's head gains one muted line, "Compass · Dana: client call Tue".
+- **Catch up**: a card's head gains one muted line, the note itself: "Dana: client call Tue".
 - **Tell the agent** (invariant 107, `compass-reaches-an-agent-only-by-a-click`) queues one message to the workspace's
   main agent: the developer passed this on, the quote as someone else's words, what Compass read, the date. It asks for
   nothing. Nothing else in Compass ever messages an agent.
@@ -200,8 +200,8 @@ A live note about an issue (`match.issue`) that has no workspace (invariant 95's
 - **Urgent** (routing `needs-you-and-new`, the source's Needs-you switch on, strength at `routing.urgentStrength`, a
   date within `routing.urgentWithinWorkdays` workdays): a **Nobody's on it** row in Needs you
   (nobody-s-on-it-is-needs-you). A raised Linear issue is the same row kind: one row per issue (`nobodyNeeds`) whatever
-  the reasons, the first drawn as its reason line with its source ("Dana: renewal call Thu · Compass", "Linear ·
-  Raised Low → Urgent"), every one in its screen-reader label and `why_suggested`. One Start… (Dispatch on the issue), one
+  the reasons, the first drawn as its reason line with its source ("Dana: renewal call Thu", "Raised Low →
+  Urgent · Linear queue"), every one in its screen-reader label and `why_suggested`. One Start… (Dispatch on the issue), one
   two-click Remove (`follow.dismiss {issue}` takes the raise and every Compass ask on it), one count on the home feed.
 - **Everything else** sorts first in Dispatch's **My issues**, with its reason line. An issue not assigned to the developer
   joins My issues with the compass glyph while its note is live. A search shows no suggestion.
@@ -216,8 +216,8 @@ The brief's "Since" block is one block for every source (design §8): "Since Fri
 the brief's own stored point (a-change-is-against-what-you-last-saw), Compass's lines (`compassSince`) come first:
 workspaces it heard about (at most 3, with the quote), what went to Needs you (named once, no second Start…), other
 suggestions (at most 2, with Dispatch's actions), then the queue's changes, then notes dropped ("Dana dropped Okta SSO"),
-"N notes aren't on any workspace" and a failed read. Home's brief row adds "1 from Dana" (`heardWords`) when Compass
-heard anything since.
+"N notes aren't on any workspace" and a failed read. The same lines lead the daily message's Since yesterday
+([morning-brief.md](morning-brief.md#the-daily-message)).
 
 ## The Overseer: a user, not the engine
 

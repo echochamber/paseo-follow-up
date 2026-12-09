@@ -205,7 +205,9 @@ test("the switches read the stores they always had, and write through one place"
 test("off takes the feature's tools from agents: never offered, refused on call; on gives them back", () => {
   assert.deepEqual(featureToolsOff({}), []);
   const off = featuresOff({ enable_dispatch: false, enable_compass: false });
-  for (const tool of ["dispatch", "dispatch_sources", "compass_find", "read_compass", "compass_note", "why_suggested", "sweep_queue"]) assert.ok(off.includes(tool), tool);
+  for (const tool of ["dispatch", "dispatch_sources", "compass_find", "read_compass", "compass_note", "why_suggested"]) assert.ok(off.includes(tool), tool);
+  // Regenerate stays with Compass off: it gates the reads, not the button (zero reads, no model call), and so does its old name.
+  for (const tool of ["regenerate_day", "sweep_queue", "daily_message", "daily_brief"]) assert.ok(!off.includes(tool), tool);
   // Settings stay reachable while off, so the developer (or an agent asked to) can set it up before turning it on.
   for (const tool of ["compass", "set_compass", "dispatch_actions", "set_dispatch_actions", "dispatch_settings", "set_dispatch_settings", "dispatch_records", "dispatch_undo"]) assert.ok(!off.includes(tool), tool);
   assert.deepEqual(featuresOff({ enable_dispatch: true, enable_compass: true }), []);
@@ -259,7 +261,9 @@ test("Dispatch off: nothing starts, nothing is read, a queued dispatch waits; on
 
 test("Compass off: the worker's loop, inputs, notes and Nobody's-on-it rows all ask the switch", async () => {
   const server = await src("index.server.ts");
-  assert.match(server, /if \(await gate\("compass:read"\)\) \{\n\s+if \(linearQueue\) void linearQueue\.tick\(\)/, "the 15 s loop starts no read");
+  assert.match(server, /if \(await gate\("compass:read"\)\) \{\n\s+if \(linearQueue\) round\.push\(linearQueue\.tick\(\)/, "the 15 s loop starts no read");
+  // The day's message builds without sources; its chat read (and so its model call) asks the switch first.
+  assert.match(server, /chat: async since => \{\n(.*\n)?\s+if \(!await gate\("compass:inputs"\)\) return null;/, "the daily message reads no chat");
   assert.match(server, /gate: async id => await gate\("compass:inputs"\) \? briefSources!\.gate\(id\) : \{ on: false \}/, "AI priority reads no input");
   assert.match(server, /if \(!await gate\("compass:show"\)\) return undefined;\n\s+const q = await linearQueue\?\.needs\(\)/, "no Nobody's-on-it row");
   assert.match(server, /check: !!check && await gate\("compass:read"\)/, "opening Settings asks mcpproxy nothing");
@@ -268,7 +272,7 @@ test("Compass off: the worker's loop, inputs, notes and Nobody's-on-it rows all 
   assert.match(server, /Promise\.all\(\[shownPriorities\(\), ranker!\.status\(\)/);
   assert.match(server, /x\.kind === "compass"\) \? \{ \.\.\.p, reason: ""/);
   // The brief pane's Since block and Settings → Compass's line follow the switch.
-  assert.match(await src("client/home.tsx"), /queue=\{deps\.openQueue && compassOn \? <SinceBlock/);
+  assert.match(await src("client/overseer-panel.tsx"), /openQueue=\{compassOn \? deps\.openQueue : undefined\}/);
   assert.match(await src("client/settings.tsx"), /brief: !compassOn \? "Off"/);
   // The panel's Why it matters reads nothing while off.
   assert.match(await src("client/why-it-matters.tsx"), /enabled: on \}\);/);
@@ -287,7 +291,9 @@ test("setup asks the big features that spend model usage, through the same switc
   const group = setup.slice(setup.indexOf('title="Features"'), setup.indexOf('title="On its own, with your model usage"'));
   assert.ok(group.includes("SETUP_FEATURES.map"), "the Features group sits above the model-usage group");
   for (const id of ["dispatch", "compass", "overseer"]) assert.match(setup, new RegExp(`\\{ id: "${id}", hint: "`), `${id} is asked in setup`);
-  assert.match(setup, /const f = useFeature\(id\);[\s\S]{0,200}onChange=\{v => f\.set\(v\)\}/, "each row writes through follow.set-feature");
+  assert.match(setup, /const f = useFeature\(id\);[\s\S]{0,400}onChange=\{v => f\.set\(v\)\}/, "each row writes through follow.set-feature");
+  // Sources while off (a fresh install's default) is setup's Set up link, not a bare switch (setup by conversation).
+  assert.match(setup, /id === "compass" && !f\.on\) return <SetupLinkRow/, "Sources off offers Set up");
 });
 
 

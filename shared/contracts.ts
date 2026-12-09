@@ -5,6 +5,7 @@ import { queueViewSchema } from "./queue";
 import { QUESTION_REF } from "./outside-run";
 import type { Turn } from "./turn";
 import { briefPlanInputSchema, compassSetSchema, planChangeSchema, queueChangeSchema } from "./morning-brief";
+import { connectInputSchema } from "./source-setup";
 import { sourcesChangeSchema } from "./brief-sources";
 import { noteActionSchema } from "./compass";
 import { projectSchema } from "./settings";
@@ -375,21 +376,6 @@ export const contextListRpc = defineRpc({ name: "follow.context-list", input: z.
 export const questionActionRpc = defineRpc({ name: "follow.question-action", input: z.strictObject({ id: z.string().min(1).max(80), action: z.enum([...QUESTION_ACTIONS, "seen"]),
   text: z.string().trim().min(1).max(2000).optional(), images: imageUploadsSchema.optional() }),
   output: z.object({ request: contextRequestSchema, reply: contextRequestSchema.optional(), taskId: z.string().optional() }) });
-/**
- * The daily brief (shared/daily-brief.ts, invariant 197): Home's brief pane and `daily_brief` read the same model.
- * `meetings` is the morning read's calendar for today (null: none read today); the client builds the rest live.
- */
-const dailyBriefItemSchema = z.object({ id: z.string(), kind: z.enum(["needs", "nobody", "alert"]), title: z.string(), why: z.string(), where: z.string(),
-  open: z.union([z.object({ kind: z.literal("row"), key: z.string() }), z.object({ kind: z.literal("issue"), key: z.string(), url: z.string().nullable() }),
-    z.object({ kind: z.literal("alert"), id: z.string() })]), tool: z.string(),
-  section: z.enum(["needs", "work"]).nullable() });
-export const dailyBriefRpc = defineRpc({ name: "follow.daily-brief", input: z.strictObject({}), output: z.object({
-  meetings: z.array(z.object({ title: z.string(), start: z.string().nullable(), end: z.string().nullable().optional(), url: z.string().nullable() })).nullable(),
-  meetingsAt: z.string().nullable(), timeZone: z.string(),
-  brief: z.object({ headline: z.string(),
-    day: z.object({ from: z.number(), to: z.number(), now: z.number().nullable(), meetings: z.array(z.object({ title: z.string(), url: z.string().nullable(), from: z.number(), to: z.number(), time: z.string() })),
-      minute: z.number(), open: z.array(z.object({ from: z.number(), to: z.number() })), longest: z.object({ from: z.number(), to: z.number() }).nullable() }).nullable(),
-    today: z.array(dailyBriefItemSchema), more: z.number().int(), sorted: z.object({ cleared: z.string().nullable(), away: z.number().int(), waiting: z.number().int() }) }) }) });
 /** Catch up's deck as the developer's Home would deal it (agent parity: an agent sees what the developer goes through). */
 export const catchUpDeckRpc = defineRpc({ name: "follow.catch-up-deck", input: z.strictObject({}), output: z.object({
   cards: z.array(z.object({ key: z.string(), kind: z.string(), workspaceId: z.string().nullable(), agentId: z.string().nullable(), title: z.string(), line: z.string(),
@@ -559,6 +545,15 @@ export const linearQueueInputSchema = z.strictObject({
 });
 export const linearQueueRpc = defineRpc({ name: "follow.linear-queue", input: linearQueueInputSchema, output: z.unknown() });
 // `wait: false` (the queue screen's Sweep now): reply at once with `{ running: true }` and poll the view; agents wait.
+/** The Overseer row's day signal: today's message title, its dot until opened, its build state; `key` moves when it changes. */
+export const daySignalSchema = z.object({ line: z.string(), dot: z.boolean(), running: z.boolean(), key: z.string() });
+// The daily message (shared/daily-message.ts, server/daily-message.ts): today's message and the row's signal, opened
+// (host-scoped), Regenerate (answers at once: started, running or recent).
+export const dailyMessageRpc = defineRpc({ name: "follow.daily-message", input: z.strictObject({}), output: z.object({
+  message: z.unknown().nullable(), signal: z.object({ line: z.string(), dot: z.boolean() }).nullable(), seenAt: z.string().nullable(), timeZone: z.string(),
+  running: z.boolean(), lastRegenAt: z.string().nullable() }) });
+export const dailyMessageSeenRpc = defineRpc({ name: "follow.daily-message-seen", input: z.strictObject({}), output: z.object({ seenAt: z.string() }) });
+export const regenerateDayRpc = defineRpc({ name: "follow.regenerate-day", input: z.strictObject({}), output: z.object({ state: z.enum(["started", "running", "recent"]), at: z.string().nullable() }) });
 export const sweepQueueRpc = defineRpc({ name: "follow.sweep-queue", input: z.strictObject({ wait: z.boolean().optional() }), output: z.unknown() });
 // Settings → Morning brief (shared/morning-brief.ts, server/morning-brief.ts): the queue's settings, the plan link and
 // its finder, and the pickers' chat search.
@@ -570,6 +565,21 @@ export const setBriefPlanRpc = defineRpc({ name: "follow.set-brief-plan", input:
 // sends it on open).
 export const briefSourcesRpc = defineRpc({ name: "follow.brief-sources", input: z.strictObject({ check: z.boolean().optional() }), output: z.unknown() });
 export const setBriefSourcesRpc = defineRpc({ name: "follow.set-brief-sources", input: sourcesChangeSchema, output: z.unknown() });
+// Setup by conversation (shared/source-setup.ts, server/source-setup.ts): the Overseer's setup tools and its cards.
+/** What connecting gives you and what the agent CLIs list, with health: no turn, no read. */
+export const sourcesScanRpc = defineRpc({ name: "follow.sources-scan", input: z.strictObject({}), output: z.unknown() });
+/** One read of one server, shown as a count (its listing turn first if none looked at it). */
+export const sourceTestRpc = defineRpc({ name: "follow.source-test", input: z.strictObject({ server: z.string().trim().min(1).max(200) }), output: z.unknown() });
+/** The connect dry run: the exact `claude mcp add` command and its scope. Runs nothing. */
+export const sourceConnectPlanRpc = defineRpc({ name: "follow.source-connect-plan", input: connectInputSchema, output: z.unknown() });
+/** Connect (invariant 340): the developer's Apply, or an agent's confirmed source_connect. */
+export const sourceConnectRpc = defineRpc({ name: "follow.source-connect", input: connectInputSchema, output: z.unknown() });
+/** A sign-in link; with `callback`, finish a CLI login with the pasted address (invariant 341). */
+export const sourceSignInRpc = defineRpc({ name: "follow.source-sign-in", input: z.strictObject({ server: z.string().trim().min(1).max(200), callback: z.string().max(4000).optional() }), output: z.unknown() });
+/** Set up: start the Overseer if needed (this click is the consent) and ask it to set up the developer's sources. */
+export const sourceSetupStartRpc = defineRpc({ name: "follow.source-setup-start", input: z.strictObject({ ask: z.string().trim().max(300).optional() }).default({}), output: z.object({ agentId: z.string().nullable() }) });
+/** Whether setup is running (the panel's layout) and when it last finished. */
+export const sourceSetupStateRpc = defineRpc({ name: "follow.source-setup-state", input: z.strictObject({ finish: z.boolean().optional() }).default({}), output: z.object({ startedAt: z.string().nullable(), finishedAt: z.string().nullable(), active: z.boolean(), tested: z.record(z.string(), z.string()), applied: z.record(z.string(), z.string()) }) });
 export const briefChatSearchRpc = defineRpc({ name: "follow.brief-chat-search", input: z.strictObject({ kind: z.enum(["people", "channels", "docs", "file", "trackers", "calendars"]), query: z.string().trim().min(1).max(1_000) }), output: z.unknown() });
 // Compass (shared/compass.ts, server/compass.ts, docs/compass.md): the sources that set the developer's priorities.
 export const compassRpc = defineRpc({ name: "follow.compass", input: z.strictObject({ workspace: z.string().min(1).max(200).optional() }), output: z.unknown() });
@@ -640,6 +650,8 @@ export const homeFeed = subscription("follow.home-feed", z.object({}), z.object(
   alerts: z.array(alertSchema).optional(),
   /** Each workspace's first live Compass note as one line (Home rows, Catch up); absent from an older worker. */
   compass: compassLinesSchema.optional(),
+  /** Today's message on the Overseer row (invariant 323): its title, the unread dot (host-scoped) and whether a build runs. */
+  day: daySignalSchema.nullable().optional(),
   /** The installed version, so a reconnected or reloaded app refetches what it read for the old one (invariant 198). */
   version: z.string().max(64).optional(),
 }));

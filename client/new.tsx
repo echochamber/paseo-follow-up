@@ -1,4 +1,5 @@
-import { featureOnNow } from "./features";
+import { featureOnNow, useFeatureOn } from "./features";
+import { useStartSetup } from "./source-setup";
 import { PriorityLine } from "./home-chrome";
 import { RichText } from "./rich-text";
 import { useKept } from "./kept";
@@ -296,12 +297,12 @@ function ListRow({ row, selected, c, compact, onPress, chevron, picked }: { row:
   // A taken issue (inside the open fold) is muted: it's somebody's work already, and ↵ opens its workspace.
   const ink = row.taken && !selected ? c.foregroundMuted : c.foreground;
   const meta = [row.state, row.age].filter(Boolean).join(" · ");
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${row.key} ${row.title}, ${row.reason ? `${row.reason}, from Compass, ` : ""}${row.state ? `${row.state}, ` : ""}${row.taken ? `already in ${route.text}` : route.text}`} onPress={onPress} style={base}>
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${row.key} ${row.title}, ${row.reason ? `${row.reason}, ` : ""}${row.state ? `${row.state}, ` : ""}${row.taken ? `already in ${route.text}` : route.text}`} onPress={onPress} style={base}>
     <View style={{ paddingTop: 2 }}><Icon name={row.icon} size={15} color={c.foregroundMuted} /></View>
     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
       <Text numberOfLines={compact ? 2 : 1} style={{ color: ink, fontSize: compact ? 15 : 13 }}><Text style={{ color: c.foregroundMuted }}>{row.key}  </Text>{row.title}</Text>
       {/* A Compass suggestion says why it's on top, as Home's rows do (the reason line with its source). */}
-      {!!row.reason && <PriorityLine reason={row.reason} source={{ kind: "compass", label: "Compass" }} c={c} size={12} lines={compact ? 2 : 1} />}
+      {!!row.reason && <PriorityLine reason={row.reason} source={{ kind: "compass", label: "Sources" }} c={c} size={12} lines={compact ? 2 : 1} />}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
         {!!meta && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{meta} · </Text>}
         {route.tone === "open" && <Icon name="ExternalLink" size={12} color={routeColor} />}
@@ -347,7 +348,9 @@ function TaskField({ query, setQuery, img, c, compact }: { query: string; setQue
   </ImageField>;
 }
 
-function SourcesPane({ sources, rows, selected, query, setQuery, onRow, onRefresh, c, compact, error, searching, chevrons, empty, img, field = true, picked }: {
+function SourcesPane({ sources, rows, selected, query, setQuery, onRow, onRefresh, c, compact, error, searching, chevrons, empty, img, field = true, picked, onSetup }: {
+  /** Opens setup with the Overseer (New's Linear line); absent while the Overseer is off. */
+  onSetup?: () => void;
   /** The selected row's project picked in this dialog, as its route line ("→ web"). */
   picked?: string | null;
   /** False on desktop, where the task field sits across the top of the dialog instead. */
@@ -376,7 +379,9 @@ function SourcesPane({ sources, rows, selected, query, setQuery, onRow, onRefres
         </View>}
         {status === "missing" && !query && <View style={{ paddingHorizontal: 16, paddingVertical: 8, gap: 6 }}>
           <Text style={{ color: c.foreground, fontSize: 13 }}>Start from a link or your words: paste a GitHub issue or PR link, or describe the task.</Text>
-          <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>Your Linear issues show here once Linear is connected in mcpproxy, as for the Summary.</Text>
+          {/* New's Linear line opens setup: the Overseer connects Linear (setup by conversation). */}
+          {onSetup ? <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>Connect Linear to see your issues here. <Text accessibilityRole="link" onPress={onSetup} style={{ color: c.foreground, textDecorationLine: "underline" }}>Set it up with the Overseer</Text></Text>
+            : <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>Connect Linear to see your issues here: add it in Claude Code (or claude.ai's connectors), then turn it on in Settings → Sources.</Text>}
         </View>}
         {!!empty && <Text style={{ color: c.foreground, fontSize: 13, paddingHorizontal: compact ? 16 : 12, paddingTop: 4, paddingBottom: 8 }}>{empty}</Text>}
         {rows.map((row, i) => <View key={row.id} style={compact && i ? { borderTopWidth: 1, borderTopColor: c.border, marginHorizontal: 16 } : undefined}>
@@ -535,6 +540,9 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
     } catch (e) { setPhase({ kind: "edit" }); setPlanError(errorText(e)); }
   };
   const openWorkspace = (workspaceId: string) => { navigation?.openWorkspace({ workspaceId }); onClose(); };
+  const overseerOn = useFeatureOn("overseer");
+  const { start: startSetup } = useStartSetup();
+  const setupLinear = overseerOn ? () => { onClose(); void startSetup(); } : undefined;
   // An agent that can't take the pasted images: the actions wait, and the field says why (before Start, never after).
   const plainBar = actionBar(planNow);
   const bar = img.blocked && plainBar.kind === "actions" ? { ...plainBar, disabled: img.blocked } : plainBar;
@@ -605,7 +613,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
         <Pressable accessibilityRole="button" accessibilityLabel={`Close ${NEW_NAME}`} onPress={onClose} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><Icon name="X" size={20} color={c.foreground} /></Pressable>
       </View>
       {onPreview ? <ScrollView ref={pane as never} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">{right}{errorLine}</ScrollView>
-        : <SourcesPane sources={shown} rows={rows} selected={selected} query={query} setQuery={setQuery} onRow={onRow} onRefresh={() => load(true)} c={c} compact error={listError} searching={searched && searched.query === query.trim() ? searched.query : null} chevrons empty={empty} img={img} picked={pickedRoute} />}
+        : <SourcesPane onSetup={setupLinear} sources={shown} rows={rows} selected={selected} query={query} setQuery={setQuery} onRow={onRow} onRefresh={() => load(true)} c={c} compact error={listError} searching={searched && searched.query === query.trim() ? searched.query : null} chevrons empty={empty} img={img} picked={pickedRoute} />}
       {(planNow || planError) && <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface1, padding: 16, paddingBottom: Platform.OS === "ios" ? 34 : 16, gap: 8 }}>
         <>
           {/* D-P2-1: "Pick a project first" never shows without a way to pick one. On the list screen the preview's
@@ -638,7 +646,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
     </View>
     <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
       <View style={{ width: 360, borderRightWidth: 1, borderRightColor: c.border, opacity: busy ? 0.55 : 1 }} pointerEvents={busy ? "none" : "auto"}>
-        <SourcesPane field={false} sources={shown} rows={rows} selected={selected} query={query} setQuery={setQuery} onRow={onRow} onRefresh={() => load(true)} c={c} compact={false} error={listError} searching={searched && searched.query === query.trim() ? searched.query : null} chevrons={false} empty={empty} img={img} picked={pickedRoute} />
+        <SourcesPane onSetup={setupLinear} field={false} sources={shown} rows={rows} selected={selected} query={query} setQuery={setQuery} onRow={onRow} onRefresh={() => load(true)} c={c} compact={false} error={listError} searching={searched && searched.query === query.trim() ? searched.query : null} chevrons={false} empty={empty} img={img} picked={pickedRoute} />
       </View>
       <ScrollView ref={pane as never} style={{ flex: 1 }} contentContainerStyle={{ padding: 20, gap: 12 }} keyboardShouldPersistTaps="handled">{right}{errorLine}</ScrollView>
     </View>

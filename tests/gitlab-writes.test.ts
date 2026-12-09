@@ -536,6 +536,8 @@ const RAW_ERROR_ALLOWED: [file: RegExp, receivers: string[], line: RegExp | null
   [/^server\/(inbox|turn-events)\.ts$/, ["o", "outcome"], null, "a message send's or a turn's outcome"],
   [/^(shared\/(home|brief|turn|created|ask|history|linked-extract|pr-stats-page)|server\/(local-titles|spec|submissions|turn-timeline|turn-events|codex-hooks))\.ts$/, ["it", "s", "v", "item", "card", "message", "page"], null, "a turn's or tool call's error, a stats sync"],
   [/^shared\/nobody\.ts$/, ["lastRead"], null, "Compass's last read"],
+  [/^server\/source-hosts\.ts$/, ["s", "res"], null, "the agent reader's stream and its round's results: a Claude turn's own error"],
+  [/^(server|shared)\/source-setup\.ts$/, ["p", "check", "o"], null, "setup by conversation: a source's probe, check or read, never a PR"],
   [/^server\/engine\.ts$/, ["acknowledgmentError"], null, "a batch's acknowledgment refusal, in its result text"],
   [/^server\/report-issue\/diagnostics\.ts$/, ["target"], null, "a console patch"],
   [/./, ["r", "result", "reply", "answer", "failed", "failure", "e", "j", "c", "l", "next", "after", "cursor", "read", "gh", "asked", "a", "sub", "this", "meta", "members", "m",
