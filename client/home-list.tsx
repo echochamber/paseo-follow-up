@@ -22,7 +22,7 @@ import { ChipLine, heldKey, isHeld, useHeldVersion, type ChipRow } from "./row-c
 import { keepInPlace } from "../shared/keep-in-place";
 import type { RowChip } from "../shared/row-chips";
 import { walkOrder } from "../shared/list-keys";
-import { BACKLOG_KEY, OVERSEER_KEY, QUIET_PAGE, UPDATES_MORE, backlogLine, backlogTitle, listEntries, type Entry } from "../shared/list-entries";
+import { BACKLOG_KEY, OVERSEER_KEY, QUIET_PAGE, UPDATES_MORE, backlogLine, backlogTitle, listEntries, type Entry, type HomeFilter } from "../shared/list-entries";
 import { RowMenu, useRowMenuTrigger, type OpenRowMenu, type RowMenuOpen } from "./row-menu";
 import type { RowMenuItem, RowMenuSection } from "../shared/row-menu";
 import { homeGroupOpen, writeHomeGroupOpen } from "../shared/settings-nav";
@@ -81,8 +81,8 @@ export type HomeListProps = {
   activeBg?: string;
   activeResult?: number;
   onResult?: (item: OmniboxItem) => void;
-  /** The status strip's filter: only this group, expanded. */
-  filter?: HomeGroupId | null;
+  /** The status strip's filter: only this group or archivable workspaces, expanded. */
+  filter?: HomeFilter | null;
   /** The pinned Overseer row (today's message on its line, invariant 323). Absent: the Overseer is off (or this surface has none). */
   overseer?: OverseerRowState | null;
   /** A narrow list (Paseo's sidebar view): the Overseer row stacks like every row there, title then its line. */
@@ -383,10 +383,15 @@ export function PrSummaryText({ s, c, lead = "" }: { s: Workstream; c: Colors; l
     {checks && <Text style={{ color: checks.tone === "muted" ? c.foregroundMuted : badgeColor({ text: "", tone: checks.tone }, c) }}>{` ${checks.text}`}</Text>}</Text>;
 }
 
-/** A Later row's time column: when it comes back ("in 25m", "tomorrow 09:00"), on the same minute clock as Age. */
+/** Clock-time snoozes ("18:00", "tomorrow 09:00") lead with "Until " while relative/event snoozes ("in 25m", "#12 merges") keep theirs. */
+export function formatWakeTime(text: string): string {
+  return !text ? "" : /^(?:in |#|now$|next )/.test(text) ? text : `Until ${text}`;
+}
+
+/** A Later row's time column: when it comes back ("in 25m", "Until tomorrow 09:00"), on the same minute clock as Age. */
 export function WakeTime({ until, c, size = 12 }: { until: string; c: Colors; size?: number }) {
   const now = useMinute();
-  const text = wakeShort(until, Math.max(now, Date.now()));
+  const text = formatWakeTime(wakeShort(until, Math.max(now, Date.now())));
   return text ? <Text style={{ color: c.foregroundMuted, fontSize: size, fontVariant: ["tabular-nums"], minWidth: 26, textAlign: "right" }}>{text}</Text> : null;
 }
 /**

@@ -8,6 +8,7 @@ import { OVERSEER_ASK_KEY } from "./unsent-images";
 import { Pressable, Text } from "./text";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { HOME_GROUPS, type HomeCounts, type HomeGroupId, type HomeModel } from "../shared/home";
+import type { HomeFilter } from "../shared/list-entries";
 import { filterStop, layoutHint, homeSearchDocs, homeSearchResults, indexDocs, defaultActive, type OmniboxItem, type OmniboxProvider } from "../shared/search";
 import { fullPlaceholder, type Placeholder } from "../shared/placeholder-fit";
 import { DEFAULT_SORT, isMenuSort, MENU_SORTS, SORT_HINT, SORT_LABEL, type SortMode } from "../shared/sort";
@@ -462,18 +463,18 @@ const STRIP: { id: HomeGroupId; label: string }[] = [
  */
 export function StatusStrip({ theme, model, counts: given, filter, onFilter, touch, dense }: { theme: Theme; model: HomeModel;
   /** The counts as the list shows them (useHomeCounts, invariant 249). */ counts: HomeCounts;
-  filter: HomeGroupId | null; onFilter: (g: HomeGroupId | null) => void; touch: boolean; dense: boolean }) {
+  filter: HomeFilter | null; onFilter: (g: HomeFilter | null) => void; touch: boolean; dense: boolean }) {
   const c = theme.colors;
   const counts = given;
-  const chip = (key: string, label: string, n: number | null, selected: boolean, onPress: () => void, tone?: string) => {
+  const chip = (key: string, label: string, n: number | null, selected: boolean, onPress: () => void, tone?: string, testID?: string) => {
     const muted = n === 0;
     const color = selected ? c.foreground : muted ? withAlpha(c.foregroundMuted, 0.6) : tone ?? c.foreground;
     const pill = (hovered?: boolean) => ({ flexDirection: "row" as const, alignItems: "center" as const, gap: 5, height: touch ? 32 : 30, paddingHorizontal: touch ? 10 : 8, borderRadius: 16,
       borderWidth: 1, borderColor: selected ? withAlpha(c.foreground, 0.4) : "transparent",
       backgroundColor: selected ? c.surface2 : hovered ? c.surface1 : "transparent" });
-    return <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={n === null ? label : `${label}, ${n}${selected ? ". Showing only these; press to show all" : ". Show only these"}`} onPress={onPress}
+    return <Pressable key={key} testID={testID} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={n === null ? label : `${label}, ${n}${selected ? ". Showing only these; press to show all" : ". Show only these"}`} onPress={onPress}
       // Phones: a 32-tall chip inside a real 44 touch box (react-native-web ignores hitSlop).
-      style={touch ? { paddingVertical: 6 } : state => pill((state as { hovered?: boolean }).hovered)}>
+      style={touch ? { paddingVertical: 6, ...(testID === "strip-archivable" ? { minHeight: 44, justifyContent: "center" } : null) } : state => pill((state as { hovered?: boolean }).hovered)}>
       {state => {
         const inner = <>
           {n !== null && <Text style={{ color, fontSize: 13, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{n}</Text>}
@@ -485,12 +486,10 @@ export function StatusStrip({ theme, model, counts: given, filter, onFilter, tou
     </Pressable>;
   };
   const chips = <>
-    {STRIP.filter(s => !touch || counts[s.id] > 0 || filter === s.id).map(s => chip(s.id, s.label, counts[s.id], filter === s.id, () => onFilter(filter === s.id ? null : s.id), s.id === "needs" && counts.needs ? c.statusWarning : s.id === "updates" ? c.foregroundMuted : undefined))}
-    {counts.later > 0 && chip("later", "Later", counts.later, filter === "later", () => onFilter(filter === "later" ? null : "later"))}
-    {/* On a phone it sits in the chips' 44 row (a box, not a lineHeight, which a large font would scale), so a wrapped line keeps the strip's rhythm. */}
-    {counts.archivable > 0 && (touch
-      ? <View testID="strip-archivable" style={{ minHeight: 44, justifyContent: "center" }}><Text style={{ color: c.statusSuccess, fontSize: 12, paddingHorizontal: 6 }}>{counts.archivable} to archive</Text></View>
-      : <Text style={{ color: c.statusSuccess, fontSize: 12, paddingHorizontal: 6 }}>{counts.archivable} to archive</Text>)}
+    {STRIP.filter(s => counts[s.id] > 0 || filter === s.id).map(s => chip(s.id, s.label, counts[s.id], filter === s.id, () => onFilter(filter === s.id ? null : s.id), s.id === "needs" && counts.needs ? c.statusWarning : s.id === "updates" ? c.foregroundMuted : undefined))}
+    {(counts.later > 0 || filter === "later") && chip("later", "Later", counts.later, filter === "later", () => onFilter(filter === "later" ? null : "later"))}
+    {/* Clickable filter for workspaces ready to archive; keeps the phone 44 touch box height. */}
+    {(counts.archivable > 0 || filter === "archivable") && chip("archivable", "to archive", counts.archivable, filter === "archivable", () => onFilter(filter === "archivable" ? null : "archivable"), counts.archivable ? c.statusSuccess : undefined, "strip-archivable")}
   </>;
   // Phones: only groups that have something, wrapping onto a second line when a narrow screen or a large font needs it
   // (nothing-hides-past-the-edge: a sideways scroller cut its last chip at the edge with nothing saying more was there).

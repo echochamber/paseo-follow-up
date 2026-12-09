@@ -32,7 +32,7 @@ export const HEADLINE_ICON: Record<HeadlineKey, string> = {
 };
 export const HEADLINE_TONE: Record<HeadlineKey, HeadlineTone> = {
   permission: "warning", error: "danger", paused: "warning", blocked: "danger", decision: "warning", question: "warning", action: "warning",
-  repairs: "warning", finish: "warning", merge: "merged", reviewers: "warning", review: "warning", finished: "accent", flagged: "warning", pr_closed: "muted", pr_merged: "merged",
+  repairs: "warning", finish: "warning", merge: "merged", reviewers: "warning", review: "warning", finished: "muted", flagged: "warning", pr_closed: "muted", pr_merged: "merged",
 };
 export const headlineRank = (key: HeadlineKey) => HEADLINE_KEYS.indexOf(key);
 
@@ -173,9 +173,8 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
   // a-settled-done-check-is-not-queued-again: a finish after a Done check that declared nothing says so, with its
   // reason, never "No ask stated".
   const line = key === "finished" && doneLine && !items.length && (!brief || brief.source === "none") ? doneLine
-    // A turn that stated nothing reads the agent's own last line (the finish flag's detail), else NO_ASK_LINE. Follow-up's
-    // own offline note is not the agent's line.
-    : speaks ? (brief!.source === "none" ? (key === "finished" && fact && fact !== OFFLINE_FINISH ? fact : NO_ASK_LINE) : brief!.ask)
+    // A turn that stated nothing reads the agent's own last line (the finish flag's detail), else empty (no filler).
+    : speaks ? (brief!.source === "none" ? (key === "finished" && fact && fact !== OFFLINE_FINISH ? fact : "") : brief!.ask)
     : brief && items.length ? items[0].title
     : flagFact(key, fact) || HEADLINE_WORD[key];
   const own = line !== doneLine && (speaks ? brief!.source !== "none" || line === fact : !!brief && items.length > 0 && items[0].kind === "question");

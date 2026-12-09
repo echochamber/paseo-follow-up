@@ -321,10 +321,10 @@ export function briefOrigin(source: BriefSource): BriefOrigin {
   return "structured";
 }
 
-/** The inbox row's reason line for an open brief: "Decision · Pick how…". The fallback reads NO_ASK_LINE. */
+/** The inbox row's reason line for an open brief: "Decision · Pick how…". Null when nothing was asked. */
 export function briefLine(b: Pick<Brief, "source" | "ask" | "state">): string | null {
   if (b.state !== "open") return null;
-  return b.source === "none" ? NO_ASK_LINE : b.ask;
+  return b.source === "none" ? null : b.ask;
 }
 
 /**

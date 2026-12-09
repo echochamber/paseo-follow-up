@@ -1,0 +1,1 @@
+- Hide zero-count buckets in the Home status strip, make the "to archive" count clickable to filter archivable workspaces, use muted styling for plain finished turns without "No ask stated" filler, and prefix clock-time snoozes with "Until".

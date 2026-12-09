@@ -13,7 +13,7 @@ export function PriorityLine({ reason, source, c, size = 12, lines = 1 }: { reas
   // A note from the developer's sources already says who said it ("Dana: client call Tue"): the note alone, no chip.
   if (source?.kind === "compass") return <Text numberOfLines={lines} style={{ minWidth: 0, color: c.foregroundMuted, fontSize: size, fontStyle: "italic" }}>{reason}</Text>;
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
-    {source && <View style={{ paddingHorizontal: 5, height: 16, justifyContent: "center", borderRadius: 3, backgroundColor: c.surface2 }}>
+    {source && source.kind !== "paseo" && <View style={{ paddingHorizontal: 5, height: 16, justifyContent: "center", borderRadius: 3, backgroundColor: c.surface2 }}>
       <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 10, lineHeight: 13 }}>{PRIORITY_SOURCE_LABEL[source.kind]}</Text>
     </View>}
     <Text numberOfLines={lines} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: size, fontStyle: "italic" }}>{reason}</Text>
