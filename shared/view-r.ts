@@ -4,7 +4,7 @@ import { subagentsOf, type InboxRow, type SubagentCounts } from "./inbox";
 import { workspaceNow, type NowRow } from "./now";
 import { rowChips, type RowChips } from "./row-chips";
 import { needsYouBlock, type BlockBrief } from "./needs-block";
-import { briefKey, flagHeadline, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
+import { briefKey, flagAt, flagHeadline, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
 import type { BriefKind } from "./brief";
 import type { Question } from "./questions";
 import { ANSWERED_TASK } from "./task-status";
@@ -143,7 +143,7 @@ export function updateEntry(rows: readonly InboxRow[], answers: readonly Pick<Co
     const h = r.needs && !r.snooze ? flagHeadline(r, now) : null;
     if (!isNewsOnly(h, needs)) continue;
     const done = h.key === "finished" && r.brief?.state === "open" && r.brief.kind === "done" && r.brief.source === "agent";
-    out.push({ kind: "agent", agentId: r.agentId, key: h.key, line: done ? r.brief!.ask.replace(/^nothing needed[.:,;\s-]*/i, "") : h.line, done, at: r.needs!.since });
+    out.push({ kind: "agent", agentId: r.agentId, key: h.key, line: done ? r.brief!.ask.replace(/^nothing needed[.:,;\s-]*/i, "") : h.line, done, at: flagAt(r) ?? r.needs!.since });
   }
   return out.sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
 }

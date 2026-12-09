@@ -158,9 +158,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    - `test:scale` budgets (the gate in `verify`), on the realistic seed (`--realistic`: 140 workspaces, ~280 agents,
      three PRs with full snapshots per workspace, a fake GitHub with live-sized PR bodies): **`REALISTIC_PEAK_BUDGET_MB` peak RSS**
      of the worker's cold start (VmHWM 30 s after it appears, so the cold-start tick counts), judged as the median of
-     `PEAK_COLD_STARTS` (5) starts on the same seed (`peak-is-judged-on-several-cold-starts`, `peakVerdict`; 336.4: CI's
-     median 328 plus 4 standard deviations of that median, `medianSpreadMb` over CI's own readings, at least
-     `MIN_READINGS` of them, checked against `tests/fixtures/ci-peak-rss.txt`). 2026-12-06 it was re-derived for 2.7.0's
+     `PEAK_COLD_STARTS` (5) starts on the same seed (`peak-is-judged-on-several-cold-starts`, `peakVerdict`; 341: CI's
+     median 329 plus 4 standard deviations of CI's own judged medians, at least `MIN_READINGS` of them, checked
+     against `tests/fixtures/ci-judged-peak.txt` and `ci-peak-rss.txt`; 2026-12-09 `gates-never-fail-their-own-readings`:
+     starts in one run share their runner, so the independent-starts spread, `medianSpreadMb`, understated it and the
+     gate failed ~1 run in 150 on noise. Main's level is watched by `peakDriftVerdict` in scale-drift). 2026-12-06 it was re-derived for 2.7.0's
      intended code cost, not noise: paired probes on the same runners read the 11-30 tree 313 (its fixture's level),
      beta.0 316.5, beta.4 321, beta.11 329.5 and main 324.5, and what grew is code (the worker bundle +13 %, the
      retained heap +5 MB of source, compiled code and native, no single merge). One start is allocator luck
@@ -188,8 +190,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      cold-start tick, and on 2026-11-23 it moved CI's plain peak 25-35 MB (312-335 vs 299-312 on the same runners), so
      the gate failed on noise and local runs, which inherit the env, never saw it. Every run prints a `scale-diag` line
      (CPU, kernel, arenas, the peak's anonymous/file split); a budget is re-derived from readings, never raised to absorb
-     noise, and `--retain-mb <n>` is the synthetic regression that proves it still catches growth; and **3 %
-     idle CPU**, **2 idle daemon requests a minute**. Measured 2026-11-12 (two runs): peak 262–264 MB (a ~2 s cold-start
+     noise, and `--retain-mb <n>` is the synthetic regression that proves it still catches growth; and
+     **`REALISTIC_CPU_BUDGET_PCT` idle CPU** (3.44 %: CI's median 2.0 % plus 4 SDs of its 608 readings,
+     `tests/fixtures/ci-idle-cpu.txt`, 2026-12-09; it was a typed-in 3 %, 2.8 SDs over main, and failed the v2.7.4
+     publish at 3.2 %), **2 idle daemon requests a minute**. Measured 2026-11-12 (two runs): peak 262–264 MB (a ~2 s cold-start
      tick that changes and validates every workspace once), idle 198–200 MB and flat, CPU 1.3–1.4 %, 1.3 requests a
      minute; the bare plugin process is ~120 MB. Headroom (~15 % peak, ~20 % idle) covers live's extras the seed lacks
      (archived agents, real transcripts, AI jobs) and CI noise. The old 240 MB budget was checked on an empty-workspace
@@ -487,7 +491,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (invariant 292, which supersedes this rule's old "an answer leaves Needs you only when delivered" part). Guarded by
    `tests/put-in-chat.test.ts` ([docs/needs-you.md](docs/needs-you.md#a-draft-is-not-an-answer)).
 21. **A brief without an ask never sits beside Needs you** (`a-brief-without-an-ask-never-sits-beside-needs-you`).
-   "No ask stated" or a done brief's "Nothing needed" is drawn only while nothing in Needs you speaks for the row;
+   A turn that stated nothing (source none: the card's "It didn't say what it needs from you", the row's own last line or
+   "See its last message"; called "No ask stated" before 2.7.3) or a done brief's "Nothing needed" is drawn only while nothing in Needs you speaks for the row;
    beside a question or an answer waiting to be sent it would say there's nothing to do. One predicate decides it,
    `briefCardShown` in `shared/brief.ts`, and what a card says comes from `briefCardAsk` on every surface, the chat's
    card included: an open brief without an ask points at what Needs you holds ("Needs you: 7 tasks ready, and 1 more",
@@ -3866,7 +3871,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    offered Done · Reply · Make a task: "also here it should show read and not done, and instantly disappear when
    clicked on". Guarded by `tests/read-acknowledges.test.ts`, `tests/native-render.test.ts` and
    `tests/needs-you-chips.test.ts`.
-
 334. **One forge module** (`one-forge-module`, `gitlab-host-check-is-lazy`). What a repository and a PR key look like,
    and where a PR lives, is one module, `shared/forge.ts`: GitHub's `owner/name` and GitLab's `host/group/…/project`
    (a dotted host starting with a letter or digit, then a namespace at any depth), keys `<repo>#<number>` for both (GitLab's merge request iid is the
@@ -3882,6 +3886,40 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`FOLLOW_UP_GLAB_BIN` names a fake in tests). Guarded by `tests/forge.test.ts`
    (a sweep of `server/`, `shared/`, `client/` and the entry files, with each exemption's reason) and
    `tests/dispatch-flow.test.ts`.
+337. **A word's age is its event's time** (`a-word-s-age-is-its-event-s`). Wherever a flag's word and an age are shown
+   together (the status pill's "Finished 5m", an update row's word and its time in Home, the sidebar and the new view's
+   index), the age is the time of the reason that word names (`flagAt`, `shared/headline.ts`: the headline's reason's own
+   `at`), never the row's first flag (`needs.since`, which a re-flag keeps). So the pill agrees with the card that came
+   with the same event (the brief's `at`). Needs you's order still reads how long a row has waited. 2026-12-08 (the
+   update-row renders): the card under a finished turn read "Finished · now" over a pill reading "Finished 5m", because
+   an earlier finish five minutes before had set `needs.since`. Guarded by `tests/word-and-age-agree.test.ts`.
+342. **A phone row says what the desktop row says** (`a-phone-row-says-what-the-desktop-row-says`). A Home row's chips
+   (its badges, "Conflict", "Approved", "Merge ready", "Budget reached", "Muted turn", and its PR chip with its checks)
+   come from one list, `railChips` (`shared/home.ts`), on every layout: the desktop rail draws it as chips and a phone
+   row draws it as text in its meta line through `metaChips(rail, "touch")`, in the same order. The sidebar view's
+   one-line rows (`metaChips(rail, "dense")`) keep the PR alone, as Paseo's own rows do, on a phone too. A fact is never desktop-only,
+   and nothing on a narrow row reads `s.pr` on its own. 2026-12-08 renders: a workspace whose PR conflicted read
+   "Conflict #7311 ✓" on Home at 1440 and "#7311 ✓" at 390: the phone drew the PR summary alone, and Conflict is a
+   row badge. Guarded by `tests/phone-row-says-the-rail.test.ts`.
+344. **A red chip never folds** (`a-red-chip-never-folds`). A desktop row's red chips (a danger badge such as
+   Conflict or Budget reached, or a PR chip whose checks failed: `urgentChip`, `shared/home.ts`) never hide behind "+N".
+   The rail holds their whole width (`railHolds`, the rail's min-width, beside "+N" when other chips fold), and the
+   row's reserves leave it (`rowReserve` and `titleRoom` take `holds`), so the line gives up its text first, below
+   `LINE_FLOOR` and down to nothing, before a red chip drops. Amber, green and grey chips still fold as invariant 34
+   says. 2026-12-08 renders at 1440: a finished row whose line was "Rebasing acme/orchard#7311 onto main." drew its
+   Conflict and its PR as "+2" while the line kept 33 characters: the rail's shrink factor took its share of every
+   squeeze, so a chip that just fit dropped. The hold is the chip's drawn width (its label as drawn, "#142 +1"), and
+   on the web it caps at the room the row leaves beside its title's floor, word, mark and "+N" (`holdsCss`): the time
+   outranks a red chip, so a row too narrow for both still folds it (2026-12-09 rowchips at list 320: a fixed floor
+   pushed a "+2" onto its time). On the web the rail folds by where its chips are now (`boxesWithin`, read at every
+   refit): a chip's onLayout fires only on a size change, so a chip once out of a narrow rail kept its old x and stayed
+   in "+N" beside free room. Guarded by `tests/red-chip-never-folds.test.ts` and `tests/row-chips.test.ts`.
+345. **A dry run reads as the asking agent** (`a-dry-run-reads-as-the-asking-agent`). A planned tool's dry run reads its
+   `before` (the read tool for the same RPC, `server/agent-actions.ts`) as the agent that asked, the same actor its
+   confirm runs as, never as the developer or the worker. A read that refuses that agent leaves the dry run with no
+   `before` (null), so a dry run never shows an agent something its own action couldn't read. 2026-12-09, from the
+   Pull requests page's `pr_reply`: its dry run read the thread as the developer and showed no refusal where the
+   confirm refused the agent. Guarded by `tests/dry-run-reads-as-agent.test.ts`.
 
 ## Bugs
 

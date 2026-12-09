@@ -119,7 +119,7 @@ test("§5.2 rows 4–5: with no extraction (out of scope) and nothing stated, th
   const b = pickBrief({ extracted: null });
   assert.equal(b.source, "none"); assert.equal(b.kind, "unknown"); assert.equal(b.slim, true);
   assert.equal(b.ask, FALLBACK_ASK); assert.deepEqual(b.decisions, []); assert.deepEqual(b.moves, []);
-  assert.equal(b.sourceLine, null, "the ask already says nothing is guessed");
+  assert.equal(b.sourceLine, null, "the ask already points at the last message");
 });
 test("F7: a finish the agent states as done has no moves: nothing to sign off, one muted line", () => {
   const b = pickBrief({ agent: { ask: "Nothing needed. Daily plugin updates are scheduled for 09:30.", kind: "done" }, pr: prFacts });
