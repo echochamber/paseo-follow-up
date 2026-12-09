@@ -57,7 +57,7 @@ export const ROW_ACTIONS = {
   // The Pull requests page's row menu (shared/pr-menu.ts, invariant 371): the ⋯, right-click and long-press on a PR row.
   pr_open: { exempt: "Navigation: opens the PR on its forge and changes nothing; pr_inbox gives agents each PR's url." },
   pr_copy_link: { exempt: "Copies the PR's link to the clipboard and changes nothing; pr_inbox gives agents each PR's url." },
-  pr_send_agent: { tool: "pr_send_to_agent", note: "Its dry run is Dispatch's preview with the PR as the source and the same words; confirm: true starts it, as the form's Start does." },
+  pr_send_agent: { tool: "pr_send_to_agent", note: "Its dry run is dispatch's preview with the PR as the source and the same words; confirm: true starts it, as the form's action does." },
   pr_open_workspace: { exempt: "Navigation: opens the workspace that owns the PR and changes nothing." },
   pr_auto_merge: { tool: "pr_batch", note: "action: \"auto_merge\" or \"auto_merge_off\"." },
   pr_draft: { tool: "pr_batch", note: "action: \"draft\"." },
