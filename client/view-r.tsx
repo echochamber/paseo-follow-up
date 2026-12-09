@@ -1398,7 +1398,8 @@ function Board(p: BoardProps) {
   const [bw, setBw] = useState(0);
   const beside = place === "panel";
   const asks = readerAsks(index.rows);
-  const main = workspaceNow(w, rows, now).find(n => n.role === "main") ?? null;
+  // No chat in the side panel (invariant 348): the agent's own chat is open beside it, so the board never draws one.
+  const main = beside ? null : workspaceNow(w, rows, now).find(n => n.role === "main") ?? null;
   const waits = overviewPrRows(w, now, { hold });
   const top = (s: IndexSection) => index.rows.filter(r => r.section === s && !r.depth).length;
   // Say it once (invariant 343): a tile shows only what isn't on the board already. Activity leaves out an open ask (the

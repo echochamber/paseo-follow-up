@@ -355,3 +355,15 @@ for (const [place, width] of [["tab", 1440], ["panel", 420]] as const) test(`59:
     for (const x of xs) assert.equal(x.style?.opacity, 1, "shown, not opacity 0 until a hover nobody knows to make");
   } finally { await v.done(); }
 });
+
+test("348: the side panel's board carries no chat: no Chat tile, no send box, no last messages (the agent's chat is beside it)", { timeout: 240_000 }, async () => {
+  for (const [width, compact, tag] of [[440, false, "view-r-panel-no-chat"], [390, true, "view-r-panel-no-chat-phone"]] as const) {
+    const v = await renderView(width, "panel", tag, w => w, compact);
+    try {
+      assert.ok(!v.probe.layouts.some(l => l.testID === "follow-up-board-agent"), `${width}: no Chat tile in the panel`);
+      assert.doesNotMatch(v.words(), /"Chat"/, `${width}: no Chat header in the panel`);
+      assert.ok(!(v.probe.inputs as { label?: string }[]).some(i => /reply|message/i.test(i.label ?? "")), `${width}: no send box in the panel`);
+      assert.match(v.words(), /"Needs you"/, `${width}: the board itself is drawn`);
+    } finally { await v.done(); }
+  }
+});
