@@ -396,7 +396,9 @@ test("gitlab-pause-spares-actions: during a rate-limit pause Merge and When read
   assert.ok(lab.paceOf("gitlab.acme.dev").pace!.pausedUntil > now, "the 429 paused the host");
   const before = reads.length;
   const seen = (await lab.observe([target], { action: true })).get(target.key)!;
-  assert.equal(seen.error, null, "no rate-limit line on an action's read");
+  // gitlab-pause-keeps-the-limited-line: the rate-limit line stays (Home keeps it, the print doesn't move), and it is
+  // never a blocker.
+  assert.match(seen.error ?? "", /^GitLab is rate-limiting requests; status as of/, "the pause's line stays on an action's read");
   assert.deepEqual(mergeBlockers({ ...target, snapshot: { ...seen.snapshot!, mergeStateStatus: "CLEAN", checksPending: false, checksRunning: false }, error: seen.error }), [], "the pause is never a blocker");
   await lab.autoMerge(target, { enable: true, head: "head31" });
   assert.equal(reads.length, before, "no read during the pause, When ready's check included");
@@ -452,4 +454,40 @@ test("gitlab-write-error-words: 'context deadline exceeded' is uncertain; 'no su
   await assert.rejects(deadline.merge(mr(18), { head: "h" }), (e: unknown) => e instanceof GithubWriteError && e.uncertain && /did not confirm the merge/.test(e.message));
   const nohost = new Gitlab(async () => ({}), Date.now, new Map(), failing('glab: Put "https://gitlab.acme.dev/api/v4/projects/platform%2Fweb%2Fapp/merge_requests/18/merge": dial tcp: lookup gitlab.acme.dev: no such host\n'));
   await assert.rejects(nohost.merge(mr(18), { head: "h" }), (e: unknown) => e instanceof GithubWriteError && !e.uncertain && e.message === "Couldn't reach gitlab.acme.dev (no such host), so nothing was merged. Check the host name and the network.");
+});
+
+test("gitlab-write-certain-only-with-evidence: a write is certain only on a 4xx or when GitLab wasn't reached; every other error is uncertain", async () => {
+  const fails = (stderr: string, extra: object = {}) => new Gitlab(async () => ({}), Date.now, new Map(), failing(stderr, extra)).merge(mr(18), { head: "h" }).catch(e => e as GithubWriteError);
+  const put = 'glab: Put "https://gitlab.acme.dev/api/v4/projects/platform%2Fweb%2Fapp/merge_requests/18/merge":';
+  for (const stderr of [`${put} EOF`, `${put} unexpected EOF`, `${put} http2: server sent GOAWAY and closed the connection; LastStreamID=1`, `${put} stream error: stream ID 3; INTERNAL_ERROR`,
+    `${put} write tcp 10.0.0.9:51234->10.0.0.10:443: write: broken pipe`, "glab: an invented message glab never printed before",
+    "glab: 500 Internal Server Error (HTTP 500)", "glab: 502 Bad Gateway (HTTP 502)", "glab: 503 Service Unavailable (HTTP 503)", "glab: 504 Gateway Timeout (HTTP 504)"]) {
+    const e = await fails(`${stderr}\n`);
+    assert.ok(e instanceof GithubWriteError && e.uncertain && /did not confirm the merge/.test(e.message), `uncertain: ${stderr} -> ${e?.message}`);
+  }
+  for (const [stderr, words] of [["glab: 409 Conflict: SHA does not match HEAD of source branch (HTTP 409)", /^GitLab refused it: 409 Conflict/], ["glab: 405 Method Not Allowed (HTTP 405)", /^GitLab refused it: 405/], ["glab: 422 Unprocessable Entity", /^GitLab refused it: 422/]] as const) {
+    const e = await fails(`${stderr}\n`);
+    assert.ok(e instanceof GithubWriteError && !e.uncertain && words.test(e.message), `certain: ${stderr} -> ${e?.message}`);
+  }
+  const limited = await fails("glab: 429 Too Many Requests (HTTP 429)\n");
+  assert.ok(limited.limited && !limited.uncertain, "429 stays limited");
+  const refused = await fails(`${put} dial tcp 10.0.0.10:443: connect: connection refused\n`);
+  assert.ok(!refused.uncertain && refused.message === "Couldn't reach gitlab.acme.dev (connection refused), so nothing was merged. Check the host name and the network.", refused.message);
+  const nohost = await fails(`${put} dial tcp: lookup gitlab.acme.dev: no such host\n`);
+  assert.ok(!nohost.uncertain && /^Couldn't reach gitlab\.acme\.dev \(no such host\)/.test(nohost.message));
+  const missing = await fails("", { code: "ENOENT" });
+  assert.ok(!missing.uncertain && /glab isn't installed/.test(missing.message));
+});
+
+test("gitlab-pause-keeps-the-limited-line: during a pause the rate-limit line stays in the store and never blocks Merge or When ready", async () => {
+  const f = await gitlabActions(); try {
+    const line = "GitLab is rate-limiting requests; status as of 10:00 UTC";
+    await f.store.mutate(s => { s.workspaces[0].prs = [mr(18, { error: line, snapshot: labSnapshot({ head: "a1", checksPending: true, checksRunning: true, mergeStateStatus: "BLOCKED", mergeWhenReady: "off" }) })]; });
+    const plan = await f.actions.prepare("workspace", `${REPO}#18`, "enable_mwr");
+    assert.deepEqual(plan.prs[0].blockers, [], "the pause is no blocker");
+    assert.equal((await f.store.snapshot()).workspaces[0].prs[0].error, line, "Home keeps the rate-limit line");
+    const reply = await f.actions.confirm(plan.id, "target");
+    assert.equal(reply.state, "submitted", reply.result);
+    assert.deepEqual(mergeBlockers(mr(18, { error: line })), [], "Merge either");
+  } finally { await f.close(); }
 });
