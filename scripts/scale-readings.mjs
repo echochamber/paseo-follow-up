@@ -13,8 +13,8 @@
 // runs are deliberate regressions). Every attempt of a run is read (runAttempts): a re-run hides the attempt it replaced.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { writeFile } from "node:fs/promises";
-import { CI_IDLE_P50_MB, CI_IDLE_SD_MB, DRIFT_WINDOW, MIN_READINGS, idleDriftVerdict, isProbeBranch, median, runAttempts, scaleDiagReadings } from "./scale-budget.mjs";
+import { readFile, writeFile } from "node:fs/promises";
+import { CI_IDLE_P50_MB, CI_IDLE_SD_MB, DRIFT_WINDOW, MIN_READINGS, idleDriftVerdict, isProbeBranch, peakDriftVerdict, median, runAttempts, scaleDiagReadings } from "./scale-budget.mjs";
 
 const exec = promisify(execFile);
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -24,7 +24,9 @@ const since = arg("since", null);
 const limit = Number(arg("limit", DRIFT ? String(DRIFT_WINDOW + 10) : "200"));
 
 const gh = async (...args) => (await exec("gh", args, { maxBuffer: 256 * 1024 * 1024 })).stdout;
-const repo = process.env.GITHUB_REPOSITORY || JSON.parse(await gh("repo", "view", "--json", "nameWithOwner")).nameWithOwner;
+// --from <file.jsonl>: recorded readings ({ at, sha, idleMb, peakMb } a line) instead of GitHub's, for tests.
+const from = arg("from", null);
+const repo = from ? null : process.env.GITHUB_REPOSITORY || JSON.parse(await gh("repo", "view", "--json", "nameWithOwner")).nameWithOwner;
 
 /** The CI workflow's runs on the branch (or every branch but probes, --branch all), newest first (push runs for main: what main itself read). */
 async function runs() {
@@ -52,7 +54,8 @@ async function readings(run) {
 }
 
 const all = [];
-for (const run of await runs()) all.push(...await readings(run));
+if (from) all.push(...(await readFile(from, "utf8")).split("\n").filter(Boolean).map(l => JSON.parse(l)));
+else for (const run of await runs()) all.push(...await readings(run));
 all.sort((a, b) => a.at.localeCompare(b.at));
 const idle = all.map(r => r.idleMb);
 
@@ -64,6 +67,13 @@ if (DRIFT) {
   if (v.over) {
     const way = v.shiftMb > 0 ? "up" : "down";
     console.error(`::error::main's test:scale idle level moved ${way} ${Math.abs(v.shiftMb)} MB from the budget's median (idle-budget-follows-main). The step is in the commits above. Find what ${v.shiftMb > 0 ? "grew and fix it" : "shrank"}, or, when it is an intended cost, re-derive: node scripts/scale-readings.mjs --since <after the step> --write, then CI_IDLE_P50_MB/CI_IDLE_SD_MB in scripts/scale-budget.mjs.`);
+    process.exitCode = 1;
+  }
+  // peak-follows-main: the judged peak's level, the same way (main stepped 328 → 333 on 2026-12-06 unnoticed).
+  const p = peakDriftVerdict(all.map(r => r.peakMb).filter(x => typeof x === "number"));
+  console.log(`main's last ${p.readings} judged peaks: median ${p.medianMb} MB, CI_PEAK_P50_MB ${p.p50Mb} (${p.shiftMb >= 0 ? "+" : ""}${p.shiftMb}, limit ±${p.limitMb})`);
+  if (p.over) {
+    console.error(`::error::main's test:scale judged peak moved ${p.shiftMb > 0 ? "up" : "down"} ${Math.abs(p.shiftMb)} MB from the budget's median (peak-follows-main). Find what ${p.shiftMb > 0 ? "grew and fix it" : "shrank"}, or, when it is an intended cost, re-derive CI_PEAK_P50_MB and its fixtures (tests/fixtures/ci-judged-peak.txt, ci-peak-rss.txt) in scripts/scale-budget.mjs.`);
     process.exitCode = 1;
   }
 } else {

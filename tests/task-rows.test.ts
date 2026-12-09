@@ -45,7 +45,7 @@ test("the strip carries when and why, and its reason is the send decision's", ()
     const w = message("pending", patch);
     const strip = messageStrip(w, clock)!;
     const d = sendDecision(w, clock);
-    assert.equal(strip.reason, d.waitingOn === "you" ? "waits for your Send in Needs\u00a0you" : d.reason, JSON.stringify(patch));
+    assert.equal(strip.reason, d.waitingOn === "you" ? "waits for your Send" : d.reason, JSON.stringify(patch));
     assert.equal(strip.to, "Billing fix");
     // Send now only where the server takes it, and never where the send waits on the developer (Send lives in Needs you).
     assert.equal(strip.sendNow, d.canSendNow && d.waitingOn !== "you", JSON.stringify(patch));
@@ -74,10 +74,10 @@ test("the panel header says who and what while a message is queued; the strip al
 test("the Needs-you Send says why it waits on you once, never the agent's or workspace's title, and no second task list", () => {
   const w = message("pending", { sendWait: "stale" });
   const send = needsYou(w, clock).find(i => i.kind === "send");
-  assert.equal(send?.title, "You haven't messaged this agent lately, so it waits for you");
+  assert.equal(send?.title, "This agent hasn't been in use lately, so it waits for you");
   assert.ok(!send!.title.includes("Billing fix"), "say it once: the row's title is the workspace's (usually the agent's) name");
   assert.ok(!REPAIRS.some(r => send!.title.includes(r.title)), "the repairs are rows in the Messages card, not repeated here");
-  assert.equal(liveLine(w, clock).text, "4 repairs and 1 task queued · you haven't messaged this agent lately, so it waits for you", "Home says it in the same words");
+  assert.equal(liveLine(w, clock).text, "4 repairs and 1 task queued · this agent hasn't been in use lately, so it waits for you", "Home says it in the same words");
   assert.deepEqual([workspaceHeadline(needsYou(w, clock))?.label, workspaceHeadline(needsYou(w, clock))?.line], ["Send message", send?.title], "the pill and inbox: repairs, the same line");
   const off = needsYou(message("pending", { enable_auto_sends: false }), clock).find(i => i.kind === "send");
   assert.equal(off?.title, "4 repairs and 1 task ready · auto-send is off here", "how much waits and why, never the title");

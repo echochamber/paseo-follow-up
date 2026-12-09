@@ -5,7 +5,7 @@ import { groupLines, type HomeGroup, type HomeModel, type Workstream } from "./h
  * `home_view.projects` and `home_view.labels` (host-scoped, so a focus set at the desk also focuses the phone), and
  * `set_display` sets, changes and ends it. There is no other focus setting and no other test: `focusKeeps` is the one
  * rule, read by Home's arrangement, the agent tools and any path that sends the developer a notification
- * (focus-is-one-test, invariant 314).
+ * (focus-is-one-test, invariant 354).
  */
 export type FocusView = { projects: readonly string[]; labels: readonly string[] };
 /** What the test reads about a workspace: its project's display name and Paseo's labels. */
@@ -58,7 +58,7 @@ export function catchUpFocusLine(v: FocusView, outside: number): string | null {
 
 /**
  * Home's model as the focus sees it: each status group holds only the rows the arrangement kept (`byGroup`), and
- * Needs you's and Working's counts follow. The brief pane's headline, "Sign off & next" and Catch up read this, so
+ * Needs you's and Working's counts follow. "Sign off & next" and Catch up read this, so
  * none of them leads with a row the list hides. With Focus off it is the model itself.
  */
 export function focusedModel<M extends Pick<HomeModel, "groups" | "needs" | "running">>(model: M, byGroup: readonly HomeGroup[], view: FocusView): M {

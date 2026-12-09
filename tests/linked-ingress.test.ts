@@ -52,7 +52,7 @@ test("timeline: receipts and the developer's words are strong, agent prose weak,
   for (const never of ["ACME-999", "ACME-5000", "ACME-1401"]) assert.equal(never in by, false, `${never} must not count`);
   assert.ok(!refs.some(r => r.raw.includes("/pull/")), "PRs have their own card");
   assert.deepEqual(timelineRefs([user(1, "ACME-1"), user(2, "ACME-2")], 1).map(r => r.raw), ["ACME-2"], "the overlap before the cursor is skipped");
-  assert.deepEqual(timelineRefs([user(1, forwardText("look at ACME-77"))]), [], "an Overseer forward is Follow-up's own text");
+  assert.deepEqual(timelineRefs([user(1, forwardText("look at ACME-77"))]), [], "an Assistant forward is Follow-up's own text");
   assert.deepEqual(timelineRefs([user(1, `${FORWARD_PREFIXES.at(-1)} look at ACME-78`)]), [], "so is a forward under the legacy prefix");
 });
 

@@ -129,7 +129,7 @@ export function arrangeHome(model: HomeModel, view: HomeView, workspaces: (id: s
     if (s.project) projects.add(s.project);
     for (const l of f?.labels ?? []) labels.add(l);
     const shown = view.show_background || !f?.background;
-    // The focus test is focusKeeps, the one a notification path calls (focus-is-one-test, invariant 314).
+    // The focus test is focusKeeps, the one a notification path calls (focus-is-one-test, invariant 354).
     const focused = focusKeeps(view, { project: s.project, labels: f?.labels });
     if (shown && !focused && group === "needs") outside.push(s);
     const ok = shown && focused;

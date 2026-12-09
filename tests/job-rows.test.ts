@@ -50,7 +50,7 @@ test("Claude host: every job Recommended, no notices, nothing to fill in, header
   const cat = catalog(CLAUDE, CODEX);
   const rows = SETUP_ORDER.map(role => jobRow(view(role), cat));
   assert.ok(rows.every(r => r.recommended && !r.notice), JSON.stringify(rows.map(r => [r.role, r.recommended, r.notice])));
-  assert.deepEqual(rows.map(r => r.title), ["Summaries", "AI priority", "Overseer", "Recovery"]);
+  assert.deepEqual(rows.map(r => r.title), ["Summaries", "AI priority", "Assistant", "Recovery"]);
   assert.equal(jobsHeader(rows, cat, false).action, null);
   assert.deepEqual(preselect(SETUP_ORDER.map(r => view(r)), cat), []);
 });
@@ -71,7 +71,7 @@ test("Codex only: unsaved jobs are filled in quietly; a saved Claude choice is f
   assert.deepEqual([jobsHeader([row, other], cat, false).text, jobsHeader([row, other], cat, false).action], ["2 jobs differ from the recommendation.", "use"]);
 });
 
-test("Use recommended changes provider, model and effort only; limits stay; the Overseer's mode follows a new provider", () => {
+test("Use recommended changes provider, model and effort only; limits stay; the Assistant's mode follows a new provider", () => {
   const cat = catalog(p("claude", [], false), CODEX);
   const about = view("about", { provider: "claude", model: "haiku", dailyCap: 20 });
   assert.deepEqual(recommendedEntry(about, jobRow(about, cat).rec!), { dailyCap: 20, maxPromptChars: 40_000, provider: "codex", model: "gpt-6-luna-mini", thinking: "minimal" });
@@ -110,18 +110,18 @@ test("Reset to defaults never leaves a job that won't run: without Claude it res
   const about = resetEntry("about", noClaude);
   assert.deepEqual(about.entry, { provider: "codex", model: "gpt-6-luna-mini", thinking: "minimal" });
   assert.equal(about.label, "Codex · GPT-6-Luna-Mini · Minimal");
-  assert.equal(resetEntry("overseer", noClaude).entry?.mode, "full-access", "the Overseer gets Codex's no-prompt mode");
+  assert.equal(resetEntry("overseer", noClaude).entry?.mode, "full-access", "the Assistant gets Codex's no-prompt mode");
   assert.deepEqual(resetEntry("recovery", noClaude), { entry: null, label: null }, "recovery copies the main agent, so its default always runs");
   assert.equal(isReset(view("about", about.entry!), noClaude), true, "after the reset there's nothing left to reset");
   assert.equal(isReset(view("about", { ...about.entry!, dailyCap: 20 }), noClaude), false, "a changed limit still resets");
   assert.equal(isReset(view("about"), catalog(CLAUDE)), true);
 });
 
-test("New work copies the Overseer by default and says so; a pick of its own is a normal job row", () => {
+test("New work copies the Assistant by default and says so; a pick of its own is a normal job row", () => {
   const cat = catalog(CLAUDE, CODEX);
   const d = jobRow(view("dispatch"), cat);
   assert.equal(d.title, "Dispatch");
-  assert.equal(d.pick, "Same as the Overseer");
+  assert.equal(d.pick, "Same as the Assistant");
   assert.ok(d.recommended && !d.notice, JSON.stringify(d));
   // Codex-only host: New work still copies the Overseer, so it never adds a warning of its own.
   const codex = catalog(CODEX);

@@ -1,16 +1,16 @@
 // Focus mode (docs/needs-you.md#focus). Focus is Display's Project and Labels filter, named and carried to every count:
-// Home's list, the sidebar view, the badge, Catch up's count and deck, "Sign off & next", the brief pane and Done while
+// Home's list, the sidebar view, the badge, Catch up's count and deck, "Sign off & next" and Done while
 // you were away. Two invariants:
-// - focus-hides-nothing-silently (313): every Needs-you row is either kept by the focus or counted in "N need you
+// - focus-hides-nothing-silently (353): every Needs-you row is either kept by the focus or counted in "N need you
 //   elsewhere", and every focused count (strip, badge, Catch up, the brief headline) reads only the kept rows.
-// - focus-is-one-test (314): `focusKeeps` is the one rule; arrangeHome, the agent tools and any notification path
+// - focus-is-one-test (354): `focusKeeps` is the one rule; arrangeHome, the agent tools and any notification path
 //   call it, so what pings is what the list keeps.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { activeLine, arrangeHome, arrangedCounts, DEFAULT_HOME_VIEW, type HomeView } from "../shared/home-arrange";
 import { catchUpFocusLine, elsewhereText, focusedModel, focusKeeps, focusName, focusOf, focusWorkspaces, narrowParts, unfocused } from "../shared/focus";
-import { briefPane, GROUP_TITLE, HOME_GROUPS, homeCounts, nextNeeds, type HomeModel, type PaseoWorkspaceLite, type Workstream } from "../shared/home";
+import { GROUP_TITLE, HOME_GROUPS, homeCounts, nextNeeds, type HomeModel, type PaseoWorkspaceLite, type Workstream } from "../shared/home";
 import { deckCards } from "../shared/catch-up";
 import { nextAfter, type InboxRow } from "../shared/inbox";
 
@@ -65,16 +65,13 @@ test("focus-hides-nothing-silently: kept Needs you plus elsewhere is every Needs
   assert.equal(arrangeHome(m, view(), facts).outsideFocus, 0, "Focus off hides nothing");
 });
 
-test("focus-hides-nothing-silently: the brief pane, Sign off & next and Catch up read only the focus", () => {
+test("focus-hides-nothing-silently: the counts, Sign off & next and Catch up read only the focus", () => {
   const m = model(rows);
   const v = view({ projects: ["app"] });
   const a = arrangeHome(m, v, facts);
   const fm = focusedModel(m, a.byGroup, v);
   assert.equal(fm.needs, 1);
   assert.equal(fm.running, 1, "web's running workspace isn't counted under app");
-  const pane = briefPane({ model: fm, rows: [], tracked: [], now: Date.parse("2026-12-02T10:00:00Z"), counts: arrangedCounts(m, a) });
-  assert.match(pane.headline, /^Start with T a1\./);
-  assert.doesNotMatch(pane.headline, /other thing/, "the count after the first ask is the focus's");
   assert.equal(nextNeeds(fm, "ws:a1"), null, "no next needs-you outside the focus");
   assert.equal(nextNeeds(m, "ws:a1")?.workspaceId, "w1", "unfocused, next would leave the focus");
   const deck = deckCards({ model: { groups: a.byGroup }, rows: [], items: () => [], answers: () => [] });
@@ -129,7 +126,7 @@ test("Done while you were away lists only the focus's workspaces", () => {
 
 test("every focused surface goes through the focus: Home, the sidebar view, Catch up, the log", async () => {
   const home = await readFile(new URL("../client/home.tsx", import.meta.url), "utf8");
-  assert.match(home, /focusedModel\(/, "Home's brief pane and Sign off & next read the focused model");
+  assert.match(home, /focusedModel\(/, "Home's counts and Sign off & next read the focused model");
   assert.match(home, /focusWorkspaces\(/, "Done while you were away is scoped");
   assert.match(home, /outside=\{arranged\.outsideFocus\}/, "Home's line says how many need you elsewhere");
   const sidebar = await readFile(new URL("../client/sidebar-view.tsx", import.meta.url), "utf8");

@@ -29,7 +29,7 @@ const has = (role: "main" | "contributor" | "recovery" | null, flags: Partial<{ 
 test("an-ask-goes-only-to-an-agent-that-can-answer-it: the role asks go to has context_reply, and the others don't", () => {
   assert.equal(CONTEXT_REPLY_ROLE, "main");
   assert.ok(has(CONTEXT_REPLY_ROLE), "a tracked workspace's main agent can answer on the card");
-  assert.ok(!has(null, { overseer: true }), "the Overseer (untracked) can't, so no ask goes to it");
+  assert.ok(!has(null, { overseer: true }), "the Assistant (untracked) can't, so no ask goes to it");
   assert.ok(has("contributor"), "a contributor can, for a question asked of it (/ask in its chat); a card's More context still goes to the main agent");
   assert.ok(!has("main", { recovery: true }), "a recovery agent can't");
 });
@@ -43,14 +43,14 @@ test("an ask goes to the card's workspace's main agent, whoever the card names; 
   assert.ok("error" in contextRecipient(undefined, null), "no workspace");
 });
 
-test("the server routes every ask through contextRecipient and never to the Overseer; the client offers one Ask", async () => {
+test("the server routes every ask through contextRecipient and never to the Assistant; the client offers one Ask", async () => {
   const server = await readFile(join(ROOT, "index.server.ts"), "utf8");
   const handler = server.slice(server.indexOf("const askAgent = "), server.indexOf("handle(rpc.catchUpDeckRpc"));
   assert.match(handler, /contextRecipient\(/);
   assert.match(handler, /questionRecipient\(/, "a free question goes only to a tracked workspace's main agent or contributor");
-  assert.doesNotMatch(handler, /overseer!?\.ask|overseerContextPrompt/, "no Overseer delivery path");
+  assert.doesNotMatch(handler, /overseer!?\.ask|overseerContextPrompt/, "no Assistant delivery path");
   const screen = await readFile(join(ROOT, "client/catch-up.tsx"), "utf8");
-  assert.doesNotMatch(screen, /Ask the Overseer/, "More context has no Overseer choice");
+  assert.doesNotMatch(screen, /Ask the Assistant/, "More context has no Assistant choice");
   const keys = await readFile(join(ROOT, "shared/catch-up.ts"), "utf8");
-  assert.doesNotMatch(keys, /ask-overseer/, "no Overseer key");
+  assert.doesNotMatch(keys, /ask-overseer/, "no Assistant key");
 });

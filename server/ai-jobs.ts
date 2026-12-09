@@ -273,15 +273,21 @@ export function codexRunner(command = "codex"): Runner {
   };
 }
 
-function spawnJob(command: string, args: string[], stdin: string, parse: (stdout: string) => RunOutput, input: RunInput, env: NodeJS.ProcessEnv): Promise<RunOutput> {
+/**
+ * Spawns one job's CLI: an argument array (no shell), the prompt on stdin, from the temp dir (or `opts.cwd`), its
+ * stdout capped at `opts.maxStdout` (MAX_STDOUT). Exported for the source reader (server/source-hosts.ts), whose
+ * event stream carries whole tool results.
+ */
+export function spawnJob(command: string, args: string[], stdin: string, parse: (stdout: string) => RunOutput, input: RunInput, env: NodeJS.ProcessEnv, opts: { cwd?: string; maxStdout?: number } = {}): Promise<RunOutput> {
+  const cap = opts.maxStdout ?? MAX_STDOUT;
   return new Promise((resolve, reject) => {
     const name = basename(command);
     // Its own process group, so a timeout kills the CLI and anything it started.
-    const child = spawn(command, args, { cwd: tmpdir(), detached: true, stdio: ["pipe", "pipe", "pipe"], env });
+    const child = spawn(command, args, { cwd: opts.cwd ?? tmpdir(), detached: true, stdio: ["pipe", "pipe", "pipe"], env });
     let stdout = "", stderr = "", capped = false;
     const kill = () => { try { if (child.pid) process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); } };
     input.signal.addEventListener("abort", kill, { once: true });
-    child.stdout.on("data", d => { if (capped) return; stdout += d; if (stdout.length > MAX_STDOUT) { capped = true; kill(); } });
+    child.stdout.on("data", d => { if (capped) return; stdout += d; if (stdout.length > cap) { capped = true; kill(); } });
     child.stderr.on("data", d => { stderr = (stderr + d).slice(-2000); });
     child.on("error", reject);
     child.on("close", code => {

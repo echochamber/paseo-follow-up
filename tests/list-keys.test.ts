@@ -41,14 +41,15 @@ test("a step is one row, clamped at both ends; from nowhere it starts at the fir
   assert.equal(stepKey([], null, "next"), null);
 });
 
-test("both surfaces walk through HomeList's one hook, in the list's own order with the brief and the Overseer", async () => {
+test("both surfaces walk through HomeList's one hook, in the list's own order with the Assistant", async () => {
   const src = (f: string) => readFile(join(import.meta.dirname, "..", "client", f), "utf8");
   const list = await src("home-list.tsx");
   assert.equal(list.match(/useListKeys\(/g)?.length, 1, "HomeList calls the hook once");
-  // The order is the rows as drawn: the brief, the Overseer, then every row of an open group.
+  // The order is the rows as drawn: the Overseer, then every row of an open group.
   assert.match(list, /walkOrder\(data\)/);
-  // The brief and the Overseer rows are reachable by id, like workspace rows.
-  assert.match(list, /nativeID=\{rowDomId\(BRIEF_KEY\)\}/);
+  // The Overseer row is reachable by id, like workspace rows. The Morning brief row is gone (today's message is on the
+  // Overseer row since 2.8, invariant 323).
+  assert.doesNotMatch(list, /BriefRow|rowDomId\(BRIEF_KEY\)/);
   assert.match(list, /nativeID=\{rowDomId\(OVERSEER_KEY\)\}/);
   assert.match(await src("home.tsx"), /keys=\{\{ mode: "select"/);
   assert.match(await src("sidebar-view.tsx"), /keys=\{\{ mode: "focus"/);
@@ -67,14 +68,13 @@ const groups = [
 ];
 const input = (over: Partial<ListEntriesInput> = {}): ListEntriesInput => ({
   model: { groups, needs: 2, byKey: new Map(), hold: null, sort: "urgency", rankedAt: null } as never,
-  closed: new Set(["sending"]), openProjects: new Set(["web"]), pages: {}, briefLine: "2 need you", results: null, hits: null,
+  closed: new Set(["sending"]), openProjects: new Set(["web"]), pages: {}, results: null, hits: null,
   filter: null, overseer: true, touch: false, afterNeeds: false, ...over,
 });
 
-test("the walk is the rows as drawn: brief, Overseer, open groups; a collapsed group and a closed Quiet fold are skipped", () => {
-  assert.deepEqual(walkOrder(listEntries(input())), ["brief", "overseer", "ws:search", "ws:contact", "ws:web-a"]);
-  // The sidebar view: no brief; its Overseer row stays a stop.
-  assert.deepEqual(walkOrder(listEntries(input({ briefLine: undefined }))), ["overseer", "ws:search", "ws:contact", "ws:web-a"]);
+test("the walk is the rows as drawn: Assistant, open groups; a collapsed group and a closed Quiet fold are skipped", () => {
+  // Home and the sidebar view alike: no brief row; the Overseer row is the first stop.
+  assert.deepEqual(walkOrder(listEntries(input())), ["overseer", "ws:search", "ws:contact", "ws:web-a"]);
   // A search walks its results through the omnibox, not the list.
   assert.deepEqual(walkOrder(listEntries(input({ results: [] }))), []);
 });
@@ -82,7 +82,7 @@ test("the walk is the rows as drawn: brief, Overseer, open groups; a collapsed g
 test("with the filter on only the matches are stops, and the arrows from the filter enter at the first match", () => {
   // Hits on a grouped list open every group and fold holding a match.
   const filtered = { ...input().model, groups: [{ id: "needs", title: "NEEDS YOU", items: [ws("ws:contact", "needs")] }, { id: "quiet", title: "QUIET", items: [ws("ws:api-b", "quiet", "api")] }] } as never;
-  const order = walkOrder(listEntries(input({ model: filtered, briefLine: undefined, overseer: false, hits: new Map([["ws:contact", { titleRanges: [], via: null } as never], ["ws:api-b", { titleRanges: [], via: null } as never]]) })));
+  const order = walkOrder(listEntries(input({ model: filtered, overseer: false, hits: new Map([["ws:contact", { titleRanges: [], via: null } as never], ["ws:api-b", { titleRanges: [], via: null } as never]]) })));
   assert.deepEqual(order, ["ws:contact", "ws:api-b"]);
   assert.equal(walkTarget({ order, focused: null, selectedKey: "ws:api-b", mode: "focus", typing: true, move: "next" }), "ws:contact");
   // Home's empty search enters at the selection instead.
@@ -168,11 +168,11 @@ test("phones and native draw no listener; the sidebar's selected row wears Paseo
 test("Updates fold after 3 with \"N more\" in the whole list; its filter, a search and the open fold walk them all (invariant 281)", () => {
   const news = Array.from({ length: 5 }, (_, i) => ws(`ws:news-${i}`, "updates"));
   const model = { ...input().model, groups: [groups[0], { id: "updates", title: "UPDATES", items: news }] } as never;
-  const all = listEntries(input({ model, briefLine: undefined, overseer: false }));
+  const all = listEntries(input({ model, overseer: false }));
   assert.deepEqual(walkOrder(all), ["ws:search", "ws:contact", "ws:news-0", "ws:news-1", "ws:news-2"], "three shown, the fold isn't a row");
   assert.deepEqual(all.filter(e => e.type === "more").map(e => e.type === "more" && [e.project, e.left]), [[UPDATES_MORE, 2]]);
   const header = all.find(e => e.type === "header" && e.group === "updates");
   assert.equal(header?.type === "header" && header.rows?.length, 5, "Read all counts the group's own rows, not only the shown three");
-  assert.equal(walkOrder(listEntries(input({ model, briefLine: undefined, overseer: false, pages: { [UPDATES_MORE]: 2 } }))).length, 7, "N more opens them all");
-  assert.deepEqual(walkOrder(listEntries(input({ model, briefLine: undefined, overseer: false, filter: "updates" }))), news.map((_, i) => `ws:news-${i}`), "the Updates filter lists every update");
+  assert.equal(walkOrder(listEntries(input({ model, overseer: false, pages: { [UPDATES_MORE]: 2 } }))).length, 7, "N more opens them all");
+  assert.deepEqual(walkOrder(listEntries(input({ model, overseer: false, filter: "updates" }))), news.map((_, i) => `ws:news-${i}`), "the Updates filter lists every update");
 });

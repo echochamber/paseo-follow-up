@@ -37,7 +37,7 @@ export type MessageSender =
  * Every prefix an Overseer forward has carried. The first named the developer; old transcripts keep it, so both are
  * recognised whichever one shared/overseer.ts sends today.
  */
-export const FORWARD_PREFIXES = ["From the developer via Overseer:", "From Tom via Overseer:"] as const;
+export const FORWARD_PREFIXES = ["From the developer via the Assistant:", "From the developer via Overseer:", "From Tom via Overseer:"] as const;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Follow-up's own message prefixes, any version's spelling (shared/legacy.ts keeps 1.x's). */
 const FOLLOW_UP: { prefix: RegExp; what: "batch" | "recovery" | "answer" }[] = [
@@ -198,7 +198,7 @@ export function senderLabel(s: MessageSender): string | null {
       return s.event === "message" ? `From ${who}` : `${s.title ?? "A child agent"} ${{ finished: "finished", errored: "errored", "permission-required": "needs permission", closed: "closed" }[s.event]}`;
     }
     case "follow-up": return s.what === "batch" ? "Follow-up batch" : s.what === "recovery" ? "Follow-up recovery" : s.what === "answer" ? (onBehalfOf(s.text) ? `Answer from ${onBehalfOf(s.text)!.title}` : "Follow-up answer") : null;
-    case "overseer-forward": return "You, via Overseer";
+    case "overseer-forward": return "You, via the Assistant";
     case "system": return null;
   }
 }

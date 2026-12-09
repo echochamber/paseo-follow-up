@@ -1,0 +1,1 @@
+- The new workspace view opens on an Overview of the whole workspace: goal, resources, Needs you as one card you answer in place, the main agent's chat, PRs, tasks and agents, filling a wide screen.

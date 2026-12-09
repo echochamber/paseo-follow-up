@@ -14,9 +14,9 @@ your attention instead. The work comes to you, in one place, ranked.
 
 <img alt="Follow-up: Every agent, one inbox. Home lists every workspace by what it needs from you, with an agent's question and its lettered options open beside the list" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-slide-1-cover.png">
 
-[![Follow-up in 36 seconds: Home, Catch up, automatic follow-ups, the Overseer](https://cdn.jsdelivr.net/gh/tomgrin10/paseo-follow-up@4b3fc08b7c8176d751c83c37ca471f61db4001ec/docs/screenshots/follow-up-demo-v2-poster.png)](https://cdn.jsdelivr.net/gh/tomgrin10/paseo-follow-up@4b3fc08b7c8176d751c83c37ca471f61db4001ec/docs/screenshots/follow-up-demo-v2.mp4)
+[![Follow-up in 36 seconds: Home, Catch up, automatic follow-ups, the Assistant](https://cdn.jsdelivr.net/gh/tomgrin10/paseo-follow-up@4b3fc08b7c8176d751c83c37ca471f61db4001ec/docs/screenshots/follow-up-demo-v2-poster.png)](https://cdn.jsdelivr.net/gh/tomgrin10/paseo-follow-up@4b3fc08b7c8176d751c83c37ca471f61db4001ec/docs/screenshots/follow-up-demo-v2.mp4)
 
-36 seconds: Home, Catch up, automatic follow-ups, the Overseer.
+36 seconds: Home, Catch up, automatic follow-ups, the Assistant.
 
 ## Install
 
@@ -24,7 +24,7 @@ your attention instead. The work comes to you, in one place, ranked.
 paseo plugin install npm:paseo-follow-up
 ```
 
-You need Paseo 0.15 or later and Node 22+ on the machine Paseo runs on; a signed-in GitHub CLI (`gh`) there is optional and turns on PR tracking. It works with any agent Paseo runs. Then open
+You need Paseo 0.15 or later and Node 22+ on the machine Paseo runs on; a signed-in GitHub CLI (`gh`) there is optional and turns on PR tracking, and a signed-in GitLab CLI (`glab`) does the same for [GitLab merge requests](#gitlab-merge-requests). It works with any agent Paseo runs. Then open
 Follow-up in Paseo's sidebar. A one-page setup checks GitHub and your agents and asks what Follow-up may do on its own
 and in your chats, saying what each choice costs.
 
@@ -38,7 +38,7 @@ sidebar, with your pinned workspaces on top and status counts you tap to filter.
 idle for longer than a day, week or month, unless they need you. Focus on one project and every list, count and Catch
 up shows only its work, with one quiet line saying how many need you elsewhere.
 
-<img alt="Follow-up as Paseo's sidebar: status counts under the filter, the Overseer and two pinned workspaces on top, then Needs you" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-260-sidebar.png" width="321">
+<img alt="Follow-up as Paseo's sidebar: status counts under the filter, the Assistant and two pinned workspaces on top, then Needs you" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-260-sidebar.png" width="321">
 
 Each workspace's Follow-up panel, beside its chat, shows what needs you, its PRs and tasks, and the repairs it sent.
 A new workspace view is in beta: one list of everything in the workspace, what needs you first, and the item you pick
@@ -77,14 +77,16 @@ answerable right there.
   <img alt="Home: every workspace grouped by what it needs from you, Needs you first, with Billing retries' decision open beside the list as lettered options, A recommended" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-home-light.png">
 </picture>
 
-### An Overseer that knows all of it
+### An Assistant that knows all of it
 
 One agent with every workspace's context. Ask it anything from Home's search box, like "what's blocked on review?",
-and it answers or passes your words to the agent doing the work. It can re-rank the inbox too.
+and it answers or passes your words to the agent doing the work. It can re-rank the inbox too. It also connects your tools
+for you: Set up has it find what your agents can already reach (Slack, Linear, your calendar), test each with one read,
+and add what's missing after you OK the exact change.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-dark.png">
-  <img alt="Home with the Overseer selected: asked what's blocked on review, it names the two workspaces waiting and why" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-light.png">
+  <img alt="Home with the Assistant selected: asked what's blocked on review, it names the two workspaces waiting and why" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-light.png">
 </picture>
 
 ### Agents show their work, and you can ask them
@@ -122,12 +124,54 @@ Everything it adds can be turned off, and off means off: Settings → Chats & di
 (the pill, its cards in chats, agent cards, questions you ask in chat, the nudge to say what an agent needs) and where
 it shows; Settings → Agents has the jobs that use your model usage on their own (Summaries, AI priority, which starts off
 on a new install), each with what it costs; Settings → Following has auto-send. Big features have one switch at the
-top of their settings tab: Dispatch and Compass off stop everything they run and show, and keep their settings for later.
+top of their settings tab: Dispatch and Sources off stop everything they run and show, and keep their settings for later.
 The search field on top of every settings screen finds any setting by its words, even typed on the wrong
 keyboard layout.
 
-It runs on your machine with your own GitHub sign-in. [Data and access](docs/data-access.md) says exactly what it reads and
+It runs on your machine with your own GitHub or GitLab sign-in. [Data and access](docs/data-access.md) says exactly what it reads and
 writes.
+
+## GitLab merge requests
+
+Follow-up follows merge requests on gitlab.com and on your own GitLab the way it follows GitHub pull requests, through
+the GitLab CLI (`glab`) on the machine Paseo runs on. A project whose remote is on GitLab gets its merge requests
+tracked like any PR:
+
+- Their pipeline, approvals, unresolved discussions, conflicts and GitLab's merge status show on Home, the panel and
+  the merge request's sheet, which opens it on GitLab.
+- Failed jobs, conflicts and open discussions go back to the agent that opened the merge request. A job allowed to
+  fail counts as optional. Tasks due at merge come due as on GitHub.
+- Merge, When ready (merge when the pipeline succeeds), Add reviewers (by GitLab username) and retargeting a stacked
+  merge request after its parent merges all go through glab. When ready needs a pipeline running on the merge
+  request's latest commit: without one GitLab would merge at once, so Follow-up says so instead.
+- Agents in a GitLab project are told glab's commands (`glab mr create`, `glab mr update`) instead of gh's,
+  `wait_for_checks` waits for the pipeline, and `register_pr` takes the merge request's URL.
+
+Not on GitLab yet: Graphite, merge queues, deploy checks, PR statistics and reviewer suggestions (type the username);
+each says so where its control would be. Send to Paseo shows workspaces on GitHub and Graphite pages only.
+
+To set it up, install [glab](https://gitlab.com/gitlab-org/cli) (1.132 or later is recommended) and sign it in for
+your GitLab host as the user Paseo runs as:
+
+```sh
+glab auth login --hostname gitlab.example.com
+```
+
+or give the Paseo daemon a token and the host in its environment:
+
+```sh
+export GITLAB_TOKEN=<a token with the api scope> GITLAB_HOST=gitlab.example.com
+```
+
+If your GitLab's web address has a port (`https://gitlab.example.com:8443`), set
+`GITLAB_HOST=gitlab.example.com:8443`. An https remote keeps its port; an ssh remote's port is ssh's, so an ssh remote
+of that host takes its web port from `GITLAB_HOST`. glab gets a host with a port through `GITLAB_HOST` too.
+
+Follow-up treats gitlab.com, the host in `GITLAB_HOST` and any host glab is signed in to as GitLab. It asks glab about
+a new host once, a little after start, and again about an hour later if glab didn't know it yet, so signing in later
+needs no restart. Reads are paced per GitLab host and slow down when it rate-limits; your Refresh and actions never
+wait, and a Refresh within 30 seconds of a read reuses it. GitHub repositories work as before, and no GitLab code
+loads until a GitLab project or merge request shows up.
 
 ## On the pull request, too
 
@@ -146,7 +190,7 @@ click Install or approve an agent's request.
 
 ## Docs
 
-- [Using Follow-up](docs/guide.md): setup, Home, Catch up, the Overseer, the panel, the pill, settings, helper agents,
+- [Using Follow-up](docs/guide.md): setup, Home, Catch up, the Assistant, the panel, the pill, settings, helper agents,
   updates, reporting a bug, upgrading from 1.x and memory on Linux.
 - [Using Follow-up with Progress](docs/progress.md): what shows where when you also run the Progress plugin.
 - [CHANGELOG.md](CHANGELOG.md): release notes.

@@ -19,7 +19,7 @@ export const FEATURES = [
     id: "dispatch", label: "Dispatch", category: "new", store: "display", field: "enable_dispatch", default: true,
     does: "Start work from an issue, a PR, a link or your words: the dialog, + Dispatch on Home, the sidebar row, ⌘K and its key.",
     off: "Off: no dialog, button, sidebar row, ⌘K item or key, no Start… on suggestions, and a queued dispatch waits. Actions, rules and bases are kept.",
-    tools: ["dispatch", "dispatch_sources"],
+    tools: ["dispatch", "dispatch_sources", "pr_send_to_agent"],
     gates: [
       { id: "dispatch:run", kind: "background", where: "server/dispatch.ts", guards: ["this.kick(r.id, null, null)"], what: "starting, previewing and retrying dispatches" },
       { id: "dispatch:home", kind: "data", where: "index.server.ts", guards: ["(await dispatcher.records().catch("], what: "Home's dispatch rows on the home feed" },
@@ -30,37 +30,52 @@ export const FEATURES = [
       { id: "dispatch:open", kind: "surface", where: "client/new.tsx", what: "openNew, the one path into the dialog" },
       { id: "dispatch:start", kind: "surface", where: "client/brief-since.tsx", what: "Start… and the actions on suggestions, Nobody's-on-it rows, the queue and the Since lines" },
       { id: "dispatch:toast", kind: "surface", where: "client/dispatch-toast.ts", what: "the toast that follows a dispatch while it starts, and its reads" },
-      { id: "dispatch:today", kind: "surface", where: "client/daily-brief.tsx", what: "an issue's line in Needs you today opening Dispatch" },
+      { id: "dispatch:today", kind: "surface", where: "client/daily-message.tsx", what: "an action item's Open a workspace and a main task's issue opening Dispatch" },
     ],
   },
   {
-    id: "compass", label: "Compass", category: "brief", store: "display", field: "enable_compass", default: true,
-    does: "What sets your priorities: Compass's sources, your Linear queue and the other inputs, read each workday and while Follow-up is open.",
+    id: "prs", label: "Pull requests", category: "following", store: "display", field: "enable_prs", default: true,
+    does: "One page of every open pull request you're on, by what each needs from you, with one-click Approve, Merge and Auto-merge: its sidebar row, Home's icon, ⌘K and the badge.",
+    off: "Off: no page, sidebar row, icon, ⌘K item or badge, and nothing is searched on GitHub. Sections and read marks are kept; PR stats stays in Settings.",
+    tools: ["pr_inbox", "pr_detail", "pr_patch", "pr_batch", "pr_send_to_agent", "pr_reply", "pr_resolve", "set_pr_sections"],
+    gates: [
+      { id: "prs:read", kind: "background", where: "index.server.ts", what: "the page's search and the badge's read (PrInbox asks it before every read)" },
+      { id: "prs:sidebar", kind: "surface", where: "client/prs-entry.tsx", what: "the sidebar's Pull requests row" },
+      { id: "prs:home", kind: "surface", where: "client/home.tsx", what: "Home's Pull requests icon and its p key" },
+      { id: "prs:command", kind: "surface", where: "index.client.tsx", what: "⌘K's Pull requests item" },
+      { id: "prs:page", kind: "surface", where: "client/prs.tsx", what: "the page itself" },
+    ],
+  },
+  {
+    // Shown as "Sources" (setup by conversation); `compass` stays the internal id. A fresh install starts off, written
+    // once at its first start (server/source-setup.ts freshDefault), and turning a source on turns it on.
+    id: "compass", label: "Sources", category: "brief", store: "display", field: "enable_compass", default: true,
+    does: "What sets your priorities: your connected tools (Slack, Linear, your calendar…), your Linear queue and the other inputs, read each workday and while Follow-up is open.",
     off: "Off: nothing is read (no sources, queue sweep or inputs), no model calls, no notes, suggestions or Nobody's-on-it rows, and AI priority ranks from Paseo alone. Sources and notes are kept.",
-    tools: ["compass_find", "read_compass", "compass_note", "why_suggested", "brief_chat_search", "sweep_queue"],
+    tools: ["compass_find", "read_compass", "compass_note", "why_suggested", "brief_chat_search"],
     gates: [
       { id: "compass:read", kind: "background", where: "index.server.ts", guards: ["compass.tick()", "linearQueue.tick()", "briefSources.tick()", "compass?.read(", "compass!.readWithin(", "compass!.find(", "briefSources!.set(", "linearQueue!.open()", "linearQueue!.sweepNow("], what: "the morning and daytime reads, the queue sweep, the inputs' daily check, Read now and the plan's read" },
       { id: "compass:inputs", kind: "background", where: "index.server.ts", guards: ["briefSources!.gate(id)"], what: "the inputs AI priority reads (Linear, chat, calendar, mail, docs)" },
-      { id: "compass:show", kind: "data", where: "index.server.ts", guards: ["compass.suggestions(", "compass.since(", "compass?.lines()", "compass.forRanker()", "compass?.digest()", "linearQueue?.needs().catch(", "priorityStore.read(); return"], what: "notes, suggestions, Nobody's-on-it rows, reason lines (a saved priority's Compass reason too), the Since block and the Overseer's Compass block" },
+      { id: "compass:show", kind: "data", where: "index.server.ts", guards: ["compass.suggestions(", "compass.since(", "compass?.lines()", "compass.forRanker()", "compass?.digest()", "linearQueue?.needs().catch(", "priorityStore.read(); return"], what: "notes, suggestions, Nobody's-on-it rows, reason lines (a saved priority's Compass reason too), the Since block and the Assistant's Compass block" },
       { id: "compass:note", kind: "background", where: "index.server.ts", guards: ["compass!.note(", "compass!.why("], what: "pinning, telling and explaining notes (compass_note, why_suggested)" },
       { id: "compass:panel", kind: "surface", where: "client/why-it-matters.tsx", what: "the panel's Why it matters" },
-      { id: "compass:since", kind: "surface", where: "client/home.tsx", what: "the brief pane's Since block (the queue's changes and what Compass heard)" },
+      { id: "compass:since", kind: "surface", where: "client/overseer-panel.tsx", what: "the Assistant panel's read of the queue (moving its since) and the message's link to the queue screen" },
       { id: "compass:summary", kind: "surface", where: "client/settings.tsx", what: "Settings → Compass's line under the tab" },
     ],
   },
   {
-    id: "overseer", label: "Overseer", category: "agents", store: "display", field: "enable_overseer", default: true,
+    id: "overseer", label: "Assistant", category: "agents", store: "display", field: "enable_overseer", default: true,
     does: "A coordinating agent with a digest of every workspace each turn, on Home and in its own chat.",
-    off: "Off: no digest, no recreation, no Home row; an Overseer already running is never archived.",
+    off: "Off: no digest, no recreation, no Home row; an Assistant already running is never archived.",
     // Its tools keep their own answers while it's off (overseer_status says so; start and restart are how it comes back).
     tools: [],
     gates: [
-      { id: "overseer:run", kind: "background", where: "index.server.ts", what: "the digest, its backstop and the Overseer's recreation" },
+      { id: "overseer:run", kind: "background", where: "index.server.ts", what: "the digest, its backstop and the Assistant's recreation" },
     ],
   },
   {
     id: "ranker", label: "AI priority", category: "agents", store: "display", field: "enable_ranker", default: "install",
-    does: "Ranks your work with a model, hourly on workdays and on new Compass notes: Home's Priority order and its reasons.",
+    does: "Ranks your work with a model, hourly on workdays and on new notes from your sources: Home's Priority order and its reasons.",
     off: "Off: no ranking runs and Priority falls back to Follow-up's own order.",
     tools: ["rerank_priorities"],
     gates: [
@@ -97,6 +112,11 @@ export const FEATURES = [
 ];
 
 export const FEATURE_IDS = FEATURES.map(f => f.id);
+/**
+ * The registry's own categories, each the Settings category its switch lives in. `follow.features`'s contract takes its
+ * enum from here, so a feature in a new category can't fail its own read (tests/features-contract.test.ts).
+ */
+export const FEATURE_CATEGORIES = [...new Set(FEATURES.map(f => f.category))];
 export const featureById = id => FEATURES.find(f => f.id === id) ?? null;
 /** The feature a gate belongs to: the part before the colon. */
 export const featureOfGate = gate => featureById(String(gate).split(":")[0]);

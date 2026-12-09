@@ -1,0 +1,1 @@
+- Choose what Follow-up's header button opens: the workspace view as a tab, or the side panel beside the chat. Press it again to go back or close the panel. Settings → Chats & display.

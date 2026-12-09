@@ -50,7 +50,8 @@ import { ownsKey, surfaceVisible } from "../shared/list-keys";
 import { useReducedMotion } from "./motion";
 import { PRIMARY_FORM } from "./dock";
 import { MorePanel, MoveResult, ContextAnswer } from "./more-context";
-import { AnswerActions, AnswerView, ReplyForm, useQuestionActs } from "./your-questions";
+import { AnswerActions, AnswerView, ReplyForm, useQuestionActs, useReadAnswer } from "./your-questions";
+import { READ_WORD } from "../shared/read";
 import { questionLine, questionsByWorkspace } from "../shared/your-questions";
 import { Field } from "./field";
 import { CardBoundary } from "./card-boundary";
@@ -234,7 +235,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
         case "later": if (!click('[aria-label="Later (L)"]')) return; break;
         case "chat": if (!click('[aria-label="Open chat (O)"]')) return; break;
         // An answer card's own buttons (AnswerActions), so the key does exactly what the click does.
-        case "done": if (!click('[data-catch-up-card] [aria-label="Done (D)"]')) return; break;
+        case "done": if (!click(`[data-catch-up-card] [aria-label="${READ_WORD} (D)"]`)) return; break;
         case "reply": if (!click('[data-catch-up-card] [aria-label="Reply (W)"]')) return; break;
         case "task": if (!click('[data-catch-up-card] [aria-label="Make a task (T)"]')) return; break;
         case "chip": scopes().flatMap(s => Array.from(s.querySelectorAll("[data-catch-up-more] [role=\"radio\"]")))[Number(hit.arg) - 1]?.click?.(); break;
@@ -450,8 +451,7 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
     {full && <ReferencesLine workspace={full} theme={theme} compact={compact} />}
     {/* One muted line of pinned context (docs/compass.md): the note's own words, never a second reason. */}
     {compassLine && <View style={{ flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 }}>
-      <Icon name="Compass" size={12} color={c.foregroundMuted} />
-      <Text numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0, color: c.foregroundMuted }]}>{`Compass · ${compassLine}`}</Text>
+      <Text numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0, color: c.foregroundMuted, fontStyle: "italic" }]}>{compassLine}</Text>
     </View>}
   </View>;
 
@@ -463,18 +463,20 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
 
   const isAnswer = card.kind === "answer";
   const acts = useQuestionActs();
+  const readAnswer = useReadAnswer();
   const [replying, setReplying] = useState(false);
-  const [answerBusy, setAnswerBusy] = useState<"done" | "task" | "again" | null>(null);
+  const [answerBusy, setAnswerBusy] = useState<"task" | "again" | null>(null);
   const [answerError, setAnswerError] = useState<string | null>(null);
-  const answerRun = (what: "done" | "task" | "again", work: () => Promise<unknown>) => {
+  const answerRun = (what: "task" | "again", work: () => Promise<unknown>) => {
     setAnswerBusy(what); setAnswerError(null);
     work().then(onDone, e => setAnswerError(errorText(e))).finally(() => setAnswerBusy(null));
   };
   const answerChat = answer?.askedOf && navigation ? () => navigation.openAgent({ agentId: answer.askedOf! }) : openChat;
   const answerActions = (bar: boolean) => answer && <AnswerActions r={answer} theme={theme} compact={compact} keys bar={bar} busy={answerBusy} openChat={bar ? answerChat : undefined}
-    onDone={() => answerRun("done", () => acts.act(answer.id, "done"))} onReply={() => setReplying(true)}
+    // Read moves the deck on at once (a-read-only-item-has-one-read); a refusal is its toast, the answer back in the deck.
+    onRead={() => { readAnswer(answer.id); onDone(); }} onReply={() => setReplying(true)}
     onTask={() => answerRun("task", () => acts.act(answer.id, "task"))}
-    onAskAgain={() => answerRun("again", async () => { await acts.ask({ workspaceId: answer.workspaceId, agentId: answer.cardKey ? answer.agentId : answer.askedOf, cardKey: answer.cardKey, card: answer.card || undefined, ask: answer.ask, via: answer.via === "slash" ? "slash" : answer.cardKey ? "more" : "field" }); await acts.act(answer.id, "done"); })}
+    onAskAgain={() => answerRun("again", async () => { await acts.ask({ workspaceId: answer.workspaceId, agentId: answer.cardKey ? answer.agentId : answer.askedOf, cardKey: answer.cardKey, card: answer.card || undefined, ask: answer.ask, via: answer.via === "slash" ? "slash" : answer.cardKey ? "more" : "field" }); await acts.act(answer.id, "read"); })}
     extra={bar ? <Button theme={theme} compact kind="ghost" icon="ArrowRight" title={`Skip ${noun}`} accessibilityLabel={skipCardHint(noun)} onPress={onSkip} /> : undefined} />;
   const askBlock = isAnswer ? answer ? <View style={{ gap: 14 }}>
       <AnswerView r={answer} theme={theme} compact={compact} now={Date.now()} mainAgentId={full?.mainAgentId ?? w?.mainAgentId ?? null} big />
@@ -674,11 +676,11 @@ function DockMove({ theme, icon, caption, label, disabled = false, onPress }: { 
   </Pressable>;
 }
 
-export function CatchUpButton({ theme, compact, count, onPress, plain = false }: { theme: Theme; compact: boolean; count: number; onPress: () => void; plain?: boolean }): ReactNode {
+export function CatchUpButton({ theme, compact, count, onPress, plain = false, rows = false }: { theme: Theme; compact: boolean; count: number; onPress: () => void; plain?: boolean; /** Today's message: names the Needs-you rows it covers. */ rows?: boolean }): ReactNode {
   if (!count) return null;
   // plain: the morning brief's, beside a list that counts something else (MODE.buttonPlain).
-  const label = plain ? MODE.buttonPlainLabel : MODE.buttonLabel(count);
-  const button = <Button theme={theme} compact={compact} grow={compact} kind="primary" icon="Layers" title={plain ? MODE.buttonPlain : MODE.button(count)} accessibilityLabel={label} onPress={onPress} />;
+  const label = plain ? MODE.buttonPlainLabel : rows ? MODE.buttonNeedsLabel(count) : MODE.buttonLabel(count);
+  const button = <Button theme={theme} compact={compact} grow={compact} kind="primary" icon="Layers" title={plain ? MODE.buttonPlain : rows ? MODE.buttonNeeds(count) : MODE.button(count)} accessibilityLabel={label} onPress={onPress} />;
   return Platform.OS === "web" && !compact ? <View {...({ dataSet: { tooltip: label }, title: label } as object)}>{button}</View> : button;
 }
 
