@@ -28,10 +28,12 @@ whose remote isn't on github.com counts as GitLab when its host is gitlab.com or
 `glab auth status --hostname <host>` succeeds; that check runs once per host, after the worker's first tick (a no is
 asked again after an hour), and never for github.com. Each tracked merge request is read with `glab api` on the same
 cadence and back-off as a GitHub PR: the merge request, its approvals, its resolvable discussions and its head
-pipeline's jobs, plus the project's default branch at most once an hour. Background reads are paced per GitLab host
-(60 calls a minute to start, halved when GitLab answers with a rate limit); your Refresh, agent tools and actions
-never wait on that pace, a Refresh within 30 seconds of a merge request's last read reuses that read, and a rate
-limit's own retry time is honoured. The Summary reads a linked merge request's title and description with one `glab api` read,
+pipeline's jobs, plus the project's default branch at most once an hour. Background reads are paced per GitLab host:
+by the host's own RateLimit headers when it sends them (reads run with `glab api -i`, and only the RateLimit numbers
+are kept; background reads stop while fewer than 20 calls remain, so your own actions keep those), otherwise 60 calls a
+minute to start, halved when GitLab answers with a rate limit. Your Refresh, agent tools and actions never wait on
+that pace, a Refresh within 30 seconds of a merge request's last read reuses that read, and a rate limit's own retry
+time is honoured. The Summary reads a linked merge request's title and description with one `glab api` read,
 never through GitHub. Merge, When ready and turning When ready off (`glab api`), retargeting a stacked merge request
 and Add reviewers (`glab mr update`) run only from your click or a plan you confirmed, like on GitHub. Every call is
 an argument list run without a shell, outside any git checkout, with glab's update check and usage telemetry off
