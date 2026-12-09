@@ -314,8 +314,12 @@ export class Gitlab {
   async merge(pr: Pick<Pr, "repo" | "number">, o: { method?: Method | null; head: string }): Promise<void> {
     await this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { ...o, auto: false }), "GitLab did not confirm the merge. Check state before trying again.", "nothing was merged");
   }
-  /** When ready: GitLab's auto-merge (merge when the pipeline succeeds) on, pinned to the head, or off. */
-  async autoMerge(pr: Pick<Pr, "repo" | "number">, o: { enable: true; method?: Method | null; head: string } | { enable: false }): Promise<void> {
+  /**
+   * When ready: GitLab's auto-merge (merge when the pipeline succeeds) on, pinned to the head, or off. `{ merged: true }`
+   * when GitLab merged it at once instead (nothing left to wait for): a merge, never a failure, so a stack's next MR still
+   * gets When ready (gitlab-merged-at-once-is-a-merge).
+   */
+  async autoMerge(pr: Pick<Pr, "repo" | "number">, o: { enable: true; method?: Method | null; head: string } | { enable: false }): Promise<void | { merged: true }> {
     const fallback = "GitLab did not confirm the auto-merge change. Check state before trying again.";
     if (o.enable) {
       // GitLab merges at once when nothing is left to wait for, so When ready needs a running pipeline: read it fresh first.
@@ -336,8 +340,7 @@ export class Gitlab {
     if (o.enable) {
       const out = await this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { method: o.method, head: o.head, auto: true }), fallback, "When ready wasn't turned on");
       let state: unknown; try { state = (JSON.parse(out) as Node)?.state; } catch { /* not JSON: nothing to tell */ }
-      if (state === "merged") throw new GithubWriteError("GitLab merged it at once instead of waiting for the pipeline.", false);
-      return;
+      return state === "merged" ? { merged: true } : undefined;
     }
     // glab has no flag to cancel it: the REST call GitLab's own button makes.
     const call = glabArgs(gitlabParts(pr.repo).host, gitlabMrApi(pr.repo, pr.number, "/cancel_merge_when_pipeline_succeeds"), {});

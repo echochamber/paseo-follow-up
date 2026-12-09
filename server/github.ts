@@ -255,7 +255,7 @@ export class Github {
     if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).merge(pr, o);
     return this.write(mergeArgs(pr.number, { ...o, method: o.method ?? "squash" }), pr.repo, "GitHub did not confirm the merge. Check state before trying again.");
   }
-  async autoMerge(pr: Pick<Pr, "repo" | "number">, o: { enable: true; method: Method | null; head: string; mergeQueue?: boolean } | { enable: false }): Promise<void> {
+  async autoMerge(pr: Pick<Pr, "repo" | "number">, o: { enable: true; method: Method | null; head: string; mergeQueue?: boolean } | { enable: false }): Promise<void | { merged: true }> {
     if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).autoMerge(pr, o);
     return this.write(autoMergeArgs(pr.number, o.enable ? { ...o, method: o.method ?? "squash" } : o), pr.repo, "GitHub did not confirm the auto-merge change. Check state before trying again.");
   }

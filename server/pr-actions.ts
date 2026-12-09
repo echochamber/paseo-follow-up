@@ -291,8 +291,9 @@ export class PrActions {
         return { state: "submitted", result: progress(), merge: queue ? "queued" : "merged" };
       }
       for (const p of prs) {
-        await gh.autoMerge(p, kind === "enable_mwr" ? { enable: true, method: method(p), head: p.snapshot!.head, mergeQueue: !!p.snapshot!.repoMerge?.mergeQueue } : { enable: false });
-        toggled.push(p.number);
+        const done = await gh.autoMerge(p, kind === "enable_mwr" ? { enable: true, method: method(p), head: p.snapshot!.head, mergeQueue: !!p.snapshot!.repoMerge?.mergeQueue } : { enable: false });
+        // GitLab merged it at once (nothing left to wait for): said as a merge, and the stack goes on.
+        if (done?.merged) merged.push(p.number); else toggled.push(p.number);
       }
       return { state: "submitted", result: progress() };
     } catch (error) {
