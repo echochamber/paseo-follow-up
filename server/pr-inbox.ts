@@ -7,7 +7,7 @@ import { sniffImageType, MAX_IMAGE_BYTES } from "../shared/images";
 import { changeNoun, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
 import type { Pr } from "../shared/model";
 import {
-  BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, pageNoun, prSectionsSchema, threadRefusal, threadWhere,
+  BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, prSectionsSchema, threadRefusal, threadWhere,
   type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type PrFile, type PrPatch, type ReviewThread, type ThreadAction, type ThreadPlan,
 } from "../shared/pr-inbox";
 import type { ReviewComments } from "../shared/pr-workflow";
@@ -373,7 +373,7 @@ export class PrInbox {
     const ref = this.githubRef(key);
     const reply = await this.d.repoApi.graphql(ref.repo, filesQuery(ref.number), { ...ref.vars, filesAfter: after });
     const pr = reply?.data?.repository?.pullRequest;
-    if (!pr) throw new Error(`${pageNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
+    if (!pr) throw new Error(`${changeNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
     const page = filesOf(pr.files);
     const kept = this.details.get(key);
     if (kept) kept.value = { ...kept.value, files: [...kept.value.files.filter(f => !page.files.some(n => n.path === f.path)), ...page.files], filesCursor: page.filesCursor };
@@ -392,8 +392,8 @@ export class PrInbox {
       await this.filesPage(key, d.filesCursor);
       d = this.details.get(key)!.value; index = d.files.findIndex(f => f.path === path);
     }
-    const noun = pageNoun([ref.repo]);
-    if (index < 0) throw new Error(`That file isn't in ${refOf(ref.repo, ref.number)} any more. Read the ${noun.abbr} again.`);
+    const noun = changeNoun([ref.repo]);
+    if (index < 0) throw new Error(`That file isn't in ${refOf(ref.repo, ref.number)} any more. Read the ${noun.short} again.`);
     if (!this.d.repoApi.rest) throw new Error(`${noun.site} patches can't be read here.`);
     const head = this.details.get(key)!.head;
     let kept = this.patches.get(key);
@@ -413,7 +413,7 @@ export class PrInbox {
         return { key, path, patch, why: patch === null ? `${noun.site} shows no patch for this file (binary, or too large to show). Open it on ${noun.site}.` : null };
       }
     }
-    throw new Error(`${noun.site} didn't return ${path} for ${refOf(ref.repo, ref.number)}. Read the ${noun.abbr} again.`);
+    throw new Error(`${noun.site} didn't return ${path} for ${refOf(ref.repo, ref.number)}. Read the ${noun.short} again.`);
   }
   private githubRef(key: string) {
     const ref = parsePrKey(key);

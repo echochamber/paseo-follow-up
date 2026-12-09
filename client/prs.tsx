@@ -893,7 +893,7 @@ function Files({ ctx, row, detail, queryKey }: { ctx: RowCtx; row: Row; detail: 
     {detail.filesCursor && <View style={{ alignSelf: "flex-start" }}>
       <Button theme={theme} compact={compact} kind="ghost" icon="ChevronsDown" title={paging ? "Reading…" : `Show more files · ${total - detail.files.length}`} disabled={paging} onPress={() => void more()} />
     </View>}
-    {!compact && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{`Line comments are on ${inbox.noun.site} for now.`}</Text>}
+    {!compact && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{`Line comments are on ${changeNoun([row.pr.repo]).site} for now.`}</Text>}
   </View>;
 }
 
@@ -941,7 +941,7 @@ function Patch({ ctx, row, file: f }: { ctx: RowCtx; row: Row; file: PrFile }) {
       <CodeText text={l.text} code={l.kind !== "hunk" && l.kind !== "note"} cap={compact ? HANG_CAP_PHONE : HANG_CAP} color={l.kind === "hunk" || l.kind === "note" ? c.foregroundMuted : c.foreground} />
     </View>)}
     {all > PATCH_LINES && <Pressable accessibilityRole="link" onPress={() => ctx.openLink(`${row.pr.url}/files`)} style={state => ({ ...focusRing(focused(state), c, true), ...pad, minHeight: compact ? 44 : undefined })}>
-      <Text style={{ color: c.foregroundMuted, fontSize: 12.5 }}>{`${all - PATCH_LINES} more lines · `}<Text style={{ color: c.accent }}>{`Open on ${inbox.noun.site}`}</Text></Text>
+      <Text style={{ color: c.foregroundMuted, fontSize: 12.5 }}>{`${all - PATCH_LINES} more lines · `}<Text style={{ color: c.accent }}>{`Open on ${changeNoun([row.pr.repo]).site}`}</Text></Text>
     </Pressable>}
   </View>;
 }
