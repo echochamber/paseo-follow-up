@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import type { Pr, Snapshot } from "../shared/model";
-import { cadence, dueForRead } from "../shared/poll";
+import { cadence, dueForRead, paceKey, paceLimited, paceNow, PACE_PAUSE_MAX_MS, PACE_PAUSE_MS, type Budget } from "../shared/poll";
 import { cacheAge } from "../shared/cache-age";
 import { gitlabMrApi, gitlabParts, gitlabProjectApi } from "../shared/forge";
 import type { Observation } from "./github";
@@ -22,10 +22,16 @@ import type { Observation } from "./github";
  * new one moved (`notesPrint`: user_notes_count, updated_at, head, merge status, state, target), on a fresh read
  * (Refresh), or when the last full read is FULL_READ_MS (10 min) old.
  *
- * Rate limits (HTTP 429, `gitlab-rate-limit-pauses-the-host`): like GitHub's out-of-budget, nothing more is read on that
- * host until the pause ends; each MR keeps its last snapshot and its last error (no new error, nothing blanked), and an
- * MR never read yet says when reads resume. glab 1.132.0 prints only `glab: HTTP 429` (no Retry-After), so the pause is
- * GitLab.com's one-minute window, doubling while 429s repeat, up to 15 minutes; a successful read ends the doubling.
+ * Pace (`gitlab-reads-are-paced-per-host`, shared/poll.ts `Pace`): each host's calls a minute live in the same budgets
+ * map as GitHub's accounts (Github passes its own). A tick reads the developer's Refresh and foreground reads first and
+ * never holds them back, then hot MRs, then settled ones, longest unread first, while the host's window has calls left
+ * for the MR's likely cost (`likelyCost`); an MR held back keeps its last snapshot, whose age shows as GitHub's does.
+ *
+ * Rate limits (HTTP 429, `gitlab-rate-limit-pauses-the-host`): the pace halves, and like GitHub's out-of-budget nothing
+ * more is read on that host until the pause ends; each MR keeps its last snapshot and its last error (no new error,
+ * nothing blanked), and an MR never read yet says when reads resume. glab 1.132.0 prints only `glab: HTTP 429` (no
+ * Retry-After), so the pause is GitLab.com's one-minute window, doubling while 429s repeat, up to 15 minutes; a
+ * successful read ends the doubling.
  */
 export type GlabApi = (host: string, path: string) => Promise<unknown>;
 type Node = Record<string, any>;
@@ -166,8 +172,13 @@ const UNAVAILABLE = "GitLab status unavailable; check glab authentication and pr
 const MISSING = "GitLab status unavailable: glab isn't installed on this machine";
 const GONE = "Merge request unavailable; check access and its number";
 /** The first pause after a 429, and the longest (it doubles while 429s repeat). */
-export const LIMIT_PAUSE_MS = 60_000;
-export const LIMIT_PAUSE_MAX_MS = 15 * 60_000;
+export const LIMIT_PAUSE_MS = PACE_PAUSE_MS;
+export const LIMIT_PAUSE_MAX_MS = PACE_PAUSE_MAX_MS;
+/** The most one MR read costs: the MR, approvals, discussions, the pipeline's jobs and the project's default branch. */
+const FULL_COST = 5;
+const PACED = "GitLab status not read yet; Follow-up spreads its GitLab reads over the next minute";
+/** One read's glab calls, to settle what it reserved from the host's pace. */
+type Spend = { calls: number };
 const hostOf = (p: Pr) => gitlabParts(p.repo).host;
 const finalMerged = (p: Pr) => (p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED") && !!p.snapshot.complete;
 
@@ -180,27 +191,49 @@ export class Gitlab {
   /** The last full read of each MR: its print, when, and the parts a lone MR read can't see. */
   private full = new Map<string, { notes: string; pipe: string; at: number; approvals: Node | null; threads: Snapshot["threads"]; whole: boolean; jobs: Node[]; jobsWhole: boolean }>();
   private trunks = new Map<string, { until: number; branch: Promise<string> }>();
-  /** Hosts that answered 429: no reads there until `until`; `ms` is the pause that set it (the next one doubles it). */
-  private limited = new Map<string, { until: number; ms: number }>();
-  /** glab calls made, for tests and the poll-cost harness. `reused`: MRs whose lone read settled them. */
-  readonly stats = { calls: 0, skipped: 0, reused: 0, limited: 0 };
-  constructor(private api: GlabApi = glabApi(), private now = Date.now) {}
+  /**
+   * glab calls made, for tests and the poll-cost harness. `reused`: MRs whose lone read settled them; `held`: due MRs the
+   * host's pace held back to a later tick.
+   */
+  readonly stats = { calls: 0, skipped: 0, reused: 0, limited: 0, held: 0 };
+  /** `budgets`: the read budgets keyed per forge host, shared with Github's (one governor); each host's pace is `paceKey(host)`. */
+  constructor(private api: GlabApi = glabApi(), private now = Date.now, private budgets = new Map<string, Budget>()) {}
 
-  private call(repo: string, path: string): Promise<unknown> { this.stats.calls++; return this.api(gitlabParts(repo).host, path); }
-  private async pages(repo: string, path: string): Promise<{ items: Node[]; whole: boolean }> {
+  private call(repo: string, path: string, spend?: Spend): Promise<unknown> {
+    this.stats.calls++;
+    if (spend) spend.calls++;
+    else this.spend(gitlabParts(repo).host, 1);
+    return this.api(gitlabParts(repo).host, path);
+  }
+  /** The host's pace now (shared/poll.ts `paceNow`), stored. */
+  private pace(host: string) { const b = paceNow(this.budgets.get(paceKey(host)), this.now()); this.budgets.set(paceKey(host), b); return b; }
+  /** Counts `calls` against the host's pace (a negative count gives back what a read reserved and didn't use). */
+  private spend(host: string, calls: number): void { const b = this.pace(host); b.remaining -= calls; }
+  /** The host's pace, for tests and the poll-cost harness. */
+  paceOf(host: string): Budget { return this.pace(host); }
+  /**
+   * What reading this MR likely costs: the MR and its approvals, its jobs while the pipeline runs, its discussions while
+   * a thread is open; a first or fresh read, or one due for the backstop, all five.
+   */
+  private likelyCost(p: Pr, fresh: boolean): number {
+    const before = this.full.get(p.key), last = this.last.get(p.key);
+    if (fresh || !before || !last?.snapshot || last.error || cacheAge(this.now(), before.at) >= FULL_READ_MS) return FULL_COST;
+    return 2 + (last.snapshot.checksRunning ? 1 : 0) + (before.threads.length ? 1 : 0);
+  }
+  private async pages(repo: string, path: string, spend?: Spend): Promise<{ items: Node[]; whole: boolean }> {
     const items: Node[] = [];
     for (let page = 1; page <= MAX_PAGES; page++) {
-      const got = await this.call(repo, `${path}${path.includes("?") ? "&" : "?"}per_page=${PAGE}&page=${page}`);
+      const got = await this.call(repo, `${path}${path.includes("?") ? "&" : "?"}per_page=${PAGE}&page=${page}`, spend);
       if (!Array.isArray(got)) throw new GlabError("GitLab returned an unexpected list", null);
       items.push(...got);
       if (got.length < PAGE) return { items, whole: true };
     }
     return { items, whole: false };
   }
-  private trunk(repo: string): Promise<string> {
+  private trunk(repo: string, spend?: Spend): Promise<string> {
     const hit = this.trunks.get(repo);
     if (hit && hit.until > this.now()) return hit.branch;
-    const branch = this.call(repo, gitlabProjectApi(repo)).then(p => { const b = (p as Node)?.default_branch; if (typeof b !== "string" || !b) throw new GlabError("Project unavailable", null); return b; });
+    const branch = this.call(repo, gitlabProjectApi(repo), spend).then(p => { const b = (p as Node)?.default_branch; if (typeof b !== "string" || !b) throw new GlabError("Project unavailable", null); return b; });
     this.trunks.set(repo, { until: this.now() + TRUNK_TTL_MS, branch });
     void branch.catch(() => this.trunks.delete(repo));
     return branch;
@@ -228,23 +261,40 @@ export class Gitlab {
         else { this.stats.skipped++; result.set(p.key, finalMerged(p) ? { snapshot: { ...p.snapshot! }, error: null } : this.standIn(p)); }
       }
     }
+    // Who goes first (gitlab-reads-are-paced-per-host): the developer's Refresh and foreground reads, then hot MRs (never
+    // read, moving, busy or watched), then settled ones; longest unread first within each.
+    const exempt = (p: Pr) => !o.background || !!o.fresh?.has(p.key);
+    const rank = (p: Pr) => exempt(p) ? 0 : !this.last.has(p.key) || o.hot?.has(p.key) || o.watched?.has(p.key) || this.hot(p) ? 1 : 2;
+    due.sort((a, b) => rank(a) - rank(b) || (this.readAt.get(a.key) ?? 0) - (this.readAt.get(b.key) ?? 0));
     for (let i = 0; i < due.length; i += PARALLEL) {
-      // A host that answered 429 is read no more until its pause ends, even within this pass (no tight loop).
-      const read = await Promise.all(due.slice(i, i + PARALLEL).map(async p => [p, this.paused(hostOf(p)) ? this.waiting(p) : await this.read(p, !o.background || !!o.fresh?.has(p.key))] as const));
+      // A host that answered 429 is read no more until its pause ends, even within this pass (no tight loop). Otherwise
+      // a background read goes only while the host's window has its likely cost left; exempt reads always go.
+      const read = await Promise.all(due.slice(i, i + PARALLEL).map(async p => {
+        const host = hostOf(p);
+        if (this.paused(host)) return [p, this.waiting(p)] as const;
+        const fresh = exempt(p);
+        const cost = this.likelyCost(p, fresh);
+        const pace = this.pace(host);
+        if (!fresh && pace.remaining < cost) { pace.pace.held = true; this.stats.held++; return [p, this.standIn(p, this.last.has(p.key) || p.snapshot?.complete ? undefined : PACED)] as const; }
+        pace.remaining -= cost;
+        const spend: Spend = { calls: 0 };
+        try { return [p, await this.read(p, fresh, spend)] as const; }
+        finally { if (!this.paused(host)) this.spend(host, spend.calls - cost); }
+      }));
       for (const [p, value] of read) result.set(p.key, value);
     }
     for (const [key, value] of result) this.remember(key, value);
     return result;
   }
 
-  private async read(p: Pr, fresh: boolean): Promise<Observation> {
+  private async read(p: Pr, fresh: boolean, spend?: Spend): Promise<Observation> {
     // A read counts from when it was asked, never answered (checks-belong-to-the-current-head).
     const askedAt = new Date(this.now()).toISOString();
     try {
-      const mr = await this.call(p.repo, gitlabMrApi(p.repo, p.number)) as Node;
+      const mr = await this.call(p.repo, gitlabMrApi(p.repo, p.number), spend) as Node;
       if (!mr || typeof mr !== "object" || typeof mr.sha !== "string") throw new GlabError("Merge request unavailable", 404);
       this.readAt.set(p.key, this.now());
-      this.limited.delete(hostOf(p)); // the host answers again: a later 429 starts from the first pause
+      this.pace(hostOf(p)).pace.pauseMs = 0; // the host answers again: a later 429 starts from the first pause
       // Hot or not, a tick costs the MR, plus the head pipeline's jobs only while it runs or it moved (head, id, status).
       // Approvals and discussions are read again only when what tells of them moved (`notesPrint`), or fresh, or the
       // last full read is FULL_READ_MS old (gitlab-hot-reads-cost-two-calls).
@@ -255,14 +305,14 @@ export class Gitlab {
       const pipelineId = mr.head_pipeline?.sha === mr.sha ? mr.head_pipeline?.id : null;
       const jobsMoved = !keep || before!.pipe !== pipe || pipelineRunning(mr);
       const jobs = !jobsMoved ? { items: before!.jobs, whole: before!.jobsWhole }
-        : pipelineId ? await this.pages(p.repo, gitlabProjectApi(p.repo, `/pipelines/${pipelineId}/jobs`)) : { items: [], whole: true };
+        : pipelineId ? await this.pages(p.repo, gitlabProjectApi(p.repo, `/pipelines/${pipelineId}/jobs`), spend) : { items: [], whole: true };
       // gitlab.com moves no MR field on an approval or a resolved thread (checked live, 12-08): approvals are read every
       // time, discussions whenever the last read had an unresolved one (only then can a resolve change anything; a new
       // thread moves user_notes_count).
-      const approvalsRead = this.call(p.repo, gitlabMrApi(p.repo, p.number, "/approvals")) as Promise<Node>;
+      const approvalsRead = this.call(p.repo, gitlabMrApi(p.repo, p.number, "/approvals"), spend) as Promise<Node>;
       if (keep) {
         const reread = before!.threads.length > 0;
-        const [approvals, discussions] = await Promise.all([approvalsRead, reread ? this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions")) : Promise.resolve(null)]);
+        const [approvals, discussions] = await Promise.all([approvalsRead, reread ? this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions"), spend) : Promise.resolve(null)]);
         const threads = discussions ? threadsOf(discussions.items, askedAt) : before!.threads;
         const whole = discussions ? discussions.whole : before!.whole;
         if (!jobsMoved && !reread) this.stats.reused++;
@@ -270,7 +320,7 @@ export class Gitlab {
         return { snapshot: parseMr(mr, { trunk: last!.snapshot!.trunk, approvals, threads, jobs: jobs.items, whole: whole && jobs.whole, observedAt: askedAt }), error: null };
       }
       const [trunk, approvals, discussions] = await Promise.all([
-        this.trunk(p.repo), approvalsRead, this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions")),
+        this.trunk(p.repo, spend), approvalsRead, this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions"), spend),
       ]);
       const threads = threadsOf(discussions.items, askedAt);
       this.full.set(p.key, { notes, pipe, at: this.now(), approvals, threads, whole: discussions.whole, jobs: jobs.items, jobsWhole: jobs.whole });
@@ -291,20 +341,16 @@ export class Gitlab {
     if (p.snapshot?.complete) return { snapshot: { ...p.snapshot }, error: why ?? null };
     return { snapshot: null, error: why ?? last?.error ?? UNAVAILABLE };
   }
-  private paused(host: string): boolean { return (this.limited.get(host)?.until ?? 0) > this.now(); }
-  private limit(host: string): void {
-    const before = this.limited.get(host);
-    if (before && before.until > this.now()) return; // reads already in flight when the 429 came: one pause
-    const ms = before ? Math.min(before.ms * 2, LIMIT_PAUSE_MAX_MS) : LIMIT_PAUSE_MS;
-    this.limited.set(host, { until: this.now() + ms, ms });
-  }
+  private paused(host: string): boolean { return this.pace(host).pace.pausedUntil > this.now(); }
+  /** A 429 from the host: its pace halves and it pauses (shared/poll.ts `paceLimited`). */
+  private limit(host: string): void { this.budgets.set(paceKey(host), paceLimited(this.budgets.get(paceKey(host)), this.now())); }
   /** During a pause: the last observation as it was (no new error), else when reads resume. */
   private waiting(p: Pr): Observation {
     this.stats.limited++;
     const last = this.last.get(p.key);
     if (last?.snapshot) return { snapshot: { ...last.snapshot }, error: last.error };
     if (p.snapshot?.complete) return { snapshot: { ...p.snapshot }, error: null };
-    const until = this.limited.get(hostOf(p))?.until ?? this.now();
+    const until = this.pace(hostOf(p)).pace.pausedUntil || this.now();
     return { snapshot: null, error: `GitLab's API limit for this account is reached; Follow-up reads again after ${new Date(until).toISOString().slice(11, 16)} UTC` };
   }
   private remember(key: string, value: Observation): void {

@@ -4,6 +4,7 @@ import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { Gitlab, GlabError, LIMIT_PAUSE_MAX_MS, LIMIT_PAUSE_MS, checksOf, glabApi, glabArgs, glabStatus, mergeState, notesPrint, pipelinePrint, reviewDecision, FULL_READ_MS, threadsOf, type GlabApi } from "../server/gitlab";
 import { Github } from "../server/github";
+import { PACE_QUIET_MS, PACE_START, TICK_MS, paceKey } from "../shared/poll";
 import type { GithubApi } from "../server/github-api";
 import { parsePrRef } from "../shared/check-watch";
 import { prLink } from "../shared/presentation";
@@ -254,4 +255,118 @@ test("gitlab-reads-load-on-demand: nothing imports server/gitlab.ts statically",
   }
   assert.deepEqual(found, []);
   assert.match(await readFile(join(ROOT, "server/github.ts"), "utf8"), /import\("\.\/gitlab"\)/);
+});
+
+// gitlab-reads-are-paced-per-host: an in-memory GitLab of `count` open MRs, each with a running pipeline (hot every tick).
+function pacedHost(count: number) {
+  const calls: { at: number; path: string }[] = [];
+  let now = clock;
+  let limited = false;
+  const api: GlabApi = async (_host, path) => {
+    calls.push({ at: now, path });
+    if (limited) throw new GlabError("glab: HTTP 429", 429);
+    const m = /merge_requests\/(\d+)(\/\w+)?/.exec(path);
+    if (/pipelines\/\d+\/jobs/.test(path)) return [{ name: "unit", status: "running" }];
+    if (!m) return { default_branch: "main" };
+    if (m[2] === "/approvals") return { approved: false, approvals_left: 1, approved_by: [] };
+    if (m[2] === "/discussions") return [];
+    const n = Number(m[1]);
+    return { iid: n, title: `Change ${n}`, state: "opened", sha: `head${n}`, target_branch: "main", source_branch: `topic-${n}`, detailed_merge_status: "ci_still_running", user_notes_count: 0, updated_at: "2026-01-01T09:00:00Z", head_pipeline: { id: 900 + n, status: "running", sha: `head${n}` } };
+  };
+  const budgets = new Map();
+  const lab = new Gitlab(api, () => now, budgets);
+  const mrs = Array.from({ length: count }, (_, i) => mr(100 + i));
+  return { lab, api, mrs, calls, budgets, at: () => now, advance: (ms: number) => { now += ms; }, limit: (on: boolean) => { limited = on; } };
+}
+
+test("gitlab-reads-are-paced-per-host: 20 hot MRs stay under the host's pace, each read again within a minute or so", async () => {
+  const h = pacedHost(20);
+  const host = "gitlab.acme.dev";
+  const seen = new Map<string, string>();
+  for (let tick = 0; tick < 40; tick++) {
+    const from = h.calls.length;
+    const pace = h.lab.paceOf(host).limit!;
+    const out = await h.lab.observe(h.mrs, { background: true });
+    assert.ok(h.calls.length - from <= pace * TICK_MS / 60_000, `${h.calls.length - from} calls in a tick at ${pace} a minute`);
+    for (const [key, o] of out) {
+      if (o.snapshot) { assert.equal(o.error, null, "a held-back MR keeps its last snapshot, no error"); seen.set(key, o.snapshot.observedAt); }
+      else assert.match(o.error!, /not read yet; Follow-up spreads its GitLab reads/, "a cold start spreads its first reads");
+    }
+    if (tick >= 8) for (const at of seen.values()) assert.ok(h.at() - Date.parse(at) <= 90_000, "every MR read again within 90 s; its age shows meanwhile");
+    h.advance(TICK_MS);
+  }
+  assert.equal(seen.size, 20);
+  const firstMinute = h.calls.filter(c => c.at < clock + 60_000).length;
+  assert.ok(firstMinute <= PACE_START, `${firstMinute} calls in the first minute, starting pace ${PACE_START}`);
+  assert.ok(h.lab.stats.held > 0, "the pace held reads back");
+  assert.ok(h.lab.paceOf(host).limit! > PACE_START, "with no 429 while it held reads back, the pace crept up");
+});
+
+test("gitlab-reads-are-paced-per-host: a 429 halves the host's pace and pauses it; quiet minutes creep it back up", async () => {
+  const h = pacedHost(20);
+  const host = "gitlab.acme.dev";
+  await h.lab.observe(h.mrs, { background: true });
+  assert.equal(h.lab.paceOf(host).limit, PACE_START);
+  assert.ok(h.budgets.has(paceKey(host)), "the pace lives in the shared budgets map, keyed per forge host");
+  h.limit(true);
+  h.advance(TICK_MS);
+  await h.lab.observe(h.mrs, { background: true });
+  assert.equal(h.lab.paceOf(host).limit, PACE_START / 2, "halved once, however many reads were in flight");
+  const paused = h.calls.length;
+  h.advance(TICK_MS);
+  await h.lab.observe(h.mrs, { fresh: new Set(h.mrs.map(p => p.key)) });
+  assert.equal(h.calls.length, paused, "the 429 pause still holds every read, fresh too");
+  h.limit(false);
+  h.advance(LIMIT_PAUSE_MS);
+  let grew = PACE_START / 2;
+  for (let t = 0; t < PACE_QUIET_MS / TICK_MS + 2; t++) { await h.lab.observe(h.mrs, { background: true }); h.advance(TICK_MS); }
+  grew = h.lab.paceOf(host).limit!;
+  assert.ok(grew > PACE_START / 2, `after quiet minutes that held reads back it creeps up (${grew})`);
+});
+
+test("gitlab-reads-are-paced-per-host: the developer's Refresh and foreground reads never wait behind ticks and go first", async () => {
+  const h = pacedHost(20);
+  await h.lab.observe(h.mrs, { background: true });
+  await h.lab.observe(h.mrs, { background: true }); // the window is spent
+  assert.ok(h.lab.paceOf("gitlab.acme.dev").remaining <= 2);
+  const mine = h.mrs[17];
+  let before = h.calls.length;
+  await h.lab.observe(h.mrs, { background: true, fresh: new Set([mine.key]) });
+  assert.match(h.calls[before].path, /merge_requests\/117$/, "the Refresh is the first call of the tick");
+  assert.ok(h.calls.slice(before).filter(c => /merge_requests\/117$/.test(c.path)).length === 1);
+  before = h.calls.length;
+  await h.lab.observe([mine]);
+  assert.ok(h.calls.length > before, "a foreground read (an agent tool, an action) reads over a spent pace");
+});
+
+test("gitlab-reads-are-paced-per-host: hot MRs get the pace before settled ones", async () => {
+  const h = pacedHost(6);
+  const settled = h.mrs[0];
+  // MR 100 settles (its pipeline passed); the others keep running.
+  const api: GlabApi = async (host, path) => {
+    const got = await h.api(host, path) as Record<string, any>;
+    if (/merge_requests\/100$/.test(path)) return { ...got, detailed_merge_status: "mergeable", head_pipeline: { ...got.head_pipeline, status: "success" } };
+    if (/pipelines\/1000\/jobs/.test(path)) return [{ name: "unit", status: "success" }];
+    return got;
+  };
+  let now = clock;
+  const lab = new Gitlab(api, () => now);
+  await lab.observe(h.mrs); // a foreground first read of all six
+  now += 10 * 60_000; // everything is due, the settled one too
+  const from = h.calls.length;
+  await lab.observe(h.mrs, { background: true });
+  const order = h.calls.slice(from).map(c => /merge_requests\/(\d+)$/.exec(c.path)?.[1]).filter(Boolean);
+  assert.ok(order.length > 0);
+  assert.ok(!order.includes(String(settled.number)) || order.indexOf(String(settled.number)) === order.length - 1, "the settled MR comes after every hot one");
+  assert.ok(lab.stats.held > 0, "the window ran out before everyone");
+});
+
+test("gitlab-reads-are-paced-per-host: GitLab paces share GitHub's budgets map, and GitHub's own budget is untouched", async () => {
+  const api: GithubApi = { async graphql() { return { data: { repository: null } }; }, async rest() { return []; } } as unknown as GithubApi;
+  const github = new Github(undefined, undefined, undefined, api, () => clock);
+  const h = pacedHost(1);
+  github.gitlab = async () => new Gitlab(h.api, () => clock, (github as unknown as { budgets: Map<string, never> }).budgets);
+  await github.observe([mr(100)]);
+  assert.equal(github.budget(paceKey("gitlab.acme.dev"))?.limit, PACE_START);
+  assert.equal(github.budget("acme"), undefined, "no GitHub account budget appears from a GitLab read");
 });

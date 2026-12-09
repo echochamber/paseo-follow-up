@@ -1,1 +1,2 @@
 - Follow-up reads GitLab merge requests: their checks, approvals, open threads and merge status show like any pull request's, through the glab CLI.
+- GitLab reads are paced per host and slow down when GitLab answers with a rate limit, so many busy merge requests stay under it; your Refresh and actions never wait.

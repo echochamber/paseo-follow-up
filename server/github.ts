@@ -322,7 +322,7 @@ export class Github {
     return result;
   }
   /** The GitLab reader, imported the first time a GitLab PR is observed. Tests replace it. */
-  gitlab: () => Promise<Pick<Gitlab, "observe">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab());
+  gitlab: () => Promise<Pick<Gitlab, "observe">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));
   private gitlabLoad: Promise<Gitlab> | null = null;
   private async observeGitlab(prs: Pr[], o: ObserveOptions): Promise<Map<string, Observation>> {
     try { return await (await this.gitlab()).observe(prs, o); }

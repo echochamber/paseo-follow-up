@@ -77,7 +77,17 @@ A failed read keeps what is known; a 404 says the merge request is
 unavailable; no glab says so. A rate limit (HTTP 429, `gitlab-rate-limit-pauses-the-host`) pauses reads on that host,
 like GitHub's out-of-budget: each MR keeps its last snapshot and its last error (no new error), one never read
 says when reads resume, and nothing on that host is read, even fresh, until the pause ends. glab 1.132.0 prints only `glab: HTTP 429` (no Retry-After), so the pause is one minute,
-doubling while 429s repeat, up to 15; a successful read starts over. `wait_for_checks` follows GitLab merge requests from these reads. Merge, merge when
+doubling while 429s repeat, up to 15; a successful read starts over.
+
+GitLab has no budget to read, and self-hosted limits vary widely, so Follow-up paces each GitLab host itself
+(`gitlab-reads-are-paced-per-host`, `Pace` in `shared/poll.ts`), in the same budgets map as GitHub's accounts (keyed
+per forge host, `paceKey`). A host starts at `PACE_START` (60) calls a minute, spent a tick (15 s) at a time; calls
+spent past a window come off the next. A 429 halves it (down to `PACE_MIN`) and starts the pause above; after
+`PACE_QUIET_MS` (3 min) with no 429 in which the pace held a read back, it grows by a quarter (up to `PACE_MAX`). The
+developer's Refresh, foreground reads (agent tools, actions) and writes never wait on it and go first; they still
+count. Background reads go to hot MRs (never read, moving, busy or watched) before settled ones, longest unread first,
+while the window has the MR's likely cost left; an MR held back keeps its last snapshot, so its age shows as GitHub's
+does, and one never read says its first read is coming. There is no setting. `wait_for_checks` follows GitLab merge requests from these reads. Merge, merge when
 ready, retargeting and reviewers aren't on GitLab yet: the PR sheet links the merge request on GitLab (never Graphite,
 `viaGraphite`) and those actions answer "isn't on GitLab yet". Tests use `tests/fixtures/fake-glab.mjs` with
 `tests/fixtures/glab/` (`tests/gitlab.test.ts`).
