@@ -2188,7 +2188,9 @@ export default function contribute(server: PluginServerContext) {
   };
   // Every outside source is gated by Settings → Morning brief's switches (shared/brief-sources.ts).
   // Compass off closes every input at once (invariant 242): AI priority then ranks from Paseo alone.
-  const rankSources = liveRankSources(aiJobs, { queue: linearQueue, gate: async id => await gate("compass:inputs") ? briefSources!.gate(id) : { on: false }, model: async () => { const r = await rankerRole(); return r.provider === "claude" ? r.model : null; } });
+  // Review requests (invariant 373): the Pull requests page's search, shared. The reader loads on the first ask, as
+  // the page does (invariant 328), and with the feature off it reads GitHub alone, so there is one search, never two.
+  const rankSources = liveRankSources(aiJobs, { reviews: async o => (await (await prInbox()).reviewRequests(o)).map(p => ({ repo: p.repo, number: p.number, title: p.title, url: p.url, author: p.author.login })), queue: linearQueue, gate: async id => await gate("compass:inputs") ? briefSources!.gate(id) : { on: false }, model: async () => { const r = await rankerRole(); return r.provider === "claude" ? r.model : null; } });
   ranker = new Ranker({ directory, jobs: aiJobs, priorities: priorityStore, role: rankerRole, enabled: rankerOn, tight: async () => !governor.allowsBackground(),
     workstreams: () => overseer!.workstreams(), planningUrl: () => morningBrief!.planUrl(), clock: briefClock,
     windows: async () => { const q = await morningBrief!.settings(); return { chatHours: q.chatHours, calendarDays: q.calendarDays }; },
@@ -2210,7 +2212,7 @@ export default function contribute(server: PluginServerContext) {
     probe: async id => {
       if (!await gate("compass:read")) throw new Error(featureOffMessage("compass"));
       if (id === "linear") { const r = await linearQueue!.sweepNow("manual"); if ("ok" in r && !r.ok) throw new Error(r.error ?? "The sweep failed."); return; }
-      if (id === "github") { await rankSources.github(); return; }
+      if (id === "github") { await rankSources.github({ fresh: true }); return; }
       if (id === "chat") { await rankSources.slack(Date.now() - 3_600_000); return; }
       if (id === "mail") { const now = Date.now(); await rankSources.mail!(now - 86_400_000, now); return; }
       if (id === "doc") { const r = await gate("compass:read") ? await compass?.read("manual") : null; if (r && !r.ok) throw new Error(r.error ?? "The last read failed."); return; }

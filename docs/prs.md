@@ -297,8 +297,8 @@ reviewers) still run `gh`. `FOLLOW_UP_GITHUB_API` points the client at a fake fo
 
 Every worker read shares that one client (`githubApi()`): PR polling, the deploy probe's ancestry compare
 (`server/deployments.ts`), Summary's PR read (`server/about.ts`), reviewer suggestions (`server/reviewer-config.ts`)
-and the ranker's review-requested search (`server/ranker.ts`, `restAs` once per logged-in account; the account list
-comes from `gh auth status` once an hour). 2026-11-12: the rc.3 live check still saw ~50 `gh api …/compare/…`
+and the Pull requests page's search, which the ranker's review requests share (`server/pr-inbox.ts`, `graphqlAs` once
+per logged-in account, invariant 373; the account list comes from `gh auth status` once an hour). 2026-11-12: the rc.3 live check still saw ~50 `gh api …/compare/…`
 spawns after a start or a deploy; `tests/worker-reads-github-in-process.test.ts` (invariant
 `worker-reads-github-in-process`) runs every read path with its default wiring and fails if one spawns gh, and scans
 `server/` for new gh spawns that aren't writes or token lookups. The setup flow's readiness check still runs
@@ -485,6 +485,13 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **Reads** (invariant 328): nothing before the page is first opened, every 60 s while it is on screen, never while it
   is hidden or off. The sidebar row's count reads the worker's copy every 10 minutes (`follow.pr-inbox-badge`). Under
   GitHub's reserve it waits and says until when.
+- **One review-requested search** (invariant 373): the ranker, the daily message and Settings → Sources' Retry read
+  the page's search (`PrInbox.reviewRequests`), never one of their own: its copy while under 10 minutes old
+  (`BADGE_MS`), else that same search once, joined with one in flight; Retry reads fresh. Before the page was opened,
+  or with the feature off, that read is GitHub only and never wakes the page or its badge (the copy is marked partial,
+  so the page reads again before it shows it). An account whose search fails leaves the others' rows. Measured with
+  a fake GitHub over an hour, two accounts: page open 124 calls before, 120 after; page closed 16 before, 12 after;
+  feature off 4 before, 4 after (the ranker's two reads, now through the same search).
 
 ## Reviewers
 
