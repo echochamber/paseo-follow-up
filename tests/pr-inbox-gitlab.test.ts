@@ -6,7 +6,7 @@ import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 import { glabApi, listMine, mineQueries, parseMrRow } from "../server/gitlab";
-import { FORGE_ACTIONS, LISTED_FORGES, buildInbox, forgeActs, paneFacts, refuseWhy, type InboxPr } from "../shared/pr-inbox";
+import { FORGE_ACTIONS, LISTED_FORGES, buildInbox, forgeActs, paneFacts, refuseWhy, rowLabel, statusGlyphs, type InboxPr } from "../shared/pr-inbox";
 import { prRef } from "../shared/forge";
 
 // gitlab-mrs-on-the-pr-page (invariant 347): the Pull requests page lists the GitLab merge requests the developer is on,
@@ -149,4 +149,18 @@ test("a GitLab host that fails keeps its last rows and says GitLab", async t => 
   const v = await inbox.read({ wait: true });
   assert.equal(v.prs.length, 1, "a failed read never blanks the rows it had");
   assert.match(v.error ?? "", /GitLab/);
+});
+
+test("an MR row's unknown slots are blank: no dash for checks or review it didn't read, no changes", () => {
+  const mr = parseMrRow(mrNode(44, { detailed_merge_status: "mergeable", reviewers: [{ username: ME, name: "Kai D" }] }), HOST, ME, new Set(), new Map())!;
+  const g = statusGlyphs(mr);
+  assert.deepEqual(g.map(x => [x.what, !!x.unknown]), [["checks", true], ["review", true], ["merge", false]], "checks and review unread: blank slots, merge known");
+  const label = rowLabel(buildInbox({ prs: [mr], logins: [ME], now: NOW }).rows.get(`${REPO}#44`)!, NOW);
+  assert.doesNotMatch(label, /Pipeline|No review needed|No checks|\+0/, "a blank slot says nothing aloud either");
+  assert.ok(!paneFacts(buildInbox({ prs: [mr], logins: [ME], now: NOW }).rows.get(`${REPO}#44`)!).some(f => f.unknown), "the pane leaves unknowns out");
+  // A known GitLab state keeps its glyph, and GitHub's "none" is a known state (no review needed), so it keeps its mark.
+  const asked = parseMrRow(mrNode(45), HOST, ME, new Set(), new Map())!;
+  assert.equal(statusGlyphs(asked)[1]!.unknown, undefined);
+  const gh = { ...asked, repo: "example/app", url: "https://github.com/example/app/pull/45", decision: "none" as const };
+  assert.ok(statusGlyphs(gh).every(x => !x.unknown));
 });
