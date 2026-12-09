@@ -1,1 +1,0 @@
-- On Home, a red label such as Conflict or failed checks always stays visible on a row. A long line of text now shortens first.

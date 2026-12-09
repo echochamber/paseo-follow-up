@@ -1,1 +1,0 @@
-- The reply box keeps the right height when its pane changes width, such as after dragging Home's divider, instead of staying too tall or scrolling inside until you type.
