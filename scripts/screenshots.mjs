@@ -11581,7 +11581,7 @@ function prsDetailReply(number) {
 function prsHandle({ path, body }) {
   if (path !== "graphql" || typeof body?.query !== "string") return undefined;
   if (/\bopen: search\(/.test(body.query)) return { status: 200, body: prsSearchReply() };
-  if (/\bbodyHTML\b/.test(body.query)) return { status: 200, body: prsDetailReply(Number(body.variables?.number)) };
+  if (/\bbodyHTML\b/.test(body.query)) return { status: 200, body: prsDetailReply(Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1])) };
   return undefined;
 }
 /**
