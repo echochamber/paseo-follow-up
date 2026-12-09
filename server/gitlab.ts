@@ -144,22 +144,22 @@ export const glabReviewerArgs = (repo: string, iid: number, logins: string[]) =>
 /** What a rate-limited write says: GitLab refused it before doing anything, so it's certain. */
 export const gitlabRateLimited = (nothing: string) => `GitLab is rate-limiting requests right now; ${nothing}. Try again in a minute.`;
 /**
- * A failed glab write: GitLab's own refusal (certain), or a timeout or lost connection (uncertain: check before
- * retrying). A 429 (`glab: … (HTTP 429)`) is a refusal before anything happened, so it's certain too, unless glab was
- * killed on the timeout (whatever it printed, the request may still have gone through).
+ * A failed glab write. Certain only with evidence (gitlab-write-certain-only-with-evidence): GitLab answered a 4xx
+ * (`glabStatus`, the one status reader; a 429 is a rate limit), or GitLab wasn't reached (glab missing, "no such host",
+ * "connection refused"). Everything else is uncertain, every 5xx included, and a Go error after the request went out
+ * (EOF, a GOAWAY, a broken pipe): the request may have gone through, so the follow-up read decides. A glab killed on the
+ * timeout is uncertain whatever it printed.
  */
 function writeError(error: unknown, fallback: string, nothing = "nothing changed", host = "GitLab"): GithubWriteError {
   // glab's notices aren't the error: a deprecation warning can be the first line, and "!" lines are its warnings.
   const lines = String((error as { stderr?: string }).stderr ?? "").split("\n").map(l => l.trim()).filter(l => l && !/^ERROR$/i.test(l) && !/^DEPRECATION WARNING/i.test(l) && !l.startsWith("!"));
-  const timedOut = (error as { killed?: boolean }).killed || /timed? ?out|ETIMEDOUT|ECONNRESET|EAI_AGAIN|connection|context deadline exceeded/i.test(lines.join("\n"));
-  const line = lines[0]?.replace(/^(?:glab:|ERROR|X)\s*:?\s*/i, "").slice(0, 300);
   if ((error as NodeJS.ErrnoException).code === "ENOENT") return new GithubWriteError("glab isn't installed on this machine, so Follow-up can't act on GitLab merge requests.", false);
-  if (!(error as { killed?: boolean }).killed && rateLimited(error)) return new GithubWriteError(gitlabRateLimited(nothing), false, true);
-  // The host's name didn't resolve: nothing was sent, so it's certain, but GitLab never saw it to refuse it (gitlab-write-error-words).
-  if (/no such host/i.test(lines.join("\n"))) return new GithubWriteError(`Couldn't reach ${host} (no such host), so ${nothing}. Check the host name and the network.`, false);
-  // A gateway error: GitLab's proxy gave up waiting, the request may still have gone through (gitlab-merge-gateway-is-uncertain).
-  if ([502, 504].includes(statusOf(error) ?? 0)) return new GithubWriteError(fallback, true);
-  if (!timedOut && line) return new GithubWriteError(`GitLab refused it: ${line}`, false);
+  if ((error as { killed?: boolean }).killed) return new GithubWriteError(fallback, true);
+  const unreached = /no such host|connection refused/i.exec(lines.join("\n"))?.[0].toLowerCase();
+  if (unreached) return new GithubWriteError(`Couldn't reach ${host} (${unreached}), so ${nothing}. Check the host name and the network.`, false);
+  const status = statusOf(error);
+  if (status === 429) return new GithubWriteError(gitlabRateLimited(nothing), false, true);
+  if (status !== null && status >= 400 && status < 500) return new GithubWriteError(`GitLab refused it: ${(lines[0] ?? "").replace(/^(?:glab:|ERROR|X)\s*:?\s*/i, "").slice(0, 300)}`, false);
   return new GithubWriteError(fallback, true);
 }
 

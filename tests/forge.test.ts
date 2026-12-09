@@ -231,7 +231,7 @@ test("forge-refs-readers: what reads a ref back out of text takes '!49' as it ta
   assert.equal(sayNew("Merge conflict to fix on !240", { chip: "!240 running" }), "Merge conflict to fix");
   assert.equal(repeatsRow("The conflicts on !240", { chip: "!240 running" }), "repeats !240");
   assert.ok(repairBriefPrs({ kind: "review", source: "followup", ask: "Fix the conflict on !49" })!(key));
-  assert.ok(lifecycleOnly({ title: "!49 needs approval", afterPrs: [key], category: null }));
+  assert.ok(lifecycleOnly({ title: "!49 needs approval", afterPrs: [key] }));
   assert.deepEqual(refsIn("#12, !49 and &#38; or a!7 x"), [{ ref: "#12", number: "12" }, { ref: "!49", number: "49" }], "never an entity or a word's '!'");
 });
 

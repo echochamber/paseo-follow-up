@@ -457,7 +457,7 @@ test("gitlab-write-error-words: 'context deadline exceeded' is uncertain; 'no su
 });
 
 test("gitlab-write-certain-only-with-evidence: a write is certain only on a 4xx or when GitLab wasn't reached; every other error is uncertain", async () => {
-  const fails = (stderr: string, extra: object = {}) => new Gitlab(async () => ({}), Date.now, new Map(), failing(stderr, extra)).merge(mr(18), { head: "h" }).catch(e => e as GithubWriteError);
+  const fails = (stderr: string, extra: object = {}) => new Gitlab(async () => ({}), Date.now, new Map(), failing(stderr, extra)).merge(mr(18), { head: "h" }).then(() => null as unknown as GithubWriteError, e => e as GithubWriteError);
   const put = 'glab: Put "https://gitlab.acme.dev/api/v4/projects/platform%2Fweb%2Fapp/merge_requests/18/merge":';
   for (const stderr of [`${put} EOF`, `${put} unexpected EOF`, `${put} http2: server sent GOAWAY and closed the connection; LastStreamID=1`, `${put} stream error: stream ID 3; INTERNAL_ERROR`,
     `${put} write tcp 10.0.0.9:51234->10.0.0.10:443: write: broken pipe`, "glab: an invented message glab never printed before",
