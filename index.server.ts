@@ -34,6 +34,8 @@ import { ContextRequests, contextRecipient, questionRecipient } from "./server/c
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, needsSource, type ContextVia } from "./shared/catch-up";
 import { buildHome, lastWorkdayEnd, raisedLeads } from "./shared/home";
+import { arrangeHome, parseHomeView } from "./shared/home-arrange";
+import { focusOf } from "./shared/focus";
 import { workspaceNow } from "./shared/now";
 import { needsYou } from "./shared/attention";
 import type { SortMode } from "./shared/sort";
@@ -1606,18 +1608,27 @@ export default function contribute(server: PluginServerContext) {
   const priorityStore = new PriorityStore(directory);
   // Paseo's workspace descriptors for the Overseer (name, project, branch), from the shared directory.
   let lastFreshDescriptors = 0;
-  type Descriptor = { id: string; name?: string | null; title?: string | null; projectId?: string | null; projectDisplayName?: string | null; projectCustomName?: string | null; activityAt?: string | null; archivingAt?: string | null; gitRuntime?: { currentBranch?: string | null } | null; githubRuntime?: { pullRequest?: { number?: number; title?: string } | null } | null };
+  type Descriptor = { id: string; name?: string | null; title?: string | null; projectId?: string | null; projectDisplayName?: string | null; projectCustomName?: string | null; activityAt?: string | null; archivingAt?: string | null; labels?: string[] | null; background?: boolean | null; gitRuntime?: { currentBranch?: string | null } | null; githubRuntime?: { pullRequest?: { number?: number; title?: string } | null } | null };
   const paseoWorkspaces = async (fresh = false) => {
     // The shared directory: the Overseer's own tool calls may ask for a fresh read, at most every 10 s.
     if (fresh && Date.now() - lastFreshDescriptors > 10_000) { lastFreshDescriptors = Date.now(); gateway.directory.markDirty(); }
     const rows = (await gateway.directory.read()).workspaces as Descriptor[];
     return rows.filter(w => !w.archivingAt).map(w => ({ id: w.id, name: w.title || w.name || "Workspace", project: w.projectCustomName || w.projectDisplayName || null, projectId: w.projectId ?? null, activityAt: w.activityAt ?? null,
-      branch: w.gitRuntime?.currentBranch ?? null, pr: w.githubRuntime?.pullRequest?.title ? { number: w.githubRuntime.pullRequest.number ?? null, title: w.githubRuntime.pullRequest.title } : null }));
+      branch: w.gitRuntime?.currentBranch ?? null, pr: w.githubRuntime?.pullRequest?.title ? { number: w.githubRuntime.pullRequest.number ?? null, title: w.githubRuntime.pullRequest.title } : null,
+      // Focus and Show background read these (shared/focus.ts, arrangeHome), as the client's lists do.
+      labels: w.labels ?? [], background: !!w.background }));
+  };
+  // Focus as the worker reads it: the saved home_view and each workspace's facts, from the directory's cached list.
+  const focusNow = async () => {
+    const [settings, list] = await Promise.all([inboxSettings(), paseoWorkspaces()]);
+    const byId = new Map(list.map(w => [w.id, w]));
+    return { view: parseHomeView((settings as { home_view?: unknown }).home_view), facts: (id: string) => byId.get(id) };
   };
   const overseerOn = () => gate("overseer:run");
   overseer = new Overseer({ directory, store, inbox, titles: renameDaemon(withDaemon as never, () => gateway.directory.markDirty()), renameAgent: (agentId, name) => withDaemon(c => c.updateAgent(agentId, { name })), enqueue: enqueueMessage, sources: senderSources, priorities: priorityStore, workspaces: paseoWorkspaces, enabled: overseerOn, paseoHome, tight: async () => !governor.allowsBackground(),
     windowMs: async () => activeWindowMs(await store.snapshot()), agent: () => agentSettings.role("overseer"),
     // Compass's digest block (compass-without-the-overseer): built only with the digest, only when a note is live.
+    focus: async () => focusOf((await focusNow()).view)?.name ?? null,
     compass: async () => {
       const notes = await gate("compass:show") ? await compass?.digest() ?? [] : [];
       if (!notes.length) return [];
@@ -1753,9 +1764,13 @@ export default function contribute(server: PluginServerContext) {
     const tracked = state.workspaces.filter(w => w.enable_tracking);
     const byId = new Map(tracked.map(w => [w.id, w]));
     const model = buildHome({ rows: list.rows, tracked, paseo: paseoList, now: Date.now(), sort: (settings as { home_sort?: SortMode }).home_sort, priorities, questions: context });
+    // The deck Home deals (invariant 249): Display's arrangement, so under Focus only the focus, and how many wait outside.
+    const view = parseHomeView((settings as { home_view?: unknown }).home_view);
+    const byPaseo = new Map(paseoList.map(w => [w.id, w]));
+    const arranged = arrangeHome(model, view, id => byPaseo.get(id));
     const unread = questionsByWorkspace(context);
-    const cards = deckCards({ model, ...needsSource(list.rows, id => byId.get(id), Date.now(), id => unread.get(id)?.unread ?? []) });
-    return { cards: cards.map(c => {
+    const cards = deckCards({ model: { groups: arranged.byGroup }, ...needsSource(list.rows, id => byId.get(id), Date.now(), id => unread.get(id)?.unread ?? []) });
+    return { focus: focusOf(view), outsideFocus: arranged.outsideFocus, cards: cards.map(c => {
       const r = contextFor(context, { workspaceId: c.s.workspaceId, cardKey: c.key });
       return { key: c.key, kind: c.kind, workspaceId: c.s.workspaceId, agentId: c.s.agentId, title: c.s.title, line: c.s.line, questionId: c.questionId ?? null,
         item: c.item && "title" in c.item ? String((c.item as { title?: unknown }).title ?? "") || null : null, context: r ? { id: r.id, state: r.state, target: r.target } : null };
@@ -2574,7 +2589,7 @@ export default function contribute(server: PluginServerContext) {
     agents: async workspaceId => ((await gateway.directory.read().catch(() => null))?.agents ?? []).map(r => r.agent).filter(a => a.workspaceId === workspaceId && !a.background)
       .map(a => ({ id: a.id, title: a.title ?? null, provider: a.provider, status: a.status, archived: !!a.archivedAt, lastActivityAt: a.lastUserMessageAt ?? a.createdAt })),
   });
-  const agentActions = new AgentActions({ timeZone: () => clientTimeZone, autoSendsHeld: () => !governor.allowsBackground(), store, prActions: actions, engine, inbox, priorities: priorityStore, about, agentSettings, wait: { status: currentWait }, outsideRuns, prWorkflows: () => prWorkflowView(), rpc: rpcBridge, approvals: agentApprovals, display: displayBridge, installKind: () => onboarding.init().then(f => f.install, () => null), report: { run: (caller, args) => reportKit.reporter.run(caller, args) }, agentTitle: async id => (await api?.agents.ref(id).refresh().catch(() => null))?.agent?.title ?? null,
+  const agentActions = new AgentActions({ timeZone: () => clientTimeZone, autoSendsHeld: () => !governor.allowsBackground(), store, prActions: actions, engine, inbox, priorities: priorityStore, about, agentSettings, wait: { status: currentWait }, outsideRuns, prWorkflows: () => prWorkflowView(), rpc: rpcBridge, approvals: agentApprovals, display: displayBridge, focus: focusNow, installKind: () => onboarding.init().then(f => f.install, () => null), report: { run: (caller, args) => reportKit.reporter.run(caller, args) }, agentTitle: async id => (await api?.agents.ref(id).refresh().catch(() => null))?.agent?.title ?? null,
     pins: {
       async read(workspaceId) {
         const w = await api?.workspaces.ref(workspaceId).refresh().catch(() => null) as { name?: string; title?: string | null; pinnedAt?: string | null } | null | undefined;

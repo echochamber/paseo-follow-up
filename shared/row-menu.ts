@@ -40,6 +40,7 @@ export const ROW_ACTIONS = {
   rename_ai: { tool: "ai_rename" },
   pin: { tool: "pin_workspace", note: "pinned=true." },
   unpin: { tool: "pin_workspace", note: "pinned=false." },
+  focus: { tool: "set_display", note: "values.home_view = { projects: [<the row's project>], labels: [] } (Focus, shared/focus.ts)." },
   make_main: { tool: "make_main_agent" },
   stop_following: { tool: "set_follow_settings" },
   report: { tool: "report_issue", note: "workspace_id=<id>; the developer's report goes to an agent through report_send with workspaceId, as the sheet's Send does." },
@@ -152,7 +153,7 @@ function archiveConfirmItem(title: string, f: ArchiveFacts): Pick<RowMenuItem, "
 export type RowMenuInput = {
   /** The UI text lookup (shared/i18n.ts); English when absent. Converted so far: the moves (Later, its times, Sign off). */
   t?: Tr;
-  s: Pick<Workstream, "key" | "agentId" | "workspaceId" | "title" | "agent"> & Partial<Pick<Workstream, "readyToArchive">>;
+  s: Pick<Workstream, "key" | "agentId" | "workspaceId" | "title" | "agent"> & Partial<Pick<Workstream, "readyToArchive" | "project">>;
   /**
    * The agent's inbox flag (needs), snoozed or not: it gets Later and Sign off. A snoozed row's Later changes the time.
    * Needs-you rows raised only by the workspace (a hold, repairs to send) carry no inbox flag, so they have no Later:
@@ -191,6 +192,8 @@ export type RowMenuInput = {
    * lists Follow-up settings.
    */
   settings?: boolean;
+  /** The saved focus (`home_view`), so the menu offers Focus on this row's project unless that is already the focus. Absent: no Focus item. */
+  focus?: { projects: readonly string[]; labels: readonly string[] };
   /** Display `enable_summaries`: false leaves Rewrite summary out (off-means-fully-off). Absent is on. */
   summaries?: boolean;
 };
@@ -199,7 +202,7 @@ const MAX_ANSWERS = 2;
 
 /** The row's menu, in sections: triage, answer, fix, go, copy and tidy. Only what applies to this row is listed. */
 export function rowMenu(input: RowMenuInput): RowMenuSection[] {
-  const { s, flagged, snoozedUntil, w, needs = [], branch, canAsk, workspaceLater, archive, pinnedAt, settings, summaries, now = new Date(), t = english } = input;
+  const { s, flagged, snoozedUntil, w, needs = [], branch, canAsk, workspaceLater, archive, pinnedAt, settings, summaries, focus, now = new Date(), t = english } = input;
   const sections: RowMenuSection[] = [];
   const add = (key: string, items: (RowMenuItem | null | false | undefined)[]) => {
     const kept = items.filter((x): x is RowMenuItem => !!x);
@@ -250,6 +253,8 @@ export function rowMenu(input: RowMenuInput): RowMenuSection[] {
     canAsk && { key: "ask_overseer", action: "ask_overseer", label: "Ask the Assistant", icon: "MessagesSquare" },
     // Paseo's own words and pin: it shows in Paseo's sidebar and in Follow-up's Pinned alike.
     !!s.workspaceId && pinnedAt !== undefined && (pinnedAt ? { key: "unpin", action: "unpin", label: "Unpin", icon: "PinOff" } : { key: "pin", action: "pin", label: "Pin to top", icon: "Pin" }),
+    // Focus: one move from a row to its project's focus (Display → Focus does the rest). Hidden when it already is.
+    !!s.project && !!focus && !(focus.projects.length === 1 && focus.projects[0] === s.project && !focus.labels.length) && { key: "focus", action: "focus", label: `Focus on ${s.project}`, icon: "Crosshair", arg: s.project },
     // Follow-up's own settings, where the menu stands in for the view's second gear.
     !!settings && { key: "settings", action: "settings", label: "Follow-up settings", icon: "Settings" },
   ]);

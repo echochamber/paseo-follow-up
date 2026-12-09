@@ -209,10 +209,12 @@ export type DigestFile = {
    * compass_* tools, never a source.
    */
   compass?: string[];
+  /** The developer's focus in words ("app"), when Focus is on. */
+  focus?: string;
 };
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 /** The digest file. Only meaningful fields go into the hash, so a ticking age never counts as a change. */
-export function digestFile(agentId: string, rows: WorkstreamRow[], now: number, compass: readonly string[] = []): DigestFile {
+export function digestFile(agentId: string, rows: WorkstreamRow[], now: number, compass: readonly string[] = [], focus: string | null = null): DigestFile {
   const ordered = orderRows(rows);
   const out = ordered.map(r => {
     if (r.dormant) { const line = `${clip(r.title, 50)} ws=${r.workspaceId}`; return { id: r.workspaceId, group: r.group, line, hash: hash(`rest|${line}`), resting: true as const }; }
@@ -220,8 +222,10 @@ export function digestFile(agentId: string, rows: WorkstreamRow[], now: number, 
   });
   return {
     version: 1, agentId, at: new Date(now).toISOString(), total: ordered.length, needs: ordered.filter(r => r.group === "needs").length,
-    hash: hash(`${agentId}|${out.map(r => `${r.id}:${r.hash}`).join(",")}${compass.length ? `|c:${compass.join("\n")}` : ""}`), rows: out,
+    hash: hash(`${agentId}|${out.map(r => `${r.id}:${r.hash}`).join(",")}${compass.length ? `|c:${compass.join("\n")}` : ""}${focus ? `|f:${focus}` : ""}`), rows: out,
     ...(compass.length ? { compass: [...compass] } : {}),
+    // Focus (shared/focus.ts): what the developer is focused on; the Assistant still sees every workspace.
+    ...(focus ? { focus } : {}),
   };
 }
 
