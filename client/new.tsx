@@ -45,8 +45,12 @@ import { NEW_NAME, NEW_OF, NEW_WORK } from "../shared/new-name";
 
 // ---------- the request (new-opens-where-you-are: the host on screen shows it, client/host-slot.tsx) ----------
 
-/** `reopen`: a failed dispatch's remedy (its toast's Change agent / Change base) opens that field's choices. */
-export type NewRequest = { source?: string; reopen?: "agent" | "base" | null };
+/**
+ * `reopen`: a failed dispatch's remedy (its toast's Change agent / Change base) opens that field's choices. `note`: the
+ * words the form opens with in its note for the agent (the Pull requests page's Send to an agent, invariant 371); the
+ * developer can change or clear them, and nothing starts until they pick an action.
+ */
+export type NewRequest = { source?: string; reopen?: "agent" | "base" | null; note?: string };
 const slot = createHostSlot<NewRequest>();
 /**
  * Opens New on the Home on screen. With none on screen (a chat in front, or only a Home Paseo keeps mounted behind),
@@ -453,7 +457,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
   const [query, setQuery] = useKept(`dispatch:query:${request.source ?? ""}`, request.source ?? "");
   const [searched, setSearched] = useState<{ query: string; sources: DispatchSources } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
-  const [overrides, setOverrides] = useState<Overrides>({});
+  const [overrides, setOverrides] = useState<Overrides>(request.note ? { note: request.note } : {});
   const [planFor, setPlanFor] = useState<{ source: string; rowId: string | null; plan: DispatchPlan } | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "edit" });

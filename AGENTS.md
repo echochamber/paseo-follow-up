@@ -102,7 +102,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335); acting on them through glab (invariant 336) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
-| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`), its keys (invariant 370) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/prs-entry.tsx`, `shared/prs-keys.ts` | [prs](docs/prs.md#the-pull-requests-page) |
+| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts` | [prs](docs/prs.md#the-pull-requests-page) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
@@ -4236,6 +4236,25 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    stays Paseo's. Every key is plain (⇧ only for J/K), none is a combo in `PASEO_BOUND` other than the plain Enter and
    Esc a focused surface owns, and a letter the page shares with Home means the same thing there; Home's P opens the
    page only while its feature is on. Guarded by `tests/prs-keys.test.ts` and `scripts/screenshots.mjs --only prs-keys`.
+371. **Every Pull requests row has the row menu, and every item is an agent's too** (`prs-row-menu`). A row's ⋯, a
+   right-click, the menu key or ⇧F10 and a long-press open one list, `prRowMenu` (`shared/pr-menu.ts`), drawn by
+   Home's `RowMenu` (invariant 13): Open on its forge, Copy link, Send to an agent (Open workspace for a PR a tracked
+   workspace owns, as the pane), and the section's others from the design's table, never its own primary. An item the
+   forge can't take (`FORGE_ACTIONS`) or a surface can't serve (Dispatch off) is left out, never dead. Every item has a
+   `ROW_ACTIONS` entry naming the agent tool with the same plan → confirm (Auto-merge, Mark as draft and Pick
+   reviewers… are `pr_batch`, which takes `reviewers`; Send to an agent is `pr_send_to_agent`, dispatch's dry run and
+   confirm) or why it needs none (opening, copying). Send to an agent only opens Dispatch's form with the PR and the
+   words ("Fix review comments" on the developer's own, "Review this PR" on someone else's); it never starts anything
+   itself. Copy stack copies the rail's PRs as `#N title` lines through `refOf`. Guarded by `tests/pr-menu.test.ts`
+   and `tests/row-menu.test.ts`.
+372. **What the Pull requests page can take back, it offers to** (`prs-undo-takes-it-back`). After Auto-merge, Turn
+   off auto-merge, Ready for review, Mark as draft, Add reviewers or Pick reviewers…, one toast for the whole batch
+   offers Undo for `UNDO_MS` (8 s); Undo runs the inverse (`UNDO_OF`, `shared/pr-undo.ts`) through `follow.pr-batch`,
+   so `pr_batch` takes every inverse with the same plan → confirm. Add reviewers' Undo is `remove_reviewers` with
+   exactly the logins that PR was asked (the batch answers them), never anyone else's request or a review already
+   given. Merge and Approve have no Undo: a merge is final and GitHub can't take an approval back. A batch's plan reads
+   the page's own writes for `WRITE_KEEP_MS` (`afterWrite`), so a search that still reads the old state never refuses
+   the Undo; the rows stay as read, so none jumps section under the developer. Guarded by `tests/pr-undo.test.ts`.
 373. **One review-requested search** (`one-review-requested-search`). The Pull requests page's GraphQL search
    (`server/pr-inbox.ts`) is the only review-requested search Follow-up runs. The ranker, the daily message and
    Settings → Sources' Retry read it through `PrInbox.reviewRequests` (`liveRankSources`' `reviews`): the page's copy

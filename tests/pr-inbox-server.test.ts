@@ -161,3 +161,19 @@ test("the pane's description loads through a GitHub that checks variable types (
   assert.equal((await inbox.detail("example/app#631")).body, "Backs off **exponentially**.");
   await inbox.close();
 });
+
+test("prs-row-menu: Pick reviewers… asks the picked logins (saved names kept), and reviewers go only with add_reviewers", async t => {
+  const asked: string[][] = [];
+  const github = { observe: async (prs: Pr[]) => new Map(prs.map(p => [p.key, { snapshot: snap(), error: null }])), requestReviewers: async (_p: unknown, logins: string[]) => { asked.push(logins); } };
+  const saved = [{ login: "rin-q", name: "Rin Quill" }, { login: "sol-v", name: "Sol Vance" }];
+  const actions = new PrActions(null as never, github as never, { merge: async () => undefined, invalidate: () => undefined } as never, { close() {} } as never, Date.now, () => saved);
+  const pr: Pr = { key: "example/app#2142", repo: "example/app", number: 2142, stack: "s", parent: null, disposition: null, snapshot: null, error: null };
+  assert.match((await actions.inboxAct("add_reviewers", [pr], {}, ["rin-q", "@example/web"])).result, /Rin Quill/);
+  assert.deepEqual(asked, [["rin-q", "@example/web"]], "the pick, never the saved list");
+  await actions.inboxAct("add_reviewers", [pr], {});
+  assert.deepEqual(asked[1], ["rin-q", "sol-v"], "the row's Add reviewers still asks the saved list");
+  const dir = await tempDir(t, "pr-inbox-");
+  const inbox = trackPersistence(dir, new PrInbox(deps({ dir })));
+  await assert.rejects(inbox.batch("merge", ["example/app#2141"], ["rin-q"]), /only with add_reviewers/);
+  await inbox.close();
+});
