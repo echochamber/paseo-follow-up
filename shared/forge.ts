@@ -86,7 +86,7 @@ export const githubIssueUrl = (repo: string, number: number | string) => `https:
 /** A PR's page on Graphite (GitHub only). */
 export const graphiteUrl = (repo: string, number: number | string) => `https://app.graphite.com/github/pr/${repo}/${number}`;
 
-/** A PR named by a URL: GitHub's and Graphite's PR pages, and GitLab's merge request pages on any host. */
+/** A PR named by a URL: GitHub's and Graphite's PR pages, and GitLab's merge request pages on any host (with or without `/-/`). */
 export function prOfUrl(url: string): { repo: string; number: number; forge: Forge } | null {
   let u: URL;
   try { u = new URL(url.trim()); } catch { return null; }
@@ -95,7 +95,10 @@ export function prOfUrl(url: string): { repo: string; number: number; forge: For
   const gh = host === "github.com" ? new RegExp(`^/(${SEG})/(${SEG})/pull/(\\d+)`).exec(u.pathname)
     : /^app\.graphite\.(com|dev)$/.test(host) ? new RegExp(`^/github/pr/(${SEG})/(${SEG})/(\\d+)`).exec(u.pathname) : null;
   if (gh) return { repo: `${gh[1]}/${gh[2]}`, number: Number(gh[3]), forge: "github" };
-  const gl = new RegExp(`^/((?:${SEG}/){1,20}${SEG})/-/merge_requests/(\\d+)`).exec(u.pathname);
+  // GitLab's `/-/merge_requests/N`, or the legacy `/merge_requests/N` glab prints on some self-managed GitLab: one key.
+  const gl = new RegExp(`^/((?:${SEG}/){1,20}${SEG})/-/merge_requests/(\\d+)`).exec(u.pathname)
+    ?? new RegExp(`^/((?:${SEG}/){1,20}${SEG})/merge_requests/(\\d+)`).exec(u.pathname);
+  if (gl && gl[1].split("/").at(-1) === "-") return null;
   const repo = gl ? `${u.host.toLowerCase()}/${gl[1]}` : null;
   if (gl && repo && isRepo(repo) && forgeOf(repo) === "gitlab") return { repo, number: Number(gl[2]), forge: "gitlab" };
   return null;
