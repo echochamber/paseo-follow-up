@@ -94,6 +94,11 @@ test("a 429 on any GitLab write is a certain refusal that pauses the host's read
   // A timeout: glab killed mid-call (even after printing a 429) may still have merged, so it stays uncertain.
   const slow = new Gitlab(glabApi(env(log)), Date.now, undefined, glabRun({ ...env(log), FAKE_GLAB_HANG: "5000" }, 300));
   await assert.rejects(slow.merge(mr(18), { head: "sha-18" }), (e: unknown) => e instanceof GithubWriteError && e.uncertain && /did not confirm the merge/.test(e.message));
+  // glab's "retry after Ns" on a write sets the pause's floor, as on a read.
+  const at = Date.parse("2026-01-01T10:00:00Z");
+  const told = new Gitlab(async () => ({}), () => at, undefined, async () => { throw Object.assign(new Error("exit 1"), { stderr: "glab: 429 Too Many Requests, retry after 300s (HTTP 429)\n" }); });
+  await assert.rejects(told.retarget(mr(18), "main"), refused("nothing changed"));
+  assert.ok(told.paceOf("gitlab.acme.dev").pace!.pausedUntil >= at + 300_000, "paused at least as long as GitLab asked");
   const killed = new Gitlab(glabApi(env(log)), Date.now, undefined, async () => { throw Object.assign(new Error("killed"), { killed: true, stderr: "glab: HTTP 429\n" }); });
   await assert.rejects(killed.retarget(mr(18), "main"), (e: unknown) => e instanceof GithubWriteError && e.uncertain);
 });

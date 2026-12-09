@@ -280,9 +280,11 @@ export class Gitlab {
   private async write(repo: string, args: string[], uncertain: string, nothing?: string): Promise<string> {
     try { return await this.run(args, gitlabParts(repo).host); } catch (error) { throw this.writeFailed(repo, error, uncertain, nothing); }
   }
-  /** writeError, and a 429 on a write starts the host's read pause too (the same budget). */
+  /** writeError, and a 429 on a write starts the host's read pause too (the same budget), at least glab's "retry after". */
   private writeFailed(repo: string, error: unknown, uncertain: string, nothing?: string): GithubWriteError {
-    if (!(error as { killed?: boolean }).killed && rateLimited(error)) this.limit(gitlabParts(repo).host);
+    if (!(error as { killed?: boolean }).killed && rateLimited(error)) {
+      this.limit(gitlabParts(repo).host, error instanceof GlabError ? error.retryAfterMs : glabRetryAfterMs(String((error as { stderr?: string }).stderr ?? "")));
+    }
     return writeError(error, uncertain, nothing);
   }
   /** Merge one MR now, at the head the developer saw. */
