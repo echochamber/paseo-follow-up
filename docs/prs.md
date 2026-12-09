@@ -451,9 +451,9 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   through `follow.pr-batch` (`UNDO_OF`): auto_merge ↔ auto_merge_off, ready ↔ draft, add_reviewers → remove_reviewers,
   which takes back exactly who each PR was asked (the batch answers `reviewers` per PR; GitHub `DELETE
   …/requested_reviewers`, GitLab `glab mr update --reviewer -login`). An agent undoes the same way: each inverse is a
-  `pr_batch` action with the same plan → confirm. Merge and Approve have no Undo. The server keeps its own writes on
-  the rows for `WRITE_KEEP_MS` (`afterWrite`), since GitHub's search lags a write and a row read as before would refuse
-  the Undo ("auto-merge is off").
+  `pr_batch` action with the same plan → confirm. Merge and Approve have no Undo. A batch's plan reads the page's own
+  writes for `WRITE_KEEP_MS` (`afterWrite`), since GitHub's search lags a write and a row read as before would refuse
+  the Undo ("auto-merge is off"); the rows stay as read, so none jumps section under the developer.
 - **The pane** opens beside the list (a resizable split; on a phone, its own screen): the title, branch and changes, the
   actions, the stack, and the description (`follow.pr-detail`). GitHub bodies mix in HTML, which the page never renders
   as HTML: `bodyMarkdown` turns `<img>` into Markdown images and drops other tags, keeping their words. Images GitHub

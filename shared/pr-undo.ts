@@ -4,15 +4,16 @@
  * UNDO_MS; Undo runs the inverse through `follow.pr-batch`, the path `pr_batch` takes too, so an agent undoes the same
  * way with the same plan → confirm. Merge and Approve have no inverse: GitHub can't take them back.
  *
- * The page's own writes also show on its rows at once (`afterWrite`, kept for WRITE_KEEP_MS): GitHub's search lags a
- * write by seconds, and a read that still showed the old state would refuse the Undo ("auto-merge is off").
+ * A batch's plan also reads the page's own writes (`afterWrite`, kept for WRITE_KEEP_MS): GitHub's search lags a write
+ * by seconds, and a read that still showed the old state would refuse the Undo ("auto-merge is off"). The rows stay as
+ * read, so nothing jumps section under the developer.
  */
 import { changeNoun, parsePrKey, refOf } from "./forge";
 import type { BatchKind, InboxPr } from "./pr-inbox";
 
 /** How long the Undo toast stays. */
 export const UNDO_MS = 8_000;
-/** How long the server keeps its own write on a row while GitHub's search catches up. */
+/** How long a batch's plan reads the server's own write while GitHub's search catches up. */
 export const WRITE_KEEP_MS = 2 * 60_000;
 
 /** Each action's inverse. Merge and Approve are absent: a merge is final and an approval can't be taken back. */

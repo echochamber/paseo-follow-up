@@ -186,8 +186,9 @@ export class PrInbox {
   private opened = false;
   private outcomes = new Map<string, Outcome>();
   /**
-   * The page's own writes, per row and slot (invariant 372): shown on the row at once and kept WRITE_KEEP_MS, since
-   * GitHub's search lags a write by seconds and a row still read as before would refuse its Undo.
+   * The page's own writes, per row and slot (invariant 372): a batch's plan reads them for WRITE_KEEP_MS, since GitHub's
+   * search lags a write by seconds and a row still read as before would refuse its Undo. The rows themselves stay as
+   * read, so a row never jumps section under the developer (its outcome word says what happened).
    */
   private writes = new Map<string, { key: string; action: BatchKind; reviewers: string[]; at: number }>();
   /** The pane's reads, kept per head and per the list's update time (a new comment moves it), and updated by a write. */
@@ -328,7 +329,7 @@ export class PrInbox {
   private viewSync(c: Cache | null, seen: Record<string, number>, sections: PrSections): PrInboxView {
     for (const [k, o] of this.outcomes) if (cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
-    return { prs: this.withWrites(c?.prs ?? []), logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes), reading: !!this.inflight };
+    return { prs: c?.prs ?? [], logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes), reading: !!this.inflight };
   }
 
   private withWrites(prs: InboxPr[]): InboxPr[] {
@@ -358,7 +359,7 @@ export class PrInbox {
   /** What one batch action would do with these keys, from the last read. */
   async plan(action: BatchKind, keys: readonly string[]): Promise<BatchPlan> {
     const v = await this.read({ wait: true });
-    return batchPlan(action, keys, buildInbox({ prs: v.prs, logins: v.logins, now: this.now() }));
+    return batchPlan(action, keys, buildInbox({ prs: this.withWrites(v.prs), logins: v.logins, now: this.now() }));
   }
   /**
    * Runs a batch: each run in order (a merge's stack base first), one stack after another; a failure stops only its
@@ -369,7 +370,7 @@ export class PrInbox {
     if (reviewers?.length && action !== "add_reviewers" && action !== "remove_reviewers") throw new Error("Reviewers go only with add_reviewers or remove_reviewers.");
     if (action === "remove_reviewers" && !reviewers?.length) throw new Error("remove_reviewers takes reviewers: the logins whose review request to take back.");
     const v = await this.read({ wait: true });
-    const inbox = buildInbox({ prs: v.prs, logins: v.logins, now: this.now() });
+    const inbox = buildInbox({ prs: this.withWrites(v.prs), logins: v.logins, now: this.now() });
     const plan = batchPlan(action, keys, inbox);
     const results: { key: string; state: string; result: string; reviewers?: string[] }[] = [];
     const failedStacks = new Set<string>();

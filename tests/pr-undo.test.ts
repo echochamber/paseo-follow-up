@@ -69,7 +69,7 @@ test("prs-undo-takes-it-back: Add reviewers' Undo takes back exactly who each PR
   ]);
 });
 
-test("prs-undo-takes-it-back: a row shows the page's own write, so its Undo isn't refused by a read from before", () => {
+test("prs-undo-takes-it-back: a plan reads the page's own write, so its Undo isn't refused by a read from before", () => {
   const before = pr({ number: 4120, reviewers: [{ login: "ada-r", state: "approved" }] });
   assert.equal(refuseWhy("auto_merge_off", rowOf(before)), "auto-merge is off");
   assert.equal(refuseWhy("auto_merge_off", rowOf(afterWrite(before, "auto_merge"))), null);
@@ -106,11 +106,12 @@ test("prs-undo-takes-it-back: through follow.pr-batch, Auto-merge then its Undo 
   const acts: unknown[][] = [];
   const inbox = trackPersistence(dir, new PrInbox(deps(dir, acts)));
   assert.equal((await inbox.batch("auto_merge", ["example/app#4130"])).results[0]!.state, "submitted");
-  assert.equal((await inbox.read({ wait: true, fresh: true })).prs[0]!.autoMerge, true, "the row shows the write at once");
+  assert.equal((await inbox.read({ wait: true, fresh: true })).prs[0]!.autoMerge, false, "the rows stay as read: a row never jumps section under the developer");
+  assert.deepEqual((await inbox.plan("auto_merge_off", ["example/app#4130"])).refused, [], "the plan reads the page's own write");
   const undo = await inbox.batch("auto_merge_off", ["example/app#4130"]);
   assert.deepEqual(undo.refused, [], "never refused as 'auto-merge is off'");
   assert.deepEqual(acts.map(a => a[0]), ["auto_merge", "auto_merge_off"]);
-  assert.equal((await inbox.read({ wait: true, fresh: true })).prs[0]!.autoMerge, false, "the Undo replaces the write it took back");
+  assert.deepEqual((await inbox.plan("auto_merge_off", ["example/app#4130"])).refused, [{ key: "example/app#4130", why: "auto-merge is off" }], "the Undo replaces the write it took back");
   await inbox.close();
 });
 

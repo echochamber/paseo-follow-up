@@ -4251,9 +4251,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    offers Undo for `UNDO_MS` (8 s); Undo runs the inverse (`UNDO_OF`, `shared/pr-undo.ts`) through `follow.pr-batch`,
    so `pr_batch` takes every inverse with the same plan → confirm. Add reviewers' Undo is `remove_reviewers` with
    exactly the logins that PR was asked (the batch answers them), never anyone else's request or a review already
-   given. Merge and Approve have no Undo: a merge is final and GitHub can't take an approval back. A write the page
-   made shows on its rows at once and is kept `WRITE_KEEP_MS` (`afterWrite`), so a search that still reads the old
-   state never refuses the Undo. Guarded by `tests/pr-undo.test.ts`.
+   given. Merge and Approve have no Undo: a merge is final and GitHub can't take an approval back. A batch's plan reads
+   the page's own writes for `WRITE_KEEP_MS` (`afterWrite`), so a search that still reads the old state never refuses
+   the Undo; the rows stay as read, so none jumps section under the developer. Guarded by `tests/pr-undo.test.ts`.
 
 ## Bugs
 
