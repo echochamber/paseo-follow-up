@@ -81,3 +81,15 @@ export function autoSendHold(r: Resources | null | undefined, now: number): stri
 export const sendingSchema = z.object({
   batchId: z.string(), state: z.enum(["queued", "sent"]), count: z.number(), what: z.string(), why: z.string(), when: z.string().nullable(), canSendNow: z.boolean(), line: z.string(),
 });
+
+/**
+ * What the developer's Send did, in one sentence (invariant 317): delivery can be deferred or unconfirmed without an
+ * error, so every Send control (SendButton, the row's Send chip) says what actually happened to the batch.
+ */
+export function sendOutcome(after: { batches: readonly { id: string; state: string; result?: string | null }[] }, batchId: string): { text: string; tone: "success" | "info" | "warning" | "error" } {
+  const b = after.batches.find(x => x.id === batchId);
+  if (!b || ["sent", "sending", "completed"].includes(b.state)) return { text: "Sent to the main agent", tone: "success" };
+  if (b.state === "uncertain") return { text: "Delivery wasn't confirmed. Check the agent before retrying.", tone: "warning" };
+  if (b.state === "pending") return { text: "Queued. It goes out when the agent is free.", tone: "info" };
+  return { text: b.result || "The message couldn't be sent.", tone: "error" };
+}

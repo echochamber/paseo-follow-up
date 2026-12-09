@@ -7,7 +7,11 @@ import { ago } from "./attention";
 import { CONTEXT_ANSWER_MAX, CONTEXT_VERSION, contextFileSchema, plainAnswer, type ContextFile, type ContextRequest } from "./catch-up";
 
 /** What the developer (or an agent, with `question_action`) can do with a question. */
-export const QUESTION_ACTIONS = ["done", "reply", "task", "withdraw"] as const;
+/**
+ * `read` is the developer's Read (a-read-only-item-has-one-read): closes the answer and marks it read. `done` is its
+ * older name, kept as an alias for agents and old clients.
+ */
+export const QUESTION_ACTIONS = ["read", "done", "reply", "task", "withdraw"] as const;
 export type QuestionAction = typeof QUESTION_ACTIONS[number];
 
 /** The tool an asked agent replies with (native tools carry the follow_ prefix; the stdio bridge doesn't). */
@@ -124,7 +128,7 @@ export function capturedChatAnswer(items: readonly unknown[] | null): string | n
   const text = plainAnswer(finalMessage(work.slice(at + 1))).slice(0, CONTEXT_ANSWER_MAX);
   return text || null;
 }
-/** The developer wrote in this chat (their own message or one the Overseer forwarded): an answer there was read. */
+/** The developer wrote in this chat (their own message or one the Assistant forwarded): an answer there was read. */
 export const developerWrote = (items: readonly unknown[] | null) => !!items && (workItems(items) as { type?: unknown; text?: unknown }[]).some(developerSaid);
 
 /**
@@ -241,4 +245,14 @@ export function questionSource(r: Pick<ContextRequest, "via" | "card" | "by" | "
   if (r.via === "chat") return "asked in chat";
   if (r.via === "tool" || r.by.startsWith("agent:")) return "asked by an agent";
   return "";
+}
+
+/**
+ * Reads on their way (a-read-only-item-has-one-read): the answer reads as read from the click, before the request, so
+ * it leaves every list at once; the entry goes once the server's copy has its readAt, or on a refusal (the answer is
+ * back). Returns the same array when nothing applies, so readers keyed by identity keep working. Pure.
+ */
+export function withPendingReads<R extends { id: string; readAt?: string | null }>(requests: readonly R[], pending: ReadonlyMap<string, string>): readonly R[] {
+  if (!pending.size || !requests.some(r => !r.readAt && pending.has(r.id))) return requests;
+  return requests.map(r => !r.readAt && pending.has(r.id) ? { ...r, readAt: pending.get(r.id)! } : r);
 }

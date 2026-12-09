@@ -100,9 +100,9 @@ test("plan items are matched to issues and workspaces: an item with no key has n
   assert.equal(m.withoutIssue, 1);
 });
 
-test("one place: Settings has one Compass tab and no Morning brief tab; set_compass takes every input; the brief's tools are aliases", async () => {
+test("one place: Settings has one Sources tab (was Compass) and no Morning brief tab; set_compass takes every input; the brief's tools are aliases", async () => {
   const brief = SETTINGS_CATEGORIES.find(c => c.id === "brief")!;
-  assert.equal(brief.title, "Compass", "the old id, so saved links land here");
+  assert.equal(brief.title, "Sources", "the old id, so saved links land here");
   assert.ok(!SETTINGS_CATEGORIES.some(c => /morning brief/i.test(c.title)));
   const set = RPC_TOOLS.find(t => t.name === "set_compass")!;
   assert.equal(set.kind, "planned");

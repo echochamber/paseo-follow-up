@@ -1,8 +1,9 @@
 import { userStep } from "./home";
 import { workItems } from "./message-sender";
 import { ago } from "./attention";
-import { followToolName, toolRow, FOLLOW_TOOL_ICON } from "./chat";
+import { followToolOf, toolRow, FOLLOW_TOOL_ICON } from "./chat";
 import { toolResult } from "./tool-result";
+import { setupCard, setupToolName, type SetupCard, type SetupTool } from "./source-setup";
 
 /**
  * The agent's current turn as its chat draws it, condensed (the peek, and later the workspace view's Chat section).
@@ -35,7 +36,7 @@ export const MAX_TURNS = 8;
 
 /** One timeline-like item (Paseo's `AgentTimelineItem`, loosely: every field optional, unknown shapes skipped). */
 export type TurnItem = {
-  type: string; text?: string; message?: string; name?: string; status?: string; error?: unknown;
+  type: string; text?: string; message?: string; name?: string; status?: string; error?: unknown; mcp?: unknown;
   detail?: Record<string, unknown> | null; items?: { text?: string; status?: string; completed?: boolean }[];
 };
 
@@ -55,9 +56,14 @@ export type TurnRow =
   | { kind: "run"; key: string; steps: TurnStep[]; hidden: number; counts: RunCounts; live: boolean; failed: number }
   | { kind: "tasks"; done: number; total: number; active: string | null }
   | { kind: "notice"; text: string; live: boolean }
+  /** A setup tool's call drawn as its card (shared/source-setup.ts), never as a step: Follow-up's own UX in the Overseer's chat. */
+  | { kind: "setup"; key: string; tool: SetupTool; card: SetupCard }
   | { kind: "error"; text: string };
 /** `older`: the items hold a turn before the first one drawn (the Chat section offers to read it). */
 export type Turn = { rows: TurnRow[]; empty: boolean; older?: boolean };
+/** A setup card's key from what it is about, so it keeps its state when older turns are read in above it. */
+const setupKey = (tool: SetupTool, card: SetupCard) =>
+  `setup:${tool}:${card.kind}:${"planId" in card ? card.planId : "server" in card ? card.server : "name" in card ? card.name : ""}`;
 /** How a fold reads: the last `turns` turns (1, the current one, by default); `full` keeps long text and every row. */
 export type FoldOptions = { turns?: number; full?: boolean };
 
@@ -99,7 +105,7 @@ export function stepOf(item: TurnItem): TurnStep {
   }
   if (/^thinking$/i.test(name)) return { icon: "Brain", verb: tense(running, "Thinking", "Thought"), status };
   // Follow-up's own tools read as their chat row does ("Added to Your questions"), never the raw name.
-  const follow = followToolName(name);
+  const follow = followToolOf(item);
   if (follow) {
     const input = d.input && typeof d.input === "object" && !Array.isArray(d.input) ? d.input as Record<string, unknown> : {};
     const row = toolRow(follow, status === "running" ? "running" : status === "failed" ? "failed" : status === "canceled" ? "canceled" : "completed", input, "output" in d ? toolResult(d.output).text : undefined, item.error ? String((item.error as { message?: unknown }).message ?? item.error) : undefined);
@@ -178,6 +184,9 @@ export function foldTurn(all: readonly TurnItem[], live: boolean, opts: FoldOpti
     run = null;
   };
   turn.forEach((it, i) => {
+    const setup = it.type === "tool_call" && it.name ? setupToolName(it.name) : null;
+    const card = setup ? setupCard(setup, { status: it.status, input: it.detail?.input, output: it.detail?.output }) : null;
+    if (setup && card) { closeRun(); reply = null; rows.push({ kind: "setup", key: setupKey(setup, card), tool: setup, card }); return; }
     if (isStep(it)) {
       reply = null;
       run ??= { steps: [], counts: emptyCounts(), files: { read: new Set(), edited: new Set() }, key: `run-${i}` };

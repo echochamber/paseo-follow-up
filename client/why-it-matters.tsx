@@ -56,7 +56,7 @@ export function WhyItMatters({ workspace, theme, compact, openAgent }: { workspa
   const echo = v.priority?.source?.kind === "compass" && notes.length > 0;
   return <View accessibilityRole="summary" accessibilityLabel="Why it matters" style={{ gap: 8, paddingVertical: 8, paddingHorizontal: compact ? 12 : 10, borderRadius: 8, backgroundColor: c.surface1, borderWidth: 1, borderColor: c.border }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-      <Icon name="Compass" size={12} color={c.foregroundMuted} />
+      <Icon name="Info" size={12} color={c.foregroundMuted} />
       <Text style={[t.small, { color: c.foregroundMuted, fontWeight: "600" }]}>Why it matters</Text>
     </View>
     {v.priority && <Text style={[t.meta, { color: c.foreground }]}>
@@ -108,7 +108,7 @@ function NoteCard({ note: n, view: v, workspace, theme, compact, openAgent }: { 
       if (v.overseer) openAgent?.(v.overseer);
     } catch {
       await copyText(words).catch(() => undefined);
-      toast.show("Copied. Paste it to the Overseer.", { variant: "success" });
+      toast.show("Copied. Paste it to the Assistant.", { variant: "success" });
     }
   };
   const busy = change.isPending;
@@ -128,7 +128,7 @@ function NoteCard({ note: n, view: v, workspace, theme, compact, openAgent }: { 
     <Text style={[t.meta, { fontVariant: ["tabular-nums"] }]}>{meta}</Text>
     {(n.link || v.overseer) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, marginLeft: compact ? -12 : -8 }}>
       {n.link && action("Open message", "ExternalLink", () => openLinkQuietly(n.link!))}
-      {v.overseer && action("Ask the Overseer", "MessageSquare", () => void ask())}
+      {v.overseer && action("Ask the Assistant", "MessageSquare", () => void ask())}
     </View>}
     {open === "menu" && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginLeft: compact ? -12 : -8 }}>
       {action("Tell the agent", "Send", () => change.mutate({ action: "tell", id: n.id }))}

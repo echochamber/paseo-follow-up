@@ -6,6 +6,7 @@ import { Pressable, Text } from "./text";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { displayPreferences } from "../shared/display";
 import { OUTSIDE_RUNS_GUIDE, runNotice } from "../shared/outside-run";
+import { READ_WORD } from "../shared/read";
 import { Icon, SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { agentSettingsRpc, dismissUpdateNoticeRpc, installUpdateRpc, retryMoveRpc, setUpdatesRpc, updatesRpc } from "../shared/contracts";
@@ -114,7 +115,7 @@ export function RunNoticeView({ notice: n, theme, compact, onSettings, onGotIt }
       {n.action === "guide"
         ? <Button title="How it works" theme={theme} compact={compact} accessibilityLabel={`How it works (opens the guide): ${n.title}`} onPress={() => openLinkQuietly(OUTSIDE_RUNS_GUIDE)} />
         : <Button title="Settings" theme={theme} compact={compact} accessibilityLabel={`Open Settings → Agents: ${n.title}`} onPress={onSettings} />}
-      <Button title="Got it" kind="ghost" theme={theme} compact={compact} accessibilityLabel={`Got it: ${n.title}`} onPress={onGotIt} />
+      <Button title={READ_WORD} kind="ghost" theme={theme} compact={compact} accessibilityLabel={`${READ_WORD}: ${n.title}`} onPress={onGotIt} />
     </View>
   </View>;
 }

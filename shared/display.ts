@@ -27,7 +27,7 @@ export type OpenWorkspaceOn = typeof OPEN_WORKSPACE_ON[number];
 export const DEFAULT_OPEN_WORKSPACE_ON: OpenWorkspaceOn = "view";
 
 /**
- * What Follow-up's button in a workspace's header opens (Display `header_button_opens`, invariant 315): the workspace
+ * What Follow-up's button in a workspace's header opens (Display `header_button_opens`, invariant 352): the workspace
  * view as a tab in the main area ("view", the default when absent) or docked in the side panel beside the chat ("side").
  */
 export const HEADER_BUTTON_OPENS = ["view", "side"] as const;
@@ -132,10 +132,14 @@ export const displayPreferences = defineSettings({
     // records are kept. Set through follow.set-feature / set_feature (set_display takes them too).
     enable_dispatch: z.boolean().default(true),
     enable_compass: z.boolean().default(true),
+    // 2.8 (docs/prs.md#where-it-lives): the Pull requests page is a feature with one switch (shared/features.mjs `prs`),
+    // and its sidebar row has its own, like Dispatch's (enable_new_sidebar_row). Both default on.
+    enable_prs: z.boolean().default(true),
+    enable_prs_sidebar_row: z.boolean().default(true),
     // 2.x (invariant 135): what opening a workspace from Follow-up's sidebar list (and Home's Open) shows: its
     // workspace view as a tab in the main area ("view", the default when absent) or its main agent's chat ("chat").
     open_workspace_on: z.enum(OPEN_WORKSPACE_ON).optional(),
-    // 2.8 (invariant 315): what the workspace header's Follow-up button opens: the workspace view's tab ("view", the
+    // 2.8 (invariant 352): what the workspace header's Follow-up button opens: the workspace view's tab ("view", the
     // default when absent) or the side panel ("side"). A second press toggles it (shared/header-press.ts).
     header_button_opens: z.enum(HEADER_BUTTON_OPENS).optional(),
     // 2.6 (settings-turn-features-off): every chat Follow-up opens (a row, Home's Enter, Open chat) docks Follow-up in

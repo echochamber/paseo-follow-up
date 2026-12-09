@@ -33,10 +33,18 @@ Every switch is the same one Settings shows. Run it again from Settings → Gene
 
 GitHub is optional. Without the GitHub CLI (`gh`), or with it signed out, setup lists GitHub as optional with a link to
 install it and `gh auth login` to copy, and everything that isn't about GitHub works: workspaces, Needs you, questions,
-briefs, Catch up, the Overseer, tasks and Compass. What GitHub adds (PR status, repairs from review threads and failed
+briefs, Catch up, the Assistant, tasks and Compass. What GitHub adds (PR status, repairs from review threads and failed
 checks, Merge, reviewers, Wait for checks, deploy checks and PR stats) each says in one line what's missing and how to
 turn it on, and Follow-up makes no GitHub request meanwhile. Install `gh` and sign in on the computer running Paseo
 whenever you like; Follow-up notices within a minute, no restart.
+
+GitLab merge requests work through the GitLab CLI (`glab`, 1.132 or later recommended) on the same computer: sign it in
+with `glab auth login --hostname <your GitLab host>`, or give the Paseo daemon `GITLAB_TOKEN` and `GITLAB_HOST` in its
+environment. A project whose remote is on gitlab.com, on the host in `GITLAB_HOST` or on a host glab is signed in to
+gets its merge requests followed like PRs: pipelines, approvals, open discussions, conflicts, repairs, Merge, When
+ready (it needs a pipeline running on the latest commit), Add reviewers by username, and Wait for checks. Graphite, merge queues, deploy
+checks, PR statistics and reviewer suggestions aren't on GitLab yet, and each says so where its control would be.
+Setup doesn't check glab. The [README](../README.md#gitlab-merge-requests) has the details.
 
 ## Using it
 
@@ -96,12 +104,16 @@ card.
   <img alt="Catch up on a phone: a question card with lettered options and the recommendation" src="screenshots/follow-up-catch-up-phone-light.png" width="300">
 </picture>
 
-### The Overseer
+### The Assistant
 
-The Overseer is one agent that knows every workspace. Click **Start the Overseer** on Home once. Then type in Home's
-search box and pick **Ask the Overseer**: it answers from what Follow-up knows, or passes your words to the agent that
+The Assistant is one agent that knows every workspace. Click **Start the Assistant** on Home once. Then type in Home's
+search box and pick **Ask the Assistant**: it answers from what Follow-up knows, or passes your words to the agent that
 owns the work, and says where it sent them. It never merges, approves, archives or posts anywhere, and it starts a new
 workspace only when you ask.
+
+Click the Assistant's row on Home or in the sidebar to open its panel: today's message (what to do first, your main
+tasks, what changed since yesterday), what's moving right now, and your conversation with it, with a box to ask or give
+it a task. On a wide window the message and the conversation sit side by side. **Open full** opens its whole chat.
 
 ### The pill
 
@@ -168,7 +180,7 @@ Turning Summaries or AI priority off there stops it completely: no model calls, 
 | --- | --- | --- |
 | Summaries | One sentence under each workspace's title saying what it's for | Any provider Paseo has |
 | AI priority | Sorts Home from Linear, Slack and review requests, about hourly on workdays, and only when something changed | Any provider Paseo has |
-| Overseer | One agent you ask about all your workspaces. Starts only when you click Start on Home | A Paseo agent, Claude by default |
+| Assistant | One agent you ask about all your workspaces. Starts only when you click Start on Home | A Paseo agent, Claude by default |
 | Recovery | Rebuilds a workspace's tracking when Follow-up lost track of it. Runs only when you ask | The main agent's provider, or one you pick |
 
 Claude, Codex and Pi run a job directly. Other providers run it as a short hidden agent. A job that reads other
@@ -217,7 +229,7 @@ paseo plugin install npm:paseo-follow-up@1.0.1
 ## Data and access
 
 Paseo plugins run trusted, unsandboxed code on the daemon's machine. Follow-up reads workspace metadata, agent history
-and GitHub PR status with your existing credentials, and keeps its state in `$PASEO_HOME/plugin-data/follow-up`. It
+and GitHub PR or GitLab merge request status with your existing credentials, and keeps its state in `$PASEO_HOME/plugin-data/follow-up`. It
 gives agents scoped tools and installs reversible hooks for Claude Code and Codex. Agents on any other provider
 Paseo runs get every feature: the tools, the instructions (in their system prompt on Paseo 0.17, or through a tool on
 ACP agents), the turn-end reminders as a message and Wait; see

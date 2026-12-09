@@ -97,12 +97,14 @@ export function ghTokens(environment: NodeJS.ProcessEnv = process.env, run: GhRu
 }
 
 /**
- * Reads made as a gh account rather than for a repository: the ranker's review-requested:@me search runs once per
- * logged-in account. The account list is read once an hour; tokens are cached like owners' ones.
+ * Reads made as a gh account rather than for a repository: the Pull requests page's search (which the ranker's review
+ * requests share, invariant 373) runs once per logged-in account. The account list is read once an hour; tokens are cached like owners' ones.
  */
 export interface AccountReads {
   accounts(): Promise<string[]>;
   restAs(account: string | null, path: string): Promise<unknown>;
+  /** One GraphQL request as a gh account (the Pull requests page's search, server/pr-inbox.ts). */
+  graphqlAs?(account: string | null, query: string, variables: Record<string, unknown>): Promise<Node>;
 }
 
 /**
@@ -194,6 +196,7 @@ export function httpApi(o: { setup?: Pick<GithubSetup, "current" | "invalidate">
       return accounts.value;
     },
     restAs: (account, path) => call(`@${account ?? ""}`, `@${account ?? "active account"}`, `${base}/${path.replace(/^\//, "")}`, { method: "GET" }),
+    graphqlAs: async (account, query, variables) => call(`@${account ?? ""}`, `@${account ?? "active account"}`, `${base}/graphql`, { method: "POST", body: JSON.stringify({ query, variables }) }) as Promise<Node>,
     send: (repo, method, path, body) => call(ownerOf(repo), repo, `${base}/${path.replace(/^\//, "")}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, false, true) as Promise<{ status: number; data: any }>,
   };
 }

@@ -16,6 +16,7 @@ import { heldMerges } from "../shared/attention";
 import { prLinksByNumber } from "../shared/presentation";
 import { PrLinksProvider, RichText } from "./rich-text";
 import { hasToastHost, pushToast } from "./toast-store";
+import { refOf } from "../shared/forge";
 
 type Outcome = MergeClickResult | { state: "error"; result: string };
 const whyNot = (o: Outcome | undefined) => o?.state === "blocked" ? `Not merged: ${o.blockers.join(" · ")}` : o?.state === "failed" || o?.state === "error" ? `Not merged: ${o.result}` : null;
@@ -65,7 +66,7 @@ export function useMergeButtons(w: Workspace | undefined): MergeButtons {
     const c = theme.colors; const t = text(c, compact);
     const scope = w ? mergeScope(w, prKey) : null;
     const pr = w?.prs.find(p => p.key === prKey);
-    if (!scope) return { label: null, notice: null, button: fallback ? <Button theme={theme} compact={compact} kind={kind} grow={grow} icon="GitMerge" title={`Merge #${pr?.number ?? ""}…`} accessibilityLabel={`Review and merge pull request ${pr?.number ?? ""}`} disabled={disabled} onPress={fallback} /> : null };
+    if (!scope) return { label: null, notice: null, button: fallback ? <Button theme={theme} compact={compact} kind={kind} grow={grow} icon="GitMerge" title={`Merge ${pr ? refOf(pr.repo, pr.number) : ""}…`} accessibilityLabel={`Review and merge pull request ${pr?.number ?? ""}`} disabled={disabled} onPress={fallback} /> : null };
     const running = merge.isPending && merge.variables?.prKey === prKey;
     const outcome = outcomes[prKey];
     const submitted = outcome?.state === "submitted" || outcome?.state === "uncertain";

@@ -63,6 +63,7 @@ const EXEMPT: [string, RegExp, string][] = [
   ["morning-brief-settings.tsx", /\bcard\.title\b/, "a Settings card's heading"],
   ["card-blocks.tsx", /\br\.text\b/, "runs shared/card-md.ts already parsed"],
   ["release-notes.tsx", /\br\.text\b/, "runs shared/changelog.ts already parsed"],
+  ["prs.tsx", /\bg\.words\b/, "a PR status glyph's words, Follow-up's own (shared/pr-inbox.ts statusGlyphs: \"Checks failed: lint\")"],
   ["view-r.tsx", /\bd\.words\b/, "a dock tile's state, Follow-up's own counts (sectionSummary: \"1 to fix\", \"in review\")"],
 ];
 

@@ -3,6 +3,7 @@ import { WEEKDAYS, zoned, type Clock, type Weekday } from "./linear-queue";
 import { issueKey, keysIn } from "./issue-workspace";
 import { guardedProvider } from "./agent-settings";
 import { GUARDED_PHRASE } from "./provider-support";
+import { GITHUB_REF_IN_TEXT, GITHUB_REPO } from "./forge";
 
 /**
  * Compass (docs/compass.md): Follow-up takes the developer's priorities from where the developer takes them. A
@@ -105,7 +106,7 @@ export const ALL_READERS: Readers = { conversation: true, doc: true, tracker: tr
 export const READER_MISSING: Record<PlaceKind, string> = {
   conversation: "No connected chat tool can read a conversation's history or search its messages.",
   doc: "No connected docs tool can read a page. A Markdown or text file on this machine still works.",
-  tracker: "No tracker is connected: connect Linear in mcpproxy, or sign in to the GitHub CLI.",
+  tracker: "No tracker is connected: connect Linear in Claude Code (or claude.ai), or sign in to the GitHub CLI.",
   calendar: "No connected calendar tool can list events.",
 };
 
@@ -214,7 +215,7 @@ export function presetsView(readers: Readers): PresetView[] {
 export function trackerRef(id: string): { tracker: "linear"; scope: "project" | "milestone"; value: string } | { tracker: "github"; repo: string; scope: "label" | "milestone"; value: string } | null {
   const l = /^linear:(project|milestone):(.{1,200})$/.exec(id);
   if (l) return { tracker: "linear", scope: l[1] as "project" | "milestone", value: l[2] };
-  const g = /^github:([\w.-]+\/[\w.-]+):(label|milestone):(.{1,100})$/.exec(id);
+  const g = new RegExp(`^github:(${GITHUB_REPO.source.slice(1, -1)}):(label|milestone):(.{1,100})$`).exec(id);
   if (g && (g[2] === "label" || /^\d{1,6}$/.test(g[3]))) return { tracker: "github", repo: g[1], scope: g[2] as "label" | "milestone", value: g[3] };
   return null;
 }
@@ -257,7 +258,7 @@ export type ApplyContext = {
   workspaceExists?: (id: string) => boolean;
 };
 
-const issueRef = /^(?:[A-Z][A-Z0-9]*-\d+|[\w.-]+\/[\w.-]+#\d+)$/;
+const issueRef = new RegExp(`^(?:[A-Z][A-Z0-9]*-\\d+|${GITHUB_REF_IN_TEXT.source})$`);
 
 /** The settings after a change, or why it's refused. Nothing a change carries can add a tool, a destination or a cap. */
 export function applyCompassChange(s: CompassSettings, c: CompassChange, ctx: ApplyContext): { ok: true; settings: CompassSettings; touched: string | null } | { ok: false; error: string } {
@@ -271,7 +272,7 @@ export function applyCompassChange(s: CompassSettings, c: CompassChange, ctx: Ap
     const i = c.source.id ? next.sources.findIndex(x => x.id === c.source!.id) : -1;
     if (c.source.id && i < 0) return { ok: false, error: `No source ${c.source.id}. compass lists them.` };
     const was = i >= 0 ? next.sources[i] : null;
-    if (!was && next.sources.length >= COMPASS.sources) return { ok: false, error: `Compass holds ${COMPASS.sources} sources at most. Remove one first.` };
+    if (!was && next.sources.length >= COMPASS.sources) return { ok: false, error: `You can have ${COMPASS.sources} sources at most. Remove one first.` };
     const roles = c.source.roles ? ROLES.filter(r => c.source!.roles!.includes(r)) : was?.roles;
     const who = c.source.who ?? was?.who;
     const places = c.source.places ?? was?.places;
@@ -280,9 +281,9 @@ export function applyCompassChange(s: CompassSettings, c: CompassChange, ctx: Ap
     if (!roles?.length) return { ok: false, error: "Give it at least one role." };
     for (const p of places) {
       if (!ctx.readers[p.kind] && !(p.kind === "doc" && p.path)) return { ok: false, error: READER_MISSING[p.kind] };
-      if (p.kind === "tracker" && (!trackerRef(p.id) || trackerRef(p.id)!.scope !== p.scope)) return { ok: false, error: `${p.name} isn't a tracker scope Compass reads. Pick it from compass_find (kind trackers).` };
-      if (p.kind === "tracker" && p.scope === "view") return { ok: false, error: "Compass reads a tracker's projects, milestones and labels, not saved views." };
-      if (p.kind === "doc" && p.path && (!/^\//.test(p.path) || p.id !== fileDocId(p.path))) return { ok: false, error: "Pick the file through compass_find (kind file), so Compass checks it first." };
+      if (p.kind === "tracker" && (!trackerRef(p.id) || trackerRef(p.id)!.scope !== p.scope)) return { ok: false, error: `${p.name} isn't a tracker scope Follow-up reads. Pick it from compass_find (kind trackers).` };
+      if (p.kind === "tracker" && p.scope === "view") return { ok: false, error: "Follow-up reads a tracker's projects, milestones and labels, not saved views." };
+      if (p.kind === "doc" && p.path && (!/^\//.test(p.path) || p.id !== fileDocId(p.path))) return { ok: false, error: "Pick the file through compass_find (kind file), so Follow-up checks it first." };
     }
     const keys = places.map(placeKey);
     if (new Set(keys).size !== keys.length) return { ok: false, error: "A place is listed twice." };
@@ -315,7 +316,7 @@ export function applyCompassChange(s: CompassSettings, c: CompassChange, ctx: Ap
   if (c.routing) next.routing = { ...next.routing, ...Object.fromEntries(Object.entries(c.routing).filter(([, v]) => v !== undefined)) };
   if (c.cadence) next.cadence = c.cadence;
   const parsed = compassSettingsSchema.safeParse(next);
-  if (!parsed.success) return { ok: false, error: `That change doesn't fit Compass: ${parsed.error.issues[0]?.path.join(".")} ${parsed.error.issues[0]?.message ?? ""}`.trim() };
+  if (!parsed.success) return { ok: false, error: `That change doesn't fit: ${parsed.error.issues[0]?.path.join(".")} ${parsed.error.issues[0]?.message ?? ""}`.trim() };
   return { ok: true, settings: parsed.data, touched };
 }
 
@@ -337,7 +338,7 @@ export function defaultLabel(who: Who, places: readonly Place[]): string {
  */
 export { guardedProvider };
 export const unguardedWhy = (providerLabel: string) =>
-  `Compass is paused on ${providerLabel}. It reads other people's messages, so it runs only where Follow-up can keep the agent read-only. Pick ${GUARDED_PHRASE} for Summaries in Settings → Agents.`;
+  `Reading your sources is paused on ${providerLabel}. It reads other people's messages, so it runs only where Follow-up can keep the agent read-only. Pick ${GUARDED_PHRASE} for Summaries in Settings → Agents.`;
 
 // ---------- notes ----------
 
@@ -553,7 +554,7 @@ export function validateExtraction(reply: ExtractReply, input: {
     const what = fold(n.what).split("\n")[0].slice(0, COMPASS.whatChars);
     if (!what) { refused.push("empty-what"); continue; }
     const written = new Set(keysIn(text).map(issueKey));
-    const refs = new Set([...text.matchAll(/[\w.-]+\/[\w.-]+#\d+/g)].map(m => m[0]));
+    const refs = new Set([...text.matchAll(GITHUB_REF_IN_TEXT)].map(m => m[0]));
     const keys = [...new Set(n.keys.map(k => k.trim()).filter(Boolean))];
     if (keys.some(k => !written.has(issueKey(k)) && !refs.has(k) && !glossaryKeys.has(k.toUpperCase()))) { refused.push("key-not-in-text"); continue; }
     let until: string | null = null; let untilWords: string | null = null;
@@ -793,7 +794,7 @@ export function applyNoteAction(notes: readonly CompassNote[], a: NoteAction, ct
     return { ok: true, notes: [...notes, note], note };
   }
   const old = notes.find(n => n.id === a.id);
-  if (!old) return { ok: false, error: `No Compass note ${a.id}.` };
+  if (!old) return { ok: false, error: `No note ${a.id}.` };
   if (old.state !== "live") return { ok: false, error: "That note has ended." };
   if (a.action === "tell") return { ok: true, notes: [...notes], note: old };
   const next: CompassNote = a.action === "unpin" ? { ...old, state: "unpinned", endedAt: at }
