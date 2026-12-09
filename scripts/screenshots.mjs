@@ -5772,8 +5772,9 @@ async function usageStatsShots({ shoot: shootAny, home, call, seeded }) {
     const month = new Date(NOW).toISOString().slice(0, 7);
     await fs.writeFile(join(smart, `accounts-${month}.jsonl`), JSON.stringify({ accountId: "claude-main", family: "claude", fetchedAt: new Date(NOW - 60_000).toISOString(),
       windows: { five_hour: { pct, resetsAt: new Date(NOW + 2 * H + 10 * 60_000).toISOString() }, seven_day: { pct: 41, resetsAt: new Date(NOW + 3 * D).toISOString() } } }) + "\n");
-    // Proposed Smart Session output: what every Claude call on the machine cost in the current window, at API prices.
-    if (machineUsd) await fs.writeFile(join(smart, "window-usage.json"), JSON.stringify({ costUsd: machineUsd })); else await fs.rm(join(smart, "window-usage.json"), { force: true });
+    // Proposed Smart Session output: what every Claude call on the machine cost in the current window, at API prices, and
+    // since when it counted (from before this window started, which resets at NOW + 2h10m, so the page reads it).
+    if (machineUsd) await fs.writeFile(join(smart, "window-usage.json"), JSON.stringify({ costUsd: machineUsd, since: new Date(NOW - 4 * H).toISOString() })); else await fs.rm(join(smart, "window-usage.json"), { force: true });
     // The worker's usage meters re-read on a debounced file watch (USAGE_WATCH_DEBOUNCE_MS): let the new reading land.
     await new Promise(res => setTimeout(res, 9000));
   };
