@@ -516,7 +516,9 @@ pasted survives a fold, leaving, a remount and a reload, and Send clears it.
 - **The box grows** with the words (`useGrowHeight`, `client/grow.ts`; `the-box-grows-with-the-words`): from one line
   up to 240 px on desktop (200 on a phone), then it scrolls inside. On desktop the browser's handle also drags it
   taller (up to `HAND_MAX`), and that height is kept for the session. The image and Send buttons stay at its bottom
-  right. Dispatch's task field grows through the same hook.
+  right. Dispatch's task field grows through the same hook. The words wrap at the box's width, so a width change
+  (Home's divider dragged, a phone browser rotated) measures it again, without a keystroke
+  (`a-field-measures-at-its-own-width`, `tests/grow-width.test.ts`).
 
 ## Section hints
 
