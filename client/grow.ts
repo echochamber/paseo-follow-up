@@ -19,8 +19,17 @@ export function useGrowHeight(value: string, { min, max, pad = 0, resizable = fa
   useLayoutEffect(() => {
     const el = ref.current as WebArea | null;
     if (Platform.OS !== "web" || !el?.style || el.scrollHeight === undefined) return;
-    const was = el.style.height; el.style.height = "0px"; const h = el.scrollHeight; el.style.height = was;
-    setContent(h);
+    const measure = () => { const was = el.style!.height; el.style!.height = "0px"; const h = el.scrollHeight!; el.style!.height = was; setContent(h); };
+    measure();
+    // a-field-measures-at-its-own-width: the words wrap at the field's width, so a width change (a pane's divider
+    // dragged, a phone browser rotated, a pane that mounted before its first layout and measured its placeholder one
+    // character a line) measures it again; before, the height waited for the next keystroke.
+    const RO = (globalThis as { ResizeObserver?: new (f: () => void) => { observe(n: unknown): void; disconnect(): void } }).ResizeObserver;
+    if (!RO) return;
+    let width = (el as { clientWidth?: number }).clientWidth ?? 0;
+    const ro = new RO(() => { const w = (el as { clientWidth?: number }).clientWidth ?? 0; if (w !== width) { width = w; measure(); } });
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [value, min]);
   // The browser's handle sets the textarea's height inline; a pointer released after it moved there is a choice.
   const set = useRef(height); set.current = height;

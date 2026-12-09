@@ -209,7 +209,12 @@ export type BriefContent = Pick<Brief, "source" | "kind" | "ask" | "askedAt" | "
 const line = (text: string, max = 140) => { const t = text.replace(/\s+/g, " ").trim(); return t.length > max ? `${t.slice(0, max - 1)}…` : t; };
 const letter = (i: number) => String.fromCharCode(65 + i);
 const move = (kind: BriefMove["kind"], label: string, extra: Partial<BriefMove> = {}): BriefMove => ({ kind, label, prKey: null, url: null, agentId: null, ...extra });
-export const FALLBACK_ASK = "No ask stated. Its last paragraph is right above; nothing is guessed.";
+/** A turn that ended without saying what it needs: the chat's card, right under the agent's reply. Plain words, no term of Follow-up's own. */
+export const FALLBACK_ASK = "It didn't say what it needs from you. Its last message is right above.";
+/** The same turn's one-line reason where its own last line isn't known (an update row, the inbox's reason line). */
+export const NO_ASK_LINE = "See its last message";
+/** The finish detail Follow-up writes for a turn that ended while it was offline: its own note, never the agent's words. */
+export const OFFLINE_FINISH = "Finished while Follow-up was offline";
 
 function fromAgent(call: NeedsYouCall): Pick<BriefContent, "kind" | "ask" | "decisions" | "context" | "links"> {
   return {
@@ -316,10 +321,10 @@ export function briefOrigin(source: BriefSource): BriefOrigin {
   return "structured";
 }
 
-/** The inbox row's reason line for an open brief: "Decision · Pick how…". The fallback reads "No ask stated". */
+/** The inbox row's reason line for an open brief: "Decision · Pick how…". The fallback reads NO_ASK_LINE. */
 export function briefLine(b: Pick<Brief, "source" | "ask" | "state">): string | null {
   if (b.state !== "open") return null;
-  return b.source === "none" ? "No ask stated" : b.ask;
+  return b.source === "none" ? NO_ASK_LINE : b.ask;
 }
 
 /**
@@ -386,7 +391,10 @@ export function collapsedLine(b: Pick<Brief, "state" | "source" | "outcome" | "a
 export function prState(w: Pick<Workspace, "prs" | "mainAgentId"> | null | undefined, agentId: string, event: string | null = null): PrState | null {
   if (!w) return null;
   const owned = w.prs.filter(p => (p.registeredAgentId ?? w.mainAgentId) === agentId && p.snapshot?.complete && !realPrError(p.error));
-  const pr: Pr | undefined = owned.filter(p => p.snapshot!.state === "OPEN").at(-1);
+  // An event that names its PR ("Merge conflict to fix on #7307", "!49" on GitLab) shows that PR's facts, never the newest one's.
+  const n = refsIn(event)[0]?.number;
+  const named = n ? w.prs.find(p => p.number === Number(n) && p.snapshot?.complete && !realPrError(p.error) && p.snapshot.state === "OPEN") : undefined;
+  const pr: Pr | undefined = named ?? owned.filter(p => p.snapshot!.state === "OPEN").at(-1);
   return pr ? prFactsOf(pr, event) : null;
 }
 
@@ -407,6 +415,9 @@ function prFactsOf(pr: Pr, event: string | null): PrState {
     : s.threads?.length ? { icon: "MessageSquare", label: `${s.threads?.length} open thread${s.threads?.length === 1 ? "" : "s"}`, tone: "warn" }
     : { icon: approved ? "UserCheck" : "User", label: approved ? "Approved · no conflicts" : "Review required", tone: approved ? "ok" : "muted" });
   if (s.draft) facts.push({ icon: "FilePen", label: "Draft", tone: "muted" });
+  // The chips lead with what is wrong (a failed check, a conflict, open threads): why the card is there.
+  const rank = (f: BriefFact) => f.tone === "bad" ? 0 : f.tone === "warn" ? 1 : 2;
+  facts.sort((a, b) => rank(a) - rank(b));
   const mergeable = !s.draft && !s.conflict && !s.failedChecks?.length && !s.checksPending && approved && !s.threads?.length;
   return { key: pr.key, number: pr.number, url: prLink(pr).url, title: s.title, facts, mergeable, event };
 }

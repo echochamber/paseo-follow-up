@@ -92,7 +92,7 @@ export const INVARIANTS: Invariant[] = [
       const open = order.filter(startsOpen);
       if (open.some(s => MACHINERY.includes(s)) || open.length + MACHINERY.length !== order.length) return "the machinery doesn't start folded, or something else does";
       const ctx = { rows: [], needs: [], cards: [], permissions: 0, brief: null };
-      const tiles = dockTiles({ prs: sectionSummary("prs", w as never, now, ctx), tasks: sectionSummary("tasks", w as never, now, ctx), resources: 1, found: 0, agents: 1, cards: 0 }).map(t => t.key as string);
+      const tiles = dockTiles({ prs: sectionSummary("prs", w as never, now, ctx), tasks: sectionSummary("tasks", w as never, now, ctx), resources: 1, found: 0, agents: 1, cards: 1 }).map(t => t.key as string);
       if (tiles.join() !== order.filter(s => s !== "needs" && s !== "goal").join()) return `the dock reads ${tiles.join(", ")}, unlike the index`;
       const dock = (resources: number, found: number) => dockTiles({ prs: sectionSummary("prs", w as never, now, ctx), tasks: sectionSummary("tasks", w as never, now, ctx), resources, found, agents: 1, cards: 0 });
       const onlyFound = dock(0, 2)[0];
@@ -802,7 +802,7 @@ export const INVARIANTS: Invariant[] = [
       const after = action && briefStep(action, { type: "message", text: "Unrelated: bump the banner copy" }, at).brief;
       if (after?.state !== "open") return `a message turned an Action card into ${after?.state} "${after?.outcome}"`;
       // The row goes with the card: a developer message keeps an open Action card's Needs-you flag (cardHoldsRow).
-      const flagged = { ...newEntry("agent"), brief: after, needs: { reasons: [{ reason: "finished" as const, at, detail: "No ask stated", dedupeKey: "finished" }], since: at } };
+      const flagged = { ...newEntry("agent"), brief: after, needs: { reasons: [{ reason: "finished" as const, at, detail: "Exports stream now", dedupeKey: "finished" }], since: at } };
       if (!reduce(flagged as never, { type: "message", from: "tom" }, at).needs) return "a developer message cleared the Needs-you row of an open Action card";
       const q = { id: "Q9", question: "Which bucket?", options: [{ letter: "A", label: "Cold" }, { letter: "B", label: "Shared" }], answer: null, closed: null };
       const stored: Brief = { ...open, state: "answered", outcome: "You replied", outcomeAt: at };

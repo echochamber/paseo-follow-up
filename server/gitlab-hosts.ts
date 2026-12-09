@@ -30,6 +30,8 @@ export function authStatus(host: string, env: NodeJS.ProcessEnv): { args: string
 export class GitlabHosts {
   private readonly known = new Map<string, { gitlab: boolean; at: number }>();
   private readonly queued = new Set<string>();
+  /** The host whose check is running: met again meanwhile, it isn't queued again (two checks could end yes, then no). */
+  private checking: string | null = null;
   private started = false;
   private running: Promise<void> | null = null;
   constructor(private readonly opts: { env?: NodeJS.ProcessEnv; run?: GlabRun; now?: () => number } = {}) {}
@@ -55,7 +57,8 @@ export class GitlabHosts {
     if (h === "github.com" || h === "www.github.com") return false;
     if (h === "gitlab.com" || h === this.configured) return true;
     const hit = this.known.get(h);
-    if (hit && (hit.gitlab || cacheAge(this.now(), hit.at) < NO_RECHECK_MS)) return hit.gitlab;
+    if (hit && this.fresh(hit)) return hit.gitlab;
+    if (h === this.checking) return false;
     this.queued.add(h);
     if (this.started) void this.drain();
     return false;
@@ -72,14 +75,19 @@ export class GitlabHosts {
     if (this.running || !this.queued.size) return this.running ?? Promise.resolve();
     const run = async () => {
       for (let host = this.next(); host; host = this.next()) {
+        const hit = this.known.get(host);
+        if (hit && this.fresh(hit)) continue;
         const call = authStatus(host, this.env);
-        const gitlab = await (this.opts.run ?? runGlab)(this.env.FOLLOW_UP_GLAB_BIN || "glab", call.args, call.env).catch(() => false);
+        this.checking = host;
+        const gitlab = await (this.opts.run ?? runGlab)(this.env.FOLLOW_UP_GLAB_BIN || "glab", call.args, call.env).catch(() => false).finally(() => { this.checking = null; });
         this.known.set(host, { gitlab, at: this.now() });
       }
     };
     this.running = run().finally(() => { this.running = null; if (this.queued.size) void this.drain(); });
     return this.running;
   }
+  /** A yes stands for the worker's life, a no for NO_RECHECK_MS. */
+  private fresh(hit: { gitlab: boolean; at: number }): boolean { return hit.gitlab || cacheAge(this.now(), hit.at) < NO_RECHECK_MS; }
   private next(): string | undefined {
     const host = this.queued.values().next().value;
     if (host !== undefined) this.queued.delete(host);

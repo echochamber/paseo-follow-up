@@ -1,1 +1,0 @@
-- Changed: an answer to your question, an agent's update and a notice that only informs now have one Read everywhere, and a click takes it off the list at once. If Follow-up can't save it, it comes back with a note saying why.

@@ -14,6 +14,8 @@ import { repeatsRow, sayNew } from "../shared/headline";
 import { repairBriefPrs } from "../shared/brief";
 import { lifecycleOnly } from "../shared/follow-up";
 import { pr as fixturePr } from "./fixtures";
+import { classifyUrl } from "../shared/about";
+import { classifyLink } from "../shared/linked";
 
 // Fictional hosts and paths only (public-code-carries-no-host-identifiers).
 const GL = "gitlab.acme.dev/platform/tools/app";
@@ -203,7 +205,8 @@ test("forge-refs: no display reference built as '#${…}' outside shared/forge.t
     const lines = (await readFile(join(root, file), "utf8")).split("\n");
     lines.forEach((line, i) => {
       const bare = line.replace(new RegExp(NOT_A_REF.source, "g"), "");
-      if (/#\$\{/.test(bare)) found.push(`${file}:${i + 1}`);
+      // A template's `#${…}` or JSX text's `#{…}` ("#{p.number}"): both draw "#" whatever the forge.
+      if (/#\$\{|#\{[\w.?!]*number\b/.test(bare)) found.push(`${file}:${i + 1}`);
     });
   }
   assert.deepEqual(found, [], "use refOf / prRef / fullRefOf (or prKeyOf for a key) from shared/forge.ts");
@@ -247,4 +250,45 @@ test("forge-refs: no ref parsed out of text with '#\\d' or '${repo}#' outside sh
     (await readFile(join(root, file), "utf8")).split("\n").forEach((line, i) => { if (PARSES.test(line) && !NOT_A_REF.test(line)) found.push(`${file}:${i + 1}: ${line.trim().slice(0, 100)}`); });
   }
   assert.deepEqual(found, [], "read refs with refsIn / leadingRef / REF_SOURCE from shared/forge.ts");
+});
+
+test("gitlab-host-check-is-lazy: a host met again while its check is in flight is asked once, and a yes stands", async () => {
+  const asked: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(r => { release = r; });
+  const hosts = new GitlabHosts({ env: {}, run: async (_bin, args) => { asked.push(args.at(-1)!); if (asked.length === 1) { await gate; return true; } return false; } });
+  hosts.start();
+  hosts.is("gitlab.acme.dev");
+  await new Promise(r => setImmediate(r));
+  hosts.is("gitlab.acme.dev"); hosts.is("gitlab.acme.dev");
+  release();
+  await hosts.settled();
+  assert.deepEqual(asked, ["gitlab.acme.dev"], "one check per host while it runs");
+  assert.equal(hosts.is("gitlab.acme.dev"), true, "a late duplicate never overwrites the yes");
+});
+
+test("an explicit http(s) remote keeps its own port; only an ssh remote (or Paseo's key) takes GITLAB_HOST's", () => {
+  const hosts = new GitlabHosts({ env: { GITLAB_HOST: "git.acme.dev:8443" }, run: async () => false });
+  const gl = (r: string) => repoOfRemote(r, h => h === "git.acme.dev" || hosts.is(h), h => hosts.webHost(h));
+  assert.equal(gl("https://git.acme.dev/platform/app.git"), "git.acme.dev/platform/app", "https on its own port stays as written, like its URL");
+  assert.equal(gl("https://git.acme.dev:443/platform/app.git"), "git.acme.dev/platform/app", "443 is https's own port");
+  assert.equal(prOfUrl("https://git.acme.dev/platform/app/-/merge_requests/3")?.repo, gl("https://git.acme.dev/platform/app.git"), "one key with the URL");
+  assert.equal(gl("git@git.acme.dev:platform/app.git"), "git.acme.dev:8443/platform/app");
+  assert.equal(gl("ssh://git@git.acme.dev:2222/platform/app.git"), "git.acme.dev:8443/platform/app");
+});
+
+test("a merge request URL without /-/ (glab on some self-managed GitLab) reads as the same key; links still use /-/", () => {
+  const key = "gitlab.acme.dev/platform/tools/app#12";
+  for (const url of ["https://gitlab.acme.dev/platform/tools/app/-/merge_requests/12", "https://gitlab.acme.dev/platform/tools/app/merge_requests/12",
+    "https://gitlab.acme.dev/platform/tools/app/merge_requests/12/diffs", "https://gitlab.acme.dev/platform/tools/app/merge_requests/12#note_3"]) {
+    const pr = prOfUrl(url);
+    assert.equal(pr && prKeyOf(pr.repo, pr.number), key, url);
+    assert.equal(parsePrRef(url)?.forge, "gitlab", url);
+    assert.equal(classifyUrl(url)?.key, key, url);
+    assert.equal(classifyUrl(url)?.url, "https://gitlab.acme.dev/platform/tools/app/-/merge_requests/12", "the link is the /-/ form");
+    assert.equal(classifyLink(url)?.key, key, url);
+  }
+  assert.equal(prOfUrl("https://gitlab.acme.dev:8443/platform/app/merge_requests/5")?.repo, "gitlab.acme.dev:8443/platform/app");
+  assert.equal(prOfUrl("https://gitlab.acme.dev/app/merge_requests/5"), null, "a project needs a namespace");
+  assert.equal(prUrl("gitlab.acme.dev/platform/tools/app", 12), "https://gitlab.acme.dev/platform/tools/app/-/merge_requests/12");
 });
