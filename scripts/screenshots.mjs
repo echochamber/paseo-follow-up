@@ -5820,14 +5820,32 @@ async function usageStatsShots({ shoot: shootAny, home, call, seeded }) {
   // The main remedy, clicked: the tip says what off means and its button becomes Turn back on in N.
   await meter(62, 105);
   for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", { width: DESKTOP.width, height: 1850 }], ["phone", { width: PHONE.width, height: 2400 }]]) {
+    // Reset inside the drive: shoot() runs a desktop shot's wide copies (w2000) right after it, and the 1440 click has
+    // turned Auto-send off by then, so a reset after shoot() left the wide copy nothing to turn off.
     await shoot(`usage-turned-off-${size}-${theme}`, vp, theme, async page => {
+      await autoSendAsSeeded();
       await open(page, vp, null, /meter is at 62%/);
       await page.getByRole("button", { name: /^Turn off in / }).filter({ visible: true }).first().click();
       await page.getByRole("button", { name: /^Turn back on in / }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
       await page.waitForTimeout(600); await healthy(page, vp);
     });
-    await autoSendAsSeeded();
   }
+  // Auto-send already off on a fresh load (not right after the click): the tip offers Turn back on in N; the drive clicks
+  // it and Turn off again, and shoots the off state it lands in.
+  for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", { width: DESKTOP.width, height: 1850 }], ["phone", { width: PHONE.width, height: 2400 }]]) {
+    await shoot(`usage-off-on-load-${size}-${theme}`, vp, theme, async page => {
+      for (const w of tracked) await call("follow.set-follow-settings", { workspace: { workspaceId: w.id, enable_auto_sends: false } });
+      await open(page, vp, null, /off in every workspace that sent repairs/);
+      const back = page.getByRole("button", { name: /^Turn back on in / }).filter({ visible: true }).first();
+      await back.waitFor({ timeout: 30_000 });
+      await back.click();
+      await page.getByRole("button", { name: /^Turn off in / }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      await page.getByRole("button", { name: /^Turn off in / }).filter({ visible: true }).first().click();
+      await back.waitFor({ timeout: 30_000 });
+      await page.waitForTimeout(600); await healthy(page, vp);
+    });
+  }
+  await autoSendAsSeeded();
   // A feature turned off keeps its history row, with "Off · no background work since …" instead of its tip.
   await data(heavy); await meter(62, 105); await feature("overseer", false);
   for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", TALL], ["phone", PHONE_TALL]])
