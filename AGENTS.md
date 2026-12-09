@@ -3904,7 +3904,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the message in the Overseer panel (`DailyMessageView`, invariant 338) and `daily_message`. Its title is the date and what's in it,
    built in code ("Tue, Mar 3 · 2 asks from Slack, ACME-311 raised to Urgent"), never a concept name. An ask in Action
    items holds only when its quote appears verbatim in the message that was read, and its link is that message's own,
-   never the model's (`validAsks`). **Nothing is said twice**: a workspace Needs you lists is never a main task (the
+   never the model's (`validAsks`); its quote shows only when it says more than its title (`quoteSaysMore`), and every
+   item's meta line says why it is one, from the rule that picked it (`askWhy`, `issueWhy`). **Nothing is said twice**: a workspace Needs you lists is never a main task (the
    message's Catch up covers it), no workspace is a main task twice, an issue that is an action item isn't a main task
    too, and a review asked is a main task, not a Since line; with nothing left, Your main tasks isn't drawn. The order
    is what to do first: Action items, Your main tasks, Since yesterday, The day. The row's dot is ink, never the accent
