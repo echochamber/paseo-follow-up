@@ -3909,7 +3909,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    too, and a review asked is a main task, not a Since line; with nothing left, Your main tasks isn't drawn. The order
    is what to do first: Action items, Your main tasks, Since yesterday, The day. The row's dot is ink, never the accent
    (green means running or finished in these lists), and host-scoped (`seenAt`): opened on one device, it goes on every
-   one. The renders critique, the same day: main tasks repeated the Needs-you rows beside them. The chat card is
+   one. It goes only when the message is seen: opened on purpose (the row, the card, a phone) at once, and in Home's
+   default pane only after `SEEN_DWELL_MS` on screen in a visible, focused window (`useSeenOnShow`, `appLookedAt`);
+   2026-12-09, PR 4's renders: the default pane read it as Home drew, even in a background window, so no dot showed
+   (`tests/day-seen-when-looked.test.ts`). The renders critique, the same day: main tasks repeated the Needs-you rows beside them. The chat card is
    appended only while the Overseer is loaded (`DayTimeline`). 2026-12-08, the Overseer day design: the Morning brief row,
    its pane and the Overseer's own row said three things about one day. Guarded by `tests/daily-message.test.ts`,
    `tests/daily-message-service.test.ts`, `tests/overseer.test.ts` and `tests/native-render.test.ts`

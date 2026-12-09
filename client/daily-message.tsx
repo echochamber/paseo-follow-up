@@ -2,7 +2,7 @@
 // draws (Home's Overseer pane now, the Overseer panel in PR 3), and the chat card the worker appends to the Overseer's
 // chat once a day. The model is shared/daily-message.ts (invariant 323, the-day-is-one-message): this draws the file
 // the worker wrote, the same one `daily_message` returns.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { View } from "react-native";
 import { useRpc, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -14,6 +14,7 @@ import { errorText } from "../shared/errors";
 import { Button, IconButton, text, type Theme } from "./kit";
 import { Pressable, Text } from "./text";
 import { withAlpha } from "./theme";
+import { appLookedAt, onLookedAtChange } from "./visibility";
 import { RichText } from "./rich-text";
 import { CatchUpButton } from "./catch-up";
 import { openNew } from "./new";
@@ -256,10 +257,28 @@ export function DayLineView({ day, theme, compact }: { day: DayLine; theme: Them
   </View>;
 }
 
-/** Marks today's message read once, when a host shows it with its dot on. */
-export function useSeenOnShow(dot: boolean, seen: () => void) {
+/** How long the message must be on screen, in a window the developer is looking at, before it counts as read. */
+export const SEEN_DWELL_MS = 1500;
+
+/**
+ * Marks today's message read once, when the developer has seen it with its dot on (the-dot-means-unseen). Opened on
+ * purpose (`opened`: the Overseer row, the day's chat card, the phone's screen) it is read at once. Shown on its own
+ * (Home's detail pane with nothing selected) it counts only once it has been on screen (`onScreen`) in a window being
+ * looked at (`appLookedAt`: visible and focused; on a phone the app active) for `SEEN_DWELL_MS`. 2026-12-09, PR 4's
+ * renders: Home's default pane marked the message read as soon as Home drew, even in a background window at 09:00,
+ * so a desktop never showed the dot.
+ */
+export function useSeenOnShow(dot: boolean, seen: () => void, opened = true, onScreen = true) {
+  const looked = useSyncExternalStore(onLookedAtChange, appLookedAt, appLookedAt);
   const done = useRef(false);
-  useEffect(() => { if (dot && !done.current) { done.current = true; seen(); } if (!dot) done.current = false; }, [dot, seen]);
+  useEffect(() => {
+    if (!dot) { done.current = false; return; }
+    if (done.current) return;
+    if (opened) { done.current = true; seen(); return; }
+    if (!looked || !onScreen) return;
+    const t = setTimeout(() => { if (appLookedAt()) { done.current = true; seen(); } }, SEEN_DWELL_MS);
+    return () => clearTimeout(t);
+  }, [dot, opened, looked, onScreen, seen]);
 }
 
 export function contributeDayCard(client: PluginClientContext, deps: { openOverseer: () => void }) {
