@@ -87,7 +87,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `shared/spin.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
-| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit) | [needs-you](docs/needs-you.md) |
+| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `client/send-control.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit), `shared/read.ts` | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
@@ -132,15 +132,23 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    for an hour. Check `isLoaded()` (`shared/agent-load.ts`) or use the cached directory first. For an unloaded
    agent, read its transcript on disk (`server/transcript.ts`). Sending is not reading: whether Paseo has an agent
    loaded never decides an Auto-send (Q177; Paseo unloads after an idle hour, so 106 of 118 main agents read unloaded
-   and Auto-send almost never sent), and a send resumes it. What decides is the developer: a main agent they haven't
-   messaged within the active window (`activeWindowDays`, Settings → Following → Advanced) gets its repairs on their
-   Send only (`sendWait` `stale`, "you haven't messaged this agent lately, so it waits for you"), and the limit of
-   invariant 133 paces the rest. A message the agent requested (a time trigger or `wait_for_checks` verdict) resumes an
+   and Auto-send almost never sent), and a send resumes it. What decides is use: a main agent not in use within the
+   active window (`activeWindowDays`, Settings → Following → Advanced) gets its repairs on the developer's Send only
+   (`sendWait` `stale`, "this agent hasn't been in use lately, so it waits for you"), and the limit of invariant 133
+   paces the rest. **A working agent is in use** (`a-working-agent-is-in-use`): use is the developer's last message or
+   the main agent's own work (`recentlyUsed`, `Workspace.mainUseAt`, marked hourly at most by `markInUse`): its own
+   Follow-up calls (`OWN_USE_CALLS`: cards, tasks, sync, `register_pr`, questions, `wait_for_checks`), a turn another
+   agent or its own schedule started (`ownTurn`), and a message it asked for (`OWN_USE_KINDS`: a time trigger, a
+   `wait_for_checks` verdict, an answer). Follow-up's repair, recovery and bookkeeping turns never count, nor any call
+   made in one, so a forgotten agent can't keep itself in use. Every signal is one Follow-up already has (its RPCs,
+   the turn read it keeps, its queue), so nothing reads an agent for it. The class: a liveness rule that read one
+   proxy (the developer's message) for what it means (is this agent in use); 2026-12-08, the developer, on a main
+   agent busy with its own cards and checks: "why are these not sending by themselves?" A message the agent requested (a time trigger or `wait_for_checks` verdict) resumes an
    unloaded agent too, including status `closed` (Paseo's idle runtime cleanup, shutdown or provider retirement),
    outside the window and the limit. It waits for a running turn and cancels only for an archived workspace, an
    archived agent or a gone agent. The Chat section in the workspace view (invariant 135) never loads an agent: it reads
    live while the agent is loaded and its saved transcript otherwise (`follow.agent-turn`); Home's item pane and its
-   Overseer pane read the same way (`useTurn`) and no pane offers a Load button. Guarded by `tests/never-wake.test.ts`, `tests/workspace-view.test.ts`, `tests/auto-send-limit.test.ts`,
+   Overseer pane read the same way (`useTurn`) and no pane offers a Load button. Guarded by `tests/never-wake.test.ts`, `tests/workspace-view.test.ts`, `tests/auto-send-limit.test.ts`, `tests/agent-in-use.test.ts`,
    `tests/daemon-load.test.ts` and `npm run test:scale`. See [docs/resources.md](docs/resources.md).
 2. **Stay inside resource budgets.**
    - One worker process, and no process per agent or per job.
@@ -480,7 +488,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (invariant 292, which supersedes this rule's old "an answer leaves Needs you only when delivered" part). Guarded by
    `tests/put-in-chat.test.ts` ([docs/needs-you.md](docs/needs-you.md#a-draft-is-not-an-answer)).
 21. **A brief without an ask never sits beside Needs you** (`a-brief-without-an-ask-never-sits-beside-needs-you`).
-   "No ask stated" or a done brief's "Nothing needed" is drawn only while nothing in Needs you speaks for the row;
+   A turn that stated nothing (source none: the card's "It didn't say what it needs from you", the row's own last line or
+   "See its last message"; called "No ask stated" before 2.7.3) or a done brief's "Nothing needed" is drawn only while nothing in Needs you speaks for the row;
    beside a question or an answer waiting to be sent it would say there's nothing to do. One predicate decides it,
    `briefCardShown` in `shared/brief.ts`, and what a card says comes from `briefCardAsk` on every surface, the chat's
    card included: an open brief without an ask points at what Needs you holds ("Needs you: 7 tasks ready, and 1 more",
@@ -1833,7 +1842,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/your-questions.test.ts`, `tests/context-requests.test.ts`, `tests/context-recipient.test.ts` and
    `tests/chat-questions.test.ts`.
 125. **An unread answer is Needs you's lowest tier** (`an-unread-answer-is-needs-you-s-lowest-tier`). An answer to the
-   developer's question that they haven't read (Done, Reply or Make a task by the developer) puts its workspace's row
+   developer's question that they haven't read (Read, Reply or Make a task by the developer) puts its workspace's row
    in Needs you at `ANSWER_TIER`, below finished turns, and is one Catch up card, last in its workstream; a question
    still asking is only the row's line ("Asking · …"), never Needs you. Only the developer's act reads it: an agent's
    `question_action` (recorded `agent:<id>`) never takes it out of Needs you, and the agent it was asked of can't act on
@@ -3462,7 +3471,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    or closed, and an unread answer to the developer's own question are **Updates**: a status group under Needs you
    (its strip chip and badge show a muted number that never counts toward a badge), 3 shown then "N more", one Read
    per row and Read all on its header. Read is the inbox's sign-off (agent tool `read`, `sign_off` its alias for one
-   release) or an answer's Done; Sign off is gone from every surface, and a question's chip that opens the card reads
+   release) or an answer's Read (invariant 318); Sign off is gone from every surface, and a question's chip that opens the card reads
    Open. A failed turn stays an error in Needs you; an agent's own follow-up turns never raise an update. News is an
    update only while its workspace holds no live Needs-you item (`isNewsOnly`, `shared/headline.ts`): another plugin's
    row about the workspace (invariant 262) keeps it in Needs you on Home, the sidebar, Catch up and the view alike.
@@ -3835,6 +3844,32 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    flagged, running or signed off today. 2026-12-08, the developer, on 2.7.2: the Agents tab showed "Main agent" with
    "19 subagents" while it ran; once it went idle the row vanished, not even Show all, though its subagents still ran,
    and it came back on the main agent's next turn. Guarded by `tests/subagents-idle-parent.test.ts` and `INVARIANTS`.
+317. **A send that waits on you has its Send** (`a-send-that-waits-on-you-has-its-send`). A send Auto-send won't make
+   (an agent the developer hasn't messaged lately, Auto-send off, the backlog of invariant 203) is a Needs-you item only
+   (`sending-never-waits-on-you`), so the Messages strip leaves its Send to Needs you, and every surface that shows that
+   item offers it. One decision says which send that is (`sendAsk`, `shared/attention.ts`: the send item with no
+   blocker), and one path sends it (`useSendBatch`, `client/send-control.tsx`, `follow.send`, saying what happened in
+   `sendOutcome`'s words). A row offers it as its Send chip (`rowChips` `send`): Home, the sidebar view, phones and the
+   new view's index (`needChips`); a card or page draws `SendButton`: NeedsYouList (Home's pane, Catch up, the panel)
+   and the new view's page for the item. A blocked send names its blocker and draws no chip, never a Send the server
+   refuses (invariant 8). A new surface that draws a send item uses one of the two or names why it draws no Send.
+   2026-12-08, the developer on the new view with Auto-send on: "I have no place to do anything"; the index said "Send 2
+   repairs", and its page said why it waited and listed each repair Queued, with no Send anywhere: the strip hid it for
+   Needs you, and the new view drew only the strip. Guarded by `tests/send-waits-on-you.test.ts` (each surface: Home's
+   and the sidebar's rows on every sort, the index's chip, the page rendered and pressed, a scan of every client file
+   that draws a send item).
+318. **A read-only item has one Read** (`a-read-only-item-has-one-read`). Anything that only needs acknowledging (an
+   answer to the developer's own question, an agent's update: a finished turn, a merged or closed PR; a notice that
+   only informs) has one dismiss, and its word is Read (`READ_WORD`, `shared/read.ts`; `moves.signOff` says the same)
+   on every surface: Home's and the sidebar's row chip, the new view's index and reader, the Your questions card,
+   Catch up (D), the pill, phones, and the agent tools (`read`, and `question_action` `read`, with `done` its old
+   name). Never Done (that word tells an agent something: a task card's Done), Got it or OK. A click takes it off every
+   list at once: an answer reads as read in the client's store before the request (`withPendingReads`,
+   `client/home-view.ts`), an update is the inbox store's own patch, and a row's Read is never held for an Undo window;
+   a refusal brings it back with a toast (`READ_FAILED`). 2026-12-08, the developer, on an answered question card that
+   offered Done · Reply · Make a task: "also here it should show read and not done, and instantly disappear when
+   clicked on". Guarded by `tests/read-acknowledges.test.ts`, `tests/native-render.test.ts` and
+   `tests/needs-you-chips.test.ts`.
 
 321. **Sources need no proxy** (`sources-need-no-proxy`). Every outside read works without mcpproxy: `SourceDirectory`
    (server/source-tools.ts) has two hosts behind its one seam. mcpproxy, when it is on PATH, wins and works as before;
@@ -3896,6 +3931,28 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    and answers at once; the build runs in the background. Zero sources on: no read and no model call. Its card never
    resumes the Overseer (invariant 1). Guarded by `tests/daily-message-service.test.ts` and
    `tests/off-means-fully-off.test.ts`.
+
+337. **A word's age is its event's time** (`a-word-s-age-is-its-event-s`). Wherever a flag's word and an age are shown
+   together (the status pill's "Finished 5m", an update row's word and its time in Home, the sidebar and the new view's
+   index), the age is the time of the reason that word names (`flagAt`, `shared/headline.ts`: the headline's reason's own
+   `at`), never the row's first flag (`needs.since`, which a re-flag keeps). So the pill agrees with the card that came
+   with the same event (the brief's `at`). Needs you's order still reads how long a row has waited. 2026-12-08 (the
+   update-row renders): the card under a finished turn read "Finished · now" over a pill reading "Finished 5m", because
+   an earlier finish five minutes before had set `needs.since`. Guarded by `tests/word-and-age-agree.test.ts`.
+342. **A phone row says what the desktop row says** (`a-phone-row-says-what-the-desktop-row-says`). A Home row's chips
+   (its badges, "Conflict", "Approved", "Merge ready", "Budget reached", "Muted turn", and its PR chip with its checks)
+   come from one list, `railChips` (`shared/home.ts`), on every layout: the desktop rail draws it as chips and a phone
+   row draws it as text in its meta line through `metaChips(rail, "touch")`, in the same order. The sidebar view's
+   one-line rows (`metaChips(rail, "dense")`) keep the PR alone, as Paseo's own rows do, on a phone too. A fact is never desktop-only,
+   and nothing on a narrow row reads `s.pr` on its own. 2026-12-08 renders: a workspace whose PR conflicted read
+   "Conflict #7311 ✓" on Home at 1440 and "#7311 ✓" at 390: the phone drew the PR summary alone, and Conflict is a
+   row badge. Guarded by `tests/phone-row-says-the-rail.test.ts`.
+345. **A dry run reads as the asking agent** (`a-dry-run-reads-as-the-asking-agent`). A planned tool's dry run reads its
+   `before` (the read tool for the same RPC, `server/agent-actions.ts`) as the agent that asked, the same actor its
+   confirm runs as, never as the developer or the worker. A read that refuses that agent leaves the dry run with no
+   `before` (null), so a dry run never shows an agent something its own action couldn't read. 2026-12-09, from the
+   Pull requests page's `pr_reply`: its dry run read the thread as the developer and showed no refusal where the
+   confirm refused the agent. Guarded by `tests/dry-run-reads-as-agent.test.ts`.
 
 ## Bugs
 

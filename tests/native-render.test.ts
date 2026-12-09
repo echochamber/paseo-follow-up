@@ -92,13 +92,14 @@ test("Your questions on a phone renders under the phone's rules: the card in eve
   const labels = card.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.accessibilityLabel === "string").map(n => n.props.accessibilityLabel as string);
   try {
   assert.ok(labels.includes("Ask the main agent"), "the ask field");
-  assert.ok(labels.filter(l => l === "Done").length >= 4, "Done on every unread answer");
+  assert.ok(labels.filter(l => l === "Read").length >= 4, "Read on every unread answer (a-read-only-item-has-one-read)");
+  assert.equal(labels.filter(l => l === "Done").length, 0, "no Done: an answer only needs reading");
   assert.equal(labels.filter(l => l === "Make a task").length, 2, "Make a task only where there is an answer (q1, q2)");
   assert.ok(labels.some(l => l.startsWith("Withdraw")), "Withdraw on a question still asking");
   // Done reaches the one request.
-  const done = card.r!.root.findAll(n => n.props.accessibilityLabel === "Done" && typeof n.props.onPress === "function")[0];
+  const done = card.r!.root.findAll(n => n.props.accessibilityLabel === "Read" && typeof n.props.onPress === "function")[0];
   await act(async () => { (done.props.onPress as () => void)(); });
-  assert.deepEqual(calls[0], { id: "q4", action: "done" }, "the newest unread answer comes first");
+  assert.deepEqual(calls[0], { id: "q4", action: "read" }, "the newest unread answer comes first");
   } finally {
     // The card keeps a clock (useNow): unmount it, so the test process can end.
     await act(async () => { (card.r as unknown as { unmount(): void }).unmount(); });
@@ -334,7 +335,7 @@ test("another plugin's run on a phone renders under the phone's rules: the notic
   for (const tone of ["info", "warning"] as const) {
     const { r, error } = await render(createElement(RunNoticeView, { notice: { key: "k", title: "Progress runs show here now", detail: "Each agent line shows its Progress step.", tone, action: tone === "warning" ? "guide" : "settings" }, theme, compact: true, onSettings: () => {}, onGotIt: () => {} }));
     assert.equal(error, null, `the ${tone} notice crashed on a phone: ${(error as Error)?.message}`);
-    assert.ok(r!.root.findAll(n => n.props.accessibilityLabel === "Got it: Progress runs show here now").length, "Got it is reachable");
+    assert.ok(r!.root.findAll(n => n.props.accessibilityLabel === "Read: Progress runs show here now").length, "Read is reachable");
   }
   const at = new Date(clock - 60_000).toISOString();
   const w = workspace({ prs: [], outsideRun: { plugin: "Progress", title: "Checkout coupons", now: "Ticket 03: Coupon field", done: 2, total: 6,

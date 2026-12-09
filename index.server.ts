@@ -119,7 +119,7 @@ import { gitProjectRepo } from "./server/daemon";
 import { batchArchive, pruneUnsent } from "./server/batch-archive";
 import { statusCheck } from "./server/status-check";
 import { NO_USAGE, usageKey } from "./shared/usage";
-import { isLoaded, activeWindowMs, DEFAULT_ACTIVE_WINDOW_DAYS } from "./server/agent-load";
+import { isLoaded, activeWindowMs, DEFAULT_ACTIVE_WINDOW_DAYS, markInUse, ownTurn, OWN_USE_CALLS, sentTurn, USE_MARK_MS } from "./server/agent-load";
 import { DEFAULT_MAX_AUTO_SENDS } from "./shared/send-decision";
 import { ACTIVE_SCOPE_MIGRATION, PRUNE_MIGRATION, turnAutoSendOn, autoSendsByDefault, FOLLOW_EVERY_MIGRATION, followsByDefault, followsEvery, migrateFollowEvery, optedOut } from "./shared/settings";
 import { Overseer, OVERSEER_TOOLS, type OverseerPaseo, type OverseerTool, providerModel } from "./server/overseer";
@@ -231,7 +231,14 @@ export default function contribute(server: PluginServerContext) {
   // through `serveFeed`, never into `handlers`, so the in-process path can't call one with an RPC context.
   const handle = <I extends ZodType, O extends ZodType>(contract: PluginRpcContract<I, O>, handler: (input: zOutput<I>, context: PluginHandlerContext) => unknown) => {
     // Main-agent work by a successor makes its handover stick (see handBackMainAgent): noted after the call succeeds.
-    const run = MAIN_WORK.has(contract.name) ? (async (input: { agentId?: string }, context: PluginHandlerContext) => { const out = await (handler as (i: unknown, c: PluginHandlerContext) => unknown)(input, context); if (input?.agentId) await noteMainWork(input.agentId).catch(() => undefined); return out; }) as typeof handler : handler;
+    // The main agent's own Follow-up calls count as use (a-working-agent-is-in-use), outside a repair's turn.
+    const work = MAIN_WORK.has(contract.name), use = OWN_USE_CALLS.has(contract.name);
+    const run = work || use ? (async (input: { agentId?: string }, context: PluginHandlerContext) => {
+      const out = await (handler as (i: unknown, c: PluginHandlerContext) => unknown)(input, context);
+      if (input?.agentId && work) await noteMainWork(input.agentId).catch(() => undefined);
+      if (input?.agentId && use) await noteInUse(input.agentId, { call: true, repairTurn: repairTurns.has(input.agentId) }).catch(() => undefined);
+      return out;
+    }) as typeof handler : handler;
     // A schema error inside a handler (an internal cap, a stored record that no longer fits) reaches the caller as one
     // plain sentence, its issues logged; never as the validator's JSON (invariant pr-scale-lists-batch-not-throw).
     const plain = async (input: unknown, context: PluginHandlerContext) => { try { return await (run as (i: unknown, c: PluginHandlerContext) => unknown)(input, context); } catch (error) { throw plainError(error); } };
@@ -244,6 +251,15 @@ export default function contribute(server: PluginServerContext) {
     // A cheap check on the snapshot first: almost every call has no open handover, so nothing is written.
     if (!(await store.snapshot()).workspaces.some(w => mainWorkDue(w, agentId, Date.now()))) return;
     await store.mutate(state => { markMainWork(state, agentId); });
+  };
+  // a-working-agent-is-in-use: agents whose current turn is Follow-up's (a repair, a recovery or a turn-end check went
+  // out to them alone), cleared when the turn ends. Their calls in that turn are Follow-up's, never their own use.
+  const repairTurns = new Set<string>();
+  const noteInUse = async (agentId: string, opts: { call?: boolean; repairTurn?: boolean } = {}) => {
+    const now = Date.now();
+    // A cheap check on the snapshot first: a mark is hourly at most, so almost every call writes nothing.
+    if (!(await store.snapshot()).workspaces.some(w => w.mainAgentId === agentId && !(w.mainUseAt && now - Date.parse(w.mainUseAt) < USE_MARK_MS))) return;
+    await store.mutate(state => { markInUse(state, agentId, now, opts); });
   };
   const store = new Store(directory, 1_000);
   store.normalize = settleTaskAsks;
@@ -518,6 +534,14 @@ export default function contribute(server: PluginServerContext) {
   const alerts = new Alerts(directory, store, callPlugin, Date.now, writeHealth);
   const queue = new MessageQueue(directory, { deliverTo: (target, text, messageId, by, images) => gateway.deliverTo(target, text, messageId, by, images), arrived: (agentId, messageId, since, marker) => gateway.arrivedMessage(agentId, messageId, since, marker), probe: () => gateway.probe() }, { health: writeHealth, images: imageStore });
   engine.attachQueue(queue);
+  // A message the agent asked for or another agent sent is its own use; a repair, a recovery or a turn-end check
+  // alone marks Follow-up's turn (sentTurn). A delivery confirmed late never clears a turn that runs now.
+  queue.onSent = (items, to, recovered) => {
+    if (!to) return;
+    const turn = sentTurn(items, { recovered, running: runningTurns.has(to) });
+    if (turn === "own") { if (!recovered) repairTurns.delete(to); void noteInUse(to).catch(() => undefined); }
+    else if (turn) repairTurns.add(to);
+  };
   checkWatches.attachQueue(queue);
   scheduledTasks.attachQueue(queue);
   inbox.attachQueue(queue);
@@ -1613,7 +1637,7 @@ export default function contribute(server: PluginServerContext) {
       if (actor.kind === "agent") throw new Error("Only the developer's screen reads an answer as seen.");
       return { request: await contextRequests.seen(id) };
     }
-    if (action === "done") return { request: await contextRequests.done(id, by) };
+    if (action === "read" || action === "done") return { request: await contextRequests.done(id, by) };
     if (action === "withdraw") {
       const request = await contextRequests.withdraw(id, by);
       // A message still queued is dropped; one already out stays (its answer, if any, is in the chat).
@@ -2968,6 +2992,7 @@ export default function contribute(server: PluginServerContext) {
     })),
     server.on("agent.turn_ended", async (event, { paseo, signal }) => {
       if (!event.turnId || runningTurns.get(event.agent.id) === event.turnId) runningTurns.delete(event.agent.id);
+      repairTurns.delete(event.agent.id);
       await ready;
       if (stopped || loadError) return;
       const interruption = event.outcome.kind === "canceled" || event.outcome.kind === "failed" ? { turnId: event.turnId, at: new Date().toISOString(), kind: event.outcome.kind } : null;
@@ -2995,6 +3020,9 @@ export default function contribute(server: PluginServerContext) {
       const ourSend = event.outcome.kind === "canceled" && ourSendCanceled(queue.lastSendTo(event.agent.id), Date.parse(interruption!.at));
       const nudged = await turnEnded(store, event.agent.id, event.outcome, event.turnId ?? null, items, { interruption, guarded, newerTurn, compaction, ourSend });
       if (nudged) void engine.nudge(nudged);
+      // a-working-agent-is-in-use: a turn the main agent started on its own (another agent, its schedule, a message it
+      // asked for) counts as use; Follow-up's repair, recovery and bookkeeping turns never do.
+      if (ownTurn(items)) await noteInUse(event.agent.id).catch(() => undefined);
       // An outside run's ask the agent was answered on: re-read its run, and an answer it still shows open comes back once.
       await engine.outsideTurnEnded(event.agent.id).catch(() => undefined);
       // A provider without the hook: the Stop hook's checks, from this same read (an-agent-on-any-provider-gets-follow-up).

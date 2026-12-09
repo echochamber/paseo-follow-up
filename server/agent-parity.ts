@@ -117,7 +117,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     // question to agentId, else the workspace's main agent. Never the caller itself (an-ask-goes-only-to-an-agent-that-can-answer-it).
     toRpc: a => ({ workspaceId: a.workspaceId ?? null, agentId: a.agentId ?? null, cardKey: a.cardKey ?? null, ...(a.card ? { card: a.card } : {}), target: a.target, ask: a.ask, ...(a.images ? { images: a.images } : {}) }) },
   { name: "question_action", rpc: "follow.question-action", kind: "planned", before: { rpc: "follow.context-list", input: () => ({}) },
-    input: z.strictObject({ id: z.string().min(1).max(80).optional(), action: z.enum(["done", "reply", "task", "withdraw"]).optional(), text: z.string().trim().min(1).max(2000).optional(), images: imagePaths, ...confirm }),
+    input: z.strictObject({ id: z.string().min(1).max(80).optional(), action: z.enum(["read", "done", "reply", "task", "withdraw"]).optional(), text: z.string().trim().min(1).max(2000).optional(), images: imagePaths, ...confirm }),
     toRpc: a => ({ id: a.id, action: a.action, ...(a.text ? { text: a.text } : {}), ...(a.images ? { images: a.images } : {}) }) },
   // Needs-you: the brief card and the inbox's other actions
   // The message queue: what waits to go to agents, and Retry or Cancel on one item (a card's Retry, Needs you's message row).

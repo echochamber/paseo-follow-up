@@ -401,7 +401,9 @@ export class AgentActions {
     const checked = await this.d.rpc.validate(t.rpc, input).catch((error: unknown) => { throw new Error(`${t.name}: ${error instanceof Error ? error.message : String(error)}`); });
     // `before` is what the read tool for the same RPC shows, bounded the same way (its view, first page).
     const reader = t.before ? RPC_TOOLS.find(r => r.kind === "read" && r.rpc === t.before!.rpc && r.view) : undefined;
-    const readBefore = () => this.d.rpc!.call(t.before!.rpc, t.before!.input ? t.before!.input(given) : {});
+    // Read as the acting agent, the caller its confirm runs as, so a read that answers per caller shows the agent what
+    // its confirm would meet (a refusal reads as no before).
+    const readBefore = () => this.d.rpc!.call(t.before!.rpc, t.before!.input ? t.before!.input(given) : {}, actor);
     const before = t.before ? await readBefore().then(out => reader?.view ? reader.view(out, {}) : out).catch(() => null) : undefined;
     // Invariant 310: code from outside Follow-up (an install, an update, a plugin started) runs only on the developer's
     // Approve. The confirm files the request in Needs you and runs nothing; the dry run says so up front.

@@ -1353,10 +1353,10 @@ async function progressShots({ shoot: shootAll, call, seeded, progress, cli }) {
   };
   await refresh();
 
-  // The first time: Home's notice line, then Got it (once per host).
+  // The first time: Home's notice line, then Read (once per host).
   await each("notice", async (page, phone) => { await home(page, phone); await vis(page, /^Progress runs show here now/).waitFor({ timeout: 60_000 }); });
-  // Got it always runs (even under --progress-from), so later Home shots never carry the notice.
-  await shootAll("progress-gotit-scratch", DESKTOP, "light", async page => { await openHome(page); await vis(page, "Got it").click(); await vis(page, /^Progress runs show here now/).waitFor({ state: "hidden" }); });
+  // Read always runs (even under --progress-from), so later Home shots never carry the notice.
+  await shootAll("progress-gotit-scratch", DESKTOP, "light", async page => { await openHome(page); await vis(page, "Read").click(); await vis(page, /^Progress runs show here now/).waitFor({ state: "hidden" }); });
 
   // Home: every workspace's run on its agent line, Progress Q1 in Needs you.
   await each("home", async (page, phone) => { await home(page, phone); await page.getByText(/Ticket 02: Receipt template/).first().waitFor({ state: "attached", timeout: 60_000 }); });
@@ -5658,8 +5658,8 @@ async function prScaleShots({ shoot }) {
     await shoot(`ps-bar-phone-${theme}`, PHONE, theme, async page => { await phonePanel(page); await healthy(page, PHONE); return barClip(page); }, { scale: 3 });
     // The chat's brief card beside the panel (a-brief-without-an-ask-never-sits-beside-needs-you): it points at Needs
     // you, never "No ask stated". Desktop with the panel open, and the phone's chat.
-    const card = page => page.getByText(/^(Needs you: |Waiting on your answer to |No ask stated)/).filter({ visible: true }).last();
-    const noBareCard = async page => { if (await page.getByText("No ask stated", { exact: true }).filter({ visible: true }).count()) throw new Error("pr-scale: the chat card says No ask stated beside Needs you"); };
+    const card = page => page.getByText(/^(Needs you: |Waiting on your answer to |It didn.t say what it needs)/).filter({ visible: true }).last();
+    const noBareCard = async page => { if (await page.getByText(/^It didn.t say what it needs/).filter({ visible: true }).count()) throw new Error("pr-scale: the chat card says it stated nothing beside Needs you"); };
     await shoot(`ps-chat-${theme}`, TALL, theme, async page => { await panel(page); await card(page).waitFor({ timeout: 60_000 }); await card(page).evaluate(el => el.scrollIntoView({ block: "center" })); await noBareCard(page); await healthy(page); });
     await shoot(`ps-chat-phone-${theme}`, PHONE, theme, async page => {
       await page.setViewportSize(TALL); await openChat(page, spec.title, spec.prompt); await page.setViewportSize(PHONE);
@@ -8912,7 +8912,7 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
   // Every number and Needs-you line the page shows: the strip, group headers, the sidebar's badges, row lines.
   const report = async (page, name) => {
     const seen = await page.evaluate(() => [...document.querySelectorAll("[aria-label]")].filter(el => el.getClientRects().length)
-      .map(el => el.getAttribute("aria-label")).filter(l => /needs you|repairs? waiting|running|No ask stated|checking|#\d+/i.test(l)).slice(0, 40));
+      .map(el => el.getAttribute("aria-label")).filter(l => /needs you|repairs? waiting|running|See its last message|checking|#\d+/i.test(l)).slice(0, 40));
     log(`${name}: ${[...new Set(seen)].join(" | ") || "nothing labelled"}`);
     if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`);
   };
@@ -10103,7 +10103,7 @@ async function configOptionShots({ shoot, call, seeded }) {
   const noSideways = async (page, name) => { if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`); };
   const pill = page => page.getByRole("button", { name: /^Follow-up · / }).filter({ visible: true });
   // The chat's Follow-up cards: the brief card's lines, and the repair and answer cards' headers.
-  const cards = page => page.getByText(/^(Needs you: |Waiting on your answer to |No ask stated|Finished|Decision|Follow-up sent |Your answer)/).filter({ visible: true });
+  const cards = page => page.getByText(/^(Needs you: |Waiting on your answer to |It didn.t say what it needs|Finished|Decision|Follow-up sent |Your answer)/).filter({ visible: true });
   for (const theme of ["light", "dark"]) for (const [device, size] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     for (const [state, values] of [["on", ON], ["off", OFF]]) {
       await set(values);
@@ -13170,7 +13170,7 @@ async function galleryShots({ shoot, call, home, billing, seeded }) {
     // the chat reads prompt, reply, repair sent, agent on it.
     await page.evaluate(() => {
       const sent = [...document.querySelectorAll('[data-plugin-row="true"]')].find(r => r.textContent.includes("Follow-up sent a message"));
-      for (const r of document.querySelectorAll('[data-plugin-row="true"]')) if (r !== sent && /No ask stated/.test(r.textContent) && (r.compareDocumentPosition(sent) & Node.DOCUMENT_POSITION_FOLLOWING)) r.style.display = "none";
+      for (const r of document.querySelectorAll('[data-plugin-row="true"]')) if (r !== sent && /See its last message|It didn.t say what it needs/.test(r.textContent) && (r.compareDocumentPosition(sent) & Node.DOCUMENT_POSITION_FOLLOWING)) r.style.display = "none";
     });
     await page.waitForTimeout(300);
   };

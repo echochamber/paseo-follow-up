@@ -401,6 +401,13 @@ const needsYouOnce = perSnapshot((w: Workspace, now: number) => {
   return w.dismissed?.length ? all.filter(i => !isDismissedNeed(w, i.key, dismissPrint(i, w))) : all;
 });
 export const needsYou = (w: Workspace, now = Date.now()): NeedItem[] => [...needsYouOnce(w, now)];
+/**
+ * The send that waits on the developer and can go now (invariant 317, a-send-that-waits-on-you-has-its-send): the one
+ * decision every surface reads to offer its Send (Home's and the sidebar view's row chip, the new view's index chip and
+ * page, NeedsYouList). A blocked send names its blocker instead, so no surface offers a Send the server refuses.
+ */
+export const sendAsk = (items: readonly NeedItem[]): Extract<NeedItem, { kind: "send" }> | null =>
+  items.find((i): i is Extract<NeedItem, { kind: "send" }> => i.kind === "send" && !i.blocker) ?? null;
 /** A workspace's live alerts (shared/alerts.ts), critical first, then the oldest. */
 export const liveAlerts = (w: Pick<Workspace, "alerts">, now: number): Alert[] => (w.alerts ?? []).filter(a => alertLive(a, now)).sort(alertOrder);
 const alertItem = (a: Alert): NeedItem => ({ kind: "alert", key: alertNeedKey(a), source: a.source, alertKey: a.key, severity: a.severity, label: a.action?.label ?? null,
