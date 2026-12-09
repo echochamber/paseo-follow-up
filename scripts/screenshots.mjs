@@ -12972,6 +12972,7 @@ async function overseerPanelShots({ shoot, call, home }) {
  * paste field with one button; a connector's link), the Ready card's switches and Build today's message, which must be
  * on screen once the conversation scrolls to its newest card. The fixture plays the turn; every name is invented.
  */
+const INVITE_TITLE = "Connect Slack, Linear or your calendar to your day";
 async function overseerSetupShots({ shoot, call, home }) {
   const visible = l => l.filter({ visible: true }).first();
   const out = v => ({ type: "unknown", output: JSON.stringify(v) });
@@ -13012,12 +13013,44 @@ async function overseerSetupShots({ shoot, call, home }) {
       });
       await shoot(`overseer-setup-invite-${device}-${theme}`, vp, theme, async page => {
         await openHome(page); if (device === "phone") await page.setViewportSize(PHONE);
-        const row = visible(page.getByText("Connect Slack, Linear or your calendar to your day", { exact: true }));
-        if (!await row.waitFor({ timeout: 30_000 }).then(() => true, () => false)) { log("overseer-setup: no invite on this host (its sources start on by themselves, or it never listed a source host)"); return; }
+        // The invite is a teammate's whole way in: it must show on this host (no mcpproxy, nothing turned on yet).
+        const row = visible(page.getByText(INVITE_TITLE, { exact: true }));
+        await row.waitFor({ timeout: 60_000 });
         await row.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
+        if (await page.getByText(/No GitHub token/).filter({ visible: true }).count()) throw new Error("invite: a GitHub token error is on screen");
       });
     }
+    // The sidebar view is Home's list, so the invite is there too.
+    await shoot(`overseer-setup-invite-sidebar-${theme}`, SIDEBAR, theme, async page => {
+      await page.goto(`${ORIGIN}/settings/sidebar`);
+      await page.getByText("Default view", { exact: true }).first().click();
+      await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+      await openHome(page);
+      await visible(page.getByTestId("plugin-sidebar-view").getByText(INVITE_TITLE, { exact: true })).waitFor({ timeout: 60_000 });
+    });
+    // Remove takes two clicks in place: the x arms Keep and Remove on the same spot.
+    await shoot(`overseer-setup-invite-remove-desktop-${theme}`, DESKTOP, theme, async page => {
+      await openHome(page);
+      const row = visible(page.getByText(INVITE_TITLE, { exact: true }));
+      await row.waitFor({ timeout: 60_000 }); await row.hover();
+      await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}` })).click();
+      await visible(page.getByRole("button", { name: /^Keep / })).waitFor();
+      await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}`, exact: true })).waitFor();
+      page.keepPointer = true; page.keepFocus = true;
+      await page.waitForTimeout(300);
+    });
   }
+  // The second click removes it for good (recorded): it leaves Home, and Undo brings it back for the shots after.
+  await shoot("overseer-setup-invite-removed-desktop-light", DESKTOP, "light", async page => {
+    await openHome(page);
+    const row = visible(page.getByText(INVITE_TITLE, { exact: true }));
+    await row.waitFor({ timeout: 60_000 }); await row.hover();
+    await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}` })).click();
+    await visible(page.getByRole("button", { name: /^Keep / })).waitFor();
+    await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}`, exact: true })).click();
+    await until("the invite leaves Home", async () => !(await page.getByText(INVITE_TITLE, { exact: true }).filter({ visible: true }).count()), { tries: 40, every: 250 });
+  });
+  await call("follow.dismiss", { alert: "follow-up/sources-invite", undo: true }).catch(() => null);
   await call("follow.source-setup-start", {});
   await until("setup's turn", async () => { const s = await call("follow.source-setup-state", {}); return s.active; }, { tries: 60, every: 250 });
   const panel = page => page.getByTestId("follow-up-overseer-panel");
@@ -13783,10 +13816,11 @@ try {
     await fs.rename(join(bin, "gh"), join(bin, "gh-fixture"));
     await fs.writeFile(join(bin, "gh"), `#!/bin/sh\nif [ "$1" = api ] && [ "$2" = user ]; then echo '{"login":"alice-example"}'; exit 0; fi\nexec ${JSON.stringify(join(bin, "gh-fixture"))} "$@"\n`); await fs.chmod(join(bin, "gh"), 0o700);
   }
-  github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}) });
+  github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overseer-setup") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
-  // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool.
-  const noMcpproxy = !!variant;
+  // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
+  // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.
+  const noMcpproxy = !!variant || only.includes("overseer-setup");
   await fs.writeFile(join(home, "linear-fixture.json"), JSON.stringify(linearIssues()));
   await fs.writeFile(join(home, "linear-list.json"), JSON.stringify(only.includes("new") || only.includes("compass-suggest") || only.includes("switches") || only.includes("gallery") || only.includes("frames") ? newIssues() : []));
   if (!noMcpproxy) {
@@ -13797,6 +13831,8 @@ try {
   }
   if (argv.includes("--rename-review")) { await fs.writeFile(join(bin, "claude"), fakeClaude(join(home, "claude-mode"))); await fs.chmod(join(bin, "claude"), 0o700); }
   else if (only.includes("morning-brief")) { await fs.writeFile(join(bin, "claude"), fakeAskClaude()); await fs.chmod(join(bin, "claude"), 0o700); }
+  // overseer-setup: Claude Code with no MCP servers yet (`claude mcp list`), and nothing else it answers: no model runs.
+  else if (only.includes("overseer-setup")) { await fs.writeFile(join(bin, "claude"), `#!/bin/sh\ncase "$1 $2" in "mcp list") echo "No MCP servers configured."; exit 0;; esac\ncase "$1" in --version|-v) echo "claude 1.0.0 (stand-in)"; exit 0;; esac\nexit 1\n`); await fs.chmod(join(bin, "claude"), 0o700); }
   else if (only.includes("compass") || only.includes("compass-suggest") || only.includes("compass-readers") || only.includes("switches")) { await fs.writeFile(join(bin, "claude"), fakeCompassClaude()); await fs.chmod(join(bin, "claude"), 0o700); }
   // switches only: every mcpproxy and claude run is logged (real ms, its arguments), for the off-means-off count.
   if (only.includes("switches")) for (const name of ["mcpproxy", "claude"]) {
@@ -13815,6 +13851,20 @@ try {
   const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, FOLLOW_UP_HOOKED_PROVIDERS: FIXTURE_PROVIDER, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("day-message") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) || only.includes("your-questions") ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), ...(only.includes("send-setup") || only.includes("approvals") ? { FOLLOW_UP_SEND_TO_PASEO_SOURCE: join(root, "send-to-paseo-stub") } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...(variant && !variant.gh ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
   // No gh at all: harnessEnv stubs it with an exit-127 script, and a stranger's host has none.
   if (variant && !variant.gh) await fs.rm(join(root, ".harness-stubs", "gh"), { force: true });
+  // overseer-setup: no mcpproxy anywhere on PATH (spawning it is ENOENT, as on a host that never installed it): the stub
+  // goes, and so does every directory outside the run that holds a real one (the stubs still shadow claude, gh and the rest).
+  if (only.includes("overseer-setup")) {
+    await fs.rm(join(root, ".harness-stubs", "mcpproxy"), { force: true });
+    // A directory that holds one is replaced by a copy of its links without it, so paseo, node and the rest still resolve.
+    const dirs = [];
+    for (const [i, d] of env.PATH.split(":").entries()) {
+      if (d.startsWith(root) || !existsSync(join(d, "mcpproxy"))) { dirs.push(d); continue; }
+      const shadow = join(root, `path-without-mcpproxy-${i}`); await fs.mkdir(shadow, { recursive: true });
+      for (const name of await fs.readdir(d)) if (name !== "mcpproxy") await fs.symlink(join(d, name), join(shadow, name)).catch(() => undefined);
+      dirs.push(shadow);
+    }
+    env.PATH = dirs.join(":");
+  }
   // A plugin install builds the plugin, which takes minutes on a busy machine; everything else answers in seconds.
   const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: args[1] === "install" ? 600000 : 120000, maxBuffer: 1 << 22 })).stdout);
   const daemonLog = openSync(join(root, "daemon.log"), "a");

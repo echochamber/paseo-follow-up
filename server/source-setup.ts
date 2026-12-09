@@ -48,9 +48,11 @@ const fileSchema = z.object({
   applied: z.record(z.string(), z.string()).default({}),
   /** When that one-time default was written (so it is written once). */
   freshOffAt: z.string().nullable().default(null),
+  /** When the invite first showed: its row's age (never a fixed date). */
+  inviteAt: z.string().nullable().default(null),
 });
 type SetupFile = z.infer<typeof fileSchema>;
-const empty = (): SetupFile => ({ version: 1, startedAt: null, finishedAt: null, inviteRemovedAt: null, everOnAt: null, tested: {}, freshOff: false, freshOffAt: null, applied: {} });
+const empty = (): SetupFile => ({ version: 1, startedAt: null, finishedAt: null, inviteRemovedAt: null, everOnAt: null, tested: {}, freshOff: false, freshOffAt: null, applied: {}, inviteAt: null });
 export class SourceSetupStore extends JsonFileStore<SetupFile> {
   constructor(directory: string) { super({ path: join(directory, "source-setup.json"), schema: fileSchema as never, empty }); }
 }
@@ -273,7 +275,8 @@ export class SourceSetup {
   async invite(ctx: { hasData: boolean; anyOn: boolean; defaultsOn: boolean; setupOn: boolean }): Promise<Alert | null> {
     const f = await this.d.store.read();
     if (!inviteShown({ ...ctx, everOn: !!f.everOnAt, removedAt: f.inviteRemovedAt })) return null;
-    const at = f.startedAt ?? "2026-01-01T00:00:00.000Z";
+    let at = f.inviteAt;
+    if (!at) { at = this.iso(); const first = at; await this.d.store.mutate(x => { x.inviteAt ??= first; }); }
     return { source: "follow-up", key: INVITE_KEY, workspaceId: null, agentId: null, title: INVITE_TITLE, detail: INVITE_DETAIL, severity: "warning",
       action: { label: "Set up", plugin: "follow-up", rpc: "follow.source-setup-start" }, since: at, expiresAt: "9999-12-31T00:00:00.000Z", failed: null };
   }

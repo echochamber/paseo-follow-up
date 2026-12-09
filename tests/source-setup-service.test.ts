@@ -145,3 +145,11 @@ test("the invite: shown until a source is on or it's removed; Remove is recorded
   await h.setup.noteOn();
   assert.equal(await h.setup.invite(ctx), null, "a source turned on once: never again, even if turned off later");
 });
+
+test("the invite's age is from when it first showed, never a fixed date (2026-12-09: a new host read 62d)", async t => {
+  const h = await harness(t);
+  const ctx = { hasData: true, anyOn: false, defaultsOn: false, setupOn: true };
+  const first = await h.setup.invite(ctx);
+  assert.equal(first?.since, "2026-03-04T09:00:00.000Z");
+  assert.equal((await h.setup.invite(ctx))?.since, first?.since, "the same row keeps its time");
+});
