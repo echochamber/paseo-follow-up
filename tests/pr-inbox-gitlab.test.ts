@@ -6,8 +6,8 @@ import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 import { glabApi, listMine, mineQueries, parseMrRow } from "../server/gitlab";
-import { FORGE_ACTIONS, LISTED_FORGES, buildInbox, forgeActs, paneFacts, refuseWhy, rowLabel, statusGlyphs, type InboxPr } from "../shared/pr-inbox";
-import { prRef } from "../shared/forge";
+import { FORGE_ACTIONS, LISTED_FORGES, buildInbox, forgeActs, pageNoun, paneFacts, refuseWhy, rowLabel, statusGlyphs, type InboxPr } from "../shared/pr-inbox";
+import { prRef, prUrl } from "../shared/forge";
 
 // gitlab-mrs-on-the-pr-page (invariant 347): the Pull requests page lists the GitLab merge requests the developer is on,
 // read through glab (a fake: FOLLOW_UP_GLAB_BIN), beside GitHub's PRs. Invented data only; no GitLab is reached.
@@ -132,7 +132,11 @@ test("mixed hosts read Pull requests, and a GitHub-only host never asks GitLab",
   const mixed = trackPersistence(dir, new PrInbox(deps({ dir, api: gh, gitlab: { hosts: () => [HOST], list: (host, since) => listMine(glabApi(env(file)), host, since) } })));
   const v = await mixed.read({ wait: true });
   assert.equal(v.prs.length, 5);
-  assert.equal(buildInbox({ prs: v.prs, logins: v.logins, now: NOW }).noun.Many, "Pull requests");
+  const page = buildInbox({ prs: v.prs, logins: v.logins, now: NOW }).noun;
+  assert.equal(page.Many, "Pull requests");
+  assert.equal(page.site, "GitHub and GitLab", "the page reads both, so its Read now and Reading lines name both");
+  assert.equal(pageNoun([REPO]).site, "GitLab");
+  assert.equal(pageNoun(["example/app"]).site, "GitHub");
   let listed = 0;
   const githubOnly = trackPersistence(dir, new PrInbox(deps({ dir, api: gh, gitlab: { hosts: () => [], list: async () => { listed++; return { login: null, prs: [], bodies: {} }; } } })));
   await githubOnly.read({ wait: true });
@@ -149,6 +153,13 @@ test("a GitLab host that fails keeps its last rows and says GitLab", async t => 
   const v = await inbox.read({ wait: true });
   assert.equal(v.prs.length, 1, "a failed read never blanks the rows it had");
   assert.match(v.error ?? "", /GitLab/);
+});
+
+test("an MR row's link is GitLab's web_url, else prUrl, as every other MR link", () => {
+  assert.equal(parseMrRow(mrNode(49), HOST, ME, new Set(), new Map())!.url, mrUrl(49));
+  const bare = parseMrRow(mrNode(49, { web_url: undefined }), HOST, ME, new Set(), new Map())!;
+  assert.equal(bare.repo, REPO, "the repository from references.full");
+  assert.equal(bare.url, prUrl(REPO, 49));
 });
 
 test("an MR row's unknown slots are blank: no dash for checks or review it didn't read, no changes", () => {
