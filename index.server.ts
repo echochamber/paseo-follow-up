@@ -1399,12 +1399,14 @@ export default function contribute(server: PluginServerContext) {
     void engine.nudge(result.id); return result;
   });
   // a-developer-can-retire-one-task (#633): one task waived, the rest untouched; the nudge only re-reads, nothing is sent for it.
-  handle(rpc.waiveTaskRpc, async ({ workspaceId, obligationId, expectedRevision, reason }) => {
+  handle(rpc.waiveTaskRpc, async ({ workspaceId, obligationId, expectedRevision, reason }, context) => {
+    // An agent's confirmed waive_task is the agent's; a click in the app is the developer's (shared/actor.ts).
+    const by = actorBy(actorOf(context));
     await requireReady();
     const result = await store.mutate(state => {
       const w = findWorkspace(state, workspaceId);
       if (!w.enable_tracking || w.archived) throw new Error("Follow-up isn't following this workspace. Turn it back on in Follow-up settings, under Workspace exceptions.");
-      waiveTask(w, { obligationId, expectedRevision, reason });
+      waiveTask(w, { obligationId, expectedRevision, reason, by });
       syncTaskQuestions(w, Date.now());
       changed(w); return w;
     });

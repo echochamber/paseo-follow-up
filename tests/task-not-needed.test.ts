@@ -6,6 +6,9 @@ import { activity as activityRows } from "../shared/activity";
 import { obligationSchema, type Obligation } from "../shared/model";
 import { PARITY, RPC_TOOLS } from "../server/agent-parity";
 import { actionTools } from "../server/mcp.mjs";
+import { CLOSED_TASK, closedTaskReason } from "../shared/finished";
+import { actorBy, actorOf, agentActor } from "../shared/actor";
+import { readFileSync } from "node:fs";
 import { clock, workspace } from "./fixtures";
 
 // a-developer-can-retire-one-task (#633): a workspace's main agent recorded two tasks and closed. One stopped
@@ -71,4 +74,23 @@ test("agent parity: waive_task is a planned tool on the same RPC, and the agent'
   assert.equal(tool.kind, "planned");
   assert.deepEqual((PARITY["follow.waive-task"] as { tools: string[] }).tools, ["waive_task", "update_obligation"]);
   assert.ok(actionTools.some((t: unknown[]) => t[0] === "waive_task"), "the bridge lists it as an action");
+});
+
+test("an agent's confirmed waive_task is recorded as that agent's; a click in the app stays the developer's", () => {
+  // The RPC handler records actorBy(actorOf(context)): no actor (the app) is the developer, an agent tool's actor is it.
+  assert.equal(actorBy(actorOf({})), "developer");
+  assert.equal(actorBy(actorOf({ actor: agentActor("helper-7") })), "agent:helper-7");
+  const handler = readFileSync(new URL("../index.server.ts", import.meta.url), "utf8").match(/handle\(rpc\.waiveTaskRpc,[\s\S]*?\n {2}\}\);/)?.[0] ?? "";
+  assert.match(handler, /actorBy\(actorOf\(context\)\)/, "the handler reads who acted from its context");
+  assert.match(handler, /waiveTask\(w, \{[^}]*\bby\b/, "and hands it to waiveTask");
+
+  const w = two();
+  const o = waiveTask(w, { obligationId: "flag", expectedRevision: 2, reason: "The flag shipped on by default.", now: clock, by: "agent:helper-7" });
+  assert.equal(o.waivedBy, "agent:helper-7");
+  assert.equal(obligationSchema.parse(o).waivedBy, "agent:helper-7", "the stored form takes the agent");
+  assert.equal(closedTaskReason(w, "flag"), CLOSED_TASK.notNeededByAgent, "a message it would cancel says an agent marked it");
+  assert.equal(activityRows(w).find(r => r.key === "task:flag")!.text, "Not needed · Turn the acme-beta flag off");
+  const v = two();
+  waiveTask(v, { obligationId: "flag", expectedRevision: 2, reason: "Dropped.", now: clock });
+  assert.equal(closedTaskReason(v, "flag"), CLOSED_TASK.notNeeded);
 });

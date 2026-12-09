@@ -90,6 +90,13 @@ export class ScheduledTasks {
         }
         return { target: { workspaceId: agent.workspaceId, recipients: [item.ref.agentId!] } };
       },
+      // Invariant 349 on a resend: a time trigger confirmed absent goes again only while its task is open.
+      beforeResend: async (item: QueueItem) => {
+        if (!item.ref.obligationId) return null;
+        const w = (await this.deps.snapshot()).workspaces.find(x => x.id === item.ref.workspaceId);
+        if (!w || w.archived) return NOT_SENT.workspace;
+        return closedTaskReason(w, item.ref.obligationId);
+      },
       // The task row mirrors the message: Sent once it left, Not sent (and why) if it was cancelled.
       project: async (item: QueueItem) => {
         const { workspaceId, obligationId, at } = item.ref;

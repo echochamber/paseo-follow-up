@@ -628,7 +628,7 @@ export class Engine {
   attachQueue(queue: MessageQueue): void {
     this.queue = queue;
     queue.register("answer", { resolve: item => this.resolveAnswer(item), project: item => this.projectAnswer(item) });
-    queue.register("repair", { resolve: item => this.resolveRepair(item), project: item => this.projectRepair(item), companions: (key, target) => this.rideAlong(key, target) });
+    queue.register("repair", { resolve: item => this.resolveRepair(item), project: item => this.projectRepair(item), companions: (key, target) => this.rideAlong(key, target), beforeResend: item => this.repairTasksClosed(item) });
     queue.register("recovery", { resolve: item => this.resolveRecovery(item), project: item => this.projectRepair(item) });
   }
   private answerItem(workspaceId: string, q: Question, now = false): NewQueueItem {
@@ -776,6 +776,14 @@ export class Engine {
     if (freshBatch.tasks.some(t => t.kind === "obligation" && !freshEligible.some(e => e.key === t.key && e.fingerprint === t.fingerprint))) return { cancel: "Task dependencies changed or deployment evidence expired. Review the updated message." };
     item.text = batchPrompt(fresh, freshBatch);
     return { target: { workspaceId: w.id, recipients: [w.mainAgentId] } };
+  }
+  /** Invariant 349 on a resend: a repair whose send was confirmed absent goes again only while its tasks are open. */
+  private async repairTasksClosed(item: QueueItem): Promise<string | null> {
+    const w = (await this.store.snapshot()).workspaces.find(w => w.id === item.ref.workspaceId);
+    const b = w?.batches.find(b => b.id === item.ref.batchId);
+    if (!w || !b) return null;
+    for (const t of b.tasks) if (t.kind === "obligation") { const closed = closedTaskReason(w, t.target); if (closed) return closed; }
+    return null;
   }
   /** A recovery batch's agent is made when it goes out (a Paseo call), never in the reply. */
   private async resolveRecovery(item: QueueItem): Promise<Resolution> {

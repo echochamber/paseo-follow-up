@@ -64,7 +64,7 @@ test("the-view-draws-before-its-read: a dropped field draws nothing false, and a
 
 const root = join(import.meta.dirname, "..");
 type Host = { calls: string[]; answers: Record<string, unknown> };
-type ViewModule = { PanelBody: (p: Record<string, unknown>) => unknown; TasksCard: (p: Record<string, unknown>) => unknown; DetailPending: { Provider: unknown }; writeOpen: (id: string, open: boolean) => void; PANEL_FOLDS: Record<string, string> };
+type ViewModule = { PanelBody: (p: Record<string, unknown>) => unknown; TasksCard: (p: Record<string, unknown>) => unknown; NotNeededSheet: (p: Record<string, unknown>) => unknown; DetailPending: { Provider: unknown }; writeOpen: (id: string, open: boolean) => void; PANEL_FOLDS: Record<string, string> };
 /** The panel's own pieces bundled for Node: React Native's views draw their children, and every RPC is counted. */
 async function bundle(): Promise<ViewModule> {
   const dir = join(root, "node_modules", ".cache", "follow-view-first-frame");
@@ -89,7 +89,7 @@ const special = { View, FlatList, useWindowDimensions: () => ({ width: 1280, hei
 for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`);
   const out = join(dir, "panel.mjs");
   await build({
-    stdin: { contents: `export { PanelBody } from "./client/panel"; export { TasksCard } from "./client/tasks"; export { DetailPending } from "./client/workspace-data"; export { writeOpen, PANEL_FOLDS } from "./shared/settings-nav";`, resolveDir: root, loader: "ts" },
+    stdin: { contents: `export { PanelBody } from "./client/panel"; export { TasksCard, NotNeededSheet } from "./client/tasks"; export { DetailPending } from "./client/workspace-data"; export { writeOpen, PANEL_FOLDS } from "./shared/settings-nav";`, resolveDir: root, loader: "ts" },
     bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "silent", jsx: "automatic",
     alias: { "react-native": stub, "@getpaseo/plugin/client/ui": stub, "@getpaseo/plugin/client": stub },
     external: ["react", "react/*", "zod", "@tanstack/*", "@getpaseo/plugin", "lucide-react-native"],
@@ -171,5 +171,29 @@ test("#633 review: a task row that waits in Needs you still has Not needed, unde
   let r!: Rendered;
   await act(() => { r = create(createElement(TasksCard as never, { workspace: w, theme, compact: false, open: () => false, toggle: () => undefined, now: clock } as never)) as Rendered; });
   assert.ok(labelled(r, "Mark Pick the kiln firing schedule not needed") >= 1, "the needs-you row offers Not needed without opening details");
+  await act(() => { r.unmount(); });
+});
+
+test("#649 review: a refresh that brings the task's next revision keeps the typed Not needed reason, and says the task changed", { timeout: 60_000 }, async () => {
+  (globalThis as { __firstFrameHost?: Host }).__firstFrameHost = { calls: [], answers: {} };
+  const { NotNeededSheet } = await bundle();
+  const t = new Date(clock).toISOString();
+  const task = (revision: number, patch: Record<string, unknown> = {}) => ({ id: "t3", title: "Re-glaze the sample tiles", status: "waiting", afterPrs: [], evidence: "", revision, createdAt: t, updatedAt: t, ...patch });
+  const w = workspace({ obligations: [task(1) as never] });
+  const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
+  const sheet = (o: unknown) => createElement(QueryClientProvider, { client }, createElement(NotNeededSheet as never, { o, w, theme, compact: false, onClose: () => undefined } as never));
+  const field = (r: Rendered) => r.root.findAll(n => typeof n.type !== "string" && n.props.accessibilityLabel === "Why Re-glaze the sample tiles isn't needed")[0]!;
+  let r!: Rendered;
+  await act(() => { r = create(sheet(task(1))) as Rendered; });
+  await act(() => { (field(r).props.onChangeText as (v: string) => void)("The tiles come pre-glazed now."); });
+  assert.doesNotMatch(words(r), /updated this task while this was open/);
+  // The agent edits the task while the sheet is open; the next read brings revision 2.
+  await act(() => { (r as unknown as { update(e: unknown): void }).update(sheet(task(2, { evidence: "Two tiles left." }))); });
+  assert.equal(field(r).props.value, "The tiles come pre-glazed now.", "the typed reason survives the new revision");
+  assert.match(words(r), /updated this task while this was open/, "and the sheet says the task changed under it");
+  // Finished meanwhile: nothing to mark, and the reason is still there.
+  await act(() => { (r as unknown as { update(e: unknown): void }).update(sheet(task(3, { status: "done" }))); });
+  assert.equal(field(r).props.value, "The tiles come pre-glazed now.");
+  assert.match(words(r), /was done while this was open/);
   await act(() => { r.unmount(); });
 });

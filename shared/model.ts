@@ -149,8 +149,12 @@ export const obligationSchema = z.object({
   blockedAt: z.string().optional(),
   /** When it was done or waived (ISO). Finished tasks are pruned 30 days later (shared/task-due.ts pruneFinished). */
   finishedAt: z.string().optional(),
-  /** Waived by the developer's Not needed (follow.waive-task), not by an agent; dropped when the task reopens. Its reason is the evidence. */
-  waivedBy: z.enum(["developer"]).optional(),
+  /**
+   * Waived through Not needed (follow.waive-task): who marked it, `actorBy` form ("developer" for a click,
+   * "agent:<id>" for a confirmed waive_task); absent for a main agent's own update_obligation waive. Dropped when the
+   * task reopens. Its reason is the evidence.
+   */
+  waivedBy: z.string().max(200).optional(),
   /** Moved with its workspace to another host (`follow.workspace-moved`): finished here, live there (shared/workspace-transfer.ts). */
   movedTo: z.object({ host: z.string().trim().min(1).max(120), at: z.string() }).optional(),
   /**

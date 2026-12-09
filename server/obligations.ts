@@ -123,12 +123,12 @@ export function updateObligation(w: Workspace, input: Update): Obligation {
  * agent's own path (updateObligation, status waived, the reason as evidence), marks it as the developer's, and touches
  * nothing else: the other tasks stay as they are, and no agent is sent anything (a waived task is in no message).
  */
-export function waiveTask(w: Workspace, input: { obligationId: string; expectedRevision: number; reason: string; now?: number }): Obligation {
+export function waiveTask(w: Workspace, input: { obligationId: string; expectedRevision: number; reason: string; now?: number; by?: string }): Obligation {
   const reason = input.reason.trim();
   if (!reason) throw new Error("Say in a few words why the task isn't needed: the reason is kept in Activity.");
   const o = w.obligations.find(x => x.id === input.obligationId);
   if (!o || o.revision !== input.expectedRevision || finishedTask(o)) throw new Error("Task changed or is already finished. Refresh it before marking it not needed.");
   const waived = updateObligation(w, { id: o.id, status: "waived", evidence: reason, now: input.now });
-  waived.waivedBy = "developer";
+  waived.waivedBy = input.by ?? "developer";
   return waived;
 }

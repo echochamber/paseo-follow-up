@@ -227,15 +227,20 @@ function ScheduleSheet({ o, w, theme, compact, onClose }: { o: Obligation | null
 export function NotNeededSheet({ o, w, theme, compact, onClose }: { o: Obligation | null; w: Workspace; theme: Theme; compact: boolean; onClose: () => void }) {
   return <Modal title="Not needed" icon={<Icon name="CircleSlash" size={18} color={theme.colors.foreground} />} open={!!o} onOpenChange={next => { if (!next) onClose(); }}>
     {/* Mounted only while open, so a closed sheet costs the card no hooks (the panel draws before its client is ready). */}
-    {o && <NotNeededBody key={`${o.id}:${o.revision}`} o={o} w={w} theme={theme} compact={compact} onClose={onClose} />}
+    {/* Keyed by the task only: a refresh that brings a new revision keeps the typed reason (the body says it changed). */}
+    {o && <NotNeededBody key={o.id} o={o} w={w} theme={theme} compact={compact} onClose={onClose} />}
   </Modal>;
 }
 
 function NotNeededBody({ o, w, theme, compact, onClose }: { o: Obligation; w: Workspace; theme: Theme; compact: boolean; onClose: () => void }) {
   const c = theme.colors; const t = text(c);
   const [reason, setReason] = useState("");
+  // The revision the sheet opened on: a later one (an agent edited the task meanwhile) is said, never a silent reset.
+  const [openedAt] = useState(o.revision);
+  const finished = o.status === "done" || o.status === "waived" || !!o.movedTo;
+  const changedSince = !finished && o.revision !== openedAt;
   const rpc = useRpc(waiveTaskRpc); const cache = useQueryClient(); const toast = useToast();
-  const valid = reason.trim().length > 0;
+  const valid = reason.trim().length > 0 && !finished;
   const save = () => {
     if (!valid) return;
     const words = reason.trim();
@@ -256,6 +261,8 @@ function NotNeededBody({ o, w, theme, compact, onClose }: { o: Obligation; w: Wo
     </View>}>
     <RichText selectable style={[t.title, { fontSize: 16, lineHeight: 22 }]}>{o.title}</RichText>
     <Text style={t.meta}>Only this task closes. The other tasks stay open, and no agent gets a message.</Text>
+    {finished ? <Text style={[t.meta, { color: c.foreground }]}>{`This task was ${o.status === "done" ? "done" : o.status === "waived" ? "closed" : "moved"} while this was open, so there's nothing to mark.`}</Text>
+      : changedSince ? <Text style={[t.meta, { color: c.foreground }]}>The agent updated this task while this was open. Your reason is kept, and Mark not needed applies to the task as it is now.</Text> : null}
     <View style={{ gap: 6 }}>
       <Text style={t.label}>Why isn't it needed?</Text>
       <Field accessibilityLabel={`Why ${o.title} isn't needed`} value={reason} onChangeText={setReason} placeholder="Done another way" maxLength={500} autoFocus

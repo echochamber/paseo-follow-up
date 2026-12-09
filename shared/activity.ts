@@ -88,7 +88,7 @@ export function activity(w: Workspace): Activity[] {
   }
   // Finished tasks live here, not in Tasks (the Tasks card's footer points here): when, and the agent's evidence.
   for (const o of followUpObligations(w)) if (finishedTask(o) && o.finishedAt)
-    rows.push({ key: `task:${o.id}`, at: o.finishedAt, icon: o.status === "done" ? "ListChecks" : "CircleSlash", tone: o.status === "done" ? "success" : "muted", text: `${o.status === "done" ? "Task done" : o.waivedBy === "developer" ? "Not needed" : "Task waived"} · ${o.title}`, detail: o.evidence?.trim() || null, took: null });
+    rows.push({ key: `task:${o.id}`, at: o.finishedAt, icon: o.status === "done" ? "ListChecks" : "CircleSlash", tone: o.status === "done" ? "success" : "muted", text: `${o.status === "done" ? "Task done" : o.waivedBy ? "Not needed" : "Task waived"} · ${o.title}`, detail: o.evidence?.trim() || null, took: null });
   // Another plugin's run: when it started and finished, in its owner's name (shared/outside-run.ts runActivity).
   rows.push(...runActivity(w.outsideRun));
   if (w.completion) rows.push({ key: "done", at: w.completion.declaredAt, icon: "CircleCheck", tone: "success", text: "Main agent declared Done", detail: null, took: null });
