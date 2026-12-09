@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import type { Pr, Snapshot } from "../shared/model";
 import { cadence, dueForRead, GITLAB_RESERVE, paceKey, paceLimited, paceNow, paceRoom, paceTake, type ServerRate, PACE_PAUSE_MAX_MS, PACE_PAUSE_MS, type Budget } from "../shared/poll";
 import { cacheAge } from "../shared/cache-age";
-import { gitlabMrApi, gitlabParts, gitlabProjectApi, repoUrl, prKeyOf, prOfUrl } from "../shared/forge";
+import { gitlabMrApi, gitlabParts, gitlabProjectApi, repoUrl, prKeyOf, prOfUrl, prUrl } from "../shared/forge";
 import type { InboxPr } from "../shared/pr-inbox";
 import { GITLAB_USER } from "../shared/reviewers";
 import { GITLAB_LIMITED, GITLAB_NO_PIPELINE, gitlabPipelineOnHead, realPrError } from "../shared/pr-actions";
@@ -604,7 +604,7 @@ export function parseMrRow(mr: Node, host: string, me: string, approved: Readonl
   const mergeable: InboxPr["mergeable"] = conflicts ? "conflicts" : status === "need_rebase" ? "behind" : status === "mergeable" ? "clean" : "blocked";
   const blockedBy = mergeable === "blocked" ? mr.blocking_discussions_resolved === false ? "Unresolved threads" : BLOCKED_BY[status] : undefined;
   return {
-    repo, number: iid, title: String(mr.title ?? ""), url: String(mr.web_url ?? ""),
+    repo, number: iid, title: String(mr.title ?? ""), url: String(mr.web_url || "") || prUrl(repo, iid),
     author: { login: author, name: String(mr.author?.name || author) },
     state: mr.state === "merged" ? "MERGED" : "OPEN", draft: !!(mr.draft ?? mr.work_in_progress),
     baseRef: String(mr.target_branch ?? ""), headRef: String(mr.source_branch ?? ""), headSha: String(mr.sha ?? ""),

@@ -186,12 +186,16 @@ export const forgeActs = (repo: string, action: BatchKind) => FORGE_ACTIONS[forg
 /**
  * Every word the page uses for a change and where it lives, from changeNoun over the repositories the page lists
  * (`listed`, LISTED_FORGES): once GitLab is listed, a GitLab-only setup reads "Merge requests", "MRs", "this MR" and
- * "Open on GitLab"; none or mixed reads GitHub's. A repository the page doesn't list never names the page, so a
- * GitLab-only host never sees an empty "Merge requests" page. No string on the page names a PR any other way.
+ * "Open on GitLab"; none or mixed reads GitHub's words, and a mixed page's site names both ("Read GitHub and GitLab
+ * now"), since it reads both. A repository the page doesn't list never names the page, so a GitLab-only host never
+ * sees an empty "Merge requests" page. One change's words are its own (changeNoun([repo])), never the page's.
  */
 export type PageNoun = ChangeNoun;
 export function pageNoun(repos: readonly string[], listed: readonly Forge[] = LISTED_FORGES): PageNoun {
-  return changeNoun(repos.filter(r => listed.includes(forgeOf(r))));
+  const shown = repos.filter(r => listed.includes(forgeOf(r)));
+  const sites = [...new Set(shown.map(r => changeNoun([r]).site))].sort();
+  const n = changeNoun(shown);
+  return sites.length > 1 ? { ...n, site: sites.join(" and ") } : n;
 }
 /** One PR's own abbreviation, by its forge. */
 const abbrOf = (repo: string) => changeNoun([repo]).short;
