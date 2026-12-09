@@ -58,8 +58,46 @@ export function numberOfKey(key: string): string | undefined {
   const at = key.lastIndexOf("#");
   return at < 0 ? undefined : key.slice(at + 1);
 }
-/** How text names a PR: `#123` for a key, the text itself when it isn't one. */
-export const prRef = (key: string) => key.includes("#") ? `#${numberOfKey(key)}` : key;
+/**
+ * The sigil before a change's number where a person reads it (`forge-refs`, invariant 346): `!` for a GitLab merge
+ * request (on GitLab `#49` is an issue), `#` for a GitHub pull request. Keys keep `#` (`prKeyOf`); only display changes.
+ */
+export const sigilOf = (repo: string) => forgeOf(repo) === "gitlab" ? "!" : "#";
+/** How a person reads a change: `!49` on GitLab, `#49` on GitHub. Every display reference is built here. */
+export const refOf = (repo: string, number: number | string) => `${sigilOf(repo)}${number}`;
+/** A number whose repository isn't known (Paseo's own PR field) or an issue (`#` on both forges): `#49`. */
+export const bareRef = (number: number | string) => `#${number}`;
+/** The same with its repository, for text that names changes across repositories: `group/app!49`, `owner/app#49`. */
+export const fullRefOf = (repo: string, number: number | string) => `${repo}${sigilOf(repo)}${number}`;
+/** A list of one repository's changes as people read them: `!48, !49`. */
+export const refsOf = (repo: string, numbers: readonly (number | string)[], join = ", ") => numbers.map(n => refOf(repo, n)).join(join);
+/** How text names a PR by key: `!123` (GitLab) or `#123` (GitHub), the text itself when it isn't one. */
+export const prRef = (key: string) => {
+  const p = parsePrKey(key);
+  return p ? refOf(p.repo, p.number) : key.includes("#") ? `#${numberOfKey(key)}` : key;
+};
+/** Whether `text` names change `number` of `repo` by its reference (`#49` or, on GitLab, `!49`), not as part of a longer number or path. */
+/**
+ * A change's reference in text, "#143" or "!49" (forge-refs, invariant 346): the one reader of refs out of text, so
+ * every reader takes a GitLab MR's "!N" as it takes "#N". A "#" may follow a key's repo ("acme/app#4"), never an
+ * entity's "&" ("&#38;"); a "!" never follows a word or path character ("done!2"). `REF_SOURCE` composes into a
+ * reader's own pattern (no capture groups); `refsIn` lists the refs, `leadingRef` reads one at the start.
+ */
+export const REF_SOURCE = "(?:(?<![&#!])#|(?<![&#!\\w./-])!)\\d+(?!\\d)";
+export const refsIn = (text: string | null | undefined): { ref: string; number: string }[] =>
+  [...(text ?? "").matchAll(new RegExp(REF_SOURCE, "g"))].map(m => ({ ref: m[0], number: m[0].slice(1) }));
+export const leadingRef = (text: string | null | undefined): { ref: string; number: string } | null => {
+  const m = new RegExp(`^${REF_SOURCE}`).exec(text ?? "");
+  return m ? { ref: m[0], number: m[0].slice(1) } : null;
+};
+/** Whether `text` names `ref` ("#12", "!12") as a ref, not as part of a longer number. */
+export const hasRef = (text: string, ref: string) => refsIn(text).some(r => r.ref === ref);
+/** Whether `text` names this change: "#N", or "!N" too on GitLab (where "#N" can also be an issue). */
+export const refIn = (text: string, repo: string, number: number | string) => refsIn(text).some(r => r.number === String(number) && (r.ref[0] === "#" || forgeOf(repo) === "gitlab"));
+/** A key-shaped ref's repo dropped: "acme/app#4" or "gitlab.acme.dev/g/app!49" reads "#4" / "!49" (one-repo workspaces). */
+export const dropRepoFromRefs = (text: string, repo: string) => text.replace(new RegExp(`${repo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([#!])(?=\\d)`, "g"), "$1");
+/** A PR key's "repo#N" at the start of a dedupe key ("owner/repo#7:<head>:checks"): keys keep "#" (prKeyOf). */
+export const KEY_PREFIX_SOURCE = "[^:\\s]+#\\d+";
 
 /** A GitLab repository's host and project path (`group/sub/app`). */
 export function gitlabParts(repo: string): { host: string; path: string } {
@@ -181,7 +219,7 @@ export const PR_KEY_IN_TEXT = new RegExp(`${KEY_TEXT}#\\d+`, "gi");
 /** A GitHub issue or PR key inside text, `owner/name#123`. */
 export const GITHUB_REF_IN_TEXT = new RegExp(`${SEG}/${SEG}#\\d+`, "g");
 /** The text with a trailing " on|for <key>" dropped and every other PR key shortened to `#N`. */
-export const shortenKeys = (text: string) => text.replace(new RegExp(` (on|for) ${KEY_TEXT}#\\d+`, "i"), "").replace(new RegExp(`${KEY_TEXT}#(\\d+)`, "gi"), "#$1");
+export const shortenKeys = (text: string) => text.replace(new RegExp(` (on|for) ${KEY_TEXT}[#!]\\d+`, "i"), "").replace(new RegExp(`${KEY_TEXT}([#!])(\\d+)`, "gi"), "$1$2");
 /** "owner/repo" followed by optional words, as a tracker search reads it (GitHub only). */
 export const githubRepoQuery = (q: string): { repo: string; rest: string | null } | null => {
   const m = new RegExp(`^(${SEG}/${SEG})(?:\\s+(.*))?$`).exec(q);
@@ -196,8 +234,8 @@ export const SUBMITTED_PR_URL = /https:\/\/(?:github\.com\/([\w.-]+)\/([\w.-]+)\
 export const PR_URLS_IN_TEXT = /https:\/\/(?:github\.com|app\.graphite\.(?:com|dev)\/github\/pr)\/([\w.-]+)\/([\w.-]+)\/(?:pull\/)?(\d+)(?=[/?#\s)\]"'.,;:<>}]|$)/g;
 
 /** What a change is called, in each form a sentence needs. */
-export type ChangeNoun = { one: string; many: string; One: string; Many: string };
-const GITHUB_NOUN: ChangeNoun = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests" };
-const GITLAB_NOUN: ChangeNoun = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests" };
+export type ChangeNoun = { one: string; many: string; One: string; Many: string; short: string; shorts: string };
+const GITHUB_NOUN: ChangeNoun = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests", short: "PR", shorts: "PRs" };
+const GITLAB_NOUN: ChangeNoun = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests", short: "MR", shorts: "MRs" };
 /** "merge request" only when there are repositories and every one is on GitLab; "pull request" otherwise (none or mixed). */
 export const changeNoun = (repos: readonly string[]): ChangeNoun => repos.length && repos.every(r => forgeOf(r) === "gitlab") ? GITLAB_NOUN : GITHUB_NOUN;

@@ -1,11 +1,13 @@
+import { realPrError } from "./pr-error";
 import type { ListObligation as Obligation, ListPr as Pr, ListWorkspace as Workspace, ListBatch as Batch } from "./list";
+import { REF_SOURCE } from "./forge";
 
 export const recoveryBatch = (batch: Pick<Batch, "tasks">): boolean => batch.tasks.length > 0 && batch.tasks.every(t => t.kind === "inventory");
 
 export function lifecycleOnly(o: Pick<Obligation, "title" | "afterPrs" | "category">): boolean {
   if (o.category) return o.category === "pr_lifecycle";
   if (!o.afterPrs.length || /\b(verify|confirm|check|test|run|decide|decision|monitor|resolve|reconcile)\b/i.test(o.title)) return false;
-  return /^(merge|approve|publish|land|deploy)\b/i.test(o.title) || /^#\d+.*\bneeds?\b.*\b(approval|merge)\b/i.test(o.title);
+  return /^(merge|approve|publish|land|deploy)\b/i.test(o.title) || new RegExp(`^${REF_SOURCE}.*\\bneeds?\\b.*\\b(approval|merge)\\b`, "i").test(o.title);
 }
 export const followUpObligations = <W extends Workspace>(w: W): W["obligations"] => w.obligations.filter(o => !lifecycleOnly(o));
 /**
@@ -27,7 +29,7 @@ export function deployState(pr: Pr, now = Date.now()): DeployState {
   const fresh = age >= 0 && age <= DEPLOY_FRESH_MS;
   if (d && fresh && (d.state === "pending" || d.state === "partial")) return "not-deployed";
   if (s.mergeCommit && pr.deploymentAnchor?.mergeCommit === s.mergeCommit) return "deployed";
-  if (!pr.error && s.complete && d?.state === "deployed" && fresh) return "deployed";
+  if (!realPrError(pr.error) && s.complete && d?.state === "deployed" && fresh) return "deployed";
   return d?.environment ? "unconfirmed" : "none";
 }
 export function deployed(pr: Pr, now = Date.now()): boolean {

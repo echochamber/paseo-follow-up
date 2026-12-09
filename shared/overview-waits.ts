@@ -7,6 +7,7 @@ import { finishedPr, finishedTask } from "./finished";
 import { lowerLead } from "./now";
 import { HELD_REASON, sendingOf } from "./sending";
 import { reviewAsks } from "./send-decision";
+import { refIn } from "./forge";
 
 /**
  * an-overview-row-says-what-it-waits-on (invariant 295): the Overview's "Waiting on" rows, the one source of their words
@@ -24,8 +25,6 @@ export type PrWait = { key: string; number: number; repo: string; title: string;
 export type WaitRow = ({ kind: "pr" } & PrWait) | { kind: "group"; key: string; repo: string; words: string; tone: PrTone; prs: PrWait[] };
 
 const LIVE = new Set(["pending", "sending", "sent", "uncertain"]);
-// "#512" as a whole reference: never "#5120", never inside another word.
-const names = (title: string, n: number) => new RegExp(`(^|[^\\w/])#${n}(?!\\d)`).test(title);
 
 /** What a workspace's queued fix waits on: the hold (or not) and Send now, from what Home's Sending group reads. */
 export type QueuedFix = { batchId: string; line: string; why: string; what: string; hold: string | null; canSendNow: boolean };
@@ -50,7 +49,7 @@ function why(p: Pr, w: Workspace, now: number, hold: string | null): Why {
     const fix = queuedFix(w, now, hold);
     return { code: "queued", words: fix?.batchId === batch.id ? `repair queued, ${fix.why}` : "queued, goes with your Send" };
   }
-  const task = (w.obligations ?? []).find(o => !finishedTask(o) && names(o.title, p.number));
+  const task = (w.obligations ?? []).find(o => !finishedTask(o) && refIn(o.title, p.repo, p.number));
   if (task) return { code: "task", words: `held by a task: ${lowerLead(taskSchedule(task, w, now).label)}` };
   const checks = checksState(s);
   if (whoMerges(p) === "maintainers") return checks === "not-started"

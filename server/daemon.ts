@@ -8,7 +8,7 @@ import { isRecovery, RECOVERY_LABEL, RECOVERY_BATCH_LABEL, RECOVERY_TITLE, MCP_S
 import { isOverseerAgent } from "../shared/overseer";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
-import { repoOfRemote } from "../shared/forge";
+import { repoOfRemote, prKeyOf } from "../shared/forge";
 import { gitlabHosts } from "./gitlab-hosts";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -540,7 +540,7 @@ export class PaseoGateway implements Gateway {
           if (read.incremental && cached) {
             this.incrementalReads++;
             history = { candidates: [...new Set([...cached.history.candidates, ...fresh.history.candidates])].sort(), goal: cached.history.goal ?? fresh.history.goal, complete: true, error: null };
-            submissions = [...new Map([...cached.submissions, ...fresh.submissions].map(x => [`${x.repo}#${x.number}`, x])).values()];
+            submissions = [...new Map([...cached.submissions, ...fresh.submissions].map(x => [prKeyOf(x.repo, x.number), x])).values()];
             artifacts = [...new Map([...cached.artifacts, ...fresh.artifacts].map(x => [x.url, x])).values()];
           } else ({ history, submissions, artifacts } = fresh);
         } catch { history = extractHistory([], false, "History could not be read; inspect the session or register submitted PRs explicitly"); }

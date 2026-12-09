@@ -116,7 +116,28 @@ export type Budget = { remaining: number; resetAt: number; limit?: number; pace?
  * first; they are still counted. Background reads go hot MRs first, then settled ones, longest unread first.
  * 2026-12-08 live: gitlab.com answered one account 429 at about 100 calls a minute.
  */
-export type Pace = { pausedUntil: number; pauseMs: number; calmSince: number; held: boolean };
+export type Pace = { pausedUntil: number; pauseMs: number; calmSince: number; held: boolean; server?: ServerRate };
+/**
+ * The host's own numbers, from the RateLimit-Limit/-Remaining/-Reset headers on Follow-up's last `glab api` call
+ * (`gitlab-reads-follow-the-host-budget`). gitlab.com's limit is per user (100 a minute on the free plan) and shared
+ * with everything else on the account (agents' own glab, a browser tab), so a host that sends them paces background
+ * reads by them instead of PACE_START's guess: they stop while Remaining is under GITLAB_RESERVE, until Reset, leaving
+ * the rest to the developer. A host that sends none (self-managed may not) keeps the pace and its 429 halving.
+ */
+export type ServerRate = { limit: number; remaining: number; resetAt: number };
+export const GITLAB_RESERVE = 20;
+/** What background reads may spend on the host now: the server's Remaining (its Limit after Reset) less the reserve, else the pace's window. */
+export function paceRoom(b: Budget & { pace: Pace }, now: number): number {
+  const s = b.pace.server;
+  if (!s) return b.remaining;
+  return (now < s.resetAt ? s.remaining : s.limit) - GITLAB_RESERVE;
+}
+/** Takes `calls` from the room: the pace's window, and the server's Remaining until the next response says. */
+export function paceTake(b: Budget & { pace: Pace }, calls: number, now: number): void {
+  b.remaining -= calls;
+  const s = b.pace.server;
+  if (s) b.pace.server = now < s.resetAt ? { ...s, remaining: s.remaining - calls } : { ...s, remaining: s.limit - calls, resetAt: now + 60_000 };
+}
 export const PACE_START = 60;
 export const PACE_MIN = 4;
 export const PACE_MAX = 2000;
@@ -146,7 +167,7 @@ export function paceLimited(b: Budget | undefined, now: number, retryAfterMs?: n
   if (cur.pace.pausedUntil > now) return cur; // reads already in flight when the 429 came: one pause, one halving
   const doubled = cur.pace.pauseMs ? Math.min(cur.pace.pauseMs * 2, PACE_PAUSE_MAX_MS) : PACE_PAUSE_MS;
   const pauseMs = Math.min(PACE_PAUSE_MAX_MS, Math.max(doubled, retryAfterMs ?? 0));
-  return { remaining: 0, resetAt: now + pauseMs, limit: Math.max(PACE_MIN, Math.floor(cur.limit / 2)), pace: { pausedUntil: now + pauseMs, pauseMs, calmSince: now, held: false } };
+  return { remaining: 0, resetAt: now + pauseMs, limit: Math.max(PACE_MIN, Math.floor(cur.limit / 2)), pace: { pausedUntil: now + pauseMs, pauseMs, calmSince: now, held: false, server: cur.pace.server } };
 }
 export type Tier = "normal" | "low" | "reserve" | "critical";
 export function budgetTier(b: Budget | null | undefined, now: number): Tier {

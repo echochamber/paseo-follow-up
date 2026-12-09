@@ -9,7 +9,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { controlRpc } from "../shared/contracts";
 import { compactPrStatus, graphitePrUrl, prLink, staleHint } from "../shared/presentation";
 import { viaGraphite } from "../shared/pr-actions";
-import { forgeOf } from "../shared/forge";
+import { changeNoun, forgeOf, refOf } from "../shared/forge";
 import { ago, prTone, stackOrder } from "../shared/attention";
 import { Button, Chip, errorText, text, type Theme } from "./kit";
 import { PrControls } from "./pr-controls";
@@ -35,7 +35,7 @@ export function PrSheet({ workspace: w, prKey, intent, theme, compact, browserRe
   const stack = pr ? stackOrder(w.prs.filter(p => p.stack === pr.stack)) : [];
   const parent = pr?.parent ? w.prs.find(p => p.key === pr.parent) : null;
   const reviewers = s?.reviewers?.complete ? [...new Set([...s.reviewers.requested, ...s.reviewers.teams.map(team => `team/${team}`), ...s.reviewers.reviewed])] : [];
-  return <Modal title={pr ? `Pull request #${pr.number}` : "Pull request"} icon={<Icon name={tone === "merged" ? "GitMerge" : "GitPullRequest"} size={18} color={toneColor(c, tone)} />} open={!!pr} onOpenChange={next => { if (!next) onClose(); }}>
+  return <Modal title={pr ? `${changeNoun([pr.repo]).One} ${refOf(pr.repo, pr.number)}` : "Pull request"} icon={<Icon name={tone === "merged" ? "GitMerge" : "GitPullRequest"} size={18} color={toneColor(c, tone)} />} open={!!pr} onOpenChange={next => { if (!next) onClose(); }}>
     {/* The links stay under the body in a short window (invariant 43, DialogFrame). */}
     <DialogFrame compact={compact} contentContainerStyle={{ padding: compact ? 16 : 20, gap: compact ? 16 : 14 }} footer={pr && <>
         {/* Phones: the links split the row evenly. GitHub-mode repositories have no Graphite link; GitHub is the link. */}
@@ -57,7 +57,7 @@ export function PrSheet({ workspace: w, prKey, intent, theme, compact, browserRe
         <View style={{ gap: 8 }}>
           {/* A known status stays; a failed read after it only makes the Checked line say how old it is. */}
           {pr.error && !s?.complete && <Fact theme={theme} icon="TriangleAlert" color={c.statusWarning}>{pr.error}</Fact>}
-          {parent && <Fact theme={theme} icon="CornerLeftDown">Stacked on #{parent.number} · {parent.snapshot?.title ?? parent.stack}</Fact>}
+          {parent && <Fact theme={theme} icon="CornerLeftDown">Stacked on {refOf(parent.repo, parent.number)} · {parent.snapshot?.title ?? parent.stack}</Fact>}
           {s?.conflict && <Fact theme={theme} icon="TriangleAlert" color={c.statusDanger}>Conflicts with its base branch</Fact>}
           {!!s?.failedChecks.length && <Fact theme={theme} icon="CircleX" color={c.statusDanger}>Required checks failed: {s.failedChecks.join(", ")}</Fact>}
           {!!s?.otherFailedChecks?.length && <Fact theme={theme} icon="CircleX" color={c.statusWarning}>Optional checks failed (not required to merge): {s.otherFailedChecks.join(", ")}</Fact>}
@@ -102,7 +102,7 @@ export function PrDetail({ workspace: w, prKey, intent, theme, compact, browserR
         <View style={{ gap: 8 }}>
           {/* A known status stays; a failed read after it only makes the Checked line say how old it is. */}
           {pr.error && !s?.complete && <Fact theme={theme} icon="TriangleAlert" color={c.statusWarning}>{pr.error}</Fact>}
-          {parent && <Fact theme={theme} icon="CornerLeftDown">Stacked on #{parent.number} · {parent.snapshot?.title ?? parent.stack}</Fact>}
+          {parent && <Fact theme={theme} icon="CornerLeftDown">Stacked on {refOf(parent.repo, parent.number)} · {parent.snapshot?.title ?? parent.stack}</Fact>}
           {s?.conflict && <Fact theme={theme} icon="TriangleAlert" color={c.statusDanger}>Conflicts with its base branch</Fact>}
           {!!s?.failedChecks.length && <Fact theme={theme} icon="CircleX" color={c.statusDanger}>Required checks failed: {s.failedChecks.join(", ")}</Fact>}
           {/* Each failing optional check with Add to repairs (invariant 222): a required one is repaired already. */}
@@ -140,6 +140,6 @@ export function AddToRepairs({ workspace: w, pr, check, theme, compact }: { work
   const run = useMutation({ mutationFn: () => control({ workspaceId: w.id, repairCheck: { prKey: pr.key, check } }),
     onSuccess: () => { toast.show(`${check} is in the next message to the main agent`, { variant: "success" }); void cache.invalidateQueries({ queryKey: ["follow-up"] }); }, onError: e => toast.error(errorText(e)) });
   if (added || run.isSuccess) return <Text style={[text(theme.colors, compact).small, { flexShrink: 0 }]}>In repairs</Text>;
-  return <Button theme={theme} compact={compact} kind="ghost" icon="Wrench" title="Add to repairs" accessibilityLabel={`Add ${check} to the repairs for #${pr.number}`} loading={run.isPending} onPress={() => run.mutate()} />;
+  return <Button theme={theme} compact={compact} kind="ghost" icon="Wrench" title="Add to repairs" accessibilityLabel={`Add ${check} to the repairs for ${refOf(pr.repo, pr.number)}`} loading={run.isPending} onPress={() => run.mutate()} />;
 }
 

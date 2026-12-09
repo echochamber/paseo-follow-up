@@ -2,7 +2,7 @@ import { z } from "zod";
 import { imageRefSchema, imageUploadsSchema, MAX_IMAGES } from "./images";
 import { classifyLink, linearKey, teamOf } from "./linked";
 import type { LinearIssue, LinearList } from "./linear-issues";
-import { forgeOf, githubRepoOf, parsePrKey } from "./forge";
+import { forgeOf, githubRepoOf, parsePrKey, refOf, prRef, bareRef } from "./forge";
 
 /**
  * New (internally "dispatch"): start a workspace from a Linear issue, a link or a sentence (docs/dispatch.md).
@@ -314,7 +314,7 @@ export function linearSource(issue: LinearIssue): DispatchSource {
 
 /** `<KEY> <title>` (a typed source has no key), at most TITLE_MAX characters cut at a word: Home and the sidebar read the same. */
 export function titleFor(source: Pick<DispatchSource, "kind" | "key" | "title" | "number">): string {
-  const prefix = source.kind === "linear" ? source.key : source.kind === "pr" || source.kind === "issue" ? (source.number ? `#${source.number}` : null) : null;
+  const prefix = source.kind === "linear" ? source.key : source.kind === "pr" || source.kind === "issue" ? (source.number ? source.kind === "pr" && source.key ? prRef(source.key) : bareRef(source.number) : null) : null;
   const title = source.title.trim() && source.title !== source.key ? source.title.trim() : "";
   const whole = [prefix, title].filter(Boolean).join(" ") || source.key || "New work";
   return whole.length <= TITLE_MAX ? whole : firstSentence(whole, TITLE_MAX);

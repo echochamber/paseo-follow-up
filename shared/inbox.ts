@@ -1,8 +1,9 @@
+import { realPrError } from "./pr-error";
 import { z } from "zod";
 import { briefAsks, briefSchema, cardHoldsRow, BRIEF_KINDS, BRIEF_SOURCES, BRIEF_STATES, reviewersBriefPr, reviewersBriefWithdrawn } from "./brief";
 export { reviewersBriefPr, reviewersBriefWithdrawn };
 import { agentMergesKey, developerMerges } from "./pr-workflow";
-import { numberOfKey, parsePrKey } from "./forge";
+import { numberOfKey, parsePrKey, refOf, prRef, KEY_PREFIX_SOURCE } from "./forge";
 
 /**
  * The "Needs you" inbox: one flag per root agent that only the developer clears, by signing it off or
@@ -190,7 +191,7 @@ function add(e: Entry, reason: Reason, detail: string, dedupeKey: string, at: st
 }
 /** A PR flag's dedupe key ("owner/repo#7:<head>:checks", "…#7:MERGED"), split into its PR, flag kind and state. */
 export function prNotice(key: string): { pr: string; kind: string; value: string } | null {
-  const m = /^([^:\s]+#\d+):(.+)$/.exec(key);
+  const m = new RegExp(`^(${KEY_PREFIX_SOURCE}):(.+)$`).exec(key);
   if (!m) return null;
   const [, pr, rest] = m;
   if (rest === "MERGED" || rest === "CLOSED") return { pr, kind: "end", value: rest };
@@ -571,7 +572,7 @@ export function resolveUntil(until: string, now: Date, timeZone?: string | null)
 export function wakeShort(until: string | null | undefined, now: number): string {
   if (!until) return "";
   if (until === "next-event") return "next event";
-  if (until.startsWith("pr:")) return `#${numberOfKey(until)} merges`;
+  if (until.startsWith("pr:")) return `${prRef(until)} merges`;
   const at = Date.parse(until);
   if (!Number.isFinite(at)) return "";
   const m = Math.ceil((at - now) / 60_000);
@@ -590,7 +591,7 @@ export function backLabel(until: string, now: number): string {
 
 export function wakeLabel(snooze: Snooze, now: number): string {
   if (snooze.until === "next-event") return "next event";
-  if (snooze.until.startsWith("pr:")) return `when #${numberOfKey(snooze.until)} merges`;
+  if (snooze.until.startsWith("pr:")) return `when ${prRef(snooze.until)} merges`;
   const at = new Date(snooze.until);
   if (!Number.isFinite(at.getTime())) return "";
   const sameDay = new Date(now).toDateString() === at.toDateString();
@@ -741,7 +742,7 @@ export function prEndEvent(pr: { key: string; repo: string; number: number; agen
   const s = pr.snapshot;
   if (!s?.complete || (s.state !== "MERGED" && s.state !== "CLOSED")) return null;
   const merged = s.state === "MERGED";
-  return { type: "pr_closed", dedupeKey: `${pr.key}:${s.state}`, detail: `#${pr.number} ${merged ? "merged" : "closed"}`, prKey: pr.key, merged, ...(s.title ? { title: s.title } : {}), ...(merged && !developerMerges(pr) ? { quiet: true } : {}) };
+  return { type: "pr_closed", dedupeKey: `${pr.key}:${s.state}`, detail: `${refOf(pr.repo, pr.number)} ${merged ? "merged" : "closed"}`, prKey: pr.key, merged, ...(s.title ? { title: s.title } : {}), ...(merged && !developerMerges(pr) ? { quiet: true } : {}) };
 }
 
 /**
@@ -754,7 +755,7 @@ export function endedPrs(workspaces: readonly { enable_tracking: boolean; archiv
   for (const w of workspaces) {
     if (!w.enable_tracking || w.archived) continue;
     for (const pr of w.prs) {
-      if (pr.error || !prEndEvent(pr)) { unknownOrOpen.add(pr.key); continue; }
+      if (realPrError(pr.error) || !prEndEvent(pr)) { unknownOrOpen.add(pr.key); continue; }
       ended.set(pr.key, Math.max(ended.get(pr.key) ?? -Infinity, Date.parse(pr.snapshot?.closedAt ?? "") || -Infinity));
     }
   }

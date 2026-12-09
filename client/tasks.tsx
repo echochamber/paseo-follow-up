@@ -18,7 +18,7 @@ import { RichText } from "./rich-text";
 import { runAction } from "./toasts";
 import { DeliveryGlyph } from "./messages";
 import { Field } from "./field";
-import { numberOfKey } from "../shared/forge";
+import { numberOfKey, prRef } from "../shared/forge";
 
 // The agent's tasks, as the developer sees them (invariant tasks-are-the-agent-s, shared/task-view.ts): one collapsed
 // line by default, a row per open task saying what moves it, stale and due first, finished tasks in Activity.
@@ -86,7 +86,7 @@ function TriggerEditor({ obligation: o, workspace, theme, compact }: { obligatio
         {workspace.prs.map(p => <Pressable key={p.key} accessibilityRole="checkbox" accessibilityLabel={`Use PR ${p.number} for task trigger`} aria-checked={prs.includes(p.key)} accessibilityState={{ checked: prs.includes(p.key), disabled: busy }} disabled={busy} onPress={() => setPrs(prs.includes(p.key) ? prs.filter(k => k !== p.key) : [...prs, p.key])}
           style={{ minHeight: compact ? 44 : 32, flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Icon name={prs.includes(p.key) ? "SquareCheck" : "Square"} size={15} color={prs.includes(p.key) ? c.accent : c.foregroundMuted} />
-          <Text numberOfLines={2} style={[t.body, { flex: 1, fontSize: 12, lineHeight: 17 }]}><Text style={{ fontVariant: ["tabular-nums"], color: c.foregroundMuted }}>#{p.number} </Text>{p.snapshot?.title ?? p.stack}</Text>
+          <Text numberOfLines={2} style={[t.body, { flex: 1, fontSize: 12, lineHeight: 17 }]}><Text style={{ fontVariant: ["tabular-nums"], color: c.foregroundMuted }}>{prRef(p.key)} </Text>{p.snapshot?.title ?? p.stack}</Text>
         </Pressable>)}
       </View>
     </>}
@@ -164,7 +164,7 @@ function TaskRow({ row, w, theme, compact, open, onPress, openAgent, onSchedule 
   const reading = useDetailPending() && !evidence;
   // A row opens in place (no sheet for a two-line fact): the agent's whole note, its agent, and the developer's override.
   const detail = open && !inNeeds;
-  const prs = o.afterPrs.map(p => `#${numberOfKey(p)}`).join(", ");
+  const prs = o.afterPrs.map(p => `${prRef(p)}`).join(", ");
   return <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: detail ? c.surface1 : "transparent" }}>
     <Pressable accessibilityRole="button" aria-expanded={inNeeds ? undefined : open} accessibilityState={inNeeds ? undefined : { expanded: open }}
       accessibilityLabel={`Task: ${o.title}. ${row.meta}. ${inNeeds ? "Open it in Needs you" : open ? "Hide details" : "Show details"}`} onPress={onPress}

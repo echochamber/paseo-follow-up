@@ -98,7 +98,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | What agents show in the workspace view (cards: `show_card`, blocks, media, freshness, the spec card) | `shared/cards.ts`, `server/cards.ts`, `shared/card-view.ts`, `shared/card-md.ts`, `client/shown-cards.tsx`, `client/card-blocks.tsx`, `client/card-data.ts`, `client/card-viewer.tsx` | [cards](docs/cards.md) |
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
-| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
+| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335); acting on them through glab (invariant 336) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
@@ -3901,14 +3901,37 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `server/http-status.ts`, which `glabStatus` and the report's error codes (`server/report-issue-adapter.ts`, which must
    not import `server/gitlab.ts`) both read through (`report-error-status-only-from-the-tool`). A 429 pauses that host like GitHub's out-of-budget
    (`gitlab-rate-limit-pauses-the-host`): last snapshot kept with "GitLab is rate-limiting requests; status as of
-   HH:MM UTC" (a Refresh answers at once with it), no read there until the pause ends (one
-   minute, doubling to 15, at least GitLab's Retry-After when glab prints one). A Refresh costs three calls an MR and
+   HH:MM UTC" (a Refresh answers at once with it; the line stays in the store, so Home shows it), no read there until
+   the pause ends (one
+   minute, doubling to 15, at least GitLab's Retry-After when glab prints one). The line is never an unread status
+   (`pause-gates-read-the-real-error`): every PR gate (Merge-ready and Needs you, Add reviewers and `noReviewers`, the
+   action gates, repairs, sends, triggers, the agent tools' PR rows and the status invariants that mirror them) reads
+   `realPrError` (shared/pr-error.ts, no imports) instead of the raw `error`, so during a pause the known status stands
+   as on GitHub's out-of-budget; with no pause it is the raw error, so GitHub's output can't move. Display and copies
+   keep the raw error. Guarded by `tests/gitlab-writes.test.ts`'s sweep: every `.error` read in shared/ and server/
+   outside display, copies and non-PR errors, each exemption with its reason. A Refresh costs three calls an MR and
    one within 30 s of an MR's last read reuses it (`gitlab-refresh-reuses-a-recent-read`). Each GitLab host has its own pace in GitHub's budgets map (one
    governor, keyed per forge host: `paceKey`, shared/poll.ts `Pace`; `gitlab-reads-are-paced-per-host`): 60 calls a
    minute to start, spent a tick at a time; a 429 halves it, quiet minutes that held reads back grow it by a quarter.
    Refresh, foreground reads and writes never wait on it and go first; then hot MRs, then settled ones, longest unread
-   first; one held back keeps its last snapshot and shows its age. No setting. Writes answer "isn't on GitLab yet" until they land.
+   first; one held back keeps its last snapshot and shows its age. No setting. A host that sends RateLimit headers
+   (gitlab.com: per user, shared with agents' own glab and the browser; read through `glab api -i`) paces background
+   reads by them instead: none while Remaining is under `GITLAB_RESERVE` (20), until Reset
+   (`gitlab-reads-follow-the-host-budget`); one that sends none keeps the pace and its 429 halving. Writes load it the
+   same way (invariant 336).
    Guarded by `tests/gitlab.test.ts` (a fake glab, `FOLLOW_UP_GLAB_BIN`, over `tests/fixtures/glab/`).
+336. **GitLab writes go through glab** (`gitlab-writes-go-through-glab`). The developer's Merge, When ready, a stacked
+   merge request's retarget and Add reviewers act on a GitLab MR through `glab api --method PUT …/merge` (Merge and When
+   ready, pinned to the reviewed head with `sha`; never `glab mr merge`, whose `--auto-merge` merged at once on
+   gitlab.com) and `glab mr update` with `--repo <project URL>` (and `glab api` to turn auto-merge off), argument arrays, in the reader's environment (no update check, `GITLAB_HOST` for a host with a port). They run only on a
+   click or an agent's confirmed tool, like GitHub's (invariant 6). Every write goes through `Github`'s write funnel,
+   which loads the GitLab module on demand (`gitlabWriter`), so nothing else imports it and GitHub's off state never
+   gates a GitLab action. A GitLab MR ships the way GitHub mode does (`forgeMerges`): GitLab's own merge status decides
+   readiness (`mergeBlockers`), Needs you offers Merge on an approved, mergeable MR, and every sentence names GitLab
+   (`forgeName`). Under the host's RateLimit reserve an action's readiness reads reuse an MR read 30 s old or newer,
+   leaving the reserve for the write (`gitlab-actions-spare-the-reserve`). Agents in a GitLab workspace are told mode `gitlab` (glab, never gh; `AgentMode`), `register_pr`
+   takes the MR's URL, and `glab mr create`'s output is ownership evidence. What stays GitHub-only says "not on GitLab
+   yet" where its control would be. Guarded by `tests/gitlab-writes.test.ts` ([docs/prs.md](docs/prs.md#acting-on-gitlab-merge-requests)).
 337. **A word's age is its event's time** (`a-word-s-age-is-its-event-s`). Wherever a flag's word and an age are shown
    together (the status pill's "Finished 5m", an update row's word and its time in Home, the sidebar and the new view's
    index), the age is the time of the reason that word names (`flagAt`, `shared/headline.ts`: the headline's reason's own
@@ -3981,6 +4004,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `before` (null), so a dry run never shows an agent something its own action couldn't read. 2026-12-09, from the
    Pull requests page's `pr_reply`: its dry run read the thread as the developer and showed no refusal where the
    confirm refused the agent. Guarded by `tests/dry-run-reads-as-agent.test.ts`.
+346. **A change reads with its forge's sigil** (`forge-refs`). Wherever a person reads a PR's reference (rows, chips,
+   cards, the new view, the PR sheet, Merge buttons and toasts, notifications, Overseer and brief text, a task's line)
+   it is built by shared/forge.ts: `refOf(repo, n)` / `prRef(key)` give `!49` for a GitLab merge request (on GitLab
+   `#49` is an issue) and `#49` for a GitHub PR, `fullRefOf` the same with its repository (`group/app!49`). Keys keep
+   `#` (`prKeyOf`). The short noun follows the same rule: `changeNoun(repos).short` is "MR" only when every change
+   counted is on GitLab ("Merge 2 MRs", "0 of 2 MRs merged"), else "PR". A bare `!49` in text links a tracked GitLab
+   MR and a bare `#49` a tracked GitHub PR (shared/links.ts). Agent-facing tool text may keep "PR" but carries the
+   right reference. Guarded by `tests/forge.test.ts`'s sweep: no display string builds `#${…}` outside
+   shared/forge.ts. The other direction too (`forge-refs-readers`): what reads a ref back out of text (a task row's
+   key shortened, a one-repo workspace's refs, a trigger the title already names, the line beside a chip, a repair
+   brief's PRs, a chip's link, the reviewers ask) reads through shared/forge.ts's `refsIn` / `leadingRef` /
+   `hasRef` / `REF_SOURCE` / `dropRepoFromRefs`, so `!49` reads as `#49` does; a second sweep fails on a `#\d` or
+   `${repo}#` parse outside forge.ts.
 348. **No chat in the side panel** (`no-chat-in-the-side-panel`). The workspace view in the side panel sits beside the
    agent's own chat, so its board draws no chat at all: no Chat tile (empty or not), no send box, no last messages
    (`Board`: the main agent's tile only off the panel). An agent's own page, opened from the index, is a drill-down

@@ -75,7 +75,9 @@ status, state, target), on Refresh (a fresh read), or when the last full read is
 approval or a resolve shows at the next tick. A Refresh costs three calls an MR (the MR, approvals, discussions; a
 finished pipeline's jobs and the project's default branch stand), and a Refresh within `REFRESH_REUSE_MS` (30 s) of an
 MR's last read reuses that read (`gitlab-refresh-reuses-a-recent-read`), so pressing it again and again can't spend the
-host's pace or get a write rate-limited. An action's own reads always read.
+host's pace or get a write rate-limited. An action's own reads read, except during a rate-limit pause, when they keep
+the last status with the pause's line like every read; that line is never an unread status, so it never blocks Merge
+or When ready (`realPrError`, `gitlab-pause-keeps-the-limited-line`).
 A failed read keeps what is known; a 404 says the merge request is
 unavailable; no glab says so. A rate limit (HTTP 429, `gitlab-rate-limit-pauses-the-host`) pauses reads on that host,
 like GitHub's out-of-budget: each MR keeps its last snapshot with a plain line, "GitLab is rate-limiting requests; status as of HH:MM UTC" (a
@@ -93,10 +95,71 @@ spent past a window come off the next. A 429 halves it (down to `PACE_MIN`) and 
 developer's Refresh, foreground reads (agent tools, actions) and writes never wait on it and go first; they still
 count. Background reads go to hot MRs (never read, moving, busy or watched) before settled ones, longest unread first,
 while the window has the MR's likely cost left; an MR held back keeps its last snapshot, so its age shows as GitHub's
-does, and one never read says its first read is coming. There is no setting. `wait_for_checks` follows GitLab merge requests from these reads. Merge, merge when
-ready, retargeting and reviewers aren't on GitLab yet: the PR sheet links the merge request on GitLab (never Graphite,
-`viaGraphite`) and those actions answer "isn't on GitLab yet". Tests use `tests/fixtures/fake-glab.mjs` with
+does, and one never read says its first read is coming. There is no setting.
+
+A host that sends GitLab's RateLimit headers paces background reads by its own numbers instead of that guess
+(`gitlab-reads-follow-the-host-budget`, `ServerRate`, `paceRoom` in `shared/poll.ts`). gitlab.com's limit is per user
+(`burst_traffic_per_user_free_plan`, 100 a minute) and shared with everything else on the account: agents' own glab
+calls, a browser tab. Every Follow-up `glab api` read runs with `-i`, and `glabInclude` strips the status line and
+headers before the JSON, keeping RateLimit-Limit, -Remaining and -Reset (Unix seconds) on the host's pace. Background
+reads go while Remaining, less the calls they reserve, stays at or above `GITLAB_RESERVE` (20), and stop below it until
+Reset, so the developer's own actions keep that much; after Reset they assume the full Limit until the next answer
+says otherwise. Refresh, foreground reads and writes never wait on it. A host that sends none (self-managed may not)
+keeps the fixed pace and its 429 halving, and a 429 still pauses any host. Under the reserve, an action (Merge, When
+ready on or off, retarget, reviewers: prepare and confirm, and When ready's own pipeline check) reuses an MR read 30 s
+old or newer (`REFRESH_REUSE_MS`) instead of reading it again, so the reserve goes to the write
+(`gitlab-actions-spare-the-reserve`, `ObserveOptions.action`); the merge is pinned to the reviewed head either way.
+
+`wait_for_checks` follows GitLab merge requests from these reads. The PR sheet links the
+merge request on GitLab (never Graphite, `viaGraphite`). Tests use `tests/fixtures/fake-glab.mjs` with
 `tests/fixtures/glab/` (`tests/gitlab.test.ts`).
+
+### Acting on GitLab merge requests
+
+Every surface writes a GitLab merge request as `!49` (on GitLab `#49` is an issue) and a GitHub PR as `#49`: the
+reference comes from shared/forge.ts (`refOf`, `prRef`, `fullRefOf`; invariant 346, `forge-refs`), never a
+hand-built `#${…}`. Counts say "MR" when every change counted is on GitLab ("Merge 2 MRs", "0 of 2 MRs merged",
+`changeNoun(...).short`), else "PR"; a bare `!49` in text links a tracked merge request.
+
+Invariant 336 (`gitlab-writes-go-through-glab`). A GitLab merge request ships the way GitHub mode does: the forge
+merges it, with no Graphite between (`forgeMerges` in `shared/pr-actions.ts`, true for `prWorkflow` github and
+gitlab; `forgeName` says which in every sentence). So merge readiness is GitLab's own verdict through the same
+`mergeBlockers` (a blocked `detailed_merge_status` with nothing else named reads "A GitLab merge check"), and Needs
+you offers Merge on an approved, mergeable MR. Every write goes through `Github`'s write funnel, which hands a GitLab
+key to the GitLab module (`gitlabWriter`, the same on-demand `import()` as the reader), so `server/pr-actions.ts`
+never imports GitLab code and GitHub's off state never gates a GitLab action (`needGithub`, `githubFirst` take the
+repository):
+
+| Action | glab (an argument array, `--repo <project URL> --yes`) |
+| --- | --- |
+| Merge | `glab api --method PUT …/merge_requests/<iid>/merge -f sha=<head>` (`-F squash=true` when chosen), bottom to top like GitHub mode |
+| When ready on | the same call with `-F auto_merge=true -F merge_when_pipeline_succeeds=true` (the older key for self-managed GitLab before `auto_merge`): merge when the pipeline succeeds. Never `glab mr merge --auto-merge`: glab 1.132.0 asks for auto-merge only while the deprecated `pipeline` field runs, which gitlab.com leaves null, so it merged at once. GitLab itself merges at once when no pipeline runs, so When ready is refused up front without a pipeline running on the MR's head; one on an older commit counts as none (`GITLAB_NO_PIPELINE`, `gitlabPipelineOnHead`, `gitlab-when-ready-needs-the-head-pipeline`; `Gitlab.autoMerge` reads the MR fresh before the call). Should GitLab merge it at once anyway, that counts as a merge ("Merged !N.") and a stack's next MR still gets When ready (`gitlab-merged-at-once-is-a-merge`) |
+| When ready off | `glab api --method POST projects/<id>/merge_requests/<iid>/cancel_merge_when_pipeline_succeeds` |
+| Retarget a stacked MR | `glab mr update <iid> --target-branch <trunk>` after its parent merges, when GitLab didn't |
+| Add reviewers | `glab mr update <iid> --reviewer +<username>` (usernames only; GitLab has no team reviewers) |
+
+The merge method is the repository's saved one: squash sends `squash=true`; merge, rebase or none saved sends nothing,
+so the project's own merge method and squash setting apply. Auto-merge needs no repository switch (`autoMergeAllowed`). A refusal is
+certain only with evidence (`gitlab-write-certain-only-with-evidence`): a 4xx from GitLab quotes it ("GitLab refused
+it: …"), and when GitLab wasn't reached (glab missing, "no such host", "connection refused") it says so: "Couldn't
+reach <host> (connection refused), so nothing was merged." Everything else is uncertain and the follow-up read
+decides: every 5xx (500, 502, 503, 504), glab killed on the timeout, "context deadline exceeded", and a Go error after
+the request went out (EOF, a GOAWAY, a broken pipe). A 429 (`glab: … (HTTP 429)`) on any write is certain too, since
+GitLab refused before doing anything: "GitLab is rate-limiting requests right now; nothing was merged. Try again in a
+minute." It also starts the host's read pause (`gitlab-rate-limit-pauses-the-host`), and a stack's child merge isn't
+retried into the pause. The
+reader fills `reviewers` (asked, approved, the author), so Add reviewers is confirmed from the MR and a team-review
+repository's MR with nobody asked shows Add reviewers. Reviewer suggestions stay GitHub-only: the picker takes typed
+GitLab usernames and says "Suggestions aren't on GitLab yet."
+
+Agents in a GitLab workspace get PR-workflow mode `gitlab` (`AgentMode`, `PrWorkflowStore.agentMode`; agent-facing
+only, never a Settings choice): `glab mr create --fill --yes`, `glab mr update --ready` / `--target-branch`, the merge
+request's unresolved discussions through `glab api`, and a checks line and polling nudge in glab's words
+(`checksLineFor`, `pollsGitlab`). `register_pr` takes the merge request's `url` in place of `repo` and `number`, and
+submissions count `glab mr create`'s URL line as ownership evidence (`server/submissions.ts`). Still GitHub-only, each
+said where its control would be: Graphite, merge queues and deploy checks (Settings → Shipping PRs' row: "aren't on
+GitLab yet"), PR statistics ("PR statistics aren't on GitLab yet."), reviewer suggestions, and approving from
+Follow-up (no forge has that action). Guarded by `tests/gitlab-writes.test.ts`.
 
 ## Without GitHub (optional integration)
 

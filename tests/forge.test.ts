@@ -3,9 +3,17 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import {
-  changeNoun, forgeOf, githubRepoOf, gitlabProjectId, isGithubRepo, isRepo, numberOfKey, parsePrKey, parsePrRef, prKeyOf, prKeyUrl, prOfUrl, prRef, prUrl, repoOfKey, repoOfRemote, repoSchema, repoUrl, shortenKeys,
+  changeNoun, forgeOf, fullRefOf, refIn, refOf, refsOf, githubRepoOf, gitlabProjectId, isGithubRepo, isRepo, numberOfKey, parsePrKey, parsePrRef, prKeyOf, prKeyUrl, prOfUrl, prRef, prUrl, refsIn, repoOfKey, repoOfRemote, repoSchema, repoUrl, shortenKeys,
 } from "../shared/forge";
 import { GitlabHosts, NO_RECHECK_MS, authStatus } from "../server/gitlab-hosts";
+import { linkify } from "../shared/links";
+import { prLinksByNumber } from "../shared/presentation";
+import { mergeScope } from "../shared/merge-click";
+import { prCountText, shortRefs, titleSaysTrigger } from "../shared/attention";
+import { repeatsRow, sayNew } from "../shared/headline";
+import { repairBriefPrs } from "../shared/brief";
+import { lifecycleOnly } from "../shared/follow-up";
+import { pr as fixturePr } from "./fixtures";
 import { classifyUrl } from "../shared/about";
 import { classifyLink } from "../shared/linked";
 
@@ -37,7 +45,7 @@ test("a GitLab project is host/path at any depth, keyed the same way", () => {
   assert.equal(forgeOf("gitlab.acme.dev/app"), "github", "a GitLab project always has a namespace, so two segments stay GitHub's");
   assert.deepEqual(parsePrKey(`${GL}#18`), { repo: GL, number: 18 });
   assert.equal(repoOfKey(`${GL}#18`), GL);
-  assert.equal(prRef(`${GL}#18`), "#18");
+  assert.equal(prRef(`${GL}#18`), "!18");
   assert.equal(prUrl(GL, 18), "https://gitlab.acme.dev/platform/tools/app/-/merge_requests/18");
   assert.equal(prKeyUrl(`${GL}#18`), "https://gitlab.acme.dev/platform/tools/app/-/merge_requests/18");
   assert.equal(gitlabProjectId(GL), "platform%2Ftools%2Fapp", "encoded once");
@@ -112,8 +120,8 @@ test("gitlab-host-check-is-lazy: nothing asked before start-up, never for github
 });
 
 test("changeNoun: merge request only when every repository is on GitLab", () => {
-  const pr = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests" };
-  const mr = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests" };
+  const pr = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests", short: "PR", shorts: "PRs" };
+  const mr = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests", short: "MR", shorts: "MRs" };
   assert.deepEqual(changeNoun(["example/app", "example/web"]), pr, "all GitHub");
   assert.deepEqual(changeNoun([GL, "gitlab.com/acme/site"]), mr, "all GitLab");
   assert.deepEqual(changeNoun([GL, "example/app"]), pr, "mixed");
@@ -171,6 +179,77 @@ test("one-forge-module: no owner/name regex, key split or PR URL outside shared/
   }
   assert.deepEqual(found, [], "parse or build through shared/forge.ts");
   assert.deepEqual([...exemptHit].sort(), Object.keys(EXEMPT).sort(), "every exemption still needs its own parse");
+});
+
+// forge-refs (invariant 346): a change's reference uses its forge's sigil wherever a person reads it.
+test("forge-refs: '!49' on GitLab, '#49' on GitHub; keys keep '#'", () => {
+  assert.equal(refOf(GL, 49), "!49");
+  assert.equal(refOf("example/app", 49), "#49");
+  assert.equal(prRef(`${GL}#49`), "!49");
+  assert.equal(prRef("example/app#49"), "#49");
+  assert.equal(prRef("not a key"), "not a key");
+  assert.equal(fullRefOf(GL, 49), `${GL}!49`);
+  assert.equal(refsOf(GL, [48, 49]), "!48, !49");
+  assert.equal(prKeyOf(GL, 49), `${GL}#49`, "the key is unchanged");
+  assert.ok(refIn("Fix !49 first", GL, 49) && refIn("see #49", GL, 49) && !refIn("!490", GL, 49) && !refIn("a/b!49", GL, 49));
+  assert.ok(refIn("see #49", "example/app", 49) && !refIn("see !49", "example/app", 49));
+});
+/** `#${…}` interpolations that aren't a change's number: Slack channels and other names, DOM ids, file counters. */
+const NOT_A_REF = /#\$\{(?:[\w.?!]*\.name\b|rowDomId\(|thread\.channel|place\.id|c\.edited)/;
+test("forge-refs: no display reference built as '#${…}' outside shared/forge.ts", async () => {
+  const root = join(import.meta.dirname, "..");
+  const all = (await Promise.all(SCAN.map(d => files(root, d)))).flat().map(f => relative(root, join(root, f)))
+    .filter(f => /\.(?:ts|tsx|mjs)$/.test(f) && !SKIP.some(s => s.test(f)));
+  const found: string[] = [];
+  for (const file of all) {
+    const lines = (await readFile(join(root, file), "utf8")).split("\n");
+    lines.forEach((line, i) => {
+      const bare = line.replace(new RegExp(NOT_A_REF.source, "g"), "");
+      // A template's `#${…}` or JSX text's `#{…}` ("#{p.number}"): both draw "#" whatever the forge.
+      if (/#\$\{|#\{[\w.?!]*number\b/.test(bare)) found.push(`${file}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(found, [], "use refOf / prRef / fullRefOf (or prKeyOf for a key) from shared/forge.ts");
+});
+
+test("forge-refs: a bare '!49' links a tracked GitLab MR, '#49' a GitHub PR; a Merge button and counts say MR on GitLab", () => {
+  const lab = fixturePr({ key: `${GL}#49`, repo: GL, number: 49, snapshot: null });
+  const hub = fixturePr({ key: "example/app#7", repo: "example/app", number: 7, snapshot: null });
+  const linked = (text: string, prs: typeof lab[]) => linkify(text, prLinksByNumber(prs)).filter(r => r.url).map(r => r.text);
+  assert.deepEqual(linked("see !49 and #49", [lab]), ["!49"], "on GitLab #49 is an issue");
+  assert.deepEqual(linked("see #7 and !7", [hub]), ["#7"]);
+  const parent = fixturePr({ key: `${GL}#48`, repo: GL, number: 48, snapshot: null });
+  const scope = mergeScope({ prs: [parent, { ...lab, parent: parent.key }] }, lab.key)!;
+  assert.equal(scope.label, "Merge 2 MRs");
+  assert.equal(scope.detail, "Merges !48, then !49");
+  assert.equal(prCountText({ merged: 0, closed: 0, total: 2 }, true, "MR"), "0 of 2 MRs merged");
+});
+
+test("forge-refs-readers: what reads a ref back out of text takes '!49' as it takes '#49'", () => {
+  const key = `${GL}#49`;
+  assert.equal(shortenKeys(`Fix required checks on ${GL}!49`), "Fix required checks", "a GitLab task row drops its key");
+  assert.equal(shortenKeys(`See ${GL}!49 first`), "See !49 first");
+  assert.equal(shortRefs(`Fix checks on ${GL}!49`, { prs: [fixturePr({ key, repo: GL, number: 49 })] }), "Fix checks on !49");
+  assert.ok(titleSaysTrigger("Check retries after !143 merges", "after !143 merges"));
+  assert.equal(sayNew("Merge conflict to fix on !240", { chip: "!240 running" }), "Merge conflict to fix");
+  assert.equal(repeatsRow("The conflicts on !240", { chip: "!240 running" }), "repeats !240");
+  assert.ok(repairBriefPrs({ kind: "review", source: "followup", ask: "Fix the conflict on !49" })!(key));
+  assert.ok(lifecycleOnly({ title: "!49 needs approval", afterPrs: [key] }));
+  assert.deepEqual(refsIn("#12, !49 and &#38; or a!7 x"), [{ ref: "#12", number: "12" }, { ref: "!49", number: "49" }], "never an entity or a word's '!'");
+});
+
+test("forge-refs: no ref parsed out of text with '#\\d' or '${repo}#' outside shared/forge.ts", async () => {
+  const root = join(import.meta.dirname, "..");
+  const all = (await Promise.all(SCAN.map(d => files(root, d)))).flat().map(f => relative(root, join(root, f)))
+    .filter(f => /\.(?:ts|tsx|mjs)$/.test(f) && !SKIP.some(s => s.test(f)));
+  // A '#' before a digit class in a regex, or a repo name glued to '#' to split or match on: a reader that misses '!N'.
+  const PARSES = /#\(?\\{1,2}d|#\[0-9\]|\$\{[\w.]*repo[\w.]*\}#|\brepo\s*\+\s*"#"/i;
+  const NOT_A_REF = /#\(\\d\+\)x\(/; // changelog image sizes ("#640x480")
+  const found: string[] = [];
+  for (const file of all) {
+    (await readFile(join(root, file), "utf8")).split("\n").forEach((line, i) => { if (PARSES.test(line) && !NOT_A_REF.test(line)) found.push(`${file}:${i + 1}: ${line.trim().slice(0, 100)}`); });
+  }
+  assert.deepEqual(found, [], "read refs with refsIn / leadingRef / REF_SOURCE from shared/forge.ts");
 });
 
 test("gitlab-host-check-is-lazy: a host met again while its check is in flight is asked once, and a yes stands", async () => {

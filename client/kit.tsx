@@ -167,12 +167,12 @@ export function Button({ title, onPress, theme, kind = "secondary", disabled = f
  * action. It is navigation, not a decision, so it never counts as the row's one action and never takes the primary.
  * Web: an anchor, so Tab reaches it, Enter opens it and the hover title reads "Open #1630".
  */
-export function PrLinkButton({ link, theme, compact = false }: { link: { url: string; number: number; label: string }; theme: Theme; compact?: boolean }) {
+export function PrLinkButton({ link, theme, compact = false }: { link: { url: string; number: number; ref: string; label: string }; theme: Theme; compact?: boolean }) {
   const c = theme.colors;
   const size = compact ? 44 : 28;
   const tip = useRef<View | null>(null);
   const open = useOpenLink();
-  useEffect(() => { if (Platform.OS === "web") (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", `Open #${link.number}`); }, [link.number]);
+  useEffect(() => { if (Platform.OS === "web") (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", `Open ${link.ref}`); }, [link.number]);
   return <View ref={tip}><PressScale accessibilityRole="link" accessibilityLabel={link.label} accessibilityHint="Opens in your browser" hitSlop={compact ? 0 : 6}
     {...(Platform.OS === "web" ? { href: link.url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } as object : {})}
     onPress={(e: { preventDefault?: () => void }) => { e?.preventDefault?.(); open(link.url); }}
