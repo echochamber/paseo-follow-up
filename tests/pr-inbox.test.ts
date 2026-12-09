@@ -240,3 +240,14 @@ test("the page's noun follows only the repositories it lists: GitLab reads merge
     assert.deepEqual(fixed, [], `${file} names a change without the page's noun`);
   }
 });
+
+test("a PR key's example is a real key: the taught example and the dry run's call both pass validation", async () => {
+  const { exampleArgs } = await import("../server/mcp.mjs");
+  const { parsePrKey } = await import("../shared/forge");
+  const keys = (a: Record<string, unknown> | null) => [a?.key, ...((a?.keys as unknown[]) ?? [])].filter(k => k !== undefined);
+  for (const name of ["pr_detail", "pr_batch"]) {
+    const ks = keys(exampleArgs(name) as Record<string, unknown> | null);
+    assert.ok(ks.length, `${name} takes a PR key`);
+    for (const k of ks) assert.ok(typeof k === "string" && parsePrKey(k), `${name}'s example key ${JSON.stringify(k)} is a key`);
+  }
+});
