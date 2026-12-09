@@ -10,6 +10,7 @@ import { register } from "node:module";
 import { createElement as ce } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { testQueryClient } from "./support/query-client";
+import { until } from "./support/until";
 import { pr, snapshot, workspace } from "./fixtures";
 import { sheetReads, subjectOfInbox, subjectOfWorkspacePr } from "../shared/pr-subject";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
@@ -40,17 +41,16 @@ test.after(() => { for (const c of clients) c.clear(); });
 test.afterEach(() => publishDisplay({} as never));
 
 const textOf = (n: unknown): string => typeof n === "string" ? n : n && typeof n === "object" && "children" in n ? ((n as Node).children ?? []).map(textOf).join("") : "";
-async function sheet(prKey: string | null, compact = false): Promise<Rendered> {
+async function sheet(prKey: string | null, compact = false, settled: (r: Rendered) => boolean = () => true): Promise<Rendered> {
   let r!: Rendered;
   const orig = console.error; console.error = () => {};
   try {
     await act(async () => {
       r = create(createElement(QueryClientProvider, { client: clients[clients.push(testQueryClient({ defaultOptions: { queries: { retry: false } } })) - 1] },
         createElement(PrSheet, { workspace: w, prKey, intent: null, theme: { colors }, compact, browserReady: false, onClose() {} })));
-      await new Promise(res => setTimeout(res, 20));
     });
-    // The read lands after the first paint; let the query settle.
-    await act(async () => { await new Promise(res => setTimeout(res, 30)); });
+    // The read lands after the first paint: wait on what the test reads.
+    await act(async () => { await until(() => settled(r), "the sheet's detail"); });
   } finally { console.error = orig; }
   return r;
 }
@@ -58,7 +58,7 @@ const detailReads = () => rpcCalls.filter(c => c.name === "follow.pr-detail");
 
 for (const compact of [false, true]) test(`the open sheet draws the PR detail: description, conversation, files, beside its facts (${compact ? "phone" : "desktop"})`, async () => {
   rpcCalls.length = 0;
-  const r = await sheet(KEY, compact);
+  const r = await sheet(KEY, compact, r => textOf(r.root).includes("hooks.ts"));
   try {
     const all = textOf(r.root);
     assert.ok(all.includes("Retry webhook deliveries"), "the title");

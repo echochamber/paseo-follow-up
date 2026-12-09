@@ -6,6 +6,7 @@
  */
 import type { InboxPr } from "./pr-inbox";
 import type { Pr } from "./model";
+import { prKeyOf } from "./forge";
 
 export type PrSubject = {
   key: string; repo: string; number: number; url: string;
@@ -18,7 +19,7 @@ export type PrSubject = {
 };
 
 export const subjectOfInbox = (p: InboxPr): PrSubject => ({
-  key: `${p.repo}#${p.number}`, repo: p.repo, number: p.number, url: p.url, headSha: p.headSha, updatedAt: p.updatedAt, additions: p.additions, deletions: p.deletions,
+  key: prKeyOf(p.repo, p.number), repo: p.repo, number: p.number, url: p.url, headSha: p.headSha, updatedAt: p.updatedAt, additions: p.additions, deletions: p.deletions,
 });
 
 /**
