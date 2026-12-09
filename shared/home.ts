@@ -377,6 +377,16 @@ export function railChips(s: Pick<Workstream, "badges" | "pr">): RailChip[] {
 }
 
 /**
+ * a-phone-row-says-what-the-desktop-row-says (invariant 342): what a narrow row's meta line draws, from the desktop
+ * rail's own list. A phone row ("touch") draws every chip the rail does, badges and the PR, in the rail's order; the
+ * sidebar view ("dense") keeps its one-line rows without badges, the PR alone. 2026-12-08 renders: a conflicting PR
+ * read "Conflict  #7311 ✓" at 1440 and "#7311 ✓" at 390, because the phone drew `s.pr` and Conflict is a badge.
+ */
+export function metaChips(s: Pick<Workstream, "badges" | "pr">, layout: "touch" | "dense"): RailChip[] {
+  return layout === "touch" ? railChips(s) : s.pr ? [{ kind: "pr", pr: s.pr }] : [];
+}
+
+/**
  * a-row-chip-says-what-the-word-does-not (P2-2): the badges a row's word already says. A Question row needs no "Asks
  * you", a Merge row no "Merge ready", and a row whose PR merged or closed no "Approved" (that reads as a contradiction:
  * the word speaks for the PRs). A badge only adds a fact, so the reason line keeps the width.
