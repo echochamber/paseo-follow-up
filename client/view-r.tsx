@@ -1002,7 +1002,7 @@ function StackLadder({ w, prs, now, theme, compact, onPick, fix }: { w: Workspac
         <View style={{ flex: 1, minWidth: 0, paddingVertical: 6, gap: 2 }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
             <RichText plain numberOfLines={1} style={[t.label, { flex: 1, minWidth: 0 }]}>{s?.title ?? `${refOf(p.repo, p.number)}`}</RichText>
-            <Text style={[t.meta, { flexShrink: 0, color: tone === "danger" || tone === "warning" ? toneColor(c, tone) : c.foregroundMuted }]}>#{p.number} · {prWord(st.label)}</Text>
+            <Text style={[t.meta, { flexShrink: 0, color: tone === "danger" || tone === "warning" ? toneColor(c, tone) : c.foregroundMuted }]}>{refOf(p.repo, p.number)} · {prWord(st.label)}</Text>
           </View>
           {!!checks && <Text numberOfLines={2} style={t.small}>{checks}</Text>}
           {!!queued && <Text numberOfLines={1} style={t.small}>{queued}</Text>}
