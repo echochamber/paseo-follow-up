@@ -7,6 +7,7 @@ import { shortRefs } from "./attention";
 import { isGithubFlow, prRefs } from "./pr-actions";
 import { answerLabel, answerStatus, closedLine } from "./questions";
 import { runActivity } from "./outside-run";
+import { numberOfKey } from "./forge";
 
 export type ActivityTone = "merged" | "success" | "warning" | "danger" | "muted";
 export type Activity = { key: string; at: string; icon: string; tone: ActivityTone; text: string; detail: string | null; took: string | null;
@@ -62,7 +63,7 @@ export function activity(w: Workspace): Activity[] {
   for (const a of w.prActions) {
     // Say a merge once: when every PR it merged has its own "#N merged" row, the action's "Merged …" row would repeat it.
     if (a.kind === "merge" && a.merge === "merged" && a.prs.every(key => { const s = w.prs.find(p => p.key === key)?.snapshot; return s?.state === "MERGED" && !!s.mergedAt; })) continue;
-    const numbers = prRefs(a.prs.map(key => key.split("#")[1]));
+    const numbers = prRefs(a.prs.map(key => numberOfKey(key)!));
     const toggle = isGithubFlow(w.prs.find(p => p.key === a.prs[0])?.snapshot) ? "Auto-merge" : "Merge when ready";
     // The same outcome the button and toast said (mergeWords): Merged only when GitHub merged.
     const what = a.kind === "merge" ? a.merge === "merged" ? `Merged ${numbers}` : a.merge === "queued" ? `Queued ${numbers.split(", ")[0]} to merge` : `Merge requested for ${numbers}` : a.kind === "request_reviewers" ? `Reviewers requested on ${numbers}` : a.kind === "enable_mwr" ? `${toggle} on for ${numbers}` : `${toggle} off for ${numbers}`;

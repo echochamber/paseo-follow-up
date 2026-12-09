@@ -98,7 +98,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | What agents show in the workspace view (cards: `show_card`, blocks, media, freshness, the spec card) | `shared/cards.ts`, `server/cards.ts`, `shared/card-view.ts`, `shared/card-md.ts`, `client/shown-cards.tsx`, `client/card-blocks.tsx`, `client/card-data.ts`, `client/card-viewer.tsx` | [cards](docs/cards.md) |
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
-| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
+| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
@@ -110,7 +110,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
-| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
+| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-board.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `shared/composer-text.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
@@ -3872,6 +3872,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    offered Done · Reply · Make a task: "also here it should show read and not done, and instantly disappear when
    clicked on". Guarded by `tests/read-acknowledges.test.ts`, `tests/native-render.test.ts` and
    `tests/needs-you-chips.test.ts`.
+334. **One forge module** (`one-forge-module`, `gitlab-host-check-is-lazy`). What a repository and a PR key look like,
+   and where a PR lives, is one module, `shared/forge.ts`: GitHub's `owner/name` and GitLab's `host/group/…/project`
+   (a dotted host starting with a letter or digit, then a namespace at any depth), keys `<repo>#<number>` for both (GitLab's merge request iid is the
+   number; a key splits at its last `#`), PR URLs (`/pull/N`, `/-/merge_requests/N`; read also without `/-/`), GitLab's URL-encoded project id,
+   remotes and the link and text patterns. A GitLab host keeps its web port end to end (`host:8443`, from an http(s)
+   remote, a URL or `GITLAB_HOST`; an ssh remote or Paseo's `remote:` key of the `GITLAB_HOST` host gets that port, an http(s) remote keeps its own), so a merge request has one key. Every other module parses and builds through it (`repoSchema`,
+   `githubRepoSchema` for GitHub-only features, `parsePrKey`, `repoOfKey`, `numberOfKey`, `prRef`, `prUrl`,
+   `prOfUrl`, `repoOfRemote`): no owner/name regex, no `"#"` split of a key and no hand-built PR URL anywhere else.
+   GitHub keys, URLs and repositories read byte for byte as before, so nothing migrates. A project's repository
+   (`gitProjectRepo`, `server/daemon.ts`) is GitHub's, or a GitLab's when its host is gitlab.com, `GITLAB_HOST`, or a
+   host `glab auth status --hostname` knows (`server/gitlab-hosts.ts`): asked once per host (a no again after an hour),
+   never for github.com, and only after the worker's first tick, so no cold start spawns glab or waits on it
+   (`FOLLOW_UP_GLAB_BIN` names a fake in tests). Guarded by `tests/forge.test.ts`
+   (a sweep of `server/`, `shared/`, `client/` and the entry files, with each exemption's reason) and
+   `tests/dispatch-flow.test.ts`.
 337. **A word's age is its event's time** (`a-word-s-age-is-its-event-s`). Wherever a flag's word and an age are shown
    together (the status pill's "Finished 5m", an update row's word and its time in Home, the sidebar and the new view's
    index), the age is the time of the reason that word names (`flagAt`, `shared/headline.ts`: the headline's reason's own
@@ -3887,6 +3902,44 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    and nothing on a narrow row reads `s.pr` on its own. 2026-12-08 renders: a workspace whose PR conflicted read
    "Conflict #7311 ✓" on Home at 1440 and "#7311 ✓" at 390: the phone drew the PR summary alone, and Conflict is a
    row badge. Guarded by `tests/phone-row-says-the-rail.test.ts`.
+343. **The Overview shows the whole workspace** (`the-overview-shows-the-whole-workspace`). The new view opens on the
+   Overview, a board of everything the developer needs to know at a glance, never on the first ask alone: the goal
+   (two lines, Read all), what the main agent is on now, the spec and the pinned resources as one line of chips; Needs
+   you as **one card** that counts its asks, steps through them numbered 1 to N (as its "2 of 6" says), opens one at a
+   time answerable in place (the reader's own page for it, `bare`) with Previous and Next, and moves to the next once
+   answered; the main agent's latest turn and its reply box; pull requests by what each waits on (invariant 295's rows);
+   tasks, agents, resources, the recent activity Follow-up already keeps (`activityPage`, no new source) and cards.
+   Where each tile goes is one pure function (`boardLayout`, `shared/overview-board.ts`): Needs you leads when
+   anything needs the developer, with the main agent under it, else the main agent; columns grow with the reader's
+   width (one on a phone and the side panel, then two, three and four), each tile into the shortest column so far,
+   never an empty column. The rules the 2026-12-08 review added:
+   - **The chat fills the screen; nothing else stretches.** On a desktop the main agent's chat grows to the fold (the
+     window's height under the columns), its reply box at the bottom; no fixed height. Every other tile keeps its own
+     height: an empty bordered box reads broken, whitespace under a short column reads calm (2026-12-09 review).
+   - **Show what exists, once.** Agents whenever there is an agent; the activity from three columns up or whenever the
+     board holds fewer than `SPARSE_TILES` tiles, leaving out what the card already holds (an open ask); a Resources
+     tile only when the band's chips (`BAND_CHIPS`) can't hold every pinned resource. A sparse board looks small,
+     never padded with what is already on screen.
+   - **A count lists what it counts.** The PR tile's rows are every open PR (`overviewPrRows`): the waits, then the
+     approved ones ("approved · ready to merge"). The phone's dock has no "Cards 0": Cards, like Resources, shows once
+     there is one. Where the newest card shows in full (four columns), the Cards tile lists only the
+     others, and none means no tile.
+   - **A card leads with why it is there.** A PR event's card ("Merge conflict to fix on #7307") shows the named PR's
+     facts (`prState`), never the newest PR's, and its chips lead with what is wrong (a failed check, a conflict).
+   - **Say it once.** A page in the card never repeats its title: a brief's card carries its own kind and ask, so the
+     reader adds only the walk above it.
+   - **The card and the index are one thing.** The view holds the card's ask (`boardAsk`); the index marks that row
+     beside the Overview row, and on the Overview an ask's index row moves the card to it (no page, no step of the
+     history). Off the Overview the row opens its page as before.
+   - **Counts agree.** Every PR count in the view is one tally (`prTally`, `shared/view-r.ts`): open PRs (not
+     `finishedPr`, invariant 271), with merged and closed beside them. The header says "14 open, 3 merged", the index
+     and the dock count 14, the tile says "14 open, 3 merged". The review found "3 of 17 PRs merged", "17" and "14".
+   The index keeps its sections as the way to jump (its first row is the Overview; the phone keeps its dock of section
+   tiles above the same board). 2026-12-08, the developer, rejecting round 3 (#607): "make an overview that's really an
+   overview, like shows everything the user needs at a glance. On a large screen, you can show more stuff", and keep
+   "the buttons to easily reach the sections". Guarded by `tests/overview-board.test.ts` (every shape the live survey
+   found, at every width; the tally) and `tests/view-r-tab.test.ts` (the card browses in place, the index marks it and
+   moves it, Back skips the walk).
 344. **A red chip never folds** (`a-red-chip-never-folds`). A desktop row's red chips (a danger badge such as
    Conflict or Budget reached, or a PR chip whose checks failed: `urgentChip`, `shared/home.ts`) never hide behind "+N".
    The rail holds their whole width (`railHolds`, the rail's min-width, beside "+N" when other chips fold), and the
@@ -3906,6 +3959,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `before` (null), so a dry run never shows an agent something its own action couldn't read. 2026-12-09, from the
    Pull requests page's `pr_reply`: its dry run read the thread as the developer and showed no refusal where the
    confirm refused the agent. Guarded by `tests/dry-run-reads-as-agent.test.ts`.
+348. **No chat in the side panel** (`no-chat-in-the-side-panel`). The workspace view in the side panel sits beside the
+   agent's own chat, so its board draws no chat at all: no Chat tile (empty or not), no send box, no last messages
+   (`Board`: the main agent's tile only off the panel). An agent's own page, opened from the index, is a drill-down
+   and keeps its steps. The developer, 2026-12-08: "the chat panel is not really needed, maybe just a small panel being
+   able to send a message / ask a question the agent is ok (shown only when the workspace view is the main view, and
+   not the sidebar to an agent tab)"; 2026-12-09, after round 4 still drew one: "don't show chat panel on the sidebar,
+   I told you multiple times, it makes no sense". Guarded by `tests/view-r-tab.test.ts` (the panel at 440 px and on a
+   phone draws the board with no Chat tile, header or send box).
 
 ## Bugs
 

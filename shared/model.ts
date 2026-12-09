@@ -23,6 +23,7 @@ import { artifactSchema, specSchema } from "./spec";
 import { CARD_LIMITS } from "./cards";
 import { storedMilestoneSchema } from "./now";
 import type { ListPr, ListWorkspace } from "./list";
+import { repoSchema } from "./forge";
 
 /** Why a main-agent turn ended canceled (shared/status.ts cancelCause). */
 export const CANCEL_CAUSES = ["stop", "replaced", "compaction", "reload", "closed"] as const;
@@ -81,7 +82,7 @@ export const snapshotSchema = z.object({
   maintainersMerge: z.literal(true).optional(),
 });
 export const prObjectSchema = z.object({
-  key: idSchema, repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/), number: z.number().int().positive(),
+  key: idSchema, repo: repoSchema, number: z.number().int().positive(),
   stack: textSchema, parent: idSchema.nullable(), disposition: z.string().nullable(),
   snapshot: snapshotSchema.nullable(), error: z.string().nullable(),
   registeredAgentId: idSchema.optional(),
@@ -222,7 +223,7 @@ export const batchSchema = z.object({
 export const workspaceSchema = z.object({
   id: idSchema, title: textSchema, goal: textSchema, mainAgentId: idSchema,
   /** Workspace project repository from discovery, independent of its PRs (shared/now.ts). */
-  repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/).nullable().optional(),
+  repo: repoSchema.nullable().optional(),
   contributorAgentIds: z.array(idSchema).optional(),
   /** When discovery first saw the recorded main agent closed, cleared once it reads live again (see successorMainAgent). */
   mainClosedSince: z.string().optional(),

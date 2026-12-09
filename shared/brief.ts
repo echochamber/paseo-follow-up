@@ -5,6 +5,7 @@ import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { agentMergesKey } from "./pr-workflow";
 import { reviewersAsk } from "./reviewers";
 import { ANSWER_PREFIX, OTHER_LABEL, answerLabel, answerTitle, isOther, type Question } from "./questions";
+import { numberOfKey } from "./forge";
 
 /**
  * The brief: "what you need to do", appended as one card at the end of an agent's timeline when it needs
@@ -389,7 +390,10 @@ export function collapsedLine(b: Pick<Brief, "state" | "source" | "outcome" | "a
 export function prState(w: Pick<Workspace, "prs" | "mainAgentId"> | null | undefined, agentId: string, event: string | null = null): PrState | null {
   if (!w) return null;
   const owned = w.prs.filter(p => (p.registeredAgentId ?? w.mainAgentId) === agentId && p.snapshot?.complete && !p.error);
-  const pr: Pr | undefined = owned.filter(p => p.snapshot!.state === "OPEN").at(-1);
+  // An event that names its PR ("Merge conflict to fix on #7307") shows that PR's facts, never the newest one's.
+  const n = event?.match(/#(\d+)(?!\d)/)?.[1];
+  const named = n ? w.prs.find(p => p.number === Number(n) && p.snapshot?.complete && !p.error && p.snapshot.state === "OPEN") : undefined;
+  const pr: Pr | undefined = named ?? owned.filter(p => p.snapshot!.state === "OPEN").at(-1);
   return pr ? prFactsOf(pr, event) : null;
 }
 
@@ -410,6 +414,9 @@ function prFactsOf(pr: Pr, event: string | null): PrState {
     : s.threads?.length ? { icon: "MessageSquare", label: `${s.threads?.length} open thread${s.threads?.length === 1 ? "" : "s"}`, tone: "warn" }
     : { icon: approved ? "UserCheck" : "User", label: approved ? "Approved · no conflicts" : "Review required", tone: approved ? "ok" : "muted" });
   if (s.draft) facts.push({ icon: "FilePen", label: "Draft", tone: "muted" });
+  // The chips lead with what is wrong (a failed check, a conflict, open threads): why the card is there.
+  const rank = (f: BriefFact) => f.tone === "bad" ? 0 : f.tone === "warn" ? 1 : 2;
+  facts.sort((a, b) => rank(a) - rank(b));
   const mergeable = !s.draft && !s.conflict && !s.failedChecks?.length && !s.checksPending && approved && !s.threads?.length;
   return { key: pr.key, number: pr.number, url: prLink(pr).url, title: s.title, facts, mergeable, event };
 }
@@ -800,7 +807,7 @@ export function repairBriefPrs(b: { kind?: string; source?: string; factsPr?: st
   if (b.kind !== "review" || b.source !== "followup") return null;
   const keys = [b.factsPr, ...(b.moves ?? []).map(m => m.prKey)].filter((k): k is string => !!k);
   const numbers = keys.length ? [] : [...(b.ask ?? "").matchAll(/#(\d+)\b/g)].map(m => m[1]!);
-  return key => keys.includes(key) || numbers.includes(key.split("#").pop()!);
+  return key => keys.includes(key) || numbers.includes(numberOfKey(key) ?? key);
 }
 export function reviewersBriefPr(b: { kind: string; moves?: readonly { kind: string; prKey?: string | null }[]; prKey?: string }): string | null {
   if (b.kind !== "reviewers") return null;

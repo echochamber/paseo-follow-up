@@ -6,6 +6,7 @@ import type { Question } from "./questions";
 import type { InboxRow } from "./inbox";
 import { answeredThereText, askAgent, outsideAskId, runOpen, runWork, type OutsideAnswer, type OutsideRun } from "./outside-run";
 import { mainClosed } from "./main-closed";
+import { prRef as keyRef } from "./forge";
 
 /**
  * What each agent is working on now, in one line Tom reads at a glance (phase 2, step 1): the work it is on toward the
@@ -106,7 +107,7 @@ export type Now = {
   needs: string | null;
 };
 
-const prRef = (key: string, prs: NowWorkspace["prs"]) => { const pr = prs.find(p => p.key === key); return pr ? `#${pr.number}` : key.includes("#") ? `#${key.split("#").pop()}` : key; };
+const prRef = (key: string, prs: NowWorkspace["prs"]) => { const pr = prs.find(p => p.key === key); return pr ? `#${pr.number}` : keyRef(key); };
 const VERB: Partial<Record<Task["kind"], string>> = { checks: "Fixing CI on", review: "Answering review on", conflict: "Resolving conflicts on", restack: "Restacking" };
 
 /** Work Follow-up handed this agent and it hasn't settled: a sent batch addressed to it (the main agent's when unaddressed). */

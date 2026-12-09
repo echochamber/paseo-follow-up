@@ -16,6 +16,7 @@ import {
   DOC_FILE, READER_MISSING, docBlocks, fileDocId, priorityStrength, ruleUntil, shortHash, syncRuleNotes, trackerRef, type Readers, type Role, type RuleItem,
   type CompassChange, type CompassFile, type CompassItem, type CompassNote, type CompassSettings, type CompassSource, type Place, type PlaceIndex, type RankCompassNote, type RefuseCode,
 } from "../shared/compass";
+import { githubRepoQuery } from "../shared/forge";
 
 export class CompassStore extends JsonFileStore<CompassFile> {
   constructor(directory: string) {
@@ -599,7 +600,8 @@ export class Compass {
         return { results: [{ id: "primary", name: "Your calendar", place: { kind: "calendar", id: "primary", name: "Your calendar", filter: "with-guests" }, detail: "Meetings with guests" }], error: null };
       }
       // Trackers: "owner/repo [words]" reads that repository's labels and milestones; anything else, the queue's projects and milestones.
-      const repo = /^([\w.-]+\/[\w.-]+)(?:\s+(.*))?$/.exec(q);
+      const found = githubRepoQuery(q);
+      const repo = found && [q, found.repo, found.rest ?? undefined] as const;
       const want = (name: string) => !(repo ? repo[2] ?? "" : q).trim() || name.toLowerCase().includes((repo ? repo[2] ?? "" : q).trim().toLowerCase());
       if (repo) {
         if (!this.d.github) return { results: [], error: READER_MISSING.tracker };

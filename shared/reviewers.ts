@@ -8,7 +8,8 @@ import type { ListPr as Pr } from "./list";
  */
 export const USER_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 export const TEAM_SLUG = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
-export const REPO = /^[\w.-]+\/[\w.-]+$/;
+/** Reviewers are GitHub-only: a repository here is `owner/name`. */
+export { GITHUB_REPO as REPO } from "./forge";
 export const MAX_REVIEWERS = 15;
 /** The default list's name in Settings → Reviewers: whole words, as the Repositories fold under it says them (P3-21). */
 export const DEFAULT_LIST = "Default for every repository";
