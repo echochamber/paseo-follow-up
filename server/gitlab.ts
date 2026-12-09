@@ -151,10 +151,12 @@ export const gitlabRateLimited = (nothing: string) => `GitLab is rate-limiting r
 function writeError(error: unknown, fallback: string, nothing = "nothing changed", host = "GitLab"): GithubWriteError {
   // glab's notices aren't the error: a deprecation warning can be the first line, and "!" lines are its warnings.
   const lines = String((error as { stderr?: string }).stderr ?? "").split("\n").map(l => l.trim()).filter(l => l && !/^ERROR$/i.test(l) && !/^DEPRECATION WARNING/i.test(l) && !l.startsWith("!"));
-  const timedOut = (error as { killed?: boolean }).killed || /timed? ?out|ETIMEDOUT|ECONNRESET|EAI_AGAIN|connection/i.test(lines.join("\n"));
+  const timedOut = (error as { killed?: boolean }).killed || /timed? ?out|ETIMEDOUT|ECONNRESET|EAI_AGAIN|connection|context deadline exceeded/i.test(lines.join("\n"));
   const line = lines[0]?.replace(/^(?:glab:|ERROR|X)\s*:?\s*/i, "").slice(0, 300);
   if ((error as NodeJS.ErrnoException).code === "ENOENT") return new GithubWriteError("glab isn't installed on this machine, so Follow-up can't act on GitLab merge requests.", false);
   if (!(error as { killed?: boolean }).killed && rateLimited(error)) return new GithubWriteError(gitlabRateLimited(nothing), false, true);
+  // The host's name didn't resolve: nothing was sent, so it's certain, but GitLab never saw it to refuse it (gitlab-write-error-words).
+  if (/no such host/i.test(lines.join("\n"))) return new GithubWriteError(`Couldn't reach ${host} (no such host), so ${nothing}. Check the host name and the network.`, false);
   // A gateway error: GitLab's proxy gave up waiting, the request may still have gone through (gitlab-merge-gateway-is-uncertain).
   if ([502, 504].includes(statusOf(error) ?? 0)) return new GithubWriteError(fallback, true);
   if (!timedOut && line) return new GithubWriteError(`GitLab refused it: ${line}`, false);
