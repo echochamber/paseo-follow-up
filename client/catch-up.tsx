@@ -448,8 +448,7 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
     {full && <ReferencesLine workspace={full} theme={theme} compact={compact} />}
     {/* One muted line of pinned context (docs/compass.md): the note's own words, never a second reason. */}
     {compassLine && <View style={{ flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 }}>
-      <Icon name="Compass" size={12} color={c.foregroundMuted} />
-      <Text numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0, color: c.foregroundMuted }]}>{`Compass · ${compassLine}`}</Text>
+      <Text numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0, color: c.foregroundMuted, fontStyle: "italic" }]}>{compassLine}</Text>
     </View>}
   </View>;
 
@@ -672,11 +671,11 @@ function DockMove({ theme, icon, caption, label, disabled = false, onPress }: { 
   </Pressable>;
 }
 
-export function CatchUpButton({ theme, compact, count, onPress, plain = false }: { theme: Theme; compact: boolean; count: number; onPress: () => void; plain?: boolean }): ReactNode {
+export function CatchUpButton({ theme, compact, count, onPress, plain = false, rows = false }: { theme: Theme; compact: boolean; count: number; onPress: () => void; plain?: boolean; /** Today's message: names the Needs-you rows it covers. */ rows?: boolean }): ReactNode {
   if (!count) return null;
   // plain: the morning brief's, beside a list that counts something else (MODE.buttonPlain).
-  const label = plain ? MODE.buttonPlainLabel : MODE.buttonLabel(count);
-  const button = <Button theme={theme} compact={compact} grow={compact} kind="primary" icon="Layers" title={plain ? MODE.buttonPlain : MODE.button(count)} accessibilityLabel={label} onPress={onPress} />;
+  const label = plain ? MODE.buttonPlainLabel : rows ? MODE.buttonNeedsLabel(count) : MODE.buttonLabel(count);
+  const button = <Button theme={theme} compact={compact} grow={compact} kind="primary" icon="Layers" title={plain ? MODE.buttonPlain : rows ? MODE.buttonNeeds(count) : MODE.button(count)} accessibilityLabel={label} onPress={onPress} />;
   return Platform.OS === "web" && !compact ? <View {...({ dataSet: { tooltip: label }, title: label } as object)}>{button}</View> : button;
 }
 

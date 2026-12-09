@@ -37,7 +37,7 @@ const facts = (id: string): PaseoWorkspaceLite => ({ id, name: id, project: null
   pinnedAt: id === "a" ? "2026-11-02T00:00:00Z" : id === "d" ? "2026-11-01T00:00:00Z" : null, labels: id === "h" ? ["infra"] : [], background: id === "f" } as PaseoWorkspaceLite);
 const view = (patch: Partial<HomeView> = {}) => ({ ...DEFAULT_HOME_VIEW, ...patch });
 const entries = (m: HomeModel, v: HomeView, filter: HomeGroupId | null) =>
-  listEntries({ model: m, closed: new Set(), openProjects: new Set(["acme/app", "acme/api"]), pages: {}, briefLine: undefined, results: null, hits: null, filter, overseer: true, touch: false, afterNeeds: false, arranged: arrangeHome(m, v, facts) });
+  listEntries({ model: m, closed: new Set(), openProjects: new Set(["acme/app", "acme/api"]), pages: {}, results: null, hits: null, filter, overseer: true, touch: false, afterNeeds: false, arranged: arrangeHome(m, v, facts) });
 const shownRows = (es: ReturnType<typeof entries>) => es.filter(e => e.type === "row").map(e => (e as { s: Workstream }).s.workspaceId);
 
 for (const [name, v] of [["no filters", view()], ["Show background on", view({ show_background: true })], ["a Project filter", view({ projects: ["acme/app"] })],

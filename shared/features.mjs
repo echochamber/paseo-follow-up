@@ -30,7 +30,7 @@ export const FEATURES = [
       { id: "dispatch:open", kind: "surface", where: "client/new.tsx", what: "openNew, the one path into the dialog" },
       { id: "dispatch:start", kind: "surface", where: "client/brief-since.tsx", what: "Start… and the actions on suggestions, Nobody's-on-it rows, the queue and the Since lines" },
       { id: "dispatch:toast", kind: "surface", where: "client/dispatch-toast.ts", what: "the toast that follows a dispatch while it starts, and its reads" },
-      { id: "dispatch:today", kind: "surface", where: "client/daily-brief.tsx", what: "an issue's line in Needs you today opening Dispatch" },
+      { id: "dispatch:today", kind: "surface", where: "client/daily-message.tsx", what: "an action item's Open a workspace and a main task's issue opening Dispatch" },
     ],
   },
   {
@@ -47,17 +47,19 @@ export const FEATURES = [
     ],
   },
   {
-    id: "compass", label: "Compass", category: "brief", store: "display", field: "enable_compass", default: true,
-    does: "What sets your priorities: Compass's sources, your Linear queue and the other inputs, read each workday and while Follow-up is open.",
+    // Shown as "Sources" (setup by conversation); `compass` stays the internal id. A fresh install starts off, written
+    // once at its first start (server/source-setup.ts freshDefault), and turning a source on turns it on.
+    id: "compass", label: "Sources", category: "brief", store: "display", field: "enable_compass", default: true,
+    does: "What sets your priorities: your connected tools (Slack, Linear, your calendar…), your Linear queue and the other inputs, read each workday and while Follow-up is open.",
     off: "Off: nothing is read (no sources, queue sweep or inputs), no model calls, no notes, suggestions or Nobody's-on-it rows, and AI priority ranks from Paseo alone. Sources and notes are kept.",
-    tools: ["compass_find", "read_compass", "compass_note", "why_suggested", "brief_chat_search", "sweep_queue"],
+    tools: ["compass_find", "read_compass", "compass_note", "why_suggested", "brief_chat_search"],
     gates: [
       { id: "compass:read", kind: "background", where: "index.server.ts", guards: ["compass.tick()", "linearQueue.tick()", "briefSources.tick()", "compass?.read(", "compass!.readWithin(", "compass!.find(", "briefSources!.set(", "linearQueue!.open()", "linearQueue!.sweepNow("], what: "the morning and daytime reads, the queue sweep, the inputs' daily check, Read now and the plan's read" },
       { id: "compass:inputs", kind: "background", where: "index.server.ts", guards: ["briefSources!.gate(id)"], what: "the inputs AI priority reads (Linear, chat, calendar, mail, docs)" },
       { id: "compass:show", kind: "data", where: "index.server.ts", guards: ["compass.suggestions(", "compass.since(", "compass?.lines()", "compass.forRanker()", "compass?.digest()", "linearQueue?.needs().catch(", "priorityStore.read(); return"], what: "notes, suggestions, Nobody's-on-it rows, reason lines (a saved priority's Compass reason too), the Since block and the Overseer's Compass block" },
       { id: "compass:note", kind: "background", where: "index.server.ts", guards: ["compass!.note(", "compass!.why("], what: "pinning, telling and explaining notes (compass_note, why_suggested)" },
       { id: "compass:panel", kind: "surface", where: "client/why-it-matters.tsx", what: "the panel's Why it matters" },
-      { id: "compass:since", kind: "surface", where: "client/home.tsx", what: "the brief pane's Since block (the queue's changes and what Compass heard)" },
+      { id: "compass:since", kind: "surface", where: "client/overseer-panel.tsx", what: "the Overseer panel's read of the queue (moving its since) and the message's link to the queue screen" },
       { id: "compass:summary", kind: "surface", where: "client/settings.tsx", what: "Settings → Compass's line under the tab" },
     ],
   },
@@ -73,7 +75,7 @@ export const FEATURES = [
   },
   {
     id: "ranker", label: "AI priority", category: "agents", store: "display", field: "enable_ranker", default: "install",
-    does: "Ranks your work with a model, hourly on workdays and on new Compass notes: Home's Priority order and its reasons.",
+    does: "Ranks your work with a model, hourly on workdays and on new notes from your sources: Home's Priority order and its reasons.",
     off: "Off: no ranking runs and Priority falls back to Follow-up's own order.",
     tools: ["rerank_priorities"],
     gates: [

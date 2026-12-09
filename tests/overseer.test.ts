@@ -299,8 +299,20 @@ test("the pinned row: start once, then idle, working, or asking", () => {
   assert.equal(overseerRowState({ enabled: true, agentId: null, error: null }, null)?.state, "start");
   assert.equal(overseerRowState({ enabled: true, agentId: "ov", error: null }, row("ov", { status: "running" }))?.state, "running");
   const asks = overseerRowState({ enabled: true, agentId: "ov", error: null }, row("ov", { needs: { reasons: [{ reason: "finished", at: at(1), detail: "x", dedupeKey: "d" }], since: at(1) }, brief: { kind: "decision", source: "agent", state: "open", ask: "Which agent takes the CSV fix?" } }));
-  assert.deepEqual(asks, { state: "asks", line: "Asks you · Which agent takes the CSV fix?" });
+  assert.deepEqual(asks, { state: "asks", line: "Asks you · Which agent takes the CSV fix?", dot: false });
   assert.equal(overseerRowState({ enabled: true, agentId: "ov", error: null }, row("ov"))?.state, "idle");
+});
+
+test("the-day-is-one-message: idle or not started, the row's line is today's title, with the ink dot until opened", () => {
+  const day = { line: "Tue, Mar 3 · 2 asks from Slack", dot: true };
+  assert.deepEqual(overseerRowState({ enabled: true, agentId: "ov", error: null }, row("ov"), day), { state: "idle", line: day.line, dot: true });
+  assert.deepEqual(overseerRowState({ enabled: true, agentId: null, error: null }, null, { ...day, dot: false }), { state: "start", line: day.line, dot: false });
+  // Working and asking keep their own lines; the dot still says there's a message to read.
+  const running = overseerRowState({ enabled: true, agentId: "ov", error: null }, row("ov", { status: "running" }), day)!;
+  assert.equal(running.line, "Working on your ask…");
+  assert.equal(running.dot, true);
+  // No message today: the invite, no dot.
+  assert.equal(overseerRowState({ enabled: true, agentId: "ov", error: null }, row("ov"))!.dot, false);
 });
 
 test("the Overseer's session skips the Stop-hook nudge and gets the digest instead", async t => {

@@ -65,7 +65,7 @@ export const morningBriefFileSchema = z.object({
   /** The newest plan Compass found, and the one before it (last week's, kept while this week's isn't found). */
   found: foundPlanSchema.nullable(),
   previous: foundPlanSchema.nullable(),
-  /** When the one-time import from the morning-brief skill's registry ran (it runs once, found or not). */
+  /** When an older install ran its one-time import of another tool's plan settings (kept as read; nothing sets it now). */
   importedAt: z.string().nullable(),
   /**
    * Sources (shared/brief-sources.ts): the developer's switches by source id (a recipe's default otherwise), when
@@ -193,41 +193,6 @@ export function applyPlanChange(p: PlanSettings, c: PlanChange, now: number): { 
   else if (c.link && next.link) next.mode = "link";
   if (next.mode === "link" && !next.link) return { ok: false, error: "Paste the plan's link first." };
   return { ok: true, plan: next };
-}
-
-// ---------- the one-time import from the morning-brief skill's registry ----------
-
-/**
- * The plan settings the morning-brief skill's registry implies (its `sources[]` entry read by `claude_artifact`): its
- * discovery block (the author and channels it searches) becomes Find it for me, and its verified link the first find.
- * Values are read, never logged; the file is never copied or edited. Null: nothing usable in it.
- */
-export function importFromRegistry(json: string, now: number): { plan: PlanSettings; found: FoundPlan | null } | null {
-  let j: unknown;
-  try { j = JSON.parse(json); } catch { return null; }
-  const sources = (j as { sources?: unknown })?.sources;
-  if (!Array.isArray(sources)) return null;
-  const src = sources.find(s => s && typeof s === "object" && (s as { reader?: unknown }).reader === "claude_artifact") as Record<string, unknown> | undefined;
-  if (!src) return null;
-  const d = (src.discovery && typeof src.discovery === "object" ? src.discovery : {}) as Record<string, unknown>;
-  const str = (v: unknown, n = 100) => typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null;
-  const id = (v: unknown) => { const s = str(v, 20); return s && /^[A-Z0-9]{6,20}$/.test(s) ? s : null; };
-  const personName = str(d.author_name);
-  const person = personName ? { id: id(d.author_id), name: personName.replace(/^@/, "") } : null;
-  const channels = (Array.isArray(d.channels) ? d.channels : []).flatMap(c => {
-    const name = str((c as { label?: unknown; name?: unknown })?.label ?? (c as { name?: unknown })?.name);
-    return name ? [{ id: id((c as { id?: unknown }).id), name: name.replace(/^#/, "") }] : [];
-  }).slice(0, PLAN_CHANNELS_MAX);
-  const url = canonicalArtifactUrl(str(src.url, 2000));
-  const at = new Date(now).toISOString();
-  const plan = planSettingsSchema.parse({});
-  // Its person and channels move into a Compass source on the next read (moveToCompass).
-  if (person && channels.length) { plan.mode = "compass"; plan.person = person; plan.channels = channels; }
-  else if (url) { plan.mode = "link"; plan.link = url; plan.linkAt = at; }
-  else return null;
-  const posted = str(d.selected_shared_at, 40);
-  const found = url && plan.mode === "compass" ? { url, postedAt: posted && !Number.isNaN(Date.parse(posted)) ? new Date(posted).toISOString() : null, where: str(d.selected_shared_in), foundAt: at, source: null } : null;
-  return { plan, found };
 }
 
 // ---------- chat replies (search results come back as text, sometimes inside {"results": "..."}) ----------
@@ -414,7 +379,7 @@ export function planCard(v: Pick<PlanView, "mode" | "url" | "source" | "found" |
   if (v.mode === "off") return { tone: "quiet", title: "No plan", line: "The brief and AI priority read no weekly plan." };
   if (v.mode === "link") {
     if (!v.url) return null;
-    if (v.source === "found") return { tone: "ok", title, line: `A newer one from ${from(v.found) || "Compass"}${when(v.found?.postedAt ?? null) ? `, ${when(v.found!.postedAt)}` : ""} · ${readLine}`, url: v.url, actions: ["open", "another"] };
+    if (v.source === "found") return { tone: "ok", title, line: `A newer one from ${from(v.found) || "your sources"}${when(v.found?.postedAt ?? null) ? `, ${when(v.found!.postedAt)}` : ""} · ${readLine}`, url: v.url, actions: ["open", "another"] };
     const rest = v.replaceWhenNewer && v.sources.length ? ` · replaced by a newer one from ${names(v)}` : "";
     return { tone: "ok", title, line: `Pasted ${when(v.linkAt) ?? ""} · ${readLine}${rest}`.replace("Pasted  ·", "Pasted ·"), url: v.url, actions: ["open"] };
   }
@@ -422,9 +387,9 @@ export function planCard(v: Pick<PlanView, "mode" | "url" | "source" | "found" |
   if (!v.sources.length) return { tone: "quiet", title: "No source posts the plan", line: "Give a source the role Posts the plan, like your product lead's DM. The newest claude.ai artifact they share becomes this week's plan." };
   const kept = v.found ?? v.previous;
   if (!v.found && v.previous) return { tone: "warn", title: "No plan this week yet", line: `Nothing new from ${names(v)} links an artifact. The brief uses last week's until one shows up.`, paste: true, inUse: { line: `In use: last week's, posted ${when(v.previous.postedAt) ?? "earlier"}`, url: v.previous.url } };
-  if (!kept || !v.url) return { tone: "quiet", title: "Waiting for a plan", line: `The newest claude.ai artifact ${names(v)} shares becomes this week's plan, as Compass reads it.` };
+  if (!kept || !v.url) return { tone: "quiet", title: "Waiting for a plan", line: `The newest claude.ai artifact ${names(v)} shares becomes this week's plan.` };
   const where = from(v.found);
-  return { tone: "ok", title, line: `${where ? `From ${where}` : "From Compass"}${when(v.found!.postedAt) ? `, ${when(v.found!.postedAt)}` : ""} · ${readLine}`, url: v.url, actions: ["open", "another"] };
+  return { tone: "ok", title, line: `${where ? `From ${where}` : "From your sources"}${when(v.found!.postedAt) ? `, ${when(v.found!.postedAt)}` : ""} · ${readLine}`, url: v.url, actions: ["open", "another"] };
 }
 
 /**
@@ -434,7 +399,7 @@ export function planCard(v: Pick<PlanView, "mode" | "url" | "source" | "found" |
 export function briefSummary(v: BriefSettingsView, now = Date.now(), sources?: { tone: "muted" | "warn"; text: string }): string {
   const card = planCard(v.plan, now, v.clock.timeZone);
   const plan = v.plan.source === "env" ? "plan set by the environment" : v.plan.mode === "off" ? "no plan"
-    : v.plan.mode === "link" ? (v.plan.source === "found" ? "a newer plan from Compass" : "plan from a link")
+    : v.plan.mode === "link" ? (v.plan.source === "found" ? "a newer plan from your sources" : "plan from a link")
     : !card || card.tone === "quiet" ? (card?.title.startsWith("No source") ? "no source posts the plan" : "waiting for the plan")
     : card.tone === "ok" ? "this week's plan is in" : "using last week's plan";
   // A source that failed or needs a sign-in leads the line (the source list says which).

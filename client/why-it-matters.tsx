@@ -56,7 +56,7 @@ export function WhyItMatters({ workspace, theme, compact, openAgent }: { workspa
   const echo = v.priority?.source?.kind === "compass" && notes.length > 0;
   return <View accessibilityRole="summary" accessibilityLabel="Why it matters" style={{ gap: 8, paddingVertical: 8, paddingHorizontal: compact ? 12 : 10, borderRadius: 8, backgroundColor: c.surface1, borderWidth: 1, borderColor: c.border }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-      <Icon name="Compass" size={12} color={c.foregroundMuted} />
+      <Icon name="Info" size={12} color={c.foregroundMuted} />
       <Text style={[t.small, { color: c.foregroundMuted, fontWeight: "600" }]}>Why it matters</Text>
     </View>
     {v.priority && <Text style={[t.meta, { color: c.foreground }]}>

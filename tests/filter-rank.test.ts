@@ -57,7 +57,7 @@ test("Home's search and the sidebar filter call one function; only Home adds the
 test("drawn, the filter is Home's result list: no group headers, the Overseer row first only when it's asked for", () => {
   const { model, index } = fixture();
   const results = homeSearchResults(index, "usage", { now: NOW });
-  const base = { model, closed: new Set(), openProjects: new Set(), pages: {}, briefLine: undefined, results, hits: null, filter: null, touch: false, afterNeeds: false } as unknown as ListEntriesInput;
+  const base = { model, closed: new Set(), openProjects: new Set(), pages: {}, results, hits: null, filter: null, touch: false, afterNeeds: false } as unknown as ListEntriesInput;
   const sidebar = listEntries({ ...base, overseer: true, overseerInResults: true });
   assert.ok(!sidebar.some(e => e.type === "header" || e.type === "section"), "no group headers");
   assert.deepEqual(sidebar.filter(e => e.type === "result" || e.type === "overseer").map(e => e.type === "result" ? e.item.key : e.key), ["overseer", "ws:reports", "ws:invoices", "ws:audit", "ws:legacy"]);

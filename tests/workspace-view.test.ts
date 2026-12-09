@@ -67,8 +67,7 @@ test("no pane offers to load an agent's chat: the Overseer's reads the Chat sect
     assert.doesNotMatch(code, /Load recent steps|Load the conversation|Load the Chat section/i, `${f} offers to load (wake) an agent to read its steps`);
     assert.doesNotMatch(code, /\buseTail\(/, `${f} reads a tail outside useTurn`);
   }
-  const home = await src("client/home.tsx");
-  const pane = home.slice(home.indexOf("function OverseerPane("), home.indexOf("const short = "));
+  const pane = await src("client/overseer-panel.tsx");
   assert.match(pane, /= useTurn\(agentId, true, 1, /, "the Overseer pane reads through useTurn (live when loaded, else its saved transcript)");
   assert.match(pane, /<TurnView turn=\{shown\} theme=\{theme\} compact=\{compact\} full \/>/, "and draws the Chat section's rows");
   assert.doesNotMatch(pane, /timeline\.(refetch|fetch)/, "never reads the daemon's timeline itself");

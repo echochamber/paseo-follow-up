@@ -254,7 +254,7 @@ query is in "Overseer" or its line, and marks the match the way rows mark theirs
 
 On desktop and web, Home and the sidebar view walk their rows with the same keys, through one hook (`useListKeys`,
 `client/list-keys.ts`, called once in `HomeList`; invariant `one-keyboard-walk-for-every-list`). ↑/↓ and j/k step one
-row, Home/End jump to the first or last, Enter (or O, Catch up's letter) opens. The order is the list as drawn: the Morning brief, the Overseer,
+row, Home/End jump to the first or last, Enter (or O, Catch up's letter) opens. The order is the list as drawn: the Overseer,
 then every row of an open group (a collapsed group and a closed Quiet fold are skipped; a filter walks only the
 matches). The focus moves with the keys, so the row shows the keyboard focus ring (`focusRing`, `client/kit.tsx`;
 never after a click) and the browser keeps it in view. On Home the selection follows the keys and the detail pane

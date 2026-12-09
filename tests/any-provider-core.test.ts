@@ -92,7 +92,7 @@ test("providerNotes: only what a provider the developer has can't do, at most tw
   const acp = providerNotes([p("claude", "Claude", false, "Turned off in Paseo"), p("codex", "Codex", false, "Turned off in Paseo"), p("pi", "Pi", false, "Not installed"), { ...p("acme-acp", "Acme ACP"), acp: true }], "acme-acp");
   assert.deepEqual(acp, [
     "Acme ACP reads Follow-up's instructions from a tool at the start of each session. Nothing to set up.",
-    "Compass, Ask and Summaries' linked issues read other people's messages, so they need Summaries on an agent Follow-up can keep read-only. Turn on Claude or Codex in Paseo's Providers settings for Summaries; until then Compass and Ask stay off and Summaries leave out linked issues.",
+    "Sources, Ask and Summaries' linked issues read other people's messages, so they need Summaries on an agent Follow-up can keep read-only. Turn on Claude or Codex in Paseo's Providers settings for Summaries; until then Sources and Ask stay off and Summaries leave out linked issues.",
   ]);
   assert.doesNotMatch(acp.join(" "), /Pick Claude|hooks/, "no dead end, no mechanism words");
   assert.equal(guardAction([p("copilot", "Copilot")]), "Install Claude Code, Codex, OpenCode or Pi");
