@@ -4,7 +4,7 @@ import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { Gitlab, GlabError, LIMIT_PAUSE_MAX_MS, LIMIT_PAUSE_MS, checksOf, glabApi, glabArgs, glabStatus, mergeState, notesPrint, pipelinePrint, reviewDecision, FULL_READ_MS, threadsOf, type GlabApi } from "../server/gitlab";
 import { Github } from "../server/github";
-import { PACE_QUIET_MS, PACE_START, TICK_MS, paceKey } from "../shared/poll";
+import { PACE_QUIET_MS, PACE_START, POLL_IDLE_MS, RECENT_CHANGE_MS, TICK_MS, paceKey } from "../shared/poll";
 import type { GithubApi } from "../server/github-api";
 import { parsePrRef } from "../shared/check-watch";
 import { prLink } from "../shared/presentation";
@@ -369,4 +369,33 @@ test("gitlab-reads-are-paced-per-host: GitLab paces share GitHub's budgets map, 
   await github.observe([mr(100)]);
   assert.equal(github.budget(paceKey("gitlab.acme.dev"))?.limit, PACE_START);
   assert.equal(github.budget("acme"), undefined, "no GitHub account budget appears from a GitLab read");
+});
+
+test("gitlab-reads-are-paced-per-host: an approval on a settled MR with pace to spare shows within POLL_IDLE_MS and a tick", async () => {
+  let now = clock, approved = false;
+  const api: GlabApi = async (_host, path) => {
+    const m = /merge_requests\/(\d+)(\/\w+)?/.exec(path);
+    if (/pipelines\/\d+\/jobs/.test(path)) return [{ name: "unit", status: "success" }];
+    if (!m) return { default_branch: "main" };
+    if (m[2] === "/approvals") return approved ? { approved: true, approvals_left: 0, approved_by: [{ user: { username: "reviewer" } }] } : { approved: false, approvals_left: 1, approved_by: [] };
+    if (m[2] === "/discussions") return [];
+    const n = Number(m[1]);
+    // gitlab.com moves no MR field on an approval (checked live).
+    return { iid: n, title: `Change ${n}`, state: "opened", sha: `head${n}`, target_branch: "main", source_branch: `topic-${n}`, detailed_merge_status: "mergeable", user_notes_count: 0, updated_at: "2026-01-01T09:00:00Z", head_pipeline: { id: 900 + n, status: "success", sha: `head${n}` } };
+  };
+  const lab = new Gitlab(api, () => now);
+  const mrs = [mr(30), mr(31)];
+  await lab.observe(mrs);
+  now += RECENT_CHANGE_MS; // long settled
+  for (let t = 0; t < 8; t++) { await lab.observe(mrs, { background: true }); now += TICK_MS; }
+  approved = true;
+  const at = now;
+  let shown: number | null = null;
+  for (let t = 0; t < 12 && shown === null; t++) {
+    const o = await lab.observe(mrs, { background: true });
+    if (o.get(`${REPO}#31`)!.snapshot!.reviewDecision === "APPROVED") shown = now;
+    now += TICK_MS;
+  }
+  assert.ok(shown !== null && shown - at <= POLL_IDLE_MS + TICK_MS, `shown ${shown === null ? "never" : `${(shown - at) / 1000} s`} after the approval`);
+  assert.equal(lab.stats.held, 0, "nothing was held: the pace had room");
 });
