@@ -4217,6 +4217,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    path) keeps its name. Guarded by `tests/overseer.test.ts` and `tests/no-overseer-in-ui.test.ts` (every string, JSX text and regex in
    `client/`, `shared/`, `server/`, `scripts/` and the entry files, and the prose of docs/, changes/, skills/, README,
    OVERVIEW and PRODUCT; each exemption with its reason).
+351. **One atomic-write helper** (`one-atomic-write-helper`). Follow-up replaces its own files (plugin data dir) through
+   `writeFileAtomic` in `server/atomic-write.ts`: a temp file beside the target with a unique name (pid, a counter and a
+   random suffix), then a rename, and the temp file removed when either fails. A hand-rolled `<file>.<pid>.tmp` name
+   is shared by every write in one process, so two concurrent writes rename the same temp file and all but one reject
+   with ENOENT. User-owned config files keep going through `server/write-through.ts`. Guarded by
+   `tests/atomic-write.test.ts` (concurrent writes all land and the last lands whole, a failed write leaves no temp file, and
+   a sweep that fails on any pid-only temp file name in the repo).
 
 ## Bugs
 
