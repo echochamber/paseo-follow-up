@@ -358,8 +358,8 @@ export function freeBranch(name: string, taken: Iterable<string>): string {
 
 // ---------- where it goes ----------
 
-export type WhereProject = { id: string; name: string; repo: string | null; worktree: boolean };
-export const WHERE_HOW = ["picked", "link", "workspace", "rule", "learned", "last", "only", "ambiguous"] as const;
+export type WhereProject = { id: string; name: string; repo: string | null; worktree: boolean; /** Its folder on the host: the basename is one of the names typed words can match. */ path?: string };
+export const WHERE_HOW = ["picked", "link", "workspace", "rule", "learned", "words", "last", "only", "ambiguous"] as const;
 export type WhereHow = typeof WHERE_HOW[number];
 export type Where = {
   projectId: string | null;
@@ -370,10 +370,11 @@ export type Where = {
   /** Drawn as a guess (dashed), one tap to change. */
   guess: boolean;
   /** For "which project?": the candidates, last used first. */
-  candidates: { id: string; name: string; lastUsed: boolean }[];
+  /** `named`: the typed task names it (the-words-name-the-project); listed first. */
+  candidates: { id: string; name: string; lastUsed: boolean; named?: true }[];
 };
 export type WhereInput = {
-  source: Pick<DispatchSource, "kind" | "team" | "repo">;
+  source: Pick<DispatchSource, "kind" | "team" | "repo"> & { body?: string };
   projects: readonly WhereProject[];
   /** The developer's or an agent's explicit choice for this dispatch. */
   picked?: string | null;
@@ -396,9 +397,14 @@ export type WhereInput = {
  */
 export function resolveWhere(input: WhereInput): Where {
   const byId = new Map(input.projects.map(p => [p.id, p]));
+  // the-words-name-the-project: a plain-text task's words, read for whole project names (a pure function of the words,
+  // so the guess changes only when they do).
+  const named = input.source.kind === "text" && input.source.body ? projectsNamed(input.source.body, input.projects) : [];
   const candidates = () => {
     const list = input.projects.map(p => ({ id: p.id, name: p.name, lastUsed: p.id === input.lastProjectId }));
-    return [...list.filter(c => c.lastUsed), ...list.filter(c => !c.lastUsed)];
+    const first = named.map(m => ({ ...list.find(c => c.id === m.id)!, named: true as const }));
+    const rest = list.filter(c => !named.some(m => m.id === c.id));
+    return [...first, ...rest.filter(c => c.lastUsed), ...rest.filter(c => !c.lastUsed)];
   };
   const at = (p: WhereProject, how: WhereHow, reason: string, guess = false): Where => ({ projectId: p.id, projectName: p.name, how, reason, guess, candidates: [] });
   const ambiguous = (reason: string): Where => ({ projectId: null, projectName: null, how: "ambiguous", reason, guess: false, candidates: candidates() });
@@ -430,6 +436,12 @@ export function resolveWhere(input: WhereInput): Where {
     const total = counts.reduce((n, [, c]) => n + c, 0);
     const [topId, top] = counts.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] ?? [null, 0];
     if (topId && top >= LEARN_MIN && top / total >= LEARN_SHARE) return at(byId.get(topId)!, "learned", `${top} ${team} workspace${top === 1 ? "" : "s"} started here`);
+  } else if (named.length > 1) {
+    return ambiguous(`Which project? Your words name ${listNames(named.map(m => m.alias))}.`);
+  } else if (named.length === 1 && input.noTeam === "last") {
+    return at(byId.get(named[0].id)!, "words", `From your words: ${named[0].alias}`, true);
+  } else if (named.length === 1) {
+    return ambiguous(`Which project? Your words name ${named[0].alias}.`);
   } else if (input.noTeam === "last" && input.lastProjectId && byId.has(input.lastProjectId)) {
     return at(byId.get(input.lastProjectId)!, "last", "Guess: last used project", true);
   }
@@ -437,6 +449,54 @@ export function resolveWhere(input: WhereInput): Where {
   if (worktrees.length === 1) return at(worktrees[0], "only", "Your only project");
   if (!input.projects.length) return ambiguous("No Paseo project yet. Add one in Paseo first.");
   return ambiguous(team ? `Which project for ${team}? Your pick is saved for ${team}.` : "Which project?");
+}
+
+/** Aliases shorter than this never match: two letters name too many things in a sentence. */
+export const ALIAS_MIN = 3;
+/** A single-word alias shorter than this is too common to drive the guess ("ops", "api"). */
+export const WORD_ALIAS_MIN = 4;
+/**
+ * Single words that name too many things in a task's sentence to drive the guess ("the app crashes"): a project named
+ * one of them is still named by its owner/repo, a hyphenated alias or a multi-word name.
+ */
+export const GENERIC_ALIASES: ReadonlySet<string> = new Set([
+  "app", "web", "api", "server", "client", "core", "docs", "site", "ui", "backend", "frontend", "mobile", "infra",
+  "tools", "utils", "common", "shared", "main",
+]);
+/** A one-word alias (no space, hyphen, underscore or slash) that is short or a common tech word. */
+const genericAlias = (a: string) => /^[\p{L}\p{N}]+$/u.test(a) && (a.length < WORD_ALIAS_MIN || GENERIC_ALIASES.has(a.toLowerCase()));
+const WORDISH = "[\\p{L}\\p{N}_\\-/]";
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const listNames = (names: readonly string[]) => names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+/**
+ * A project's names typed words can use: its name, its folder's basename, its repository's name and owner/repo, less
+ * generic single words (`genericAlias`), so "the app crashes" never guesses a project called app.
+ */
+export function projectAliases(p: Pick<WhereProject, "name" | "repo" | "path">): string[] {
+  const base = p.path?.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+  const repoName = p.repo?.split("/").pop() ?? "";
+  const all = [p.name, base, repoName, p.repo ?? ""].map(a => a.trim().replace(/\s+/g, " "))
+    .filter(a => a.length >= ALIAS_MIN && !genericAlias(a));
+  return [...new Map(all.map(a => [a.toLowerCase(), a])).values()];
+}
+/**
+ * the-words-name-the-project (#634): the projects a plain-text task names, each once (several aliases of one project
+ * are one match), in the order the words name them, with the alias that matched first. An alias matches whole and in
+ * any case: not inside a longer word, a hyphenated word or a path ("app" never matches "application" or "app-v2"),
+ * and a multi-word alias takes any spacing.
+ */
+export function projectsNamed(text: string, projects: readonly WhereProject[]): { id: string; alias: string; at: number }[] {
+  const found: { id: string; alias: string; at: number }[] = [];
+  for (const p of projects) {
+    let best: { alias: string; at: number } | null = null;
+    for (const alias of projectAliases(p)) {
+      const re = new RegExp(`(?<!${WORDISH})${alias.split(" ").map(escapeRe).join("\\s+")}(?!${WORDISH})`, "iu");
+      const m = re.exec(text);
+      if (m && (!best || m.index < best.at)) best = { alias, at: m.index };
+    }
+    if (best) found.push({ id: p.id, ...best });
+  }
+  return found.sort((a, b) => a.at - b.at);
 }
 
 /**

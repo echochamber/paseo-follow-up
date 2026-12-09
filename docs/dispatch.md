@@ -63,10 +63,21 @@ link or sentence is written once and then reads "it". Branch names end on a word
 5. Learned: at least `LEARN_MIN` (2) of the team's workspaces, `LEARN_SHARE` (70 %) of them in one project. A workspace
    is the team's when it links one of its issues or its own record names one (goal, title, a PR's title or branch;
    `learnedTeams`), so it counts from the start, not once the linked loop has confirmed the key with Linear.
-6. For a source with no team (a link or words), the last used project, drawn as a guess, unless the no-team rule is
-   `ask`.
-7. The only project that can take a worktree.
-8. Otherwise ambiguous: Dispatch asks, and a pick for a team with no rule is saved as that team's rule (asked once per team).
+6. Your words (`the-words-name-the-project`, #634): a plain-text task that names a project gets it. A project's
+   names are its name, its folder's basename, its repository's name and `owner/repo` (`projectAliases`, at least
+   `ALIAS_MIN` characters). A generic single word never counts: one under `WORD_ALIAS_MIN` (4) characters or in
+   `GENERIC_ALIASES` (app, web, api, server, client, core, docs, site, ui, backend, frontend, mobile, infra, tools,
+   utils, common, shared, main), so "the app crashes" leaves the guess alone; such a project is still named by its
+   `owner/repo`, and hyphenated and multi-word names always count. `projectsNamed` matches each whole, in any case, never inside a longer word, a hyphenated
+   word or a path, and counts each project once however many of its names appear. One project named, with the no-team
+   rule on the last used project: it is the guess, drawn dashed with "From your words: <the name that matched>".
+   Several named: Dispatch asks, those projects first and tagged "in your words", every other project still pickable.
+   With the rule on `ask`, it asks with the named projects first. The guess reads only the words, so it changes only
+   when they do (the steady preview, below), and Start sends the guessed project the preview showed. A pick always wins.
+7. For a source with no team (a link or words) that names no project, the last used project, drawn as a guess, unless
+   the no-team rule is `ask`.
+8. The only project that can take a worktree.
+9. Otherwise ambiguous: Dispatch asks, and a pick for a team with no rule is saved as that team's rule (asked once per team).
 
 The base is the project's saved base, else the repository's default branch (`origin/HEAD`, read once an hour), else
 `main`. The branch is the issue's own Linear branch name or one from the title; Paseo picks a free name if it's taken.
