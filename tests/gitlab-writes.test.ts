@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Gitlab, gitlabRateLimited, glabApi, glabMergeArgs, glabRetargetArgs, glabReviewerArgs, glabRun, reviewersOf } from "../server/gitlab";
+import { Gitlab, type GlabApi, gitlabRateLimited, glabApi, glabMergeArgs, glabRetargetArgs, glabReviewerArgs, glabRun, reviewersOf } from "../server/gitlab";
 import { Github, GithubWriteError, ReviewRequestError } from "../server/github";
 import { PrActions } from "../server/pr-actions";
 import { BrowserBridge } from "../server/browser-bridge";
@@ -96,6 +96,33 @@ test("a 429 on any GitLab write is a certain refusal that pauses the host's read
   await assert.rejects(slow.merge(mr(18), { head: "sha-18" }), (e: unknown) => e instanceof GithubWriteError && e.uncertain && /did not confirm the merge/.test(e.message));
   const killed = new Gitlab(glabApi(env(log)), Date.now, undefined, async () => { throw Object.assign(new Error("killed"), { killed: true, stderr: "glab: HTTP 429\n" }); });
   await assert.rejects(killed.retarget(mr(18), "main"), (e: unknown) => e instanceof GithubWriteError && e.uncertain);
+});
+
+test("a merge is never queued behind ticks: over a host pace the background reads spent, Merge and When ready go at once", async () => {
+  // 20 hot MRs (running pipelines) on one host: two background ticks spend its window.
+  let now = Date.parse("2026-01-01T10:00:00Z");
+  const reads: string[] = [], ran: string[] = [];
+  const api: GlabApi = async (_host, path) => {
+    reads.push(path);
+    const m = /merge_requests\/(\d+)(\/\w+)?/.exec(path);
+    if (/pipelines\/\d+\/jobs/.test(path)) return [{ name: "unit", status: "running" }];
+    if (!m) return { default_branch: "main" };
+    if (m[2] === "/approvals") return { approved: false, approvals_left: 1, approved_by: [] };
+    if (m[2] === "/discussions") return [];
+    const n = Number(m[1]);
+    return { iid: n, title: `Change ${n}`, state: "opened", sha: `head${n}`, target_branch: "main", source_branch: `topic-${n}`, detailed_merge_status: "ci_still_running", user_notes_count: 0, updated_at: "2026-01-01T09:00:00Z", pipeline: null, head_pipeline: { id: 900 + n, status: "running", sha: `head${n}` } };
+  };
+  const lab = new Gitlab(api, () => now, new Map(), async args => { ran.push(args.join(" ")); return JSON.stringify({ state: "opened", merge_when_pipeline_succeeds: args.includes("auto_merge=true") }); });
+  const mrs = Array.from({ length: 20 }, (_, i) => mr(100 + i, { snapshot: null }));
+  await lab.observe(mrs, { background: true });
+  await lab.observe(mrs, { background: true });
+  assert.ok(lab.paceOf("gitlab.acme.dev").remaining <= 2 && lab.stats.held > 0, "the window is spent and ticks are holding reads back");
+  const before = reads.length;
+  await lab.merge(mr(100), { head: "head100" });
+  await lab.autoMerge(mr(101), { enable: true, head: "head101" });
+  await lab.autoMerge(mr(101), { enable: false });
+  assert.deepEqual(ran.map(r => r.split(" ").slice(0, 3).join(" ")), ["api --method PUT", "api --method PUT", "api --method POST"], "every write ran, none waited for a tick");
+  assert.deepEqual(reads.slice(before), ["projects/platform%2Fweb%2Fapp/merge_requests/101"], "When ready's fresh read goes over the spent pace too");
 });
 
 test("the write funnel: Github hands a GitLab merge request's writes to the on-demand GitLab module, a GitHub PR never", async () => {
