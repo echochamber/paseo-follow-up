@@ -109,10 +109,26 @@ export function updateObligation(w: Workspace, input: Update): Obligation {
     if (recheckAt) existing.recheckAt = recheckAt; else delete existing.recheckAt;
     if (finishedAt) existing.finishedAt = finishedAt; else delete existing.finishedAt;
     if (blockedAt) existing.blockedAt = blockedAt; else delete existing.blockedAt;
+    if (status !== "waived") delete existing.waivedBy;
     if (pointed && ask) existing.coveredBy = pointed.id;
     if (input.note) existing.note = input.note;
     return existing;
   }
   const added = { ...record, ...(recheckAt ? { recheckAt } : {}), ...(finishedAt ? { finishedAt } : {}), ...(blockedAt ? { blockedAt } : {}), ...(ask ? { ask } : {}), ...(need ? { need } : {}), ...(pointed && ask ? { coveredBy: pointed.id } : {}), ...(input.caller ? { createdBy: input.caller } : {}), ...(input.note ? { note: input.note } : {}), id: randomUUID(), revision: 0 };
   w.obligations.push(added); return added;
+}
+
+/**
+ * a-developer-can-retire-one-task (#633): the developer's Not needed on one open task. It waives that task through the
+ * agent's own path (updateObligation, status waived, the reason as evidence), marks it as the developer's, and touches
+ * nothing else: the other tasks stay as they are, and no agent is sent anything (a waived task is in no message).
+ */
+export function waiveTask(w: Workspace, input: { obligationId: string; expectedRevision: number; reason: string; now?: number; by?: string }): Obligation {
+  const reason = input.reason.trim();
+  if (!reason) throw new Error("Say in a few words why the task isn't needed: the reason is kept in Activity.");
+  const o = w.obligations.find(x => x.id === input.obligationId);
+  if (!o || o.revision !== input.expectedRevision || finishedTask(o)) throw new Error("Task changed or is already finished. Refresh it before marking it not needed.");
+  const waived = updateObligation(w, { id: o.id, status: "waived", evidence: reason, now: input.now });
+  waived.waivedBy = input.by ?? "developer";
+  return waived;
 }

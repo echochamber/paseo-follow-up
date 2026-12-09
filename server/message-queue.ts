@@ -45,6 +45,12 @@ export interface Channel {
    * repair that only waits on its settle window). Called only for envelopes holding a `now` item.
    */
   companions?(key: string, target: Target): Promise<NewQueueItem[]>;
+  /**
+   * A send that may have left, now confirmed absent from the agent's chat, is about to go again with its stored text:
+   * a reason here cancels it instead (a-task-message-rechecks-its-task, invariant 349: a task closed since the first
+   * attempt). Not called when it arrived or its arrival is unknown.
+   */
+  beforeResend?(item: QueueItem): Promise<string | null>;
 }
 /** A send that left: who got it, and Paseo's receipt (0.17.2+; null before). */
 export type Delivered = { to: string; receipt: DeliveryReceipt | null };
@@ -318,6 +324,11 @@ export class MessageQueue {
         await this.project(item); this.save();
         return null;
       }
+      // Confirmed absent: what the stored text asks may have closed since the first attempt.
+      let why: string | null = null;
+      try { why = await channel.beforeResend?.(item) ?? null; }
+      catch (error) { await this.neverLeft(item, error instanceof Error ? error.message : String(error)); return null; }
+      if (why) { await this.settle(item, "cancelled", why, null); return null; }
     }
     return r.target;
   }
