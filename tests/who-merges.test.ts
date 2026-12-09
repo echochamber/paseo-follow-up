@@ -75,3 +75,10 @@ test("a-pr-you-cant-merge-never-asks-you: the workspace's live line says it wait
   assert.equal(maintainersWait(["acme/registry", "acme/other"]), "Waiting on the repositories' maintainers");
   assert.match(MAINTAINERS_FRAGMENT, /^Waits on maintainers$/);
 });
+
+test("draft open PRs report honest draft status instead of Waiting on review and merges", async () => {
+  const { liveLine } = await import("../shared/attention");
+  assert.equal(liveLine(workspace({ prs: [pr({ number: 12, snapshot: snapshot({ draft: true, failedChecks: [], checksPending: false, checksRunning: false }) })] }), clock).text, "#12 is a draft · checks passed");
+  assert.equal(liveLine(workspace({ prs: [pr({ number: 12, snapshot: snapshot({ draft: true, checksPending: true, checksRunning: false }) })] }), clock).text, "#12 is a draft");
+  assert.equal(liveLine(workspace({ prs: [pr({ number: 12, snapshot: snapshot({ draft: true }) }), pr({ key: "acme/app#13", number: 13, snapshot: snapshot({ draft: true }) })] }), clock).text, "2 draft PRs");
+});

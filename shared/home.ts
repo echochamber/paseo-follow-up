@@ -18,7 +18,7 @@ import { freshPriorities, priorityRow, type Priority, type PrioritySourceKind } 
 import { DEFAULT_SORT, sortItems, type SortMode } from "./sort";
 import { messageSender, notificationText, senderLabel, workItems } from "./message-sender";
 import { ANSWER_TIER, type ContextRequest } from "./catch-up";
-import { questionLine, questionsByWorkspace } from "./your-questions";
+import { answerLine, questionLine, questionsByWorkspace } from "./your-questions";
 import { chipsSig, rowChips, type RowChips } from "./row-chips";
 import { prLink } from "./presentation";
 
@@ -606,8 +606,11 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
       if (row.group === "needs" || row.group === "later") continue;
       const answer = q.unread[0];
       // An unread answer to the developer's own question is an update: Read marks it read (question_action done).
-      if (answer) out[at] = make({ ...stripSig(row), group: "updates", tier: ANSWER_TIER, icon: "MessageSquareReply", tone: "muted", word: "Answer", line: questionLine(answer.ask), at: answer.settledAt ?? answer.askedAt, readyToArchive: false,
-        chips: { target: { kind: "answer", requestId: answer.id }, chips: [{ kind: "signoff" }] } });
+      if (answer) {
+        const preview = answer.answer ? answerLine(answer.answer) : "";
+        out[at] = make({ ...stripSig(row), group: "updates", tier: ANSWER_TIER, icon: "MessageSquareReply", tone: "muted", word: "Answer", line: preview || questionLine(answer.ask), at: answer.settledAt ?? answer.askedAt, readyToArchive: false,
+          chips: { target: { kind: "answer", requestId: answer.id }, chips: [{ kind: "signoff" }] } });
+      }
       else if (q.asking[0]) out[at] = make({ ...stripSig(row), line: `Asking · ${questionLine(q.asking[0].ask)}` });
     }
   }
@@ -653,7 +656,11 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     const activeAt = [lastActive.get(s.key) ?? null, s.workspaceId ? lastActive.get(s.workspaceId) ?? null : null].filter((x): x is string => !!x).sort().at(-1) ?? null;
     const urgent = !!w?.questions.some(q => questionOpen(q) && !!q.big);
     const due = w ? followUpObligations(w).filter(o => !finishedTask(o)).map(o => taskSchedule(o, w, now).dueAt).filter((x): x is string => !!x).sort()[0] ?? null : null;
-    const priority = p ? { score: p.score, reason: p.reason, source: p.sources[0] ? { kind: p.sources[0].kind, label: p.sources[0].label } : null } : null;
+    const settledUpdate = s.group === "updates" && (
+      (!!fresh.rankedAt && !!s.at && s.at > fresh.rankedAt) ||
+      s.icon === "GitMerge" || s.icon === "GitPullRequestClosed" || s.word === "Merged" || s.word === "PR closed" || s.word === "Done"
+    );
+    const priority = p && !settledUpdate ? { score: p.score, reason: p.reason, source: p.sources[0] ? { kind: p.sources[0].kind, label: p.sources[0].label } : null } : null;
     // Rule 5 of main-agent claims: a quiet badge for a day after an agent or Follow-up changed the main agent.
     // Last in line, so it never pushes out a badge that asks for something.
     const badges = w && recentMainChange(w, now) ? [...s.badges, { text: "Main agent changed", tone: "muted" as const }].slice(0, 2) : s.badges;

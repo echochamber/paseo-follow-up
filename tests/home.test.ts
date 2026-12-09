@@ -218,3 +218,19 @@ test("a PR summary reads \"#2143 +5\" wherever a row draws it", () => {
   assert.doesNotMatch(src, /\{s\.pr\.label\}/, "every row draws the label through prLabelText");
   assert.doesNotMatch(src, /s\.pr\.label\.replace/, "one spacing rule, in shared/home.ts");
 });
+
+test("stale update priority suppression", async () => {
+  const rankedAt = at(30);
+  const w = ws("m", { updatedAt: at(10), prs: [pr({ snapshot: snapshot({ state: "MERGED", mergedAt: at(5) }) })] });
+  const r = flagged("m1", "pr_merged", 5, { workspaceId: "m", brief: { kind: "done", source: "agent", state: "open", ask: "Nothing needed. Merged", at: at(5) }, needs: { reasons: [{ reason: "pr_merged", at: at(5), detail: "#1 merged", dedupeKey: "pr_merged" }], since: at(5) } });
+  const model = buildHome({
+    now: NOW,
+    rows: [r],
+    tracked: [w],
+    paseo: [paseo("m")],
+    priorities: [{ workspaceId: "m", score: 80, reason: "Needs your OK to run checks", sources: [{ kind: "paseo", label: "Paseo" }], at: rankedAt }],
+  });
+  const merged = model.groups.find(g => g.id === "updates")?.items.find(s => s.workspaceId === "m");
+  assert.ok(merged, "merged row is in Updates");
+  assert.equal(merged!.priority, null, "settled update row suppresses stale AI priority reason");
+});
