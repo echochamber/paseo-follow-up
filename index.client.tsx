@@ -261,7 +261,7 @@ export default function contribute(host: PluginClientContext) {
   let removeAsk: (() => unknown) | null = null;
   const syncAsk = () => {
     const on = !!extras.overseer()?.enabled;
-    if (on && !removeAsk) removeAsk = client.addCommandCenterItem({ id: "follow-up-ask-overseer", title: "Follow-up: Ask the Overseer", icon: "MessagesSquare", keywords: ["overseer", "ask", "route", "tell", "delegate", "assign", "which agent"], context: "global", onSelect({ openScreen }) { openScreen({ screenId: OVERVIEW, params: { ask: String(Date.now()) } }); } });
+    if (on && !removeAsk) removeAsk = client.addCommandCenterItem({ id: "follow-up-ask-overseer", title: "Follow-up: Ask the Assistant", icon: "MessagesSquare", keywords: ["assistant", "overseer", "ask", "route", "tell", "delegate", "assign", "which agent"], context: "global", onSelect({ openScreen }) { openScreen({ screenId: OVERVIEW, params: { ask: String(Date.now()) } }); } });
     else if (!on && removeAsk) { void removeAsk(); removeAsk = null; }
   };
   removers.push(extras.subscribe(syncAsk), () => removeAsk?.());

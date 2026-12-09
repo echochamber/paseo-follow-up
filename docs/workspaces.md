@@ -613,7 +613,7 @@ installed from a checkout (`--transfer <dir>`) and prints what each host holds b
 Follow-up sends an agent for the developer goes through one durable outbox, `queue.json`, and one sender per workspace.
 Kinds: Q answers (`Engine.answer`, `answer`), brief answers (`Inbox.briefAction`, `brief`), repair batches and Done
 checks (`Engine.sendPending` and auto-send, `repair`), recovery (`recovery`, its agent made when it goes out), and
-Overseer forwards and reports handed to an agent (`message`).
+Assistant forwards and reports handed to an agent (`message`).
 
 **Delivery receipts (Paseo 0.17.2+).** `sendMessage` there answers with a receipt (`deliveryStatus: "queued"` when
 Paseo holds the message until the agent's running turn ends, `activeTurnBehavior` for what it did with the turn: Follow-up
@@ -645,7 +645,7 @@ answer nothing, and nothing changes. A harness on an older host can render the w
   arrival check confirms it never arrived asks its channel's `beforeResend` (both channels) before the stored text goes
   again, and a closed task cancels it there. An agent's confirmed `waive_task` records the agent (`waivedBy`
   `agent:<id>`), so the reason says an agent marked it.
-- **No Paseo call on the reply.** Send on a message, Retry, a Q or card answer, an Overseer forward and a report handed
+- **No Paseo call on the reply.** Send on a message, Retry, a Q or card answer, an Assistant forward and a report handed
   to an agent reply once the item is saved. What needs fresh state (the agent idle, tasks still due, the recovery
   agent made) runs in the sender; a refusal lands on the batch (`refusal`, "didn't send: …").
 

@@ -199,7 +199,7 @@ export const signInButtons = (card: { paste: boolean }, typed: string): ("finish
 /**
  * The one Needs-you invite ("Connect Slack, Linear or your calendar to your day"): only on a host with Follow-up data,
  * where no source is on or ever was, that the developer never removed it from, whose sources don't start on by
- * themselves (mcpproxy), and while setup can run (the Overseer and Sources on).
+ * themselves (mcpproxy), and while setup can run (the Assistant and Sources on).
  */
 export function inviteShown(i: { hasData: boolean; anyOn: boolean; everOn: boolean; removedAt: string | null; defaultsOn: boolean; setupOn: boolean }): boolean {
   return i.hasData && !i.anyOn && !i.everOn && !i.removedAt && !i.defaultsOn && i.setupOn;
@@ -213,7 +213,7 @@ export const isInvite = (a: { source: string; key: string }): boolean => a.sourc
  */
 export const countedAlerts = <A extends { source: string; key: string }>(alerts: readonly A[]): A[] => alerts.filter(a => !isInvite(a));
 export const INVITE_TITLE = "Connect Slack, Linear or your calendar to your day";
-export const INVITE_DETAIL = "Asks to you, raised issues and your meetings, in the Overseer each morning";
+export const INVITE_DETAIL = "Asks to you, raised issues and your meetings, in the Assistant each morning";
 
 // ---------- the cards in the chat ----------
 

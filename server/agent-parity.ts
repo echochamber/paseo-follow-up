@@ -387,9 +387,9 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.regenerate-day": { tools: ["regenerate_day", "sweep_queue"] },
   "follow.source-connect": { tools: ["source_connect"], note: "The connect card's Apply; an agent's confirm (a stdio command asks the developer first, invariant 310)." },
   "follow.source-sign-in": { tools: ["source_sign_in"] },
-  "follow.source-setup-start": { tools: ["overseer_ask"], note: "Set up starts the Overseer and asks it to set up the developer's sources: overseer_ask with that request is the same path." },
-  "follow.source-setup-state": { exempt: "The panel's layout (setup mode) and its Done; the Overseer finishes setup with set_compass and needs no state." },
-  "follow.daily-message-seen": { exempt: "Marks that the developer opened today's message (the Overseer row's dot). It is their view state: an agent reading daily_message hasn't seen it for them." },
+  "follow.source-setup-start": { tools: ["overseer_ask"], note: "Set up starts the Assistant and asks it to set up the developer's sources: overseer_ask with that request is the same path." },
+  "follow.source-setup-state": { exempt: "The panel's layout (setup mode) and its Done; the Assistant finishes setup with set_compass and needs no state." },
+  "follow.daily-message-seen": { exempt: "Marks that the developer opened today's message (the Assistant row's dot). It is their view state: an agent reading daily_message hasn't seen it for them." },
   // The peek (client/turn-view.tsx): read-only, draws what an agent's chat already shows.
   "follow.agent-commands": { exempt: "The reply box's `/` list reads an agent's own slash commands; it changes nothing. An agent has its own commands in its session." },
   "follow.agent-tree": { exempt: "The new workspace view's Agents tree: an agent's subagents by Paseo's parentAgentId, read from the directory snapshot; it changes nothing. Agents read the same parent links with Paseo's list_agents tool." },

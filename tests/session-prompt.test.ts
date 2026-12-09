@@ -18,7 +18,7 @@ const ROLES: Record<string, { env: Record<string, string>; scope?: object; backg
   "tracked main, stdio": { env: { FOLLOW_UP_TOOLS: "stdio", FOLLOW_UP_BRIEF: "claude", FOLLOW_UP_BACKGROUND_WORK: "1" }, scope: { role: "main", workspaceId: "w1" } },
   "contributor, native": { env: { FOLLOW_UP_TOOLS: "native", FOLLOW_UP_ROOT: "1", FOLLOW_UP_WAIT: "1" }, scope: { role: "contributor", workspaceId: "w1" } },
   "untracked root, native": { env: { FOLLOW_UP_TOOLS: "native", FOLLOW_UP_ROOT: "1", FOLLOW_UP_BRIEF: "claude", FOLLOW_UP_BACKGROUND_WORK: "1" } },
-  "Overseer, native": { env: { FOLLOW_UP_TOOLS: "native", FOLLOW_UP_ROOT: "1", FOLLOW_UP_OVERSEER: "1", FOLLOW_UP_BRIEF: "claude", FOLLOW_UP_WAIT: "1" } },
+  "Assistant, native": { env: { FOLLOW_UP_TOOLS: "native", FOLLOW_UP_ROOT: "1", FOLLOW_UP_OVERSEER: "1", FOLLOW_UP_BRIEF: "claude", FOLLOW_UP_WAIT: "1" } },
   "subagent or untracked, Wait only": { env: { FOLLOW_UP_WAIT: "1" } },
   "recovery": { env: { FOLLOW_UP_TOOLS: "native", FOLLOW_UP_RECOVERY: "1", FOLLOW_UP_WAIT: "1" }, scope: { role: "recovery", workspaceId: "w1" } },
   "background helper": { env: {}, background: true },
@@ -74,11 +74,11 @@ for (const [name, role] of Object.entries(ROLES)) {
   });
 }
 
-test("who gets which text: the Overseer's role only to the Overseer, nothing to recovery or a background helper", async () => {
+test("who gets which text: the Assistant's role only to the Assistant, nothing to recovery or a background helper", async () => {
   const has = async (role: string, text: string) => ((await withSystemPrompt(open(ROLES[role]!.env), deps(true), { background: ROLES[role]!.background })).appendSystemPrompt ?? []).join("\n").includes(text);
   const overseerText = bridge.overseerInstruction.slice(0, 40);
-  assert.equal(await has("Overseer, native", overseerText), true);
-  for (const role of Object.keys(ROLES).filter(r => !r.startsWith("Overseer"))) assert.equal(await has(role, overseerText), false, role);
+  assert.equal(await has("Assistant, native", overseerText), true);
+  for (const role of Object.keys(ROLES).filter(r => !r.startsWith("Assistant"))) assert.equal(await has(role, overseerText), false, role);
   assert.equal(await has("tracked main, native", "follow_needs_you"), true, "a native main agent's needs_you text, with native names");
   assert.deepEqual(promptParts(ROLES["recovery"]!.env), []);
   assert.equal((await withSystemPrompt(open(ROLES["tracked main, native"]!.env), deps(true), { background: true })).appendSystemPrompt, undefined, "invariant 9");

@@ -18,14 +18,17 @@ import { refOf, prRef } from "./forge";
 
 /** The label Follow-up puts on the Overseer agent. Discovery, tracking and the inbox counts skip agents carrying it. */
 export const OVERSEER_LABEL = "follow-up.overseer";
-export const OVERSEER_TITLE = "Overseer";
+export const OVERSEER_TITLE = "Assistant";
+/** The title versions before 2.8.0 gave its Paseo agent and workspace: matched to rename them, never shown. */
+export const LEGACY_OVERSEER_TITLE = "Overseer";
 /** Prefix on every task the Overseer forwards, so the receiving agent knows whose words they are. */
-export const FORWARD_PREFIX = "From the developer via Overseer:";
+export const FORWARD_PREFIX = "From the developer via the Assistant:";
 /**
  * Every prefix a forwarded message has carried. An earlier one named the developer; old transcripts keep that spelling,
  * so anything that recognises a forward checks all of them (isForwarded).
  */
-export const FORWARD_PREFIXES = [FORWARD_PREFIX, "From Tom via Overseer:"] as const;
+/** Before 2.8.0 the Assistant was called the Overseer: messages already in chats keep the old prefixes, still read as forwards. */
+export const FORWARD_PREFIXES = [FORWARD_PREFIX, "From the developer via Overseer:", "From Tom via Overseer:"] as const;
 export const isForwarded = (text: string) => FORWARD_PREFIXES.some(p => text.trimStart().startsWith(p));
 
 export const overseerStateSchema = z.object({
@@ -501,10 +504,10 @@ export function overseerLineRanges(line: string, query: string): [number, number
   for (let i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + q.length)) out.push([i, i + q.length]);
   return out;
 }
-/** An empty query, or one found in "Overseer" plus the row's line. */
+/** An empty query, or one found in "Assistant" (or its old name, "Overseer") plus the row's line. */
 export function overseerMatches(o: { line: string }, query: string): boolean {
   const q = query.trim().toLowerCase();
-  return !q || `overseer ${o.line}`.toLowerCase().includes(q);
+  return !q || `assistant overseer ${o.line}`.toLowerCase().includes(q);
 }
 /** What selecting the pinned row does where the list opens chats: a live Overseer opens its chat; Start and a
  * failed restart open Home's Overseer pane, where those controls live. */

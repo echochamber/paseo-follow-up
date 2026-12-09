@@ -1,11 +1,11 @@
-# AI roles: Summary, the Overseer, AI priority (the ranker), recovery
+# AI roles: Summary, the Assistant, AI priority (the ranker), recovery
 
 ## Settings → Agents (`agents.json`)
 
 - **Roles.** `shared/agent-settings.ts` defines the roles (`AGENT_ROLES`: `about`, `overseer`, `recovery`,
   `ranker`, `dispatch`), their defaults (`ROLE_DEFAULTS`) and lenient parsing. A missing or invalid entry means the
   default. `dispatch` is Settings → Agents → Dispatch, the agent Dispatch starts for an action without its own
-  ([dispatch.md](dispatch.md#settings)); like recovery it has `same` (`hasSame`), here "Same as the Overseer", its
+  ([dispatch.md](dispatch.md#settings)); like recovery it has `same` (`hasSame`), here "Same as the Assistant", its
   default. It's in Settings only, not setup's step.
   The file also holds `enable_wait` ([wait.md](wait.md)).
 - **Store.** `server/agent-settings.ts` has the store (`AgentSettingsStore`, with serialized atomic writes) and
@@ -29,10 +29,10 @@
   `agent_settings`, `set_agent_setting` and `set_wait_for_jobs`.
 - **UI:** `client/agents.tsx` (Settings → Agents) and setup's step both render the shared job rows
   in `client/job-rows.tsx`; see [settings.md](settings.md).
-- **Names.** `ROLE_INFO` holds each role's title and what it does, the one copy both surfaces use. `ROLE_COST` says what a job costs in plain words, under its switch on both surfaces. Summaries has its own switch, Display `enable_summaries` (off means fully off, invariant 242: no job, nothing drawn, no `workspace_about`); AI priority's is `enable_ranker` (unset is off on a fresh install and on for an upgrade, `rankerEnabled`; every reader goes through it), the Overseer's `enable_overseer`. The ranker is
+- **Names.** `ROLE_INFO` holds each role's title and what it does, the one copy both surfaces use. `ROLE_COST` says what a job costs in plain words, under its switch on both surfaces. Summaries has its own switch, Display `enable_summaries` (off means fully off, invariant 242: no job, nothing drawn, no `workspace_about`); AI priority's is `enable_ranker` (unset is off on a fresh install and on for an upgrade, `rankerEnabled`; every reader goes through it), the Assistant's `enable_overseer`. The ranker is
   **AI priority** in all user-facing copy; code and files keep `ranker`.
 - **Recommendations** (`shared/recommend.ts`). `ROLE_TIER` says what size of model each job needs (Summary small,
-  AI priority mid, the Overseer strong, recovery the same as the main agent, Dispatch the same as the Overseer) and `ROLE_NEED` says it in one line.
+  AI priority mid, the Assistant strong, recovery the same as the main agent, Dispatch the same as the Assistant) and `ROLE_NEED` says it in one line.
   `recommend(role, catalog)` picks:
   - with Claude available, the declared `ROLE_DEFAULTS`;
   - otherwise the first ready provider (Claude, then Codex, then the rest), and in it the model whose description
@@ -43,7 +43,7 @@
 - **A role runs on a provider you have** (`runnableRole`, `shared/job-rows.ts`). A role whose provider was never
   picked runs on its declared default while Paseo has it; when Paseo's catalog says the default can't run and another
   provider can, `AgentSettingsStore.role()`/`all()` return the recommendation instead, so with no Claude installed
-  the Summary, AI priority and the Overseer run on what the developer has, and Settings → Agents shows that pick. A
+  the Summary, AI priority and the Assistant run on what the developer has, and Settings → Agents shows that pick. A
   picked provider is never moved, and an unknown catalog (not read, failed, still loading) keeps the default. The
   catalog is the last one read (the worker reads it once in the background when it first gets a Paseo handle, and
   Settings reads it when it opens); reading a role never waits on Paseo, so no RPC does (tests/rpc-ack.test.ts).
@@ -160,7 +160,7 @@ wire-only `idPrefix` and `includeInternal`, applies background visibility and pa
 filters rather than inventing server behaviour. Rename tests share it.
 
 
-## The Overseer (beta)
+## The Assistant (beta)
 
 One long-lived agent the developer talks to about all workspaces. It routes asks and never does the work.
 
@@ -180,12 +180,12 @@ One long-lived agent the developer talks to about all workspaces. It routes asks
   unloaded agent, never its timeline), `route_candidates`, `send_to_agent`, `start_workspace` (dry run, then
   confirm; it runs as Dispatch's Create PR, [dispatch.md](dispatch.md)) and `rerank`.
 - **Past conversations.** Transcript Search's native tools (`transcript_search_conversations`,
-  `transcript_read_conversation`) reach the Overseer like any interactive Claude or Codex agent with a workspace;
+  `transcript_read_conversation`) reach the Assistant like any interactive Claude or Codex agent with a workspace;
   Follow-up adds nothing. The prompt points "when did we decide X" questions at them with scope `host`, since the
   default scope (its own workspace) holds only its own chats.
 - **What it can't do:** merge, archive or post anywhere.
 - **Overrides.** `FOLLOW_UP_OVERSEER_PROVIDER` overrides the model, for isolated test daemons only.
-- **UI.** Home's Overseer card (`client/home.tsx`) and the Command Center item "Ask the Overseer"
+- **UI.** Home's Assistant card (`client/home.tsx`) and the Command Center item "Ask the Assistant"
   (`follow.overseer-ask`).
 
 ## Priority ranker (beta)

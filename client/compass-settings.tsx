@@ -91,7 +91,7 @@ export function CompassSection({ theme, compact, after }: { theme: Theme; compac
     {data && <View style={{ ...raised(c), borderRadius: 10, backgroundColor: c.surface1, overflow: "hidden" }}>
       {data.settings.sources.length === 0 && editing !== "new" && <View style={{ padding: compact ? 14 : 12, paddingBottom: 2, gap: 4 }}>
         <Text style={[t.label, { color: c.foreground }]}>Nobody sets your priorities here yet</Text>
-        <Text style={t.meta}>Add the person, channel, doc, tracker or calendar that decides what you work on first, like your product lead's DM. Or ask the Overseer to set it up for you.</Text>
+        <Text style={t.meta}>Add the person, channel, doc, tracker or calendar that decides what you work on first, like your product lead's DM. Or ask the Assistant to set it up for you.</Text>
       </View>}
       {data.settings.sources.map((s, i) => editing === s.id
         ? <SourceEditor key={s.id} view={data} source={s} first={i === 0} busy={change.isPending} theme={theme} compact={compact} onCancel={() => setEditing(null)}

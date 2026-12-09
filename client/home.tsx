@@ -287,7 +287,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const [replyFocus, setReplyFocus] = useState(0);
   useEffect(() => {
     if (!params.ask) return;
-    if (overseerStatus && !overseerStatus.enabled) { toast.show("The Overseer is off. Turn it on in Follow-up settings."); return; }
+    if (overseerStatus && !overseerStatus.enabled) { toast.show("The Assistant is off. Turn it on in Follow-up settings."); return; }
     setSelected(OVERSEER_KEY); setReplyFocus(n => n + 1);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.ask]);
@@ -398,7 +398,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
       {/* Images pasted on the search ride the Overseer ask; their own line, so the search row stays one line. */}
       {(!!omnibox.images.images.length || !!omnibox.images.refusal) && <View style={{ paddingHorizontal: 16, gap: 4 }}>
         <ImageAttachmentsRow model={omnibox.images} theme={theme} compact={compact} />
-        {!!omnibox.images.images.length && !omnibox.images.blocked && <Text style={text(theme.colors, compact).small}>{omnibox.query.trim() ? "Sent with your ask to the Overseer." : "Type your ask; these go with it to the Overseer."}</Text>}
+        {!!omnibox.images.images.length && !omnibox.images.blocked && <Text style={text(theme.colors, compact).small}>{omnibox.query.trim() ? "Sent with your ask to the Assistant." : "Type your ask; these go with it to the Assistant."}</Text>}
       </View>}
       <View style={{ paddingHorizontal: 16 }}><LayoutNotice theme={theme} query={omnibox.layoutHint} dense={compact} /></View>
       {!omnibox.results && dispatchRows}

@@ -80,13 +80,13 @@ test("a hidden window doesn't read it even when focused", async () => {
   finally { await p.unmount(); (g.document as { visibilityState: string }).visibilityState = "visible"; }
 });
 
-test("opened on purpose (the Overseer row, the day's card, a phone) it is read at once", async () => {
+test("opened on purpose (the Assistant row, the day's card, a phone) it is read at once", async () => {
   focused = false;
   const p = await panel(true);
   try { assert.equal(p.seen(), 1); } finally { await p.unmount(); }
 });
 
-test("Home tells the panel when it was opened on purpose: the Overseer row or view=overseer, never the default pane", () => {
+test("Home tells the panel when it was opened on purpose: the Assistant row or view=overseer, never the default pane", () => {
   const home = readFileSync(new URL("../client/home.tsx", import.meta.url), "utf8");
   assert.match(home, /<OverseerPanel [\s\S]*?opened=\{params\.view === "overseer" \|\| selected === OVERSEER_KEY\} \/>/);
 });

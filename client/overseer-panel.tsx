@@ -96,18 +96,18 @@ export function OverseerPanel(props: OverseerPanelProps) {
   const [restarting, setRestarting] = useState(false);
   const restart = async () => {
     if (restarting) return; setRestarting(true);
-    try { const next = await extras.restartOverseer(); toast.show(`The Overseer now runs on ${next?.model ?? restartWith}; its recent conversation was handed over`, { variant: "success" }); } catch (e) { toast.error(errorText(e)); } finally { setRestarting(false); }
+    try { const next = await extras.restartOverseer(); toast.show(`The Assistant now runs on ${next?.model ?? restartWith}; its recent conversation was handed over`, { variant: "success" }); } catch (e) { toast.error(errorText(e)); } finally { setRestarting(false); }
   };
   const start = async () => {
     if (starting) return; setStarting(true);
-    try { await extras.startOverseer(); toast.show("The Overseer is ready", { variant: "success" }); } catch (e) { toast.error(errorText(e)); } finally { setStarting(false); }
+    try { await extras.startOverseer(); toast.show("The Assistant is ready", { variant: "success" }); } catch (e) { toast.error(errorText(e)); } finally { setStarting(false); }
   };
 
   // Setup by conversation: while it runs the conversation leads (wider beside the message, first when stacked).
   const setupState = useSetupState(!!o);
   const setup = !!o && !!setupState?.active;
   const { start: startSetup } = useStartSetup(() => undefined);
-  const sendToOverseer = useCallback(async (words: string) => { if (!agent.handle) throw new Error("The Overseer isn't running."); await agent.handle.send(words); inbox.refresh(); }, [agent.handle, inbox]);
+  const sendToOverseer = useCallback(async (words: string) => { if (!agent.handle) throw new Error("The Assistant isn't running."); await agent.handle.send(words); inbox.refresh(); }, [agent.handle, inbox]);
 
   // Setup's newest card is its next step: each new one scrolls the conversation to it (its last button stays in view).
   const convoScroll = useRef<unknown>(null);
@@ -132,17 +132,17 @@ export function OverseerPanel(props: OverseerPanelProps) {
   const restartRow = agentId && restartWith ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: compact ? "nowrap" : "wrap" }}>
     <Text numberOfLines={2} style={[t.meta, { flex: 1, minWidth: compact ? 0 : 180 }]}>{compact ? `Settings say ${short(restartWith)}` : `Running ${agentModel ?? "its first model"} · Settings say ${restartWith}`}</Text>
     <Button theme={theme} compact={compact} icon="RefreshCw" title={compact ? "Restart" : `Restart with ${short(restartWith)}`} accessibilityLabel={`Restart with ${short(restartWith)}`}
-      accessibilityHint={`Starts a new Overseer on ${restartWith} and hands it the recent conversation`} loading={restarting} onPress={() => void restart()} />
+      accessibilityHint={`Starts a new Assistant on ${restartWith} and hands it the recent conversation`} loading={restarting} onPress={() => void restart()} />
   </View> : null;
   const header = <View style={{ paddingHorizontal: compact ? 16 : 20, paddingVertical: compact ? 8 : 12, gap: 6, borderBottomWidth: 1, borderBottomColor: c.border }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : undefined }}>
       {onBack && <IconButton theme={theme} compact={compact} icon="ChevronLeft" label="Back to Home" onPress={onBack} />}
       <Icon name="MessagesSquare" size={16} color={c.foreground} />
-      <Text accessibilityRole="header" style={[t.title, { fontSize: compact ? 17 : 16 }]}>Overseer</Text>
+      <Text accessibilityRole="header" style={[t.title, { fontSize: compact ? 17 : 16 }]}>Assistant</Text>
       <Text numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0 }]}>{agentModel ?? configured ?? ""}</Text>
       {openFull && (compact
         ? <IconButton theme={theme} compact icon="PanelRightOpen" label="Open full" onPress={openFull} />
-        : <Button theme={theme} icon="PanelRightOpen" title="Open full" accessibilityHint="Opens the Overseer's whole chat" onPress={openFull} />)}
+        : <Button theme={theme} icon="PanelRightOpen" title="Open full" accessibilityHint="Opens the Assistant's whole chat" onPress={openFull} />)}
     </View>
     {/* Settings → Agents changed: offered, never done mid-conversation on its own. */}
     {restartRow}
@@ -155,7 +155,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
   const conversation = !o ? null : !started ? <View style={{ gap: 12 }}>
     <Text style={compact ? t.body : [t.body, { fontSize: 15, lineHeight: 22 }]}>One agent that knows every workspace's state. Tell it "the PRs look good, assign reviewers on all" or "tell the SCIM agent to use option B", and it finds the right agent and passes it on.</Text>
     <Text style={t.meta}>It never merges, posts to people or archives. It starts a new workspace only when you say so.{compact ? " It works in its own workspace, which stays off your lists." : ` It runs on ${configured ?? "Claude · Newest Opus"} in its own workspace, which stays off your lists.`} Change the model in Follow-up settings → Agents.</Text>
-    <View style={{ flexDirection: "row" }}><Button theme={theme} compact={compact} grow={compact} kind="primary" icon="Play" title="Start the Overseer" loading={starting} onPress={() => void start()} /></View>
+    <View style={{ flexDirection: "row" }}><Button theme={theme} compact={compact} grow={compact} kind="primary" icon="Play" title="Start the Assistant" loading={starting} onPress={() => void start()} /></View>
   </View> : <View style={{ gap: 12 }}>
     {o?.state === "error" && <Text accessibilityRole="alert" style={[t.body, { color: c.statusDanger }]}>{o.line}</Text>}
     {!!saved && <Text style={t.meta}>{saved}</Text>}
@@ -169,13 +169,13 @@ export function OverseerPanel(props: OverseerPanelProps) {
       : shown.empty ? <Text style={t.meta}>Nothing yet. Ask it what needs you, or give it a task for one of your agents.</Text>
       // An ask just sent from the omnibox shows as the last "You" row until the conversation has it.
       : <SetupProvider theme={theme} send={sendToOverseer}><TurnView turn={shown} theme={theme} compact={compact} full /></SetupProvider>}
-    {(o?.state === "running" || echo) && !turn.running && <Spinner color={c.foregroundMuted} size={12} label="The Overseer is working" />}
+    {(o?.state === "running" || echo) && !turn.running && <Spinner color={c.foregroundMuted} size={12} label="The Assistant is working" />}
     {/* Its open ask, after the conversation that led to it. Only something the developer can act on; never "No ask stated". */}
     {b && agentId && (b.kind === "decision" && b.decisions.some(d => d.options.length) || b.kind === "action") ? <BriefCard {...({ embedded: true, item: { data: b }, theme, layout: { compact }, agentId, deps: deps.briefDeps } as unknown as Parameters<typeof BriefCard>[0])} /> : null}
   </View>;
   const convoTitle = !o ? null : <Text accessibilityRole="header" style={sectionHead(c)}>{setup ? "Setting up your sources" : "Conversation"}</Text>;
   // The reply box, drawn as DockedPane's dock (a-focused-field-and-its-send-stay-in-view).
-  const reply = started && agentId ? <ReplyBox theme={theme} compact={compact} agentName="the Overseer" placeholder="Ask, or give a task" hint={null} focus={focus} target={{ kind: "overseer" }}
+  const reply = started && agentId ? <ReplyBox theme={theme} compact={compact} agentName="the Assistant" placeholder="Ask, or give a task" hint={null} focus={focus} target={{ kind: "overseer" }}
     onSend={async (words, images) => { await agent.handle!.send(words, images?.length ? { images } : undefined); inbox.refresh(); }} /> : null;
   const pad = compact ? 16 : 20;
 

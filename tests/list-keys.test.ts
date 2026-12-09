@@ -41,7 +41,7 @@ test("a step is one row, clamped at both ends; from nowhere it starts at the fir
   assert.equal(stepKey([], null, "next"), null);
 });
 
-test("both surfaces walk through HomeList's one hook, in the list's own order with the Overseer", async () => {
+test("both surfaces walk through HomeList's one hook, in the list's own order with the Assistant", async () => {
   const src = (f: string) => readFile(join(import.meta.dirname, "..", "client", f), "utf8");
   const list = await src("home-list.tsx");
   assert.equal(list.match(/useListKeys\(/g)?.length, 1, "HomeList calls the hook once");
@@ -72,7 +72,7 @@ const input = (over: Partial<ListEntriesInput> = {}): ListEntriesInput => ({
   filter: null, overseer: true, touch: false, afterNeeds: false, ...over,
 });
 
-test("the walk is the rows as drawn: Overseer, open groups; a collapsed group and a closed Quiet fold are skipped", () => {
+test("the walk is the rows as drawn: Assistant, open groups; a collapsed group and a closed Quiet fold are skipped", () => {
   // Home and the sidebar view alike: no brief row; the Overseer row is the first stop.
   assert.deepEqual(walkOrder(listEntries(input())), ["overseer", "ws:search", "ws:contact", "ws:web-a"]);
   // A search walks its results through the omnibox, not the list.

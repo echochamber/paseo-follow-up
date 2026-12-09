@@ -98,7 +98,7 @@ test("2: after Ask again, a finish row says the Done check is out, never \"No as
   assert.ok(out && /checking/.test(out), "the check out with the agent has its own line");
   const home = buildHome({ rows: [row], tracked: [w], paseo: [{ id: w.id, name: w.title, project: "acme", activityAt: null } as never], now: clock }).byKey.get(`agent:${w.mainAgentId}`)!;
   assert.equal(home.line, out, "Home's row");
-  assert.equal(rowFlagHeadline(row, w, clock)?.line, out, "inbox_list and the Overseer");
+  assert.equal(rowFlagHeadline(row, w, clock)?.line, out, "inbox_list and the Assistant");
   const pill = pillState({ row, items: [], recent: null, now: clock, doneLine: finishLine(w, clock) });
   assert.equal(pill?.mode === "flag" ? pill.headline.line : null, out, "the pill");
 });

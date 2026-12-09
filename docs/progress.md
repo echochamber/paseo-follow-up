@@ -29,7 +29,7 @@ yet (they need the workspace view's cards).
 | Run, tickets, stages, estimates, % done, deliverables, history | Progress | Shows the current ticket and count |
 | Progress questions and their mode | Progress | Lists and answers them across workspaces, with Progress's own message |
 | Progress's pill, panel, settings, skill, chat rows | Progress | Nothing |
-| PRs, repairs, tasks, Needs you, Home, Catch up, Overseer, Compass | Follow-up | — |
+| PRs, repairs, tasks, Needs you, Home, Catch up, Assistant, Compass | Follow-up | — |
 | Follow-up's questions and their mode | Follow-up | — |
 
 ## Answering, all four ways

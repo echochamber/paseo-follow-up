@@ -70,7 +70,7 @@ test("status badges: raised issues count in Needs you, as its list draws them", 
   assert.ok(es.some(e => e.type === "raised"), "the raised rows are drawn under the filter");
 });
 
-test("status badges: clearing the filter brings back the whole list, Pinned and the Overseer on top", () => {
+test("status badges: clearing the filter brings back the whole list, Pinned and the Assistant on top", () => {
   const m = model(rows);
   const filtered = entries(m, view(), "running");
   assert.ok(!filtered.some(e => e.type === "overseer" || (e.type === "section" && e.title === "Pinned")), "filtered: one group only");

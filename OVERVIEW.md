@@ -19,7 +19,7 @@ you, in one place, ranked.
   agent and tracks it.
 - **Compass ranks by what matters to your team.** Pick the people and sources whose words set your priorities, and
   the morning brief shows what moved.
-- **An Overseer that knows all of it.** Ask one agent with every workspace's context anything from Home's search box.
+- **An Assistant that knows all of it.** Ask one agent with every workspace's context anything from Home's search box.
   It answers, or passes your words to the agent doing the work.
 - **Catch up** after a meeting or a morning away, one card at a time, on the desktop or your phone.
 - **PR statistics** show who opens, merges and reviews PRs, and how long PRs wait for a first review.

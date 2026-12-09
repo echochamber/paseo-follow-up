@@ -433,7 +433,7 @@ test("today's Catch up names the Needs-you rows it covers, never asks", async ()
   }
 });
 
-test("the Overseer row's unread dot is ink, not the accent", async () => {
+test("the Assistant row's unread dot is ink, not the accent", async () => {
   const { HomeList } = await import("../client/home-list");
   const src = (await import("node:fs")).readFileSync(new URL("../client/home-list.tsx", import.meta.url), "utf8");
   assert.ok(HomeList);
@@ -442,7 +442,7 @@ test("the Overseer row's unread dot is ink, not the accent", async () => {
   for (const d of dots) assert.equal(d, "c.foreground", "green already means running or finished in these lists");
 });
 
-test("the Overseer panel on a phone renders under the phone's rules: header, today's message, What's moving, the conversation and its reply box", async () => {
+test("the Assistant panel on a phone renders under the phone's rules: header, today's message, What's moving, the conversation and its reply box", async () => {
   const { QueryClientProvider } = await import("@tanstack/react-query");
   const { OverseerPanel } = await import("../client/overseer-panel");
   const { buildDailyMessage } = await import("../shared/daily-message");
@@ -468,9 +468,9 @@ test("the Overseer panel on a phone renders under the phone's rules: header, tod
       const out = await render(createElement(QueryClientProvider, { client: testQueryClient() }, createElement(OverseerPanel, { theme, compact: true, o: o as never, model,
         onRow: noop, agentId: o ? "overseer-1" : null, agentModel: "Fixture · fast", restartWith: null, configured: null, deps, navigation: { openAgent: noop } as never })));
       try {
-        assert.equal(out.error, null, `the panel crashed on a phone (${o ? "with" : "without"} the Overseer): ${(out.error as Error)?.message}`);
+        assert.equal(out.error, null, `the panel crashed on a phone (${o ? "with" : "without"} the Assistant): ${(out.error as Error)?.message}`);
         const texts = out.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.children === "string").map(n => n.props.children as string);
-        assert.ok(texts.includes("Overseer"), "the header");
+        assert.ok(texts.includes("Assistant"), "the header");
         assert.ok(texts.includes(message.headline), "today's message inside the panel");
         assert.ok(texts.includes("Your Linear queue"), "the queue link sits in the message's footer");
         const labels = out.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.accessibilityLabel === "string").map(n => n.props.accessibilityLabel as string);
@@ -478,7 +478,7 @@ test("the Overseer panel on a phone renders under the phone's rules: header, tod
         if (o) assert.ok(out.r!.root.findAll(n => typeof n.props.placeholder === "string" && n.props.placeholder === "Ask, or give a task").length > 0, "the reply box");
         const all = out.r!.root.findAll(n => typeof n.type === "string").flatMap(n => [n.props.children].flat(9)).filter((x): x is string => typeof x === "string");
         if (o) assert.ok(all.includes("What's blocked right now?"), "the conversation, from the saved transcript");
-        else assert.ok(!all.includes("Conversation"), "no conversation with the Overseer off");
+        else assert.ok(!all.includes("Conversation"), "no conversation with the Assistant off");
       } finally { await act(async () => { (out.r as unknown as { unmount(): void } | undefined)?.unmount(); }); }
     }
   } finally { client.rpc.reply = before; client.paseoHost.set({}); }

@@ -66,7 +66,7 @@ test("forgiving matching: case, word order, partial words, a typo, words people 
   assert.equal(top("composr pill")?.label, "Composer pill");
   assert.ok(labels("shortcut").includes("Search from anywhere"));
   assert.ok(labels("notifications").includes("Needs-you inbox"));
-  assert.ok(labels("model", 8).includes("Overseer"));
+  assert.ok(labels("model", 8).includes("Assistant"));
   assert.ok(labels("changelog").includes("Release notes"));
   assert.equal(top("ranker")?.label, "AI priority");
 });

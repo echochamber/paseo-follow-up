@@ -33,7 +33,7 @@ Every switch is the same one Settings shows. Run it again from Settings → Gene
 
 GitHub is optional. Without the GitHub CLI (`gh`), or with it signed out, setup lists GitHub as optional with a link to
 install it and `gh auth login` to copy, and everything that isn't about GitHub works: workspaces, Needs you, questions,
-briefs, Catch up, the Overseer, tasks and Compass. What GitHub adds (PR status, repairs from review threads and failed
+briefs, Catch up, the Assistant, tasks and Compass. What GitHub adds (PR status, repairs from review threads and failed
 checks, Merge, reviewers, Wait for checks, deploy checks and PR stats) each says in one line what's missing and how to
 turn it on, and Follow-up makes no GitHub request meanwhile. Install `gh` and sign in on the computer running Paseo
 whenever you like; Follow-up notices within a minute, no restart.
@@ -104,14 +104,14 @@ card.
   <img alt="Catch up on a phone: a question card with lettered options and the recommendation" src="screenshots/follow-up-catch-up-phone-light.png" width="300">
 </picture>
 
-### The Overseer
+### The Assistant
 
-The Overseer is one agent that knows every workspace. Click **Start the Overseer** on Home once. Then type in Home's
-search box and pick **Ask the Overseer**: it answers from what Follow-up knows, or passes your words to the agent that
+The Assistant is one agent that knows every workspace. Click **Start the Assistant** on Home once. Then type in Home's
+search box and pick **Ask the Assistant**: it answers from what Follow-up knows, or passes your words to the agent that
 owns the work, and says where it sent them. It never merges, approves, archives or posts anywhere, and it starts a new
 workspace only when you ask.
 
-Click the Overseer's row on Home or in the sidebar to open its panel: today's message (what to do first, your main
+Click the Assistant's row on Home or in the sidebar to open its panel: today's message (what to do first, your main
 tasks, what changed since yesterday), what's moving right now, and your conversation with it, with a box to ask or give
 it a task. On a wide window the message and the conversation sit side by side. **Open full** opens its whole chat.
 
@@ -180,7 +180,7 @@ Turning Summaries or AI priority off there stops it completely: no model calls, 
 | --- | --- | --- |
 | Summaries | One sentence under each workspace's title saying what it's for | Any provider Paseo has |
 | AI priority | Sorts Home from Linear, Slack and review requests, about hourly on workdays, and only when something changed | Any provider Paseo has |
-| Overseer | One agent you ask about all your workspaces. Starts only when you click Start on Home | A Paseo agent, Claude by default |
+| Assistant | One agent you ask about all your workspaces. Starts only when you click Start on Home | A Paseo agent, Claude by default |
 | Recovery | Rebuilds a workspace's tracking when Follow-up lost track of it. Runs only when you ask | The main agent's provider, or one you pick |
 
 Claude, Codex and Pi run a job directly. Other providers run it as a short hidden agent. A job that reads other

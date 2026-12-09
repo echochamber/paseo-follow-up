@@ -42,12 +42,12 @@ test("the digest block: live notes soonest first, who · until · what · where 
   assert.ok(many.join("\n").length < 2_000, "about 300-400 tokens");
 });
 
-test("the digest file carries the block and its hash moves with it; the hook prints it to the Overseer", async () => {
+test("the digest file carries the block and its hash moves with it; the hook prints it to the Assistant", async () => {
   const { overseerDigest } = await hook();
   const plain = digestFile("agent-overseer", [], NOW);
   const withCompass = digestFile("agent-overseer", [], NOW, ["This week's plan: Week of Nov 23, 14 items, 3 without an issue", "Dana · until 2026-11-26 · invoice export · unplaced · n-1"]);
   assert.equal(plain.compass, undefined);
-  assert.notEqual(plain.hash, withCompass.hash, "a new note is a change the Overseer sees");
+  assert.notEqual(plain.hash, withCompass.hash, "a new note is a change the Assistant sees");
   const out = overseerDigest(withCompass, null, NOW).text;
   assert.match(out, /Compass \(the developer's priority sources, as notes/);
   assert.match(out, /- This week's plan: Week of Nov 23/);
@@ -55,11 +55,11 @@ test("the digest file carries the block and its hash moves with it; the hook pri
   assert.doesNotMatch(overseerDigest(plain, null, NOW).text, /Compass/, "no block without notes");
 });
 
-test("Compass runs without the Overseer, and the Overseer never reads a source", async () => {
+test("Compass runs without the Assistant, and the Assistant never reads a source", async () => {
   // The Compass worker takes no Overseer dependency: its reads, extraction, matching and suggestions are its own.
   const compass = await readFile(new URL("../server/compass.ts", import.meta.url), "utf8");
   const nobody = await readFile(new URL("../shared/nobody.ts", import.meta.url), "utf8");
-  for (const src of [compass, nobody]) assert.doesNotMatch(src, /from "\.\/overseer"|from "\.\.\/server\/overseer"|from "\.\/overseer"/, "Compass imports nothing of the Overseer");
+  for (const src of [compass, nobody]) assert.doesNotMatch(src, /from "\.\/overseer"|from "\.\.\/server\/overseer"|from "\.\/overseer"/, "Compass imports nothing of the Assistant");
   // The Overseer's side holds only the digest hook: no source tools, no reader, no compass.json path.
   const overseer = await readFile(new URL("../server/overseer.ts", import.meta.url), "utf8");
   assert.doesNotMatch(overseer, /SourceDirectory|source-tools|compass\.json|readConversation/);

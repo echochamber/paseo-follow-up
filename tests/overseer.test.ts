@@ -13,7 +13,7 @@ import type { InboxRow } from "../shared/inbox";
 import { Inbox, type AgentInfo, type Directory } from "../server/inbox";
 import { classify, type Ledger, type Sources } from "../server/inbox-classifier";
 import { PaseoGateway, type Agent, type Daemon, type withDaemon } from "../server/daemon";
-import { Overseer, type OverseerPaseo } from "../server/overseer";
+import { Overseer, assistantTitle, type OverseerPaseo } from "../server/overseer";
 import type { State } from "../shared/model";
 import { pr, snapshot, workspace } from "./fixtures";
 import { shipped } from "./support/shipped";
@@ -119,9 +119,9 @@ test("workstreams pages, filters by group and query, and orders what needs Tom f
 
 // ---------- the Overseer stays out of Needs you and tracking ----------
 
-test("workstreams and Home leave the Overseer's own workspace out", () => {
+test("workstreams and Home leave the Assistant's own workspace out", () => {
   const rows = [row("ov", { workspaceId: "w-ov", needs: { reasons: [{ reason: "permission", at: at(3), detail: "Run the migration?", dedupeKey: "permission:p1" }], since: at(3) } }), row("a1", { status: "running" })];
-  const paseo = [{ id: "w-ov", name: "Overseer", project: null, activityAt: at(1) }, { id: "w-a1", name: "SCIM", project: "atlas", activityAt: at(2), branch: "tom/scim" }];
+  const paseo = [{ id: "w-ov", name: "Assistant", project: null, activityAt: at(1) }, { id: "w-a1", name: "SCIM", project: "atlas", activityAt: at(2), branch: "tom/scim" }];
   const list = workstreams({ rows, tracked: [], paseo, now: NOW, exclude: { agentId: "ov", workspaceId: "w-ov" } });
   assert.deepEqual(list.map(r => r.workspaceId), ["w-a1"]); assert.equal(list[0].branch, "tom/scim");
   const home = buildHome({ rows, tracked: [], paseo, now: NOW, hidden: ["w-ov"] });
@@ -129,11 +129,11 @@ test("workstreams and Home leave the Overseer's own workspace out", () => {
   assert.equal(buildHome({ rows, tracked: [], paseo, now: NOW }).needs, 1, "without hiding, it would count");
 });
 
-test("the inbox keeps the Overseer out of rows and counts and returns its row apart", async t => {
+test("the inbox keeps the Assistant out of rows and counts and returns its row apart", async t => {
   const dir = await tempDir(t, "overseer-inbox-");
-  const info = (id: string, workspaceId: string): AgentInfo => ({ id, workspaceId, parentAgentId: null, title: id === "ov" ? "Overseer" : "Main", status: "idle", archivedAt: null, updatedAt: at(1), lastUserMessageAt: null, requiresAttention: false, attentionReason: null });
+  const info = (id: string, workspaceId: string): AgentInfo => ({ id, workspaceId, parentAgentId: null, title: id === "ov" ? "Assistant" : "Main", status: "idle", archivedAt: null, updatedAt: at(1), lastUserMessageAt: null, requiresAttention: false, attentionReason: null });
   const agents = [info("ov", "w-ov"), info("a1", "w1")];
-  const directory: Directory = { async agents() { return agents; }, async workspaces() { return [{ id: "w-ov", name: "Overseer" }, { id: "w1", name: "SCIM" }]; }, async agent(id) { return agents.find(a => a.id === id) ?? null; }, async tail() { return []; }, async clearAttention() {} };
+  const directory: Directory = { async agents() { return agents; }, async workspaces() { return [{ id: "w-ov", name: "Assistant" }, { id: "w1", name: "SCIM" }]; }, async agent(id) { return agents.find(a => a.id === id) ?? null; }, async tail() { return []; }, async clearAttention() {} };
   const none: Sources = { ledger: async () => [], defer: async () => false, session: async () => false, schedule: async () => false };
   const inbox = testStore(Inbox, dir, { enabled: async () => ({ enable_inbox: true, enable_inbox_pr_closed: true }), directory, sources: none, guard: async () => null, graceMs: 5, settleMs: 1, settleStepMs: 1, now: () => NOW, overseer: async () => "ov" });
   await inbox.store.mutate(s => { s.importedAt = at(60); s.lastSeen = at(1); s.primedAt = at(60); s.notifiedAt = at(60); });
@@ -145,12 +145,12 @@ test("the inbox keeps the Overseer out of rows and counts and returns its row ap
   assert.ok(list.overseer?.needs, "its own state is still kept for its pinned row and decision card");
 });
 
-test("discovery never tracks the Overseer's workspace", async () => {
+test("discovery never tracks the Assistant's workspace", async () => {
   const mk = (id: string, workspaceId: string, labels: Record<string, string> = {}): Agent => ({ id, workspaceId, createdAt: at(100), status: "idle", labels, lastUserMessageAt: null, pendingPermissions: [], provider: "claude", cwd: "/fixture" });
   const agents = [mk("ov", "w-ov", { [OVERSEER_LABEL]: "1" }), mk("a1", "w1")];
   const client = {
     fetchAgents: async () => ({ entries: agents.map(agent => ({ agent })), pageInfo: { hasMore: false } }),
-    fetchWorkspaces: async () => ({ entries: [{ id: "w-ov", name: "Overseer", projectId: "p" }, { id: "w1", name: "SCIM", projectId: "p" }], pageInfo: { hasMore: false } }),
+    fetchWorkspaces: async () => ({ entries: [{ id: "w-ov", name: "Assistant", projectId: "p" }, { id: "w1", name: "SCIM", projectId: "p" }], pageInfo: { hasMore: false } }),
     listProjects: async () => ({ projects: [{ projectId: "p", projectKey: "remote:github.com/example/app", projectKind: "git" }] }),
     fetchAgent: async (id: string) => ({ agent: agents.find(a => a.id === id) }),
     fetchAgentTimeline: async () => ({ entries: [], hasOlder: false, error: null, gap: false, staleCursor: false }),
@@ -170,7 +170,7 @@ test("forwarded-message rule: Tom's words clear the target's flag only when they
 });
 
 /** Agents are loaded unless `loaded: false` (a loaded snapshot carries activeTurn; see shared/agent-load.ts). */
-function fakePaseo(agents: Record<string, { workspaceId: string; status?: string; archivedAt?: string | null; loaded?: boolean }>, tails: Record<string, unknown[]> = {}) {
+function fakePaseo(agents: Record<string, { workspaceId: string; title?: string; status?: string; archivedAt?: string | null; loaded?: boolean }>, tails: Record<string, unknown[]> = {}) {
   const sent: { agentId: string; text: string; messageId?: string }[] = [];
   const timelineReads: string[] = [];
   const created: Record<string, unknown>[] = [];
@@ -182,7 +182,7 @@ function fakePaseo(agents: Record<string, { workspaceId: string; status?: string
     },
     agents: {
       ref: (id: string) => ({
-        refresh: async () => agents[id] ? { agent: { id, workspaceId: agents[id].workspaceId, status: agents[id].status ?? "idle", archivedAt: agents[id].archivedAt ?? null, title: "Main", ...(agents[id].loaded === false ? {} : { activeTurn: null }) } } : null,
+        refresh: async () => agents[id] ? { agent: { id, workspaceId: agents[id].workspaceId, status: agents[id].status ?? "idle", archivedAt: agents[id].archivedAt ?? null, title: agents[id].title ?? "Main", ...(agents[id].loaded === false ? {} : { activeTurn: null }) } } : null,
         send: async (text: string, options?: Record<string, unknown>) => { sent.push({ agentId: id, text, messageId: options?.messageId as string | undefined }); },
         timeline: { refetch: async () => { timelineReads.push(id); return { entries: (tails[id] ?? []).map((item, i) => ({ seqStart: i, item })) }; } },
       }),
@@ -192,7 +192,7 @@ function fakePaseo(agents: Record<string, { workspaceId: string; status?: string
   return { paseo, sent, created, agents, timelineReads };
 }
 
-async function overseerFixture(t: any, rows: InboxRow[], tails: Record<string, unknown[]> = {}, extra: { paseoHome?: string; tight?: () => Promise<boolean>; start?: boolean; enabled?: () => Promise<boolean> } = {}) {
+async function overseerFixture(t: any, rows: InboxRow[], tails: Record<string, unknown[]> = {}, extra: { titles?: ConstructorParameters<typeof Overseer>[0]["titles"]; renameAgent?: ConstructorParameters<typeof Overseer>[0]["renameAgent"]; paseoHome?: string; tight?: () => Promise<boolean>; start?: boolean; enabled?: () => Promise<boolean> } = {}) {
   const dir = await tempDir(t, "overseer-");
   const ledger: Ledger = [];
   const inbox = {
@@ -201,7 +201,7 @@ async function overseerFixture(t: any, rows: InboxRow[], tails: Record<string, u
   };
   const state: State = { version: 1, workspaces: [workspace({ id: "w1", title: "SCIM", mainAgentId: "a1", prs: [pr({ key: "acme/app#1402", repo: "acme/app", number: 1402, snapshot: snapshot({ title: "ACME-1282 SCIM sync" }) })] })] };
   const overseer = new Overseer({ directory: dir, store: { snapshot: async () => state }, inbox, sources: sources(ledger), priorities: { read: async () => [] }, enabled: extra.enabled ?? (async () => true), provider: "demo/claude-opus-5-5", now: () => NOW,
-    tight: extra.tight ?? (async () => false), paseoHome: extra.paseoHome,
+    tight: extra.tight ?? (async () => false), paseoHome: extra.paseoHome, titles: extra.titles, renameAgent: extra.renameAgent,
     workspaces: async () => [{ id: "w1", name: "SCIM", project: "acme-app", projectId: "p", activityAt: at(5), branch: "tom/acme-1282-scim" }, { id: "w2", name: "Export", project: "acme-app", projectId: "p", activityAt: at(9), branch: "tom/export" }] });
   const fake = fakePaseo({ a1: { workspaceId: "w1" }, a2: { workspaceId: "w2" } }, tails);
   if (extra.start !== false) await overseer.start(fake.paseo);
@@ -215,21 +215,21 @@ test("forwarded-message rule end to end: a reply to the open ask reads as Tom, a
   const f = await overseerFixture(t, [flaggedRow, row("a2", { workspaceId: "w2" })]);
   const reply = await f.overseer.act(f.paseo, f.ov, "send_to_agent", { agentId: "a1", text: "use option B", reply_to_ask: true }) as { clearsNeedsYou: boolean; workspace: string };
   assert.equal(reply.clearsNeedsYou, true); assert.equal(reply.workspace, "SCIM");
-  assert.equal(f.sent[0].text, "From the developer via Overseer: use option B");
+  assert.equal(f.sent[0].text, "From the developer via the Assistant: use option B");
   assert.equal(await classify({ text: f.sent[0].text, messageId: f.sent[0].messageId }, "a1", NOW, sources(f.ledger)), "tom", "the inbox clears a1's flag");
   const task = await f.overseer.act(f.paseo, f.ov, "send_to_agent", { agentId: "a1", text: "also bump the timeout", reply_to_ask: false }) as { clearsNeedsYou: boolean };
   assert.equal(task.clearsNeedsYou, false);
   assert.equal(await classify({ text: f.sent[1].text, messageId: f.sent[1].messageId }, "a1", NOW, sources(f.ledger)), "follow-up", "a new task doesn't answer the open ask");
-  await assert.rejects(f.overseer.act(f.paseo, "a2", "send_to_agent", { agentId: "a1", text: "x" }), /Overseer only/, "only the Overseer may forward");
+  await assert.rejects(f.overseer.act(f.paseo, "a2", "send_to_agent", { agentId: "a1", text: "x" }), /Assistant only/, "only the Assistant may forward");
   await assert.rejects(f.overseer.act(f.paseo, f.ov, "send_to_agent", { agentId: f.ov, text: "x" }), /That's you/);
 });
 
-test("the Overseer is created once in its own labelled workspace, its digest is written, and an archived one comes back with a handoff", async t => {
+test("the Assistant is created once in its own labelled workspace, its digest is written, and an archived one comes back with a handoff", async t => {
   const f = await overseerFixture(t, [row("a1", { workspaceId: "w1", status: "running" })], {});
   const agent = f.created.find(c => c.kind === "agent")!;
   assert.deepEqual(agent.labels, { [OVERSEER_LABEL]: "1" });
   assert.equal((agent.config as { systemPrompt: string }).systemPrompt.includes("Route, don't do the work"), true);
-  assert.equal((await f.overseer.start(f.paseo)).generation, 1, "a second click reuses the running Overseer");
+  assert.equal((await f.overseer.start(f.paseo)).generation, 1, "a second click reuses the running Assistant");
   assert.equal(f.created.filter(c => c.kind === "workspace").length, 1);
   assert.equal(await f.overseer.writeDigest(), "same", "start wrote it; unchanged content is not rewritten");
   const digest = JSON.parse(await readFile(join(f.dir, "overseer-digest.json"), "utf8"));
@@ -238,7 +238,7 @@ test("the Overseer is created once in its own labelled workspace, its digest is 
   assert.equal(await f.overseer.ensure(f.paseo), "recreated");
   const next = await f.overseer.state();
   assert.notEqual(next.agentId, f.ov); assert.equal(next.generation, 2);
-  assert.match(String(f.created.filter(c => c.kind === "agent").at(-1)!.prompt), /^Handoff from the previous Overseer/);
+  assert.match(String(f.created.filter(c => c.kind === "agent").at(-1)!.prompt), /^Handoff from the previous Assistant/);
 });
 
 test("route_candidates, workstreams and agent_digest answer from Follow-up's state", async t => {
@@ -261,7 +261,7 @@ test("a new workspace waits for the developer's approval", async t => {
   tails[f.ov] = [{ type: "user_message", text: "the export is broken, someone should look" }];
   const blocked = await f.overseer.act(f.paseo, f.ov, "start_workspace", { task: "ACME-1400 fix the CSV export" }) as { planId: string | null; blockers: string[]; plan: { title: string; branch: string; project: string } };
   assert.equal(blocked.planId, null); assert.match(blocked.blockers.join(), /doesn't ask for a workspace for ACME-1400/);
-  assert.equal(f.created.filter(c => c.kind === "workspace").length, 1, "nothing but the Overseer's own workspace");
+  assert.equal(f.created.filter(c => c.kind === "workspace").length, 1, "nothing but the Assistant's own workspace");
   // The answer is the developer's click on the Overseer's card: the brief action records it in the ledger first.
   f.ledger.push({ agentId: f.ov, messageId: "answer-1", at: new Date(NOW).toISOString(), by: "developer" });
   tails[f.ov] = [{ type: "user_message", text: "Follow-up answer D1 (Which agent?): C — New workspace\nContinue with this choice.", messageId: "answer-1" }];
@@ -285,13 +285,13 @@ test("start_workspace runs as New's Create PR once New's dispatch is wired (an a
   const plan = await f.overseer.act(f.paseo, f.ov, "start_workspace", { task: "ACME-1400 fix the CSV export", project: "acme-app" }) as { planId: string; plan: { project: string; firstMessage: string } };
   assert.ok(plan.planId);
   assert.deepEqual([plan.plan.project, plan.plan.firstMessage], ["acme-app", "Work on ACME-1400."]);
-  assert.deepEqual(calls[0].input, { source: "ACME-1400", actionId: "pr", projectId: "p" }, "the issue by its key; the Overseer's task text is never the note");
-  assert.deepEqual(calls[0].actor, { kind: "agent", agentId: f.ov, title: "Overseer" });
+  assert.deepEqual(calls[0].input, { source: "ACME-1400", actionId: "pr", projectId: "p" }, "the issue by its key; the Assistant's task text is never the note");
+  assert.deepEqual(calls[0].actor, { kind: "agent", agentId: f.ov, title: "Assistant" });
   const done = await f.overseer.act(f.paseo, f.ov, "start_workspace", { confirm: true, planId: plan.planId }) as { started: boolean; dispatchId: string };
   assert.deepEqual([done.started, done.dispatchId], [true, "d1"]);
   assert.equal(calls[1].op, "dispatch");
   assert.equal(calls[1].input.expectHash, "h1", "confirm sends exactly what the dry run showed");
-  assert.equal(f.created.filter(c => c.kind === "workspace").length, 1, "the Overseer itself creates nothing: New does");
+  assert.equal(f.created.filter(c => c.kind === "workspace").length, 1, "the Assistant itself creates nothing: New does");
 });
 
 test("the pinned row: start once, then idle, working, or asking", () => {
@@ -315,7 +315,7 @@ test("the-day-is-one-message: idle or not started, the row's line is today's tit
   assert.equal(overseerRowState({ enabled: true, agentId: "ov", error: null }, row("ov"))!.dot, false);
 });
 
-test("the Overseer's session skips the Stop-hook nudge and gets the digest instead", async t => {
+test("the Assistant's session skips the Stop-hook nudge and gets the digest instead", async t => {
   const dir = await tempDir(t, "overseer-hook-");
   const { spawn } = await import("node:child_process");
   const { mkdir, copyFile } = await import("node:fs/promises");
@@ -410,7 +410,7 @@ test("routing to an unloaded agent is Tom's ask: it may wake it, and the reply s
   assert.equal(live.woke, false); assert.doesNotMatch(live.next, /woke/);
 });
 
-test("an archived Overseer's handoff comes from its transcript, never its timeline", async t => {
+test("an archived Assistant's handoff comes from its transcript, never its timeline", async t => {
   const f = await overseerFixture(t, []);
   const ov = f.ov;
   f.agents[ov].archivedAt = at(0); f.agents[ov].loaded = false;
@@ -457,7 +457,7 @@ test("resting workspaces: last and compact in workstreams, one line in the diges
 });
 
 
-test("an answer Tom clicked reads as an answer in the Overseer's pane", async () => {
+test("an answer Tom clicked reads as an answer in the Assistant's pane", async () => {
   const { answerLine } = await import("../shared/overseer");
   assert.equal(answerLine("Follow-up answer D1 (Which agent should take it?): C — New workspace\nContinue with this choice."), "Answered: C · New workspace");
   assert.equal(answerLine("Follow-up answer Q3: B - Keep the old API"), "Answered: B · Keep the old API");
@@ -466,7 +466,7 @@ test("an answer Tom clicked reads as an answer in the Overseer's pane", async ()
 
 // ---------- the omnibox and ⌘K (slice 2) ----------
 
-test("omnibox: \"Ask the Overseer\" is the last row, as typed, and only while the Overseer is on", () => {
+test("omnibox: \"Ask the Assistant\" is the last row, as typed, and only while the Assistant is on", () => {
   const index = indexDocs([{ key: "ws:scim", title: "Fix ACME-1282 SCIM group sync", group: "needs", at: at(5), fields: [{ field: "name", text: "Fix ACME-1282 SCIM group sync" }] }]);
   const ask = overseerProvider(true);
   const extra: OmniboxProvider = { id: "extra", results: () => [] };
@@ -480,19 +480,19 @@ test("omnibox: \"Ask the Overseer\" is the last row, as typed, and only while th
   assert.deepEqual(overseerProvider(true).results("x".repeat(2001)), [], "too long for the omnibox");
 });
 
-test("asking from the omnibox starts the Overseer on first use and sends Tom's words unchanged", async t => {
+test("asking from the omnibox starts the Assistant on first use and sends Tom's words unchanged", async t => {
   const f = await overseerFixture(t, [row("a1", { workspaceId: "w1" })], {}, { start: false });
   assert.equal((await f.overseer.state()).agentId, null);
   const s = await f.overseer.ask(f.paseo, "  the PRs look good, assign reviewers on all ");
   assert.ok(s.agentId); assert.equal(s.generation, 1);
   assert.equal(f.created.filter(c => c.kind === "agent").length, 1, "created once");
-  assert.deepEqual(f.sent, [{ agentId: s.agentId, text: "the PRs look good, assign reviewers on all", messageId: undefined }], "no \"via Overseer\" prefix: these are Tom's own words to it");
+  assert.deepEqual(f.sent, [{ agentId: s.agentId, text: "the PRs look good, assign reviewers on all", messageId: undefined }], "no \"via the Assistant\" prefix: these are Tom's own words to it");
   await f.overseer.ask(f.paseo, "and rebase #1425");
   assert.equal(f.created.filter(c => c.kind === "agent").length, 1, "a second ask reuses it");
   assert.equal(f.sent.at(-1)!.agentId, s.agentId);
 });
 
-test("asking brings an archived Overseer back first, and refuses while it's off", async t => {
+test("asking brings an archived Assistant back first, and refuses while it's off", async t => {
   const f = await overseerFixture(t, [row("a1", { workspaceId: "w1" })]);
   f.agents[f.ov].archivedAt = at(0);
   const s = await f.overseer.ask(f.paseo, "what needs me?");
@@ -501,12 +501,12 @@ test("asking brings an archived Overseer back first, and refuses while it's off"
   let on = true;
   const g = await overseerFixture(t, [], {}, { enabled: async () => on });
   on = false;
-  await assert.rejects(g.overseer.ask(g.paseo, "hello"), /The Overseer is off/);
+  await assert.rejects(g.overseer.ask(g.paseo, "hello"), /The Assistant is off/);
   await assert.rejects(g.overseer.ask(g.paseo, "   "), /Type what you want/);
   assert.equal(g.sent.length, 0);
 });
 
-test("omnibox: Enter never sends a one-word miss to the Overseer; a sentence or a real match is picked as before", () => {
+test("omnibox: Enter never sends a one-word miss to the Assistant; a sentence or a real match is picked as before", () => {
   const index = indexDocs([{ key: "ws:scim", title: "Fix ACME-1282 SCIM group sync", group: "needs", at: at(5), fields: [{ field: "name", text: "Fix ACME-1282 SCIM group sync" }] }]);
   const rows = (q: string) => omniboxResults([workspaceProvider(index, NOW), overseerProvider(true)], q);
   assert.equal(defaultActive(rows("kubernetes")), -1, "a one-word miss: nothing is active");
@@ -531,7 +531,7 @@ async function builtWhenRead(t: any) {
   return { overseer, box, file, advance: (ms: number) => { now += ms; } };
 }
 
-test("a-derived-view-is-built-when-read: inbox ticks build nothing; the Overseer's turn builds, another agent's doesn't", async t => {
+test("a-derived-view-is-built-when-read: inbox ticks build nothing; the Assistant's turn builds, another agent's doesn't", async t => {
   const f = await builtWhenRead(t);
   assert.equal(await f.overseer.backstopDigest(), "written", "the first tick after a start builds (the backstop is due)");
   for (let i = 0; i < 39; i++) { f.advance(15_000); assert.equal(await f.overseer.backstopDigest(), "later"); }
@@ -543,7 +543,7 @@ test("a-derived-view-is-built-when-read: inbox ticks build nothing; the Overseer
   assert.equal(f.overseer.digestBuilds, 2);
   const before = await f.file();
   f.advance(30_000);
-  assert.equal(await f.overseer.turnStarted("ov"), "same", "the Overseer's turn builds");
+  assert.equal(await f.overseer.turnStarted("ov"), "same", "the Assistant's turn builds");
   const after = await f.file();
   assert.equal(f.overseer.digestBuilds, 3);
   assert.equal(after.builtAt, new Date(NOW + 40 * 15_000 + 30_000).toISOString(), "and always writes, so builtAt marks it fresh");
@@ -586,4 +586,44 @@ test("workstreams query uses Home's layout matcher for titles, branches and PR n
   assert.equal(pageRows([r], { query: "דצשרא דקדדןםמ" }).total, 1);
   assert.equal(pageRows([{ ...r, title: "שלום" }], { query: "akuo" }).total, 1);
   assert.equal(pageRows([r], { query: "invoice exports" }).total, 1);
+});
+
+test("the-assistant-is-never-the-overseer: only an untitled or old-titled workspace becomes Assistant", () => {
+  assert.equal(assistantTitle({ title: null }), "Assistant", "no title: Paseo shows the folder");
+  assert.equal(assistantTitle({ title: "  " }), "Assistant");
+  assert.equal(assistantTitle({ title: "Overseer" }), "Assistant", "the title an older version gave it");
+  assert.equal(assistantTitle({ title: "Assistant" }), null, "already named");
+  assert.equal(assistantTitle({ title: "My helper" }), null, "the developer's own name stays");
+  assert.equal(assistantTitle(null), null, "a workspace Paseo doesn't list");
+});
+
+test("the-assistant-is-never-the-overseer: start names its workspace, the check names an old one, once, and never a renamed one", async t => {
+  const titles = new Map<string, string | null>(); const sets: [string, string | null][] = []; let reads = 0;
+  const api = { get: async (id: string) => { reads++; return { title: titles.has(id) ? titles.get(id)! : null, name: "overseer-home" }; }, set: async (id: string, title: string | null) => { sets.push([id, title]); titles.set(id, title); } };
+  const f = await overseerFixture(t, [row("a1", { workspaceId: "w1" })], {}, { titles: api });
+  const ws = (await f.overseer.state()).workspaceId!;
+  assert.deepEqual(sets, [[ws, "Assistant"]], "a new start names it");
+  await f.overseer.ensure(f.paseo); await f.overseer.ensure(f.paseo);
+  assert.equal(sets.length, 1); assert.equal(reads, 1, "checked once per worker");
+  // An install the Overseer started: the next worker finds the old title and renames it; a developer's own name stays.
+  for (const [before, after] of [["Overseer", "Assistant"], ["My helper", "My helper"]] as const) {
+    titles.set(ws, before);
+    const next = new Overseer({ ...(f.overseer as unknown as { d: ConstructorParameters<typeof Overseer>[0] }).d, titles: api });
+    await next.ensure(f.paseo);
+    assert.equal(titles.get(ws), after);
+  }
+});
+
+test("the-assistant-is-never-the-overseer: an agent an older version titled Overseer is renamed; any other title stays", async t => {
+  const renamed: [string, string][] = [];
+  const api = { get: async () => ({ title: "Assistant", name: "overseer-home" }), set: async () => undefined };
+  const f = await overseerFixture(t, [row("a1", { workspaceId: "w1" })], {}, { titles: api, renameAgent: async (id, name) => { renamed.push([id, name]); } });
+  assert.deepEqual(renamed, [], "a new agent is created as Assistant");
+  for (const [title, expect] of [["Overseer", 1], ["Routing helper", 0]] as const) {
+    renamed.length = 0; f.agents[f.ov]!.title = title;
+    const next = new Overseer({ ...(f.overseer as unknown as { d: ConstructorParameters<typeof Overseer>[0] }).d });
+    await next.ensure(f.paseo);
+    assert.deepEqual(renamed, expect ? [[f.ov, "Assistant"]] : [], title);
+  }
+  assert.deepEqual(f.timelineReads, [], "naming reads no timeline");
 });

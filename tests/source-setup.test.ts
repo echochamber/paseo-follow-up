@@ -123,7 +123,7 @@ test("the invite: only with Follow-up data, no source ever on, never removed, an
   assert.equal(inviteShown({ ...base, setupOn: false }), false);
 });
 
-test("setup tool calls render as cards in the Overseer's chat, never as raw tool steps", () => {
+test("setup tool calls render as cards in the Assistant's chat, never as raw tool steps", () => {
   assert.deepEqual([...SETUP_TOOLS], ["sources_scan", "source_test", "source_connect", "source_sign_in", "set_compass"]);
   const scan = { explain: explainLines(), found: [{ server: "acme-cal", label: "acme-cal", via: "Claude Code", state: "Connected", tone: "ok", tested: null }], github: "Already on: merges and reviews asked of you" };
   const items = [

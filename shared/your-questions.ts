@@ -128,7 +128,7 @@ export function capturedChatAnswer(items: readonly unknown[] | null): string | n
   const text = plainAnswer(finalMessage(work.slice(at + 1))).slice(0, CONTEXT_ANSWER_MAX);
   return text || null;
 }
-/** The developer wrote in this chat (their own message or one the Overseer forwarded): an answer there was read. */
+/** The developer wrote in this chat (their own message or one the Assistant forwarded): an answer there was read. */
 export const developerWrote = (items: readonly unknown[] | null) => !!items && (workItems(items) as { type?: unknown; text?: unknown }[]).some(developerSaid);
 
 /**

@@ -106,16 +106,16 @@ never creates again blind, which could make a second workspace.
 - `dispatch-needs-a-click-or-a-confirmed-plan`: nothing is created except from the developer's click or an agent's
   confirmed plan. The agent tool `dispatch` dry-runs first (the same preview the dialog shows). Its plan freezes the
   resolved project and the instructions' hash, and confirm is refused if what it would send has changed.
-- `the-overseer-starts-what-the-developer-asked` (invariant 105): the Overseer's dispatch passes its start gate, which
+- `the-overseer-starts-what-the-developer-asked` (invariant 105): the Assistant's dispatch passes its start gate, which
   hands the source's Linear key to `gate(actor, key)`. Only keys the developer's latest message approved pass: named in
-  a chat request, proposed by the Overseer before a "yes", or answered New workspace on its card. Its note is the
-  developer's own words (`developerNote`: their message minus the keys and the request), never the Overseer's summary
+  a chat request, proposed by the Assistant before a "yes", or answered New workspace on its card. Its note is the
+  developer's own words (`developerNote`: their message minus the keys and the request), never the Assistant's summary
   of the issue.
 - `a-failed-dispatch-leaves-nothing-behind`: see above.
 - `new-reads-nothing-while-closed`: Linear is read only when Dispatch asks; the one timer is a queued dispatch's retry.
   Settings → Dispatch reads Dispatch's own settings once when the tab opens, never Linear.
 - `an-action-is-data` and `new-never-switches-the-project-silently`: see AGENTS.md's invariants.
-- The Overseer's own dispatches keep its new-workspace gate: the developer's latest message must ask for or approve a
+- The Assistant's own dispatches keep its new-workspace gate: the developer's latest message must ask for or approve a
   new workspace. Its `start_workspace` is an alias of `dispatch` with Create PR for one release.
 
 ## The dialog
@@ -178,7 +178,7 @@ screen, never a hidden one; Report an issue and Rename title with AI use the sam
   (`dispatches`), so Home reads nothing of its own; on a Paseo without feeds (0.15) Home reads them once on start,
   once each time Dispatch closes and once when a dispatch the toast follows settles (`onDispatchSettled`), never on a
   timer. One that finishes while Dispatch is closed says so in a toast with
-  Undo, unless the toast that followed it from Dispatch already did (an agent's or the Overseer's dispatch).
+  Undo, unless the toast that followed it from Dispatch already did (an agent's or the Assistant's dispatch).
 
 `new-reads-nothing-while-closed`: closed, Dispatch makes no request (no feed, no timer) beyond the toast following a
 dispatch just picked, one record a second while it starts. Open, it reads the list once and a preview per selection.
@@ -212,7 +212,7 @@ RPCs the agent tools `set_dispatch_actions` and `set_dispatch_settings` run.
   `enable_new_sidebar_row` (on by default), and while it's on, one line on hiding Paseo's own New workspace row ([below](#paseos-new-workspace)); agents change it with `set_display`.
 
 The agent Dispatch starts for an action without its own is **Settings → Agents → Dispatch** (role `dispatch`). Its default
-is "Same as the Overseer": the Overseer's provider, model, mode and effort. A pick of its own is a normal row (provider,
+is "Same as the Assistant": the Assistant's provider, model, mode and effort. A pick of its own is a normal row (provider,
 model, effort, permissions). The Dispatch-from-anywhere key is in Settings → Chats & display ([settings.md](settings.md)).
 
 ### The sidebar row is optional

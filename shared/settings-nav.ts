@@ -12,7 +12,7 @@ export const SETTINGS_CATEGORIES = [
   { id: "general", title: "General", icon: "Settings2", blurb: "Updates, setup, version" },
   { id: "following", title: "Following", icon: "Radar", blurb: "Projects, workspaces, auto-send" },
   { id: "reviewers", title: "Reviewers", icon: "UserCheck", blurb: "Default and per-repo lists" },
-  { id: "agents", title: "Agents", icon: "Bot", blurb: "Questions, Overseer, models" },
+  { id: "agents", title: "Agents", icon: "Bot", blurb: "Questions, Assistant, models" },
   { id: "new", title: NEW_WORK, icon: "SquarePlus", blurb: `${NEW_OF} actions, where work goes, bases` },
   { id: "display", title: "Chats & display", icon: "Inbox", blurb: "What it adds to chats, where it shows" },
   // Was Morning brief: the one place for what sets the developer's priorities (one-place-for-priority-inputs). The id

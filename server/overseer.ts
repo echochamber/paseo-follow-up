@@ -12,7 +12,7 @@ import { rowFlagHeadline, tailSteps, HOME_GROUPS, type PaseoWorkspaceLite, type 
 import { isOpen as questionOpen } from "../shared/questions";
 import { classify, latestPrompt, ledgerSender, type Sources } from "./inbox-classifier";
 import {
-  EMPTY_OVERSEER, OVERSEER_LABEL, OVERSEER_TITLE, approvalCovers, developerNote, startApproval, startRefusal, branchFor, digestFile, forwardText, forwardedSender, linearKeys,
+  EMPTY_OVERSEER, OVERSEER_LABEL, OVERSEER_TITLE, LEGACY_OVERSEER_TITLE, approvalCovers, developerNote, startApproval, startRefusal, branchFor, digestFile, forwardText, forwardedSender, linearKeys,
   overseerStateSchema, pageRows, type DigestFile, routeDecision, scoreCandidates, workspaceTitleFor, workstreams, type OverseerState, type WorkstreamRow,
 } from "../shared/overseer";
 import { overseerPrompt } from "./overseer-prompt-source";
@@ -84,7 +84,25 @@ export type OverseerDeps = {
   /** Re-rank Home's Priority sort now (the ranker); Tom asked the Overseer for it. */
   rerank?: () => Promise<unknown>;
   now?: () => number;
+  /**
+   * Paseo's workspace titles (server/rename.ts `renameDaemon`: a paged workspace read and set_workspace_title; never
+   * an agent read). Names the Assistant's workspace "Assistant" (`assistantTitle`). Absent (tests), nothing is named.
+   */
+  titles?: { get(workspaceId: string): Promise<{ title: string | null; name: string } | null>; set(workspaceId: string, title: string | null): Promise<void> };
+  /** Paseo's update_agent (name only), for the agent an older version titled "Overseer". Absent: the agent keeps it. */
+  renameAgent?: (agentId: string, name: string) => Promise<void>;
 };
+
+/**
+ * The title the Assistant's workspace should get, or null to leave it: only a workspace with no title (Paseo shows its
+ * folder, `overseer-home`) or the title an older version gave it ("Overseer") is renamed; any other title is the
+ * developer's own and stays (the-assistant-is-never-the-overseer).
+ */
+export function assistantTitle(current: { title: string | null } | null): string | null {
+  if (!current) return null;
+  const t = current.title?.trim() ?? "";
+  return !t || t === LEGACY_OVERSEER_TITLE ? OVERSEER_TITLE : null;
+}
 
 export const OVERSEER_TOOLS = ["workstreams", "agent_digest", "route_candidates", "send_to_agent", "start_workspace", "rerank"] as const;
 export type OverseerTool = typeof OVERSEER_TOOLS[number];
@@ -114,6 +132,8 @@ export class Overseer {
   /** Digest builds since start, for tests and the scale check. */
   digestBuilds = 0;
   private checkedAt = 0;
+  /** The workspace whose title this worker already checked (once per worker, per workspace). */
+  private named: string | null = null;
   constructor(private d: OverseerDeps) {}
   private now() { return this.d.now?.() ?? Date.now(); }
   private get path() { return join(this.d.directory, "overseer.json"); }
@@ -128,23 +148,24 @@ export class Overseer {
   start(paseo: OverseerPaseo, handoff: string | null = null, why = "which was archived or stopped"): Promise<OverseerState> {
     if (this.starting) return this.starting;
     this.starting = (async () => {
-      if (!await this.d.enabled()) throw new Error("The Overseer is off. Turn it on in Follow-up settings.");
+      if (!await this.d.enabled()) throw new Error("The Assistant is off. Turn it on in Follow-up settings.");
       const current = await this.state();
       if (current.agentId && !handoff && await this.alive(paseo, current)) return current;
       const home = join(this.d.directory, "overseer-home");
       await mkdir(home, { recursive: true, mode: 0o700 });
-      await writeFile(join(home, "README.md"), "Follow-up's Overseer works here. It routes your asks to the agents that own them.\n").catch(() => undefined);
+      await writeFile(join(home, "README.md"), "Follow-up's Assistant works here. It routes your asks to the agents that own them.\n").catch(() => undefined);
       const workspace = await paseo.workspaces.create({ title: OVERSEER_TITLE, source: { kind: "directory", path: home } });
       const chosen = await this.chosen(paseo);
       const agent = await workspace.agents.create({
         config: { provider: chosen.provider, ...(chosen.mode ? { modeId: chosen.mode } : {}), ...(chosen.thinking ? { thinkingOptionId: chosen.thinking } : {}), systemPrompt: overseerPrompt },
         title: OVERSEER_TITLE, labels: { [OVERSEER_LABEL]: "1" },
-        ...(handoff ? { prompt: `Handoff from the previous Overseer, ${why}. Its last steps:\n${handoff}\n\nNothing to do until the developer writes. Reply "Ready." only.` } : {}),
+        ...(handoff ? { prompt: `Handoff from the previous Assistant, ${why}. Its last steps:\n${handoff}\n\nNothing to do until the developer writes. Reply "Ready." only.` } : {}),
       });
       const next: OverseerState = { version: 1, agentId: agent.id, workspaceId: workspace.id, startedAt: new Date(this.now()).toISOString(), generation: current.generation + 1, error: null,
         agent: { key: chosen.key, provider: chosen.provider.split("/")[0], model: chosen.provider.split("/").slice(1).join("/"), thinking: chosen.thinking, mode: chosen.mode } };
       await this.save(next);
       await this.writeDigest().catch(() => undefined);
+      await this.nameWorkspace(workspace.id, paseo, agent.id);
       return next;
     })().catch(async error => {
       const s = await this.state();
@@ -160,8 +181,8 @@ export class Overseer {
    */
   async ask(paseo: OverseerPaseo, text: string, images?: { data: string; mimeType: string }[]): Promise<OverseerState> {
     const ask = text.trim();
-    if (!ask) throw new Error("Type what you want the Overseer to do.");
-    if (!await this.d.enabled()) throw new Error("The Overseer is off. Turn it on in Follow-up settings.");
+    if (!ask) throw new Error("Type what you want the Assistant to do.");
+    if (!await this.d.enabled()) throw new Error("The Assistant is off. Turn it on in Follow-up settings.");
     let s = await this.state();
     if (!s.agentId) s = await this.start(paseo);
     else if (!await this.alive(paseo, s)) { await this.ensure(paseo); s = await this.state(); }
@@ -222,10 +243,30 @@ export class Overseer {
     const s = await this.state();
     if (!s.agentId) return "absent";
     if (!await this.d.enabled()) return "off";
-    if (await this.alive(paseo, s)) return "alive";
+    if (await this.alive(paseo, s)) { await this.nameWorkspace(s.workspaceId, paseo, s.agentId); return "alive"; }
     const read = await this.steps(paseo, s.agentId, 12).catch(() => null);
     await this.start(paseo, handoffSummary(read?.steps ?? []));
     return "recreated";
+  }
+
+  /**
+   * Names the Assistant's Paseo workspace "Assistant" (`assistantTitle`), and its agent when an older version titled it
+   * "Overseer", once per worker per workspace: on start
+   * (create's title isn't kept by every Paseo) and on the 10-minute check, so an install the Overseer started gets it
+   * too. A failed read or write is tried again on the next check; it never throws.
+   */
+  private async nameWorkspace(workspaceId: string | null | undefined, paseo?: OverseerPaseo, agentId?: string | null): Promise<void> {
+    if (!workspaceId || !this.d.titles || this.named === workspaceId) return;
+    try {
+      const want = assistantTitle(await this.d.titles.get(workspaceId));
+      if (want) await this.d.titles.set(workspaceId, want);
+      // The agent: only the exact title an older version gave it (metadata read, never a wake).
+      if (agentId && paseo && this.d.renameAgent) {
+        const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
+        if (agent?.title?.trim() === LEGACY_OVERSEER_TITLE) await this.d.renameAgent(agentId, OVERSEER_TITLE);
+      }
+      this.named = workspaceId;
+    } catch { /* the next check tries again */ }
   }
 
   /**
@@ -291,8 +332,8 @@ export class Overseer {
   /** One Overseer tool call. The caller must be the current Overseer agent. */
   async act(paseo: OverseerPaseo, caller: string, tool: OverseerTool, raw: unknown): Promise<unknown> {
     const s = await this.state();
-    if (!s.agentId || caller !== s.agentId) throw new Error("These tools are for Follow-up's Overseer only.");
-    if (!(OVERSEER_TOOLS as readonly string[]).includes(tool)) throw new Error(`Unknown Overseer tool ${tool}.`);
+    if (!s.agentId || caller !== s.agentId) throw new Error("These tools are for Follow-up's Assistant only.");
+    if (!(OVERSEER_TOOLS as readonly string[]).includes(tool)) throw new Error(`Unknown Assistant tool ${tool}.`);
     const parsed = OVERSEER_INPUT[tool].safeParse(raw ?? {});
     if (!parsed.success) throw new Error(`${tool}: ${parsed.error.issues.map(i => `${i.path.join(".") || "arguments"} ${i.message}`).join("; ")}`);
     const args = parsed.data as Record<string, any>;

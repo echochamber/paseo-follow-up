@@ -251,7 +251,7 @@ test("a project that isn't a Git repository defaults to its folder, so the plan 
   assert.equal(git.takesWorktree, true);
 });
 
-test("the Overseer's gate blocks its dispatch with the gate's reason", async t => {
+test("the Assistant's gate blocks its dispatch with the gate's reason", async t => {
   const { service, fake } = await setup(t, { gate: async actor => actor.kind === "agent" ? "Ask the developer first." : null });
   await assert.rejects(service.dispatch({ source: "ACME-142", projectId: "web" }, { kind: "agent", agentId: "overseer-1", title: null }), /Ask the developer first/);
   await service.settle();
@@ -286,7 +286,7 @@ test("a saved built-in with the old pasted-body text reads as the current built-
   assert.equal(isEdited(actions.find(a => a.id === "pr")!), false, "never edited: no Edited badge, no Reset");
 });
 
-test("the gate sees the source's Linear key, so the Overseer's dispatch is scoped to what the developer approved", async t => {
+test("the gate sees the source's Linear key, so the Assistant's dispatch is scoped to what the developer approved", async t => {
   const seen: (string | null)[] = [];
   const { service } = await setup(t, { gate: async (actor, key) => { seen.push(key); return actor.kind === "agent" && key !== "ACME-142" ? `The developer approved ACME-142, not ${key ?? "this"}.` : null; } });
   const overseer = { kind: "agent" as const, agentId: "overseer-1", title: null };

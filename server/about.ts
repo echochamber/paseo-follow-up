@@ -140,7 +140,7 @@ export function tailLines(items: readonly unknown[]): { lines: string[]; users: 
       // Only the developer is "Developer"; Follow-up's own messages and system text aren't the work's story.
       const s = messageSender(text);
       if (s.kind === "developer" && s.text) { users.push(s.text); raw.push(s.text); lines.push(`Developer: ${clip(s.text, LIMITS.itemChars)}`); }
-      else if (s.kind === "overseer-forward" && s.text) { users.push(s.text); raw.push(s.text); lines.push(`Developer (via Overseer): ${clip(s.text, LIMITS.itemChars)}`); }
+      else if (s.kind === "overseer-forward" && s.text) { users.push(s.text); raw.push(s.text); lines.push(`Developer (via the Assistant): ${clip(s.text, LIMITS.itemChars)}`); }
       else if (s.kind === "agent" && s.text) lines.push(`${senderLabel(s)}: ${clip(s.text, LIMITS.itemChars)}`);
     } else if (v.type === "assistant_message") {
       if (!text.trim()) continue;

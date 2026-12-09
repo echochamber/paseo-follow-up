@@ -43,7 +43,7 @@ test("the daily message's model counts Home-level rows the way Home does (the wo
   assert.match(server, /homeAlerts\(\)/, "Home's one list of Home-level rows, approval requests included");
 });
 
-test("the Overseer panel never says nothing needs you; its Catch up counts the deck Home's phone button counts", async () => {
+test("the Assistant panel never says nothing needs you; its Catch up counts the deck Home's phone button counts", async () => {
   for (const f of ["overseer-panel.tsx", "daily-message.tsx"]) {
     const src = await readFile(new URL(`../client/${f}`, import.meta.url), "utf8");
     assert.doesNotMatch(src, /Nothing needs you/, `client/${f} says nothing needs you`);

@@ -143,7 +143,7 @@ test("pr-scale: GitHub-mode auto-merge and merge on a 260-PR stack keep their re
   } finally { await f.close(); }
 });
 
-test("pr-scale: the panel, Home, the Overseer panel's What's moving, pr-workspaces and the status checks build for the big workspace", () => {
+test("pr-scale: the panel, Home, the Assistant panel's What's moving, pr-workspaces and the status checks build for the big workspace", () => {
   const w = bigWorkspace(); const now = clock + 60_000;
   const entry = listEntry(w); assert.ok(entry);
   agentCard(w, now);

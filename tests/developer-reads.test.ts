@@ -190,7 +190,7 @@ const BACKGROUND_ONLY: Record<string, string> = {
   "engine.paused = () => !governor.allowsBackground()": "Engine.run: the timer, nudges and discovery wait; a Refresh with a workspace still reads its PRs",
   "allowsBackground: () => governor.allowsBackground()": "StatsGate: background syncs wait; developer reads (origin: developer) skip it",
   "sending: sendingOf(w, Date.now(), { held: !governor.allowsBackground() })": "a label: says auto-sends are held",
-  "tight: async () => !governor.allowsBackground()": "Overseer's digest backstop and auto-send label; the ranker's scheduled runs (manual runs go)",
+  "tight: async () => !governor.allowsBackground()": "Assistant's digest backstop and auto-send label; the ranker's scheduled runs (manual runs go)",
   "tight: () => !governor.allowsBackground()": "the morning sweep, the morning asks, Compass's morning read (Sweep now, Read now and Retry don't ask it)",
   "autoSendsHeld: () => !governor.allowsBackground()": "a label: says auto-sends are held",
   "if (governor.allowsBackground()) try {": "the local-title recovery loop",

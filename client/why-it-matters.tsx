@@ -108,7 +108,7 @@ function NoteCard({ note: n, view: v, workspace, theme, compact, openAgent }: { 
       if (v.overseer) openAgent?.(v.overseer);
     } catch {
       await copyText(words).catch(() => undefined);
-      toast.show("Copied. Paste it to the Overseer.", { variant: "success" });
+      toast.show("Copied. Paste it to the Assistant.", { variant: "success" });
     }
   };
   const busy = change.isPending;
@@ -128,7 +128,7 @@ function NoteCard({ note: n, view: v, workspace, theme, compact, openAgent }: { 
     <Text style={[t.meta, { fontVariant: ["tabular-nums"] }]}>{meta}</Text>
     {(n.link || v.overseer) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, marginLeft: compact ? -12 : -8 }}>
       {n.link && action("Open message", "ExternalLink", () => openLinkQuietly(n.link!))}
-      {v.overseer && action("Ask the Overseer", "MessageSquare", () => void ask())}
+      {v.overseer && action("Ask the Assistant", "MessageSquare", () => void ask())}
     </View>}
     {open === "menu" && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginLeft: compact ? -12 : -8 }}>
       {action("Tell the agent", "Send", () => change.mutate({ action: "tell", id: n.id }))}
