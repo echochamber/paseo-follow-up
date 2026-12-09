@@ -73,6 +73,8 @@ export const briefSchema = z.object({
   decisions: z.array(briefDecisionSchema).default([]),
   context: z.string().nullable().default(null),
   mono: z.string().nullable().default(null),
+  commands: z.array(z.string()).default([]),
+  replyExcerpt: z.string().nullable().default(null),
   facts: z.array(briefFactSchema).default([]),
   /** The PR whose state `facts` shows: one the brief references (its review's PR or a PR it links). Null: no PR facts. */
   factsPr: z.string().nullable().default(null),
@@ -117,7 +119,7 @@ export type Brief = z.infer<typeof briefSchema>;
  */
 export function wholeBrief<B extends Brief>(b: B): B {
   const x = b as Partial<Brief> & B;
-  return { ...x, decisions: (x.decisions ?? []).map(d => ({ ...d, options: d.options ?? [] })), facts: x.facts ?? [], links: x.links ?? [], moves: x.moves ?? [], questionIds: x.questionIds ?? [] };
+  return { ...x, decisions: (x.decisions ?? []).map(d => ({ ...d, options: d.options ?? [] })), commands: x.commands ?? [], replyExcerpt: x.replyExcerpt ?? null, facts: x.facts ?? [], links: x.links ?? [], moves: x.moves ?? [], questionIds: x.questionIds ?? [] };
 }
 export type BriefDecision = z.infer<typeof briefDecisionSchema>;
 export type BriefFact = z.infer<typeof briefFactSchema>;
@@ -134,6 +136,7 @@ export type NeedsYouCall = {
   /** Open questions (Q18) this ask is about, instead of restating them as decisions. */
   questions?: string[];
   context?: string;
+  commands?: string[];
   links?: { label: string; url?: string; path?: string; pr?: string }[];
 };
 /** What the bridge records after a valid call; the turn end reads the newest one for the turn. */
@@ -179,7 +182,14 @@ export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) =
     if (l.url !== undefined && !/^https?:\/\//i.test(l.url)) throw new Error(`links[${i}].url must be an http(s) link.`);
     return l.pr !== undefined ? { ...l, pr: resolvePr(l.pr) } : l;
   });
-  return { ask, kind: input.kind, ...(decisions.length ? { decisions } : {}), ...(questions.length ? { questions: [...new Set(questions)] } : {}), ...(input.context?.trim() ? { context: input.context.trim() } : {}), ...(checked.length ? { links: checked } : {}) };
+  const rawCommands = input.commands ?? [];
+  if (rawCommands.length > 3) throw new Error("Give at most 3 commands.");
+  const commands = rawCommands.map((c, i) => {
+    const trimmed = c?.trim() ?? "";
+    if (!trimmed || trimmed.length > 300) throw new Error(`commands[${i}] needs 1–300 characters.`);
+    return trimmed;
+  });
+  return { ask, kind: input.kind, ...(decisions.length ? { decisions } : {}), ...(questions.length ? { questions: [...new Set(questions)] } : {}), ...(input.context?.trim() ? { context: input.context.trim() } : {}), ...(commands.length ? { commands } : {}), ...(checked.length ? { links: checked } : {}) };
 }
 
 // ---------- sources and precedence (§5) ----------
@@ -203,8 +213,10 @@ export type BriefSources = {
   reviewers?: { prKey: string; repo?: string; number: number; url: string | null; names: string[] } | null;
   /** S6 extraction is out of scope (Phase 2); kept so the precedence reads like the design. */
   extracted?: null;
+  /** Latest non-bookkeeping assistant reply for fallback excerpt/command extraction. */
+  replyText?: string | null;
 };
-export type BriefContent = Pick<Brief, "source" | "kind" | "ask" | "askedAt" | "slim" | "decisions" | "context" | "mono" | "facts" | "factsPr" | "links" | "moves" | "also" | "sourceLine">;
+export type BriefContent = Pick<Brief, "source" | "kind" | "ask" | "askedAt" | "slim" | "decisions" | "context" | "mono" | "commands" | "replyExcerpt" | "facts" | "factsPr" | "links" | "moves" | "also" | "sourceLine">;
 
 const line = (text: string, max = 140) => { const t = text.replace(/\s+/g, " ").trim(); return t.length > max ? `${t.slice(0, max - 1)}…` : t; };
 const letter = (i: number) => String.fromCharCode(65 + i);
@@ -216,9 +228,28 @@ export const NO_ASK_LINE = "See its last message";
 /** The finish detail Follow-up writes for a turn that ended while it was offline: its own note, never the agent's words. */
 export const OFFLINE_FINISH = "Finished while Follow-up was offline";
 
-function fromAgent(call: NeedsYouCall): Pick<BriefContent, "kind" | "ask" | "decisions" | "context" | "links"> {
+/** Extracts up to 3 unique fenced shell commands and a clean trimmed reply excerpt not already shown on the card. */
+export function extractFallbackContext(reply: string | null | undefined, existing = ""): { commands: string[]; replyExcerpt: string | null } {
+  if (!reply || !reply.trim()) return { commands: [], replyExcerpt: null };
+  const commands: string[] = [];
+  const seen = new Set<string>();
+  const fence = /```(?:sh|bash|zsh|shell|console)?[ \t]*\r?\n([\s\S]*?)```/gi;
+  for (const m of reply.matchAll(fence)) {
+    const cmd = m[1]!.replace(/\r\n/g, "\n").trim();
+    if (!cmd || cmd.length > 300 || seen.has(cmd) || existing.includes(cmd)) continue;
+    seen.add(cmd);
+    commands.push(cmd);
+    if (commands.length >= 3) break;
+  }
+  const stripped = reply.replace(/```[\s\S]*?```/g, " ").replace(/\r\n/g, "\n").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  const capped = stripped.length > 600 ? `${stripped.slice(0, 599)}…` : stripped;
+  const replyExcerpt = capped.length >= 20 && !existing.includes(capped) ? capped : null;
+  return { commands, replyExcerpt };
+}
+
+function fromAgent(call: NeedsYouCall): Pick<BriefContent, "kind" | "ask" | "decisions" | "context" | "commands" | "links"> {
   return {
-    kind: call.kind, ask: line(call.ask), context: call.context ?? null,
+    kind: call.kind, ask: line(call.ask), context: call.context ?? null, commands: call.commands ?? [],
     decisions: (call.decisions ?? []).map((d, i) => ({ id: `D${i + 1}`, question: d.question, options: (d.options ?? []).map((o, j) => ({ letter: letter(j), label: o.label, consequence: o.consequence ?? null })), recommend: d.recommend !== undefined && d.options?.length ? letter(d.recommend) : null, chosen: null, words: null })),
     links: (call.links ?? []).map(l => ({ label: l.label, url: l.url ?? null, path: l.path ?? null, pr: l.pr ?? null })),
   };
@@ -257,59 +288,68 @@ export function askExpired(brief: Pick<Brief, "state" | "source" | "kind" | "que
  * when nothing else exists; otherwise the honest fallback. Never invents an ask.
  */
 export function pickBrief(s: BriefSources): BriefContent {
-  const base = { decisions: [], context: null, mono: null, facts: [], factsPr: null, links: [], moves: [], also: null } satisfies Partial<BriefContent>;
-  const also = s.agent ? { ask: line(s.agent.ask), context: s.agent.context ?? null } : null;
-  if (s.permission) {
-    const sub = s.permission.subagent;
-    return { ...base, also, source: "permission", kind: "permission", slim: true,
-      ask: line(sub ? `${sub.title ? `Subagent ${sub.title}` : "A subagent"} asks: ${s.permission.title}` : `Accept or deny: ${s.permission.title}`),
-      sourceLine: sub ? "Answer it in the subagent's view." : "Answer it in Paseo's prompt just below.",
-      moves: sub ? [move("open_subagent", "Open subagent", { agentId: sub.id })] : [] };
-  }
-  if (s.paused) {
-    return { ...base, also, source: "paused", kind: "paused", slim: false, ask: "Hit the usage limit. Pick an account to continue on.",
-      context: s.paused.note ? line(s.paused.note, 400) : null, facts: s.paused.resetsAt ? [{ icon: "Gauge", label: `At its limit until ${s.paused.resetsAt}`, tone: "warn" }] : [],
-      sourceLine: "Session Guard's automatic switch found no account it was allowed to use." };
-  }
-  if (s.error) {
-    const message = s.error.message.trim() || "Turn failed";
-    // No PR facts: a failed turn is about the turn. CI state beside an API error reads as its cause, even when the
-    // agent has one PR in flight; the agent's own statement (`also`) still names what it was doing.
-    return { ...base, also, source: "error", kind: "error", slim: false, ask: line(`The turn failed: ${message}`), mono: line(message, 400),
-      moves: [move("retry", "Retry the turn"), move("copy_error", "Copy error")], sourceLine: null };
-  }
-  if (s.agent) {
-    const openPr = (pr: { key: string; url?: string | null } | null) => pr?.url ? [move("open_pr", "Open PR", { url: pr.url, prKey: pr.key })] : [];
-    const a = fromAgent(s.agent);
-    // F7: "Nothing needed" doesn't flag, so it has nothing to sign off, and shows no PR state.
-    const pr = a.kind === "done" ? null : subjectPr(s, a.kind, a.links);
-    const facts = (pr?.facts ?? []).slice(0, 3);
-    const moves: BriefMove[] = a.kind === "done" ? []
-      : a.kind === "review" && pr ? [...(pr.mergeable ? [move("merge", `Squash & merge ${prRef(pr.key)}`, { prKey: pr.key })] : []), ...(pr.url ? [move("open_pr", "Open PR", { url: pr.url, prKey: pr.key })] : [])]
-      // An Action is something the developer does elsewhere; Done tells the agent in one tap ("Done: <ask>").
-      : a.kind === "action" ? [move("done", "Done"), ...openPr(pr)]
-      // A decision or question about a PR still opens it in one click (a-row-that-names-a-pr-opens-it-in-one-click).
-      : openPr(pr);
-    return { ...base, ...a, source: "agent", slim: false, facts, factsPr: facts.length ? pr!.key : null, moves,
-      ...(s.askedAt ? { askedAt: s.askedAt } : {}), sourceLine: null };
-  }
-  if (s.reviewers) {
-    const r = s.reviewers;
-    const named = r.names.length ? r.names.join(" and ") : null;
-    return { ...base, source: "followup", kind: "reviewers", slim: false,
-      ask: line(reviewersAsk(prRef(r.prKey), r.names, `${prRef(r.prKey)} has no reviewers yet`)),
-      ...(() => { const facts = (s.pr?.key === r.prKey ? s.pr.facts : []).slice(0, 3); return { facts, factsPr: facts.length ? r.prKey : null }; })(),
-      // With nobody set, Add reviewers opens the picker; it never asks anyone without a click.
-      moves: [move("add_reviewers", "Add reviewers", { prKey: r.prKey }), ...(r.url ? [move("open_pr", "Open PR", { url: r.url, prKey: r.prKey })] : [])],
-      sourceLine: named ? "Open review threads go to the agent; reviewers are yours." : `No reviewers set for ${r.repo ?? "this repository"}; Add reviewers lets you pick.` };
-  }
-  if (s.pr?.event) {
-    const pr = s.pr;
-    const facts = pr.facts.slice(0, 3);
-    return { ...base, source: "followup", kind: "review", slim: false, ask: line(pr.event!), facts, factsPr: facts.length ? pr.key : null,
-      moves: pr.url ? [move("open_pr", "Open PR", { url: pr.url, prKey: pr.key })] : [], sourceLine: null };
-  }
-  return { ...base, source: "none", kind: "unknown", slim: true, ask: FALLBACK_ASK, sourceLine: null };
+  const base = { decisions: [], context: null, mono: null, commands: [] as string[], replyExcerpt: null as string | null, facts: [], factsPr: null, links: [], moves: [], also: null } satisfies Partial<BriefContent>;
+  const pick = (): BriefContent => {
+    const also = s.agent ? { ask: line(s.agent.ask), context: s.agent.context ?? null } : null;
+    if (s.permission) {
+      const sub = s.permission.subagent;
+      return { ...base, also, source: "permission", kind: "permission", slim: true,
+        ask: line(sub ? `${sub.title ? `Subagent ${sub.title}` : "A subagent"} asks: ${s.permission.title}` : `Accept or deny: ${s.permission.title}`),
+        sourceLine: sub ? "Answer it in the subagent's view." : "Answer it in Paseo's prompt just below.",
+        moves: sub ? [move("open_subagent", "Open subagent", { agentId: sub.id })] : [] };
+    }
+    if (s.paused) {
+      return { ...base, also, source: "paused", kind: "paused", slim: false, ask: "Hit the usage limit. Pick an account to continue on.",
+        context: s.paused.note ? line(s.paused.note, 400) : null, facts: s.paused.resetsAt ? [{ icon: "Gauge", label: `At its limit until ${s.paused.resetsAt}`, tone: "warn" }] : [],
+        sourceLine: "Session Guard's automatic switch found no account it was allowed to use." };
+    }
+    if (s.error) {
+      const message = s.error.message.trim() || "Turn failed";
+      // No PR facts: a failed turn is about the turn. CI state beside an API error reads as its cause, even when the
+      // agent has one PR in flight; the agent's own statement (`also`) still names what it was doing.
+      return { ...base, also, source: "error", kind: "error", slim: false, ask: line(`The turn failed: ${message}`), mono: line(message, 400),
+        moves: [move("retry", "Retry the turn"), move("copy_error", "Copy error")], sourceLine: null };
+    }
+    if (s.agent) {
+      const openPr = (pr: { key: string; url?: string | null } | null) => pr?.url ? [move("open_pr", "Open PR", { url: pr.url, prKey: pr.key })] : [];
+      const a = fromAgent(s.agent);
+      // F7: "Nothing needed" doesn't flag, so it has nothing to sign off, and shows no PR state.
+      const pr = a.kind === "done" ? null : subjectPr(s, a.kind, a.links);
+      const facts = (pr?.facts ?? []).slice(0, 3);
+      const moves: BriefMove[] = a.kind === "done" ? []
+        : a.kind === "review" && pr ? [...(pr.mergeable ? [move("merge", `Squash & merge ${prRef(pr.key)}`, { prKey: pr.key })] : []), ...(pr.url ? [move("open_pr", "Open PR", { url: pr.url, prKey: pr.key })] : [])]
+        // An Action is something the developer does elsewhere; Done tells the agent in one tap ("Done: <ask>").
+        : a.kind === "action" ? [move("done", "Done"), ...openPr(pr)]
+        // A decision or question about a PR still opens it in one click (a-row-that-names-a-pr-opens-it-in-one-click).
+        : openPr(pr);
+      return { ...base, ...a, source: "agent", slim: false, facts, factsPr: facts.length ? pr!.key : null, moves,
+        ...(s.askedAt ? { askedAt: s.askedAt } : {}), sourceLine: null };
+    }
+    if (s.reviewers) {
+      const r = s.reviewers;
+      const named = r.names.length ? r.names.join(" and ") : null;
+      return { ...base, source: "followup", kind: "reviewers", slim: false,
+        ask: line(reviewersAsk(prRef(r.prKey), r.names, `${prRef(r.prKey)} has no reviewers yet`)),
+        ...(() => { const facts = (s.pr?.key === r.prKey ? s.pr.facts : []).slice(0, 3); return { facts, factsPr: facts.length ? r.prKey : null }; })(),
+        // With nobody set, Add reviewers opens the picker; it never asks anyone without a click.
+        moves: [move("add_reviewers", "Add reviewers", { prKey: r.prKey }), ...(r.url ? [move("open_pr", "Open PR", { url: r.url, prKey: r.prKey })] : [])],
+        sourceLine: named ? "Open review threads go to the agent; reviewers are yours." : `No reviewers set for ${r.repo ?? "this repository"}; Add reviewers lets you pick.` };
+    }
+    if (s.pr?.event) {
+      const pr = s.pr;
+      const facts = pr.facts.slice(0, 3);
+      return { ...base, source: "followup", kind: "review", slim: false, ask: line(pr.event!), facts, factsPr: facts.length ? pr.key : null,
+        moves: pr.url ? [move("open_pr", "Open PR", { url: pr.url, prKey: pr.key })] : [], sourceLine: null };
+    }
+    return { ...base, source: "none", kind: "unknown", slim: true, ask: FALLBACK_ASK, sourceLine: null };
+  };
+  const result = pick();
+  if (result.kind === "done") return result;
+  const existing = [result.ask, result.context, result.mono].filter(Boolean).join("\n");
+  const fallback = extractFallbackContext(s.replyText, existing);
+  const commands = [...new Set([...result.commands, ...fallback.commands])].slice(0, 3);
+  const replyExcerpt = result.source === "none" || result.source === "agent" ? fallback.replyExcerpt : null;
+  return { ...result, commands, replyExcerpt };
 }
 
 /** How each flagged brief's content was sourced, for the adoption share (R2). */

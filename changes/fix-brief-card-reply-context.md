@@ -1,0 +1,1 @@
+- Keep agent replies visible on turns ending with `needs_you` and surface copyable shell commands plus a collapsed reply excerpt on ask cards.

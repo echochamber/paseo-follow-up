@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { briefQuestionsEvent, briefStep, collapsedLine, nothingNeededLine, extrasFit, isTight, FALLBACK_ASK, matchOption, pickBrief, prState, validateNeedsYou, type Brief, type BriefContent, type NeedsYouCall, type NeedsYouRecord, type PrState } from "../shared/brief";
+import { briefQuestionsEvent, briefStep, collapsedLine, extractFallbackContext, nothingNeededLine, extrasFit, isTight, FALLBACK_ASK, matchOption, pickBrief, prState, validateNeedsYou, type Brief, type BriefContent, type NeedsYouCall, type NeedsYouRecord, type PrState } from "../shared/brief";
 import type { Question } from "../shared/questions";
 import { classify, type Sources } from "../server/inbox-classifier";
 import { briefShare, finishIsQuiet, Inbox, type AgentInfo, type Directory, type GuardPause } from "../server/inbox";
@@ -835,4 +835,33 @@ test("an agent's inbox_act is recorded against each row it touched as that agent
   const ledger = (await s.inbox.store.snapshot()).ledger;
   assert.deepEqual(ledger.filter(l => l.agentId === "main" && l.action).map(l => [l.by, l.action]), [["agent:helper-1", "mute_turn"]]);
   await s.done();
+});
+
+test("extractFallbackContext extracts shell commands and clean excerpt without repeating card text", () => {
+  const reply = [
+    "Run the migration script below before signing off:",
+    "",
+    "```bash",
+    "npm run migrate:staging",
+    "```",
+    "",
+    "```ts",
+    "const ignored = true;",
+    "```",
+    "",
+    "After running it, verify that the webhook deliveries succeed cleanly.",
+  ].join("\n");
+  const out = extractFallbackContext(reply, "Approve deploy");
+  assert.deepEqual(out.commands, ["npm run migrate:staging"]);
+  assert.match(out.replyExcerpt ?? "", /^Run the migration script below/);
+  assert.doesNotMatch(out.replyExcerpt ?? "", /npm run migrate/);
+
+  const picked = pickBrief({ agent: { ask: "Run the staging migration", kind: "action" }, replyText: reply });
+  assert.deepEqual(picked.commands, ["npm run migrate:staging"]);
+  assert.ok(picked.replyExcerpt);
+
+  const fallback = pickBrief({ replyText: reply });
+  assert.equal(fallback.source, "none");
+  assert.deepEqual(fallback.commands, ["npm run migrate:staging"]);
+  assert.ok(fallback.replyExcerpt);
 });
