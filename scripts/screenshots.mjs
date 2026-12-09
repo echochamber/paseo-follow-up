@@ -12470,14 +12470,16 @@ async function prsFactsShots({ shoot, call }) {
     });
     await shoot(`prs-facts-phone-${theme}`, PHONE, theme, async page => {
       await open(page, PHONE, true);
+      // One fold opens at a time: Reviewers first (Add + Refresh in place), then Assignees, its own line.
       await visible(page.getByRole("button", { name: /^Reviewers: / })).click(); await page.waitForTimeout(400);
+      const r = await state(page);
+      const reviewers = r.text.includes("Refresh") && r.text.includes("Add");
       await visible(page.getByRole("button", { name: /^Assignees: / })).click(); await page.waitForTimeout(400);
       await visible(page.getByRole("button", { name: /^Reviewers: / })).evaluate(el => el.scrollIntoView({ block: "start" }));
       await page.waitForTimeout(300);
       const s = await state(page);
-      // Assignees is its own folded line (opened here), not inside Reviewers' fold.
       const own = await page.getByRole("button", { name: /^Assignees: Kai Doe, Omar Saleh$/ }).filter({ visible: true }).count();
-      results.push({ shot: `prs-facts-phone-${theme}`, overflow: s.overflow, assigneesLine: own, ok: !s.overflow && own === 1 && s.text.includes("Refresh") && s.text.includes("Add") && s.text.includes("Omar Saleh") });
+      results.push({ shot: `prs-facts-phone-${theme}`, overflow: r.overflow || s.overflow, reviewers, assigneesLine: own, ok: !r.overflow && !s.overflow && reviewers && own === 1 && s.text.includes("Omar Saleh") });
     });
   }
   await fs.writeFile(join(out, "prs-facts.json"), JSON.stringify(results, null, 2));
