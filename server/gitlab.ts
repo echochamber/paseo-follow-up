@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import type { Pr, Snapshot } from "../shared/model";
-import { cadence, dueForRead, paceKey, paceLimited, paceNow, PACE_PAUSE_MAX_MS, PACE_PAUSE_MS, type Budget } from "../shared/poll";
+import { cadence, dueForRead, paceKey, paceLimited, paceNow, paceRoom, paceTake, type ServerRate, PACE_PAUSE_MAX_MS, PACE_PAUSE_MS, type Budget } from "../shared/poll";
 import { cacheAge } from "../shared/cache-age";
 import { gitlabMrApi, gitlabParts, gitlabProjectApi, repoUrl } from "../shared/forge";
 import { GITLAB_USER } from "../shared/reviewers";
@@ -29,6 +29,8 @@ import { httpStatusOf } from "./http-status";
  * map as GitHub's accounts (Github passes its own). A tick reads the developer's Refresh and foreground reads first and
  * never holds them back, then hot MRs, then settled ones, longest unread first, while the host's window has calls left
  * for the MR's likely cost (`likelyCost`); an MR held back keeps its last snapshot, whose age shows as GitHub's does.
+ * A host that sends RateLimit headers (read with `glab api -i`, `glabInclude`) paces background reads by its own
+ * Remaining instead, keeping GITLAB_RESERVE for the developer until Reset (`gitlab-reads-follow-the-host-budget`).
  *
  * Rate limits (HTTP 429, `gitlab-rate-limit-pauses-the-host`): the pace halves, and like GitHub's out-of-budget nothing
  * more is read on that host until the pause ends; each MR keeps its last snapshot, with a plain line ("GitLab is
@@ -45,7 +47,23 @@ export type GlabApi = (host: string, path: string) => Promise<unknown>;
 type Node = Record<string, any>;
 
 export class GlabError extends Error {
-  constructor(message: string, readonly status: number | null, readonly missing = false, readonly retryAfterMs: number | null = null) { super(message); }
+  constructor(message: string, readonly status: number | null, readonly missing = false, readonly retryAfterMs: number | null = null, readonly rate: ServerRate | null = null) { super(message); }
+}
+/** The host's RateLimit numbers on a `glab api` answer (`-i`), by the parsed body: GlabApi stays body-only. */
+export const glabRates = new WeakMap<object, ServerRate>();
+/**
+ * Splits `glab api -i` output (glab 1.132.0: `HTTP/2.0 200 OK`, `Name: value` lines, a blank line, then the body) into
+ * the body and GitLab's RateLimit-Limit/-Remaining/-Reset (Reset: Unix seconds; a small number is seconds from now).
+ * Output without a status line is all body; a response without all three headers has no rate.
+ */
+export function glabInclude(out: string, now = Date.now()): { body: string; rate: ServerRate | null } {
+  if (!out.startsWith("HTTP/")) return { body: out, rate: null };
+  const m = /\r?\n\r?\n/.exec(out);
+  const head = m ? out.slice(0, m.index) : out, body = m ? out.slice(m.index + m[0].length) : "";
+  const h = new Map(head.split(/\r?\n/).slice(1).map(l => { const i = l.indexOf(":"); return [l.slice(0, i).trim().toLowerCase(), l.slice(i + 1).trim()] as const; }));
+  const limit = Number(h.get("ratelimit-limit")), remaining = Number(h.get("ratelimit-remaining")), reset = Number(h.get("ratelimit-reset"));
+  if (![limit, remaining, reset].every(n => Number.isFinite(n) && n >= 0) || !h.has("ratelimit-limit") || !h.has("ratelimit-remaining") || !h.has("ratelimit-reset")) return { body, rate: null };
+  return { body, rate: { limit, remaining, resetAt: reset > 1e9 ? reset * 1000 : now + reset * 1000 } };
 }
 /**
  * GitLab's Retry-After, as glab prints it when the 429 carries RateLimit headers: `glab: rate limited by <name>, retry
@@ -74,14 +92,19 @@ export function glabApi(env: NodeJS.ProcessEnv = process.env): GlabApi {
   const bin = env.FOLLOW_UP_GLAB_BIN || "glab";
   return (host, path) => new Promise((resolve, reject) => {
     const run = glabArgs(host, path, env);
-    execFile(bin, run.args, { env: run.env, cwd: tmpdir(), timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+    // -i: the response headers come first, for the host's RateLimit numbers (glabInclude).
+    execFile(bin, ["api", "-i", ...run.args.slice(1)], { env: run.env, cwd: tmpdir(), timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+      const { body, rate } = glabInclude(String(stdout ?? ""));
       if (error) {
         const code = (error as NodeJS.ErrnoException).code;
         const text = String(stderr ?? "");
-        reject(new GlabError(text.trim().split("\n")[0] || error.message, glabStatus(text), code === "ENOENT", glabRetryAfterMs(text)));
+        reject(new GlabError(text.trim().split("\n")[0] || error.message, glabStatus(text), code === "ENOENT", glabRetryAfterMs(text), rate));
         return;
       }
-      try { resolve(JSON.parse(stdout)); } catch { reject(new GlabError("glab returned something that isn't JSON", null)); }
+      let parsed: unknown;
+      try { parsed = JSON.parse(body); } catch { reject(new GlabError("glab returned something that isn't JSON", null)); return; }
+      if (rate && parsed && typeof parsed === "object") glabRates.set(parsed, rate);
+      resolve(parsed);
     });
   });
 }
@@ -331,8 +354,13 @@ export class Gitlab {
     this.stats.calls++;
     if (spend) spend.calls++;
     else this.spend(gitlabParts(repo).host, 1);
-    return this.api(gitlabParts(repo).host, path);
+    const host = gitlabParts(repo).host;
+    return this.api(host, path).then(
+      got => { const r = got && typeof got === "object" ? glabRates.get(got) : undefined; if (r) this.rate(host, r); return got; },
+      error => { if (error instanceof GlabError && error.rate) this.rate(host, error.rate); throw error; });
   }
+  /** The host's own RateLimit numbers from its latest answer (shared/poll.ts `ServerRate`). */
+  private rate(host: string, r: ServerRate): void { this.pace(host).pace.server = r; }
   /** The host's pace now (shared/poll.ts `paceNow`), stored. */
   private pace(host: string) { const b = paceNow(this.budgets.get(paceKey(host)), this.now()); this.budgets.set(paceKey(host), b); return b; }
   /** Counts `calls` against the host's pace (a negative count gives back what a read reserved and didn't use). */
@@ -410,8 +438,8 @@ export class Gitlab {
         const fresh = exempt(p);
         const cost = this.likelyCost(p, fresh);
         const pace = this.pace(host);
-        if (!fresh && pace.remaining < cost) { pace.pace.held = true; this.stats.held++; return [p, this.standIn(p, this.last.has(p.key) || p.snapshot?.complete ? undefined : PACED)] as const; }
-        pace.remaining -= cost;
+        if (!fresh && paceRoom(pace, this.now()) < cost) { pace.pace.held = true; this.stats.held++; return [p, this.standIn(p, this.last.has(p.key) || p.snapshot?.complete ? undefined : PACED)] as const; }
+        paceTake(pace, cost, this.now());
         const spend: Spend = { calls: 0 };
         try { return [p, await this.read(p, fresh, spend)] as const; }
         finally { if (!this.paused(host)) this.spend(host, spend.calls - cost); }

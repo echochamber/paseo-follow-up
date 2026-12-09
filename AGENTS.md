@@ -3902,7 +3902,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    governor, keyed per forge host: `paceKey`, shared/poll.ts `Pace`; `gitlab-reads-are-paced-per-host`): 60 calls a
    minute to start, spent a tick at a time; a 429 halves it, quiet minutes that held reads back grow it by a quarter.
    Refresh, foreground reads and writes never wait on it and go first; then hot MRs, then settled ones, longest unread
-   first; one held back keeps its last snapshot and shows its age. No setting. Writes load it the same way (invariant 336).
+   first; one held back keeps its last snapshot and shows its age. No setting. A host that sends RateLimit headers
+   (gitlab.com: per user, shared with agents' own glab and the browser; read through `glab api -i`) paces background
+   reads by them instead: none while Remaining is under `GITLAB_RESERVE` (20), until Reset
+   (`gitlab-reads-follow-the-host-budget`); one that sends none keeps the pace and its 429 halving. Writes load it the
+   same way (invariant 336).
    Guarded by `tests/gitlab.test.ts` (a fake glab, `FOLLOW_UP_GLAB_BIN`, over `tests/fixtures/glab/`).
 
 336. **GitLab writes go through glab** (`gitlab-writes-go-through-glab`). The developer's Merge, When ready, a stacked

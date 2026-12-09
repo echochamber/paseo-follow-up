@@ -39,7 +39,18 @@ const path = args.at(-1);
 const bare = path.replace(/[?&](?:per_page|page)=\d+/g, "").replace(/^([^?]*)&/, "$1?");
 const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
 const hit = fixture[`${host} ${path}`] ?? (page === 1 ? fixture[`${host} ${bare}`] : undefined) ?? (page > 1 ? [] : undefined);
-const fail = (status, message) => { process.stdout.write(JSON.stringify({ message })); process.stderr.write(`glab: ${message} (HTTP ${status})\n`); process.exit(1); };
+// `-i` (glab api --include): the status line and headers first, then a blank line. FAKE_GLAB_RATE names a JSON file
+// {limit, remaining, reset} sent as RateLimit-Limit/-Remaining/-Reset (gitlab.com's shape); without it, no RateLimit
+// headers (a self-managed host that sends none).
+const include = args.includes("-i") || args.includes("--include");
+const head = status => {
+  if (!include) return "";
+  const rate = process.env.FAKE_GLAB_RATE && existsSync(process.env.FAKE_GLAB_RATE) ? JSON.parse(readFileSync(process.env.FAKE_GLAB_RATE, "utf8")) : null;
+  const lines = [`HTTP/2.0 ${status} ${status === 200 ? "OK" : "Error"}`, "Content-Type: application/json"];
+  if (rate) lines.push("Ratelimit-Name: burst_traffic_per_user", `Ratelimit-Limit: ${rate.limit}`, `Ratelimit-Observed: ${rate.limit - rate.remaining}`, `Ratelimit-Remaining: ${rate.remaining}`, `Ratelimit-Reset: ${rate.reset}`);
+  return lines.join("\r\n") + "\r\n\r\n";
+};
+const fail = (status, message) => { process.stdout.write(head(status) + JSON.stringify({ message })); process.stderr.write(`glab: ${message} (HTTP ${status})\n`); process.exit(1); };
 if (hit === undefined && args.includes("--method") && args[args.indexOf("--method") + 1] === "PUT" && /\/merge$/.test(path)) {
   const auto = args.includes("auto_merge=true");
   process.stdout.write(JSON.stringify({ state: auto ? "opened" : "merged", merge_when_pipeline_succeeds: auto, auto_merge_enabled: auto }));
@@ -48,4 +59,4 @@ if (hit === undefined && args.includes("--method") && args[args.indexOf("--metho
 if (hit === undefined && args.includes("--method")) { process.stdout.write("{}"); process.exit(0); }
 if (hit === undefined) fail(404, "404 Not Found");
 if (hit && typeof hit === "object" && "$status" in hit) fail(hit.$status, hit.message ?? `${hit.$status} Error`);
-process.stdout.write(JSON.stringify(hit, null, 2));
+process.stdout.write(head(200) + JSON.stringify(hit, null, 2));

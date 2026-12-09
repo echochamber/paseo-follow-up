@@ -93,7 +93,19 @@ spent past a window come off the next. A 429 halves it (down to `PACE_MIN`) and 
 developer's Refresh, foreground reads (agent tools, actions) and writes never wait on it and go first; they still
 count. Background reads go to hot MRs (never read, moving, busy or watched) before settled ones, longest unread first,
 while the window has the MR's likely cost left; an MR held back keeps its last snapshot, so its age shows as GitHub's
-does, and one never read says its first read is coming. There is no setting. `wait_for_checks` follows GitLab merge requests from these reads. The PR sheet links the
+does, and one never read says its first read is coming. There is no setting.
+
+A host that sends GitLab's RateLimit headers paces background reads by its own numbers instead of that guess
+(`gitlab-reads-follow-the-host-budget`, `ServerRate`, `paceRoom` in `shared/poll.ts`). gitlab.com's limit is per user
+(`burst_traffic_per_user_free_plan`, 100 a minute) and shared with everything else on the account: agents' own glab
+calls, a browser tab. Every Follow-up `glab api` read runs with `-i`, and `glabInclude` strips the status line and
+headers before the JSON, keeping RateLimit-Limit, -Remaining and -Reset (Unix seconds) on the host's pace. Background
+reads go while Remaining, less the calls they reserve, stays at or above `GITLAB_RESERVE` (20), and stop below it until
+Reset, so the developer's own actions keep that much; after Reset they assume the full Limit until the next answer
+says otherwise. Refresh, foreground reads and writes never wait on it. A host that sends none (self-managed may not)
+keeps the fixed pace and its 429 halving, and a 429 still pauses any host.
+
+`wait_for_checks` follows GitLab merge requests from these reads. The PR sheet links the
 merge request on GitLab (never Graphite, `viaGraphite`). Tests use `tests/fixtures/fake-glab.mjs` with
 `tests/fixtures/glab/` (`tests/gitlab.test.ts`).
 
