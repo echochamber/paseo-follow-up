@@ -15,6 +15,11 @@ const ALLOWED: [file: RegExp, text: RegExp, why: string][] = [
   [/^shared\/overseer\.ts$/, /^assistant overseer \$\{/, "search still finds the row by its old name"],
 ];
 
+/** Prose that must name the old word, each with its reason. */
+const DOC_ALLOWED: [file: RegExp, text: RegExp, why: string][] = [
+  [/^changes\/feat-overseer-to-assistant\.md$/, /^- The Overseer is now called the Assistant\.$/, "the release note tells people the old name"],
+];
+
 async function walk(dir: string): Promise<string[]> {
   const out: string[] = [];
   for (const e of await readdir(join(ROOT, dir), { withFileTypes: true })) {
@@ -32,31 +37,32 @@ async function walk(dir: string): Promise<string[]> {
  */
 function readable(_file: string, source: string): { line: number; text: string }[] {
   const out: { line: number; text: string }[] = [];
-  const lineAt = (i: number) => source.slice(0, i).split("\n").length;
-  let i = 0, code = "", codeAt = 0;
-  const flush = () => {
+  const starts = [0]; for (let k = source.indexOf("\n"); k >= 0; k = source.indexOf("\n", k + 1)) starts.push(k + 1);
+  const lineAt = (i: number) => { let lo = 0, hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid]! <= i) lo = mid; else hi = mid - 1; } return lo + 1; };
+  let i = 0, codeAt = 0;
+  const flush = (end: number) => {
+    const code = source.slice(codeAt, end);
     for (const m of code.matchAll(/(?<!new )(?<!class )(?<!: )(?<!\{ )\bOverseer\b(?! \|)(?!\s*[({])/g)) out.push({ line: lineAt(codeAt + m.index!), text: code.slice(Math.max(0, m.index! - 30), m.index! + 40) });
-    code = "";
   };
+  const next = /\/\/|\/\*|["'`]/g;
   while (i < source.length) {
-    const c = source[i]!;
-    if (source.startsWith("//", i) || source.startsWith("/*", i)) {
-      flush();
-      const end = source.startsWith("//", i) ? source.indexOf("\n", i) : source.indexOf("*/", i + 2) + 2;
+    next.lastIndex = i;
+    const m = next.exec(source);
+    if (!m) break;
+    i = m.index;
+    flush(i);
+    if (m[0] === "//" || m[0] === "/*") {
+      const end = m[0] === "//" ? source.indexOf("\n", i) : source.indexOf("*/", i + 2) + 2;
       i = end <= 1 || end === -1 ? source.length : end; codeAt = i; continue;
     }
-    if (c === '"' || c === "'" || c === "`") {
-      flush();
-      let j = i + 1;
-      while (j < source.length && source[j] !== c) { if (source[j] === "\\") j++; else if (c !== "`" && source[j] === "\n") break; j++; }
-      const text = source.slice(i + 1, j);
-      if (!/^\s*(import|export)\b.*\bfrom\s*$/.test(source.slice(source.lastIndexOf("\n", i) + 1, i))) out.push({ line: lineAt(i), text });
-      i = j + 1; codeAt = i; continue;
-    }
-    if (!code) codeAt = i;
-    code += c; i++;
+    const c = m[0];
+    let j = i + 1;
+    while (j < source.length && source[j] !== c) { if (source[j] === "\\") j++; else if (c !== "`" && source[j] === "\n") break; j++; }
+    const text = source.slice(i + 1, j);
+    if (!/^\s*(import|export)\b.*\bfrom\s*$/.test(source.slice(source.lastIndexOf("\n", i) + 1, i))) out.push({ line: lineAt(i), text });
+    i = j + 1; codeAt = i;
   }
-  flush();
+  flush(source.length);
   return out.filter(s => WORD.test(s.text));
 }
 
@@ -84,7 +90,7 @@ test("the-assistant-is-never-the-overseer: no user- or agent-facing string says 
   }
   for (const file of docs) {
     const source = await readFile(join(ROOT, file), "utf8").catch(() => "");
-    for (const { line, text } of prose(source)) if (WORD.test(text)) found.push(`${relative(ROOT, join(ROOT, file))}:${line}: ${text.trim().slice(0, 90)}`);
+    for (const { line, text } of prose(source)) if (WORD.test(text) && !DOC_ALLOWED.some(([f, t]) => f.test(file) && t.test(text))) found.push(`${relative(ROOT, join(ROOT, file))}:${line}: ${text.trim().slice(0, 90)}`);
   }
   assert.deepEqual(found, [], "say Assistant (internals keep the old word only in names, ids and comments)");
 });
