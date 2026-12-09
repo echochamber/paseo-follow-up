@@ -289,7 +289,7 @@ function SetupLinkRow({ theme, compact, first }: { theme: Theme; compact: boolea
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: compact ? 12 : 10, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
       <Text style={t.body}>Sources</Text>
-      <Text style={t.meta}>{overseerOn ? "Connect Slack, Linear or your calendar: the Overseer finds them, tests each with one read and connects what's missing. Nothing is read until you turn one on." : "Connect Slack, Linear or your calendar in Settings → Sources. Nothing is read until you turn one on."}</Text>
+      <Text style={t.meta}>{overseerOn ? "Connect Slack, Linear or your calendar: the Assistant finds them, tests each with one read and connects what's missing. Nothing is read until you turn one on." : "Connect Slack, Linear or your calendar in Settings → Sources. Nothing is read until you turn one on."}</Text>
     </View>
     {overseerOn && <Button theme={theme} compact={compact} icon="Plug" title="Set up" loading={starting} onPress={() => void start()} />}
   </View>;
@@ -372,7 +372,7 @@ function SetupStep({ theme, compact, checks, deps, held }: { theme: Theme; compa
     </View>
     <View style={{ gap: 4 }}>
       <SettingsLink theme={theme} compact={compact} deps={deps} before="Which workspaces, shipping and reviewers: " label="Settings → Following" category="following" />
-      <SettingsLink theme={theme} compact={compact} deps={deps} before="Models, the Overseer and limits: " label="Settings → Agents" category="agents" />
+      <SettingsLink theme={theme} compact={compact} deps={deps} before="Models, the Assistant and limits: " label="Settings → Agents" category="agents" />
       <SettingsLink theme={theme} compact={compact} deps={deps} before="Updates install on their own when no agent is busy: " label="Settings → General" category="general" />
       <SettingsLink theme={theme} compact={compact} deps={deps} before="Where Follow-up shows and its keys: " label="Settings → Chats & display" category="display" />
     </View>

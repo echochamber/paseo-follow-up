@@ -105,7 +105,7 @@ elsewhere) unless Settings picks the days. The ranker's automatic runs use the s
   every issue changed since the last workday's sweep (stable all day, so opening the brief doesn't re-rank), each with
   its change. Its "not started" list is read from the queue: Urgent, or raised to High or Urgent, with no workstream.
 - **Agents:** `linear_queue` (read: the queue by priority, filtered all / no-workspace / changed, each issue's workspace
-  or none and its change, the changes since, the sweep's health) and `regenerate_day` (planned; `sweep_queue` is its old name). The Overseer, untracked
+  or none and its change, the changes since, the sweep's health) and `regenerate_day` (planned; `sweep_queue` is its old name). The Assistant, untracked
   root agents and main agents get them; contributors, recovery agents and subagents don't (invariant 4).
 - An issue "has a workspace" by Dispatch's one predicate (`issueWorkspaces`, `shared/issue-workspace.ts`,
   a-taken-issue-is-not-a-suggestion): an unarchived workspace links it, or tracks a PR whose branch or title names its
@@ -114,7 +114,7 @@ elsewhere) unless Settings picks the days. The ranker's automatic runs use the s
 ## In the brief
 
 Since 2.8.0 there is no brief pane: the queue's changes are the daily message's Since yesterday lines, which the worker
-builds from the same `sinceBlock` (words from `shared/brief-since.ts`), and the Overseer panel (below) shows them.
+builds from the same `sinceBlock` (words from `shared/brief-since.ts`), and the Assistant panel (below) shows them.
 Showing a message that read Linear is the developer's read: the panel's one `follow.linear-queue` call per mount passes
 `open: true` (`a-change-is-against-what-you-last-saw`); nothing else does. The message's footer has a "Your Linear
 queue" link beside Regenerate, which opens the queue screen (a link, not a Since line: it isn't something that happened). What follows describes the Since block's lines (`client/brief-since.tsx` still
@@ -153,9 +153,9 @@ draws them for the queue screen).
 
 ## The daily message
 
-Today's page of the Overseer (`shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx`;
+Today's page of the Assistant (`shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx`;
 `daily-message.json`). One model for every surface that shows it (**`the-day-is-one-message`**, invariant 323): the
-Overseer row's line and dot, its chat card, the message in the Overseer panel (below) and `daily_message`.
+Assistant row's line and dot, its chat card, the message in the Assistant panel (below) and `daily_message`.
 
 The order is what to do first, then what happened: Catch up, Action items, Your main tasks, Since yesterday, The day,
 on every surface. Section headers are Home's small caps (the kit's desktop `section`, Follow-up's one group-head
@@ -177,38 +177,38 @@ tight governor makes it wait, still due. And on Regenerate (the footer's button 
 the background, reading the sweep and chat again; the pane reads every 3 s while a build runs. Zero sources on: no read
 and no model call, the message is built from GitHub and the workspaces (`nothing-runs-unset`).
 
-**The day never wakes the Overseer** (`the-day-never-wakes-the-overseer`, invariant 325). The build is a job
-(`day-asks`, `outside`, on the Summaries role's provider and model), never an Overseer turn. A new day's message (not a
-Regenerate of the same day) is offered to the Overseer's chat as a card (`daily-message`, id `day:<day>`), appended only
-while the Overseer is loaded (`DayTimeline`, the `BriefTimeline` rule); otherwise it waits for discovery's next update,
+**The day never wakes the Assistant** (`the-day-never-wakes-the-overseer`, invariant 325). The build is a job
+(`day-asks`, `outside`, on the Summaries role's provider and model), never an Assistant turn. A new day's message (not a
+Regenerate of the same day) is offered to the Assistant's chat as a card (`daily-message`, id `day:<day>`), appended only
+while the Assistant is loaded (`DayTimeline`, the `BriefTimeline` rule); otherwise it waits for discovery's next update,
 never by a resume or a poll, and is dropped when the day changes or Cards in chats is off. Not started: no card.
 
-**The row.** The Overseer row (Home and the sidebar view) shows today's title while it is idle or not started, and the
+**The row.** The Assistant row (Home and the sidebar view) shows today's title while it is idle or not started, and the
 unread dot in ink (never the accent: green means running or finished in these lists; never amber: amber means needs
 you) until the developer opens the message on any device
 (`seenAt`, host-scoped, `follow.daily-message-seen`). The home feed carries the signal (`day`); on Paseo 0.15 the
-Overseer's 15 s poll reads it. The Overseer row and the chat card open the Overseer panel, which marks it read at once.
+Assistant's 15 s poll reads it. The Assistant row and the chat card open the Assistant panel, which marks it read at once.
 Home's detail pane with nothing selected shows the panel too, but there it counts as read only once it has been on
 screen in a visible, focused window (on a phone: the app active) for `SEEN_DWELL_MS` (`useSeenOnShow`): a window left
 open behind another at 09:00 keeps the dot. Home's
 Morning brief row and its brief pane are gone.
 
-## The Overseer panel
+## The Assistant panel
 
 One component, `OverseerPanel` (`client/overseer-panel.tsx`, invariant 338 `one-overseer-panel`), in three places:
 
 | Where | How it opens |
 | --- | --- |
-| Home's detail pane | The Overseer row selected, or nothing selected (it replaced the brief pane) |
-| Follow-up's screen, full width (`view=overseer`) | The sidebar view's Overseer row, and the day's card in the Overseer's chat |
-| A phone's full screen | The Overseer row (Home's list or the sidebar view), the chat card; ← goes back |
+| Home's detail pane | The Assistant row selected, or nothing selected (it replaced the brief pane) |
+| Follow-up's screen, full width (`view=overseer`) | The sidebar view's Assistant row, and the day's card in the Assistant's chat |
+| A phone's full screen | The Assistant row (Home's list or the sidebar view), the chat card; ← goes back |
 
-Top to bottom: the header (Overseer, its model, Restart when Settings → Agents changed it, Open full for the native
+Top to bottom: the header (Assistant, its model, Restart when Settings → Agents changed it, Open full for the native
 chat), today's message (above), What's moving, the conversation (the Chat section's read, invariant 1: live while the
-Overseer is loaded, its saved transcript otherwise, never loading it; its open decision card; Start the Overseer before
+Assistant is loaded, its saved transcript otherwise, never loading it; its open decision card; Start the Assistant before
 the first start). A pane at least `PANEL_SIDE_MIN` (1100 px) wide puts the message and What's moving on the left and the
 conversation in a column on the right (`panelLayout`); narrower panes and phones stack them, message first, and the
-reply box ("Ask, or give a task") is pinned under the scroll (`DockedPane`). With the Overseer off the panel is the
+reply box ("Ask, or give a task") is pinned under the scroll (`DockedPane`). With the Assistant off the panel is the
 message and What's moving only. Section headers are Home's small caps.
 
 **What's moving** (`whatsMoving`, `shared/overseer-panel.ts`; folded on phones): workspaces running now with what each
@@ -222,14 +222,14 @@ The selected row's title and the message's headline both show on desktop: kept, 
 
 ## Setup by conversation
 
-The Overseer connects the developer's tools with them, in its chat, and its setup tools' results draw as Follow-up's
+The Assistant connects the developer's tools with them, in its chat, and its setup tools' results draw as Follow-up's
 own cards there, never as raw tool output (`shared/source-setup.ts`, `server/source-setup.ts`,
 `client/source-setup.tsx`; a setup call folds into a `setup` row in `shared/turn.ts`).
 
-**Entry points**, each one click that is the consent to start the Overseer (`follow.source-setup-start`, which records
-that setup started and sends "Set up my sources."): Settings → Sources' top card (Let the Overseer connect your tools ·
+**Entry points**, each one click that is the consent to start the Assistant (`follow.source-setup-start`, which records
+that setup started and sends "Set up my sources."): Settings → Sources' top card (Let the Assistant connect your tools ·
 Start setup), the message's footer (Set up / Connect more), New's Linear line, onboarding's Sources row while Sources is
-off, and the one Needs-you invite. Each opens the Overseer panel in **setup mode**: for two hours after a start, until
+off, and the one Needs-you invite. Each opens the Assistant panel in **setup mode**: for two hours after a start, until
 the Ready card's Build today's message finishes it (`follow.source-setup-state`), the conversation is titled "Setting up
 your sources"; beside the message it takes 56 % of the pane, and stacked it comes first with the message folded under
 it as "Today so far".
@@ -238,12 +238,12 @@ it as "Today so far".
 | --- | --- | --- |
 | Explain and discover | What connecting gives you (one line per kind, from the recipes), then What I found on this machine: each server by its own name, how it's reached (claude.ai connector, Claude Code, Codex, mcpproxy), its kind and health (Connected, Needs sign-in, Couldn't connect, Reads need Claude Code), GitHub "Already on" | `sources_scan` (lists only) |
 | Test | Tested with one read: a count ("Read 23 issues", "Read 4 meetings"), never content | `source_test {server}` |
-| Ask | Which of these do you use? (the Overseer's `needs_you` decision, the panel's decision card) | `needs_you` |
+| Ask | Which of these do you use? (the Assistant's `needs_you` decision, the panel's decision card) | `needs_you` |
 | Connect | Connect <name>: the exact `claude mcp add …` command and its scope, Apply / Cancel; after Apply, "Added" with its time | `source_connect` (planned) |
 | Sign in | <name> needs a sign-in: a connector's link to claude.ai's connectors page, or a CLI login's link with a paste-back field; only the button that applies shows (I signed in, or Finish sign-in once an address is pasted) | `source_sign_in {server}`, `{server, callback}` |
 | Turn on | Ready: what your day reads: a switch per source (on for what passed a test, with its tested line), Build today's message (sets the switches, regenerates today's message, finishes setup) | `set_compass` dry run of `inputs.on` only |
 
-Apply and Cancel, I signed in and Finish sign-in tell the Overseer what happened in one line, so it carries on (tests
+Apply and Cancel, I signed in and Finish sign-in tell the Assistant what happened in one line, so it carries on (tests
 again after a sign-in or a connect). Connect targets Claude Code only: reads go through Claude Code
 ([Sources](#sources)), so a server added to Codex alone wouldn't be read.
 
@@ -259,7 +259,7 @@ with a `code`, no user info, and never the same address twice (only its hash is 
 
 **The invite** (`inviteShown`): one Needs-you row, "Connect Slack, Linear or your calendar to your day" · Set up · the
 two-click Remove, on a host with tracked workspaces where no source is on or ever was, whose sources don't start on by
-themselves (not mcpproxy), while the Overseer is on. Remove is recorded in `source-setup.json` (`follow.dismiss`
+themselves (not mcpproxy), while the Assistant is on. Remove is recorded in `source-setup.json` (`follow.dismiss`
 `{alert: "follow-up/sources-invite"}`, with Undo), so it never comes back on any device. It is a suggestion: its row
 sits last in Needs you (Home and the sidebar view) and no number counts it (`countedAlerts`): Needs you's header and
 strip, the sidebar badge and the message's Catch up all count the rows that need the developer. While it shows, it is
@@ -271,7 +271,7 @@ holds it. Existing installs keep their switch.
 
 ## The day line
 
-Since 2.8.0 no screen draws the daily brief and `follow.daily-brief` is gone: the Overseer panel replaced Home's brief
+Since 2.8.0 no screen draws the daily brief and `follow.daily-brief` is gone: the Assistant panel replaced Home's brief
 pane, and `daily_brief` is an alias of `daily_message`. What stays is the day line (`shared/daily-brief.ts`, invariant
 197, `the-brief-is-one-model`), which the daily message draws (`DayLineView`, `client/daily-message.tsx`):
 

@@ -35,7 +35,7 @@ is missing from AGENTS.md or docs/, so add a line here when you add one.
 | Contributor (another root agent of a tracked workspace) | `workspace_status`, `workspace_now`, `register_pr`, `sync_workspace`, `show_card`, `link_item`, `unlink_item`, `note_question`, `context_reply`, `wait_for_checks`, `make_main_agent` (its claim rules apply), `find_action`, `run_action`. | `report_issue`. |
 | Recovery agent | Core tools except `declare_done`, `sync_workspace`, the question tools, `show_card`, `link_item`, `unlink_item`, `note_question`, `context_reply` and `wait_for_checks`. | Nothing. |
 | Untracked root agent | `wait_for_checks` (it names where else to wait), `make_main_agent`, `find_action`, `run_action`, and `needs_you` while the inbox is on. | Every action. |
-| Overseer | The untracked root agent's list and the Overseer tools. | Every action. |
+| Assistant | The untracked root agent's list and the Assistant tools. | Every action. |
 | Subagents | None (Wait still applies: [wait.md](wait.md)). |
 | Any interactive Claude session | `wait_prepare_job`, `wait_for_job`, `wait_get_job` while Wait is on. |
 
@@ -105,7 +105,7 @@ inbox ledger (`by: "agent:<id>"`, never `"developer"`), a brief's `answeredBy`/`
 (`by: "agent"`, `agentId`), the spec link (`source: "agent"`), linked items (`by`), and `inbox_act` notes each row it
 touched. A card answer an agent sends carries "Answered by <agent> (agent <id>) for the developer." so the receiving
 agent, its chat card ("<agent>'s answer"), the Chat section ("Answer from <agent>") and the classifier never read it as
-the developer's; it never clears a Needs-you flag and never passes the Overseer's new-workspace gate. Invariant
+the developer's; it never clears a Needs-you flag and never passes the Assistant's new-workspace gate. Invariant
 `only-developer-acts-as-developer` (`actorViolations`, `tests/agent-actor.test.ts`).
 
 | Tool | Mirrors | Kind |
@@ -157,7 +157,7 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `dispatch_actions`, `set_dispatch_actions` | `follow.dispatch-actions`, `follow.set-dispatch-actions` (upsert, move, hide, reset, delete, reset-all) | read / planned |
 | `dispatch_settings`, `set_dispatch_settings` | `follow.dispatch-settings`, `follow.set-dispatch-settings` (team rules, bases, the no-team rule) | read / planned |
 | `linear_queue` | `follow.linear-queue` | read: the Morning brief's queue by priority (`filter` all, no-workspace, changed; `limit`), each issue's workspace or none and its change, the changes since the developer last read the brief (or `since`), and the sweep's time and health. The brief's own read (`open: true`, not on the tool) marks the read "since" stands on ([morning-brief.md](morning-brief.md)). |
-| `daily_message` | `follow.daily-message` | read. Today's message as the Overseer row, its chat card and the Overseer panel show it (invariant 323), with the row's signal (`signal`: title and dot), whether a build runs and when Regenerate last ran ([morning-brief.md](morning-brief.md#the-daily-message)). |
+| `daily_message` | `follow.daily-message` | read. Today's message as the Assistant row, its chat card and the Assistant panel show it (invariant 323), with the row's signal (`signal`: title and dot), whether a build runs and when Regenerate last ran ([morning-brief.md](morning-brief.md#the-daily-message)). |
 | `regenerate_day` | `follow.regenerate-day` | planned: builds today's message again, like Regenerate; answers at once (`started`, `running`, `recent` with `at`), at most once per 5 minutes. |
 | `sources_scan` | `follow.sources-scan` | read. Setup by conversation ([morning-brief.md](morning-brief.md#setup-by-conversation)): what connecting gives, every server the developer's Claude Code and Codex list (or mcpproxy has) with its kind, how it's reached and its health. Lists only: no read, no model call. |
 | `source_test` | `follow.source-test` | read. One read of one found server, as a count ("Read 23 issues"), never its content; lists its tools first when nothing has. Kept as its tested line. |
@@ -168,7 +168,7 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `brief_plan`, `set_brief_plan` | `follow.brief-plan`, `follow.set-brief-plan` | read / planned, aliases of `compass`'s `plan` and `set_compass` `plan` for one minor release: this week's plan. Mode (compass, link, off; "auto" reads as compass), replace-when-newer, `find` (read the sources that post the plan now); the link in use and where it came from (env, link, found: from a Compass source, previous), the sources that post it, the last read. A change naming a person or channels is refused: who posts the plan is a Compass source. `brief_plan {link}` reads that link's title first, and is `set_brief_plan`'s dry run. |
 | `brief_sources`, `set_brief_sources` | `follow.brief-sources`, `follow.set-brief-sources` | read / planned, aliases of `compass`'s `inputs` and `set_compass` `inputs` for one minor release: the built-in inputs. Every mcpproxy server matched by its tools (a recipe's source, one with no recipe yet, one with no read tools) plus GitHub and Paseo, with health (ok, sign-in, failed, off), what each adds, its cost and whether it's on. `check` asks mcpproxy again (Settings sends it on open). The change turns sources on or off (`on: {id: bool}`; an Ask source only after a preview under 24 h old), Retries one (`retry`), checks again (`check`) or previews an Ask source (`preview`: one ask, nothing turned on); a check, Retry or preview runs after the reply and the read says `checking` / `retrying` / `previewing`. |
 | `brief_chat_search` | `follow.brief-chat-search` | read, an alias of `compass_find` for one minor release: people or channels from the chat tool's own search. |
-| `compass`, `compass_find` | `follow.compass` (`workspace` narrows the notes and adds its AI priority rank and the Overseer's agent), `follow.compass-find` (`kind` people, channels, docs, file, trackers or calendars, `query`) | read: Compass ([compass.md](compass.md)). Its sources, glossary, presets the connected tools allow, each place's last read, the live notes and `blocked` (why Compass doesn't read: Summaries on a provider with no guard); without `workspace`, also `plan`, `inputs` and `brief` (every priority input, invariant 108). `compass_find` lists people and conversations from the chat tool's own search, pages from the docs tool's, a local Markdown or text file it checked, tracker scopes (the Linear queue's projects and milestones, a GitHub repository's labels and milestones) and calendars, each with the place `set_compass` takes: the only way an agent learns a place id. |
+| `compass`, `compass_find` | `follow.compass` (`workspace` narrows the notes and adds its AI priority rank and the Assistant's agent), `follow.compass-find` (`kind` people, channels, docs, file, trackers or calendars, `query`) | read: Compass ([compass.md](compass.md)). Its sources, glossary, presets the connected tools allow, each place's last read, the live notes and `blocked` (why Compass doesn't read: Summaries on a provider with no guard); without `workspace`, also `plan`, `inputs` and `brief` (every priority input, invariant 108). `compass_find` lists people and conversations from the chat tool's own search, pages from the docs tool's, a local Markdown or text file it checked, tracker scopes (the Linear queue's projects and milestones, a GitHub repository's labels and milestones) and calendars, each with the place `set_compass` takes: the only way an agent learns a place id. |
 | `set_compass`, `read_compass` | `follow.set-compass`, `follow.read-compass` | planned: add, edit or remove a source (who, places, roles, How to read this), the global reading notes, the glossary and expiry, `plan`, `inputs` and `queue` (one change for every priority input); Read now (waits up to 30 s, then `running`). The dry run shows Compass as it is now. |
 | `compass_note` | `follow.compass-note` (`action` pin, edit, unpin or tell; `id`, `workspace`, `what`, `until`, `strength`) | planned: change one Compass note or tell its workspace's main agent (one queued message, invariant 107). The dry run is `compass` for the workspace. Returns the view and `told` (the agent told). |
 | `why_suggested` | `follow.why-suggested` (`workspace`, `issue` or `note`) | read: the Compass notes behind it, each with its quote, who, when, source, role, strength, until and how it matched, and `needsYou` (Compass doesn't add Needs you rows yet). |
@@ -251,9 +251,9 @@ output reaches a workspace list is measured on the live-sized seed as the transp
 confirm), and every other tool is measured or says why it carries no workspace, so a new tool fails until it is
 classified.
 
-## Overseer tools
+## Assistant tools
 
-Only in the Overseer's session, through `follow.overseer-act` (`server/overseer.ts`, `OVERSEER_TOOLS`):
+Only in the Assistant's session, through `follow.overseer-act` (`server/overseer.ts`, `OVERSEER_TOOLS`):
 
 | Tool | Use |
 | --- | --- |
@@ -261,10 +261,10 @@ Only in the Overseer's session, through `follow.overseer-act` (`server/overseer.
 | `agent_digest` | One agent's last steps. Reads the transcript on disk when the agent isn't loaded. |
 | `route_candidates` | Scores workspaces for an ask. |
 | `send_to_agent` | Forwards the developer's words to the agent that owns the work. |
-| `start_workspace` | Starts a new workspace as Dispatch's Create PR (an alias of `dispatch`, with the Overseer's new-workspace gate). Dry run, then confirm. |
+| `start_workspace` | Starts a new workspace as Dispatch's Create PR (an alias of `dispatch`, with the Assistant's new-workspace gate). Dry run, then confirm. |
 | `rerank` | Re-ranks Home's Priority sort. |
 
-The Overseer also lists its setup actions directly (`SETUP_ACTIONS` in `server/mcp.mjs`: `sources_scan`, `source_test`,
+The Assistant also lists its setup actions directly (`SETUP_ACTIONS` in `server/mcp.mjs`: `sources_scan`, `source_test`,
 `source_connect`, `source_sign_in`, `set_compass`), with the actions lease; every other action stays behind
 `find_action`/`run_action`. Their results draw as setup cards in its chat (`shared/turn.ts`, `client/source-setup.tsx`).
 
@@ -282,10 +282,10 @@ These have no tool because only another component calls them:
 | `follow.agent-act`, `follow.overseer-act` | The tool dispatchers above. |
 | `follow.activate` | The `track` tool runs the same `engine.activate`; integration scripts call the RPC to track one workspace explicitly. |
 | `follow.refine-tasks` | Integration scripts: replace a workspace's task list. |
-| `follow.source-setup-start` | Set up (Home's invite, Settings → Sources, New's Linear line, onboarding's Sources row, the message's footer): starts the Overseer if needed (the click is the consent), records that setup started and asks it to set up the developer's sources. Agents: `overseer_ask` with that ask. |
-| `follow.source-setup-state` | The Overseer panel's setup mode (started in the last 2 h and not finished), each server's tested line and what Apply added; `finish: true` is the Ready card's Build today's message (`PARITY` exemption: the Overseer finishes setup with `set_compass`). |
+| `follow.source-setup-start` | Set up (Home's invite, Settings → Sources, New's Linear line, onboarding's Sources row, the message's footer): starts the Assistant if needed (the click is the consent), records that setup started and asks it to set up the developer's sources. Agents: `overseer_ask` with that ask. |
+| `follow.source-setup-state` | The Assistant panel's setup mode (started in the last 2 h and not finished), each server's tested line and what Apply added; `finish: true` is the Ready card's Build today's message (`PARITY` exemption: the Assistant finishes setup with `set_compass`). |
 | `follow.source-connect-plan` | `source_connect`'s dry run: the exact `claude mcp add` command and its scope, nothing run. |
-| `follow.daily-message-seen` | The Overseer panel, when it shows today's message with its dot on: the developer's own view state, host-scoped (`PARITY` exemption). |
+| `follow.daily-message-seen` | The Assistant panel, when it shows today's message with its dot on: the developer's own view state, host-scoped (`PARITY` exemption). |
 | `follow.client-drop` | The client (`client/drop-report.ts`), fire and forget: a part of the workspace view a boundary left out (invariant 266), appended to `client-drops.jsonl` (`server/client-drops.ts`). Code-side facts only. |
 | `follow.browser-exchange` | The Send to Paseo extension's job exchange ([prs.md](prs.md)). |
 | `follow.attention-set` | Other plugins' servers (the kit's `callPlugin`): replaces the caller's set of what it needs the developer for ([needs-you.md](needs-you.md#other-plugins)). Follow-up never names a caller. |
@@ -306,7 +306,7 @@ nothing. On 0.15 there is no `client.subscribe`, and the client polls the RPCs a
 | --- | --- | --- |
 | `follow.workspaces-feed` | `follow.list` every 15 s | Store saves and the engine tick (the revision diff, plus the worker's error). With `patch: true` (the client since #503) a change inside a workspace the client holds goes out as `patches` by item id, not the whole entry (invariant 253) |
 | `follow.inbox-feed` | `follow.inbox-list` every 15 s, and its nudge on agent activity | Inbox hooks and actions, and the inbox tick (wake-ups, directory titles) |
-| `follow.home-feed` | `follow.priorities`, `follow.rank-status`, `follow.usage` every 60 s, `follow.overseer-status` every 15 s, Re-rank's 3 s loop, Catch up's More context asks (`context`, so an answer arriving needs no poll), whether Home shows the PR stats icon (`prStats`), and the raised Linear issues in Needs you with the queue's revision (`queue`; on 0.15 they ride `follow.priorities`) | A More context ask or answer, priority writes, ranker start and finish, a queue sweep's start and end or a raised issue's dismissal, the inbox tick (the Overseer), and Smart Session's accounts directory, watched only while someone subscribes (`USAGE_WATCH_DEBOUNCE_MS`, 5 s: a burst of writes is one read; the key is the meters as shown). The worker's live resources aren't in it: Home reads `follow.usage` once when it opens. With no directory to watch, `usageLive` is false and the client reads usage every 60 s |
+| `follow.home-feed` | `follow.priorities`, `follow.rank-status`, `follow.usage` every 60 s, `follow.overseer-status` every 15 s, Re-rank's 3 s loop, Catch up's More context asks (`context`, so an answer arriving needs no poll), whether Home shows the PR stats icon (`prStats`), and the raised Linear issues in Needs you with the queue's revision (`queue`; on 0.15 they ride `follow.priorities`) | A More context ask or answer, priority writes, ranker start and finish, a queue sweep's start and end or a raised issue's dismissal, the inbox tick (the Assistant), and Smart Session's accounts directory, watched only while someone subscribes (`USAGE_WATCH_DEBOUNCE_MS`, 5 s: a burst of writes is one read; the key is the meters as shown). The worker's live resources aren't in it: Home reads `follow.usage` once when it opens. With no directory to watch, `usageLive` is false and the client reads usage every 60 s |
 | `follow.display-feed` | the Display settings read every 60 s (sidebar, pills, `home_sort`) | The settings' own subscription |
 | `follow.pr-stats-feed` | the PR stats page re-reading on a timer | One per repository on screen: a sync run's end or a stats settings write (`PrStats.onChange`). While subscribed the repository syncs every 5 minutes (`PrStats.watching`); the page re-reads `follow.pr-stats` when the status moves ([pr-stats.md](pr-stats.md#reads-and-the-feed)) |
 
@@ -321,7 +321,7 @@ every 5 s until it works, from a 10 s cache in the worker; never on Home or a ti
 | Home, the workspace view (side panel, tab), pill | `follow.agent-titles` (every agent's `[id, title, workspaceId]` for search, and `active`, each workspace's newest agent activity for Display's Active filter, from the worker's directory; exempt in `PARITY`: agents list agents with Paseo's `list_agents`), `follow.list`, `follow.get`, `follow.activity` (the Activity card's pages, `shared/history.ts`), `follow.control`, `follow.send`, `follow.recover`, `follow.refresh`, `follow.answer-question`, `follow.dismiss`, `follow.alert-act`, `follow.workspace-spec`, `follow.set-task-trigger`, `follow.waive-task`, `follow.workspace-about`, `follow.rename-status`, `follow.rename-workspace`, `follow.priorities`, `follow.usage`, `follow.rank-status`, `follow.rank-now` |
 | Needs-you inbox and brief card | `follow.inbox-list`, `follow.inbox-act`, `follow.inbox-brief`, `follow.brief-action` |
 | PR sheet | `follow.pr-control-status`, `follow.prepare-pr-action`, `follow.confirm-pr-action`, `follow.check-pr-action`, `follow.request-reviewers`, `follow.browser-status` |
-| Overseer card | `follow.overseer-status`, `follow.overseer-start`, `follow.overseer-restart`, `follow.overseer-ask` |
+| Assistant card | `follow.overseer-status`, `follow.overseer-start`, `follow.overseer-restart`, `follow.overseer-ask` |
 | Every field whose words reach an agent (pasted images) | `follow.image-support` (asked once per recipient when the first image is added: "<Provider> can't take images; remove them to send."), and `images` on `follow.dispatch`, `follow.overseer-ask`, `follow.context-ask`, `follow.answer-question` and `follow.brief-action` |
 | Images in agent text (every RichText) | `follow.attachment-image` (read-only: `{ src }`, an image Paseo attached to a message: only a file directly in a `paseo-attachments[-x]` folder (or its `user-<uid>/` folder) of the host's temp dir, symlinks resolved, an image by its extension and bytes, at most 5 MB; returns `{ mimeType, data }`, refuses anything else; [client.md](client.md#images-in-agent-text)) |
 | Settings | `follow.follow-settings`, `follow.set-follow-settings`, `follow.project-settings`, `follow.set-project-tracking`, `follow.reviewer-settings`, `follow.save-reviewers`, `follow.reviewer-suggestions`, `follow.agent-settings`, `follow.set-agent-setting`, `follow.set-wait`, `follow.pr-workflow`, `follow.set-pr-workflow`, `follow.trust-bypass` |
@@ -344,8 +344,8 @@ side is [client.md](client.md#pasted-images)). The RPCs behind them take an opti
 | --- | --- |
 | `follow.dispatch` | With the new agent's first message (`agents.create({ ..., images })`). Kept as files with the dispatch record until the agent is created or the dispatch fails. |
 | `follow.answer-question`, `follow.brief-action`, `follow.context-ask` | On the queued message (`queue.json` keeps refs only, `images/` the files); every resend reads the same files; removed once delivered or cancelled. `answer-question` takes them only with `action: "send"`. |
-| `follow.overseer-ask` | Straight to the Overseer with the words (the ask isn't queued); never stored. |
-| `follow.image-support` | Input `{ target }`: an agent, a workspace (its main agent), the Overseer, or a provider (Dispatch's pick). Output `{ ok, provider, reason }` from `imageSupport` (`server/image-support.ts`), the one rule. |
+| `follow.overseer-ask` | Straight to the Assistant with the words (the ask isn't queued); never stored. |
+| `follow.image-support` | Input `{ target }`: an agent, a workspace (its main agent), the Assistant, or a provider (Dispatch's pick). Output `{ ok, provider, reason }` from `imageSupport` (`server/image-support.ts`), the one rule. |
 
 Agent tools take `images: [<local file path>]` on `dispatch`, `overseer_ask`, `ask_context`, `brief_action` and
 `answer_question`. Each path must be a readable regular file (a symlink isn't followed), an image by its first bytes,

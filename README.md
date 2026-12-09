@@ -14,9 +14,9 @@ your attention instead. The work comes to you, in one place, ranked.
 
 <img alt="Follow-up: Every agent, one inbox. Home lists every workspace by what it needs from you, with an agent's question and its lettered options open beside the list" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-slide-1-cover.png">
 
-[![Follow-up in 36 seconds: Home, Catch up, automatic follow-ups, the Overseer](https://cdn.jsdelivr.net/gh/tomgrin10/paseo-follow-up@4b3fc08b7c8176d751c83c37ca471f61db4001ec/docs/screenshots/follow-up-demo-v2-poster.png)](https://cdn.jsdelivr.net/gh/tomgrin10/paseo-follow-up@4b3fc08b7c8176d751c83c37ca471f61db4001ec/docs/screenshots/follow-up-demo-v2.mp4)
+[![Follow-up in 36 seconds: Home, Catch up, automatic follow-ups, the Assistant](https://cdn.jsdelivr.net/gh/tomgrin10/paseo-follow-up@4b3fc08b7c8176d751c83c37ca471f61db4001ec/docs/screenshots/follow-up-demo-v2-poster.png)](https://cdn.jsdelivr.net/gh/tomgrin10/paseo-follow-up@4b3fc08b7c8176d751c83c37ca471f61db4001ec/docs/screenshots/follow-up-demo-v2.mp4)
 
-36 seconds: Home, Catch up, automatic follow-ups, the Overseer.
+36 seconds: Home, Catch up, automatic follow-ups, the Assistant.
 
 ## Install
 
@@ -37,7 +37,7 @@ is working on now, and the Linear issues, Slack threads and docs it's about. It'
 sidebar, with your pinned workspaces on top and status counts you tap to filter. Display → Active hides workspaces
 idle for longer than a day, week or month, unless they need you.
 
-<img alt="Follow-up as Paseo's sidebar: status counts under the filter, the Overseer and two pinned workspaces on top, then Needs you" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-260-sidebar.png" width="321">
+<img alt="Follow-up as Paseo's sidebar: status counts under the filter, the Assistant and two pinned workspaces on top, then Needs you" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-260-sidebar.png" width="321">
 
 Each workspace's Follow-up panel, beside its chat, shows what needs you, its PRs and tasks, and the repairs it sent.
 A new workspace view is in beta: one list of everything in the workspace, what needs you first, and the item you pick
@@ -76,7 +76,7 @@ answerable right there.
   <img alt="Home: every workspace grouped by what it needs from you, Needs you first, with Billing retries' decision open beside the list as lettered options, A recommended" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-home-light.png">
 </picture>
 
-### An Overseer that knows all of it
+### An Assistant that knows all of it
 
 One agent with every workspace's context. Ask it anything from Home's search box, like "what's blocked on review?",
 and it answers or passes your words to the agent doing the work. It can re-rank the inbox too. It also connects your tools
@@ -85,7 +85,7 @@ and add what's missing after you OK the exact change.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-dark.png">
-  <img alt="Home with the Overseer selected: asked what's blocked on review, it names the two workspaces waiting and why" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-light.png">
+  <img alt="Home with the Assistant selected: asked what's blocked on review, it names the two workspaces waiting and why" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-light.png">
 </picture>
 
 ### Agents show their work, and you can ask them
@@ -189,7 +189,7 @@ click Install or approve an agent's request.
 
 ## Docs
 
-- [Using Follow-up](docs/guide.md): setup, Home, Catch up, the Overseer, the panel, the pill, settings, helper agents,
+- [Using Follow-up](docs/guide.md): setup, Home, Catch up, the Assistant, the panel, the pill, settings, helper agents,
   updates, reporting a bug, upgrading from 1.x and memory on Linux.
 - [Using Follow-up with Progress](docs/progress.md): what shows where when you also run the Progress plugin.
 - [CHANGELOG.md](CHANGELOG.md): release notes.

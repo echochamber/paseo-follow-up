@@ -13,7 +13,7 @@ export const homeUrl = (origin, serverId) => `${origin.replace(/\/$/, "")}/h/${s
 
 // Only Home renders these, on desktop and phone: the status strip and the search field (client/home-chrome.tsx).
 // The "Home" heading is desktop-only; phones use the host's header.
-const SEARCH = /^(Search, or ask the Overseer|Search or ask the Overseer|Search workspaces, branches, PRs)$/;
+const SEARCH = /^(Search, or ask the Assistant|Search or ask the Assistant|Search workspaces, branches, PRs)$/;
 const anchors = page => ({ status: page.getByRole("toolbar", { name: "Status", exact: true }), search: page.getByRole("textbox", { name: SEARCH }) });
 
 async function fail(page, failShot, why) {

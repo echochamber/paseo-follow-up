@@ -131,10 +131,10 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
     opens and closes with a tag, AGENTS.md instructions, command caveats).
   - `developer`: everything else, including Paseo's `kind="user-message"` quoting envelope.
 
-  Call sites: the Chat section and the Overseer's digest (`tailSteps`, `transcriptSteps`), Summary inputs (`tailLines`,
+  Call sites: the Chat section and the Assistant's digest (`tailSteps`, `transcriptSteps`), Summary inputs (`tailLines`,
   `readTranscript`), discovery's goal (`extractHistory`), linked items (`timelineRefs`), Needs-you clearing (`classify`)
-  and the Overseer's new-workspace gate (`lastDeveloperMessage`). Only `developer` shows as "You"; others show as
-  "From <agent>", "<agent> finished", "Follow-up batch" or "You, via Overseer", never with the raw envelope
+  and the Assistant's new-workspace gate (`lastDeveloperMessage`). Only `developer` shows as "You"; others show as
+  "From <agent>", "<agent> finished", "Follow-up batch" or "You, via the Assistant", never with the raw envelope
   (`senderViolations` in `shared/status-invariants.ts`, `tests/message-sender.test.ts`). Follow-up's own words never
   read as work: `followUpTextViolations` (`no-follow-up-text-as-work`, `tests/follow-up-text.test.ts`).
 - **Who started a turn** (`server/inbox-classifier.ts`):
@@ -307,7 +307,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   status model ([workspaces.md](workspaces.md#status-model)).
 - **The brief counts and lists what Needs you lists** (invariant 311, `the-brief-counts-and-lists-what-needs-you-lists`):
   the one Needs-you count takes the Home-level rows (`raisedLeads`: other plugins' asks, then issues nobody's on), so
-  it is never zero while Needs you lists one; the Overseer panel never says "Nothing needs you", and its Catch up says
+  it is never zero while Needs you lists one; the Assistant panel never says "Nothing needs you", and its Catch up says
   the deck's number.
 - **One ask reads the same everywhere** (invariant 249, `one-ask-reads-the-same-everywhere`): every Home-level
   Needs-you number reads `useHomeCounts` (Display's filters applied); a running agent never hides its workspace's ask
@@ -375,7 +375,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   - `shared/attention.ts`: one colour language for the stack bar, rail nodes and overview bars.
 - **Client:** `client/home.tsx`, `client/home-list.tsx`, `client/home-chrome.tsx`, `client/home-view.ts`,
   `client/home-data.ts` ([client.md](client.md)).
-- **The Overseer** is pinned on Home. Its own inbox row (`overseer`) stays out of every count
+- **The Assistant** is pinned on Home. Its own inbox row (`overseer`) stays out of every count
   ([ai-roles.md](ai-roles.md)).
 - **Priority sort** reads `follow.priorities` ([ai-roles.md](ai-roles.md)).
 
@@ -432,8 +432,8 @@ Catch up deals Needs you one card at a time: act, next, act, next. Design and To
   who: the main agent is the only role with `context_reply`, so only it can answer on the card
   (`an-ask-goes-only-to-an-agent-that-can-answer-it`, `contextRecipient`); a contributor's or recovery agent's card
   asks the main agent too, and a workspace Follow-up doesn't track is refused with a way to its chat. `ask_context`
-  still accepts `target` and ignores it. 2.2.0-beta.3 could ask the Overseer, which can't reply on a card: such an ask
-  still open settles as `chat` on load, with Open Overseer on the card. "I don't get it" is the first suggestion. The ask is recorded (`server/context-requests.ts`,
+  still accepts `target` and ignores it. 2.2.0-beta.3 could ask the Assistant, which can't reply on a card: such an ask
+  still open settles as `chat` on load, with Open Assistant on the card. "I don't get it" is the first suggestion. The ask is recorded (`server/context-requests.ts`,
   `context.json`) and answered at once; the deck moves on to the next workstream, and every card of the asked one
   waits. When the answer arrives (`context_reply`), or the agent ends a turn without it (`chat`: read its chat), or
   the ask fails, the workstream comes back as the very next card, right after the one on screen and never in its

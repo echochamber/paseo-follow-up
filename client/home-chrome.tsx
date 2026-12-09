@@ -197,7 +197,7 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
 
 /** Home's search wordings, longest first: a phone's half-width field shows the longest that fits (invariant 153). */
 export const searchPlaceholder = (askOn: boolean, dense: boolean): readonly string[] => askOn
-  ? [dense ? "Search or ask the Overseer" : "Search, or ask the Overseer", "Search or ask", "Search"]
+  ? [dense ? "Search or ask the Assistant" : "Search, or ask the Assistant", "Search or ask", "Search"]
   : ["Search workspaces, branches, PRs", "Search workspaces", "Search"];
 
 /**
@@ -212,7 +212,7 @@ export function SearchField({ theme, omnibox, dense, onEnter, anywhereKey, sideb
   const placeholder = searchPlaceholder(askOn, dense);
   // The bar stays one line: a paste or drop lands here, and Home draws the thumbnails on their own line under it.
   if (askOn) return <ImageField model={omnibox.images} theme={theme} compact={dense} row={false} attach="inline" style={{ flex: 1, minWidth: 0 }}><QueryField theme={theme} onLayoutQuery={omnibox.setPhysical} value={query} onChange={setQuery} placeholder={placeholder} icon="Search" dense={dense} inputRef={inputRef} onLayout={omnibox.onSearchLayout} slashHint={anywhereKey || "/"}
-    trailing={<AttachImageButton model={omnibox.images} theme={theme} compact={dense} label="Add image for the Overseer" />}
+    trailing={<AttachImageButton model={omnibox.images} theme={theme} compact={dense} label="Add image for the Assistant" />}
     slashTitle={anywhereKey ? homeSearchChipTitle(anywhereKey, sidebarView) : "/ focuses the search"}
     onSubmit={() => { const item = omnibox.enterItem(); if (item || !query.trim()) onEnter(item ?? null); }} onArrow={move} listKeys={!query.trim()} /></ImageField>;
   return <QueryField theme={theme} onLayoutQuery={omnibox.setPhysical} value={query} onChange={setQuery} placeholder={placeholder} icon="Search" dense={dense} inputRef={inputRef} onLayout={omnibox.onSearchLayout} slashHint={anywhereKey || "/"}
@@ -591,15 +591,15 @@ function Bar({ pct, color, c }: { pct: number; color: string; c: Colors }) {
  */
 export function AskRow({ ask, theme, active, dense, touch, sending, onPress }: { ask: string; theme: Theme; active: boolean; dense: boolean; touch: boolean; sending: boolean; onPress: () => void }) {
   const c = theme.colors;
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected: active, busy: sending }} accessibilityLabel={`Ask the Overseer: ${ask}`} accessibilityHint="Sends this to the Overseer, which passes it to the agent that owns it" disabled={sending} onPress={onPress}
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected: active, busy: sending }} accessibilityLabel={`Ask the Assistant: ${ask}`} accessibilityHint="Sends this to the Assistant, which passes it to the agent that owns it" disabled={sending} onPress={onPress}
     style={state => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: touch ? 56 : dense ? 40 : 44, paddingHorizontal: dense ? 8 : 16, paddingVertical: 4,
       borderLeftWidth: 2, borderLeftColor: active ? withAlpha(c.foreground, 0.5) : "transparent",
       backgroundColor: active ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     <Text numberOfLines={dense ? 2 : 1} style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 18 }}>
-      <Text style={{ color: c.foregroundMuted }}>Ask the Overseer: </Text>
+      <Text style={{ color: c.foregroundMuted }}>Ask the Assistant: </Text>
       <Text style={{ color: c.foreground, fontWeight: "500" }}>{ask}</Text>
     </Text>
-    {sending ? <Spinner color={c.foregroundMuted} size={12} label="Sending to the Overseer" />
+    {sending ? <Spinner color={c.foregroundMuted} size={12} label="Sending to the Assistant" />
       : active && Platform.OS === "web" && !touch ? <Text style={{ color: c.foregroundMuted, fontSize: 11, paddingHorizontal: 4, borderRadius: 3, borderWidth: 1, borderColor: withAlpha(c.foreground, 0.2) }}>↵</Text> : null}
     <Icon name="MessagesSquare" size={14} color={active ? c.foreground : c.foregroundMuted} />
   </Pressable>;

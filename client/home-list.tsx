@@ -300,12 +300,12 @@ function DayDot({ color }: { color: string }) {
 function OverseerRow({ theme, o, selected, touch, stacked = false, pinned = false, onSelect, selectedBg }: { theme: Theme; o: OverseerRowState; selected: boolean; touch: boolean; stacked?: boolean; pinned?: boolean; onSelect: (key: string) => void; selectedBg?: string }) {
   const c = theme.colors;
   const tone = o.state === "asks" ? c.statusWarning : o.state === "error" ? c.statusDanger : o.state === "running" ? runningColor(c) : c.foregroundMuted;
-  const icon = o.state === "running" ? <Spinner color={tone} size={13} label="Overseer working" /> : <Icon name="MessagesSquare" size={touch ? 16 : 15} color={o.state === "idle" || o.state === "start" ? c.foregroundMuted : tone} />;
+  const icon = o.state === "running" ? <Spinner color={tone} size={13} label="Assistant working" /> : <Icon name="MessagesSquare" size={touch ? 16 : 15} color={o.state === "idle" || o.state === "start" ? c.foregroundMuted : tone} />;
   const lineColor = o.state === "asks" || o.state === "error" ? tone : c.foregroundMuted;
   // One line on wide Home and phones; stacked (the sidebar view), the whole line, wrapping to two. The words are the
   // state's own (overseerRowState), never a per-surface variant.
   const line = marks(o.line, o.ranges, c);
-  return <Pressable nativeID={rowDomId(OVERSEER_KEY)} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Overseer. ${o.dot ? "Unread today. " : ""}${o.line}`} onPress={() => onSelect(OVERSEER_KEY)}
+  return <Pressable nativeID={rowDomId(OVERSEER_KEY)} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Assistant. ${o.dot ? "Unread today. " : ""}${o.line}`} onPress={() => onSelect(OVERSEER_KEY)}
     style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: stacked ? "flex-start" : "center", gap: stacked && !touch ? 8 : 10, minHeight: touch ? 52 : 40, paddingLeft: stacked && !touch ? 8 : 14, paddingRight: stacked && !touch ? 8 : 16, paddingVertical: stacked ? (touch ? 12 : 6) : 0,
       // In Pinned it is the section's first row, so no rule splits it from the pinned workspaces under it.
       borderBottomWidth: pinned ? 0 : 1, borderBottomColor: c.border,
@@ -316,11 +316,11 @@ function OverseerRow({ theme, o, selected, touch, stacked = false, pinned = fals
     {stacked ? <View style={{ width: touch ? 18 : 16, alignItems: "center", paddingTop: 2 }}>{icon}</View> : icon}
     {stacked
       ? <View style={{ flex: 1, gap: 2 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={{ color: c.foreground, fontSize: touch ? 14 : 13, fontWeight: "600" }}>Overseer</Text>{o.dot && <DayDot color={c.foreground} />}</View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={{ color: c.foreground, fontSize: touch ? 14 : 13, fontWeight: "600" }}>Assistant</Text>{o.dot && <DayDot color={c.foreground} />}</View>
           <Text numberOfLines={2} style={{ color: lineColor, fontSize: touch ? 13 : 12, lineHeight: touch ? 18 : 16 }}>{line}</Text>
         </View>
       : <>
-          <Text style={{ color: c.foreground, fontSize: touch ? 14 : 13, fontWeight: "600" }}>Overseer</Text>
+          <Text style={{ color: c.foreground, fontSize: touch ? 14 : 13, fontWeight: "600" }}>Assistant</Text>
           {o.dot && <DayDot color={c.foreground} />}
           <Text numberOfLines={1} style={{ flex: 1, color: lineColor, fontSize: touch ? 13 : 12 }}>{line}</Text>
           {touch && <Icon name="ChevronRight" size={16} color={c.foregroundMuted} />}

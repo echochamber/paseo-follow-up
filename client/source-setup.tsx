@@ -205,7 +205,7 @@ function SignInCard({ card, c, compact }: { card: Extract<SetupCard, { kind: "si
     {ctx && <View style={{ flexDirection: "row" }}>
       {buttons.includes("finish")
         ? <Button theme={ctx.theme} compact={compact} kind="primary" icon="Check" title="Finish sign-in" loading={busy} onPress={() => void onFinish()} />
-        : <Button theme={ctx.theme} compact={compact} icon="RefreshCw" title="I signed in" accessibilityHint="Tells the Overseer, which tests the source again" loading={busy} onPress={() => void onSigned()} />}
+        : <Button theme={ctx.theme} compact={compact} icon="RefreshCw" title="I signed in" accessibilityHint="Tells the Assistant, which tests the source again" loading={busy} onPress={() => void onSigned()} />}
     </View>}
   </Frame>;
 }
@@ -253,7 +253,7 @@ export function SetupEntryCard({ theme, compact, open = openOverseerPanel }: { t
   const c = theme.colors; const t = text(c, compact);
   const { start, starting } = useStartSetup(open);
   return <View style={{ borderWidth: 1, borderColor: withAlpha(c.accent, 0.5), backgroundColor: withAlpha(c.accent, 0.07), borderRadius: 10, padding: 14, gap: 8 }}>
-    <Text accessibilityRole="header" style={t.label}>Let the Overseer connect your tools</Text>
+    <Text accessibilityRole="header" style={t.label}>Let the Assistant connect your tools</Text>
     <Text style={t.meta}>It finds what your agents can already reach, tests each with one read, and connects what's missing after you OK each change.</Text>
     <View style={{ flexDirection: "row" }}><Button theme={theme} compact={compact} kind="primary" icon="MessagesSquare" title="Start setup" loading={starting} onPress={() => void start()} /></View>
   </View>;

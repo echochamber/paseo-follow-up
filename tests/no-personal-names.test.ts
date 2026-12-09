@@ -40,15 +40,16 @@ test("the README describes the developer without naming them; only the copyright
   assert.deepEqual(hits.map(h => `README.md:${h.n}: ${h.line.slice(0, 120)}`), []);
 });
 
-test("the Overseer prompt refers to the developer without gendered pronouns", () => {
+test("the Assistant prompt refers to the developer without gendered pronouns", () => {
   const prompt = readFileSync(join(ROOT, "server/overseer-prompt.md"), "utf8");
   assert.equal(/\b(he|him|his|she|her|hers)\b/i.test(prompt), false);
 });
 
 test("forwards carry the neutral prefix, and the legacy one is still recognised", () => {
-  assert.equal(FORWARD_PREFIX, "From the developer via Overseer:");
-  assert.equal(forwardText("use option B"), "From the developer via Overseer: use option B");
+  assert.equal(FORWARD_PREFIX, "From the developer via the Assistant:");
+  assert.equal(forwardText("use option B"), "From the developer via the Assistant: use option B");
   for (const p of FORWARD_PREFIXES) assert.equal(isForwarded(`${p} ship it`), true);
   assert.equal(isForwarded("From Tom via Overseer: old transcript"), true);
+  assert.equal(isForwarded("From the developer via Overseer: from before 2.8.0, when the Assistant was the Overseer"), true);
   assert.equal(isForwarded("Please ship it"), false);
 });

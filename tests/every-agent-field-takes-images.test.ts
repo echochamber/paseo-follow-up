@@ -15,9 +15,9 @@ const AGENT_BOUND: Record<string, string> = {
   "brief.tsx|\"Your reply to this card\"": "the brief card's Reply (invariant 280): sent to the agent tied to the card",
   "more-context.tsx|\"What do you want to know?\"": "More context's ask (Catch up and every question card)",
   "catch-up.tsx|\"Tell the agent something\"": "Catch up's note to the card's agent",
-  "home.tsx|{`Reply to ${agentName}`}": "Home's reply box: an agent's, and the Overseer's pane",
+  "home.tsx|{`Reply to ${agentName}`}": "Home's reply box: an agent's, and the Assistant's pane",
   "your-questions.tsx|{label}": "Your questions' ask field and Reply (AgentField): a question to an agent",
-  "home-chrome.tsx|{fullPlaceholder(placeholder)}": "QueryField: Home's search asks the Overseer (SearchField wraps it); the sidebar filter reuses it",
+  "home-chrome.tsx|{fullPlaceholder(placeholder)}": "QueryField: Home's search asks the Assistant (SearchField wraps it); the sidebar filter reuses it",
 };
 const NOT_AGENT_BOUND: Record<string, string> = {
   "source-setup.tsx|\"The address the sign-in ended on\"": "setup's paste-back: a localhost sign-in address for the login, never words to an agent",

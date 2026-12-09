@@ -235,7 +235,7 @@ test("Tab picks; Esc closes until the words change; ⌘↵ is left to the box", 
   assert.equal(b.view.text, "/compact ");
 });
 
-test("an agent never seen loaded says how to get its commands; no agent (the Overseer) never opens", async t => {
+test("an agent never seen loaded says how to get its commands; no agent (the Assistant) never opens", async t => {
   reply([], "none");
   const b = await box(t);
   await b.type("/");

@@ -94,7 +94,7 @@ loaded for an hour.
   against `memory.high`, plus PSI memory and CPU pressure.
 - **Levels** (`governorLevel`):
   - `constrained`: memory ≥ 75 %, or pressure (memory ≥ 10, CPU ≥ 60). Background work waits: engine ticks,
-    auto-sends, AI jobs, the Overseer digest. A read the developer starts still goes (invariant 106): a workspace's
+    auto-sends, AI jobs, the Assistant digest. A read the developer starts still goes (invariant 106): a workspace's
     Refresh reads its PRs (no discovery, agent reads or sends), and PR stats' estimate and Refresh skip the governor
     step of the stats gate. `tests/developer-reads.test.ts` lists every `governor.allowsBackground()` in the worker
     with why no click goes through it.
@@ -118,7 +118,7 @@ Tests: `tests/governor.test.ts`, `tests/incremental.test.ts`, `tests/list-cache.
 
 Follow-up spends model tokens in two ways: its own jobs (`server/ai-jobs.ts`: Summaries, AI priority and its plan
 reader, Compass, Ask, Rename, a job agent on another provider) and the turns it starts in agents (an Auto-send repair,
-the Overseer, a recovery agent). Invariant 203 (`follow-up-model-use-is-bounded`) keeps both bounded and visible.
+the Assistant, a recovery agent). Invariant 203 (`follow-up-model-use-is-bounded`) keeps both bounded and visible.
 
 - **One record.** Every such call is one row of `usage.jsonl` (`shared/usage-record.ts` `usageRowSchema`; written by
   `UsageRecord`, `server/usage-record.ts`; rolled to `usage.jsonl.1` past 2 MB). Fields: `v`, `at` (the call's start),
@@ -134,7 +134,7 @@ the Overseer, a recovery agent). Invariant 203 (`follow-up-model-use-is-bounded`
   the agent's turn, so they stay null). On a harness run each repair turn drew one, about as large as the turn itself (a 5.8k-char ask that repeated the
   workspace context). Now a settled `acknowledge_batch` counts as the turn's sync, so a repair that acknowledged its
   batch draws none (no sync reminder and no `needs_you` nudge), and the ask is one short line naming `sync_workspace`.
-- **Agent turns.** At a turn's end, `turnCause` (`server/turn-usage.ts`) says whether Follow-up started it: the Overseer's
+- **Agent turns.** At a turn's end, `turnCause` (`server/turn-usage.ts`) says whether Follow-up started it: the Assistant's
   agent, or a batch Follow-up sent to that agent since the turn began (`automatic`: Auto-send; inventory tasks:
   recovery). Only then does the worker read the agent's snapshot once (`lastUsage`, while the agent is still live) and
   write a row. The developer's own turns, and repairs they sent with Send, are theirs.
@@ -162,4 +162,4 @@ the Overseer, a recovery agent). Invariant 203 (`follow-up-model-use-is-bounded`
   line (`STALE_REASON`, "this agent hasn't been in use lately") ahead of the baseline's. There is no "send every
   backlog" button: it would start every one of those turns at once, the burst this exists to stop.
 - **What a user can switch off.** Settings → Following → Auto-send for new workspaces (and each workspace's own switch),
-  Settings → Agents → AI priority, and the Summaries daily cap. The Overseer runs only after its Start click.
+  Settings → Agents → AI priority, and the Summaries daily cap. The Assistant runs only after its Start click.

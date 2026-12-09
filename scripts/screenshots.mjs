@@ -3291,7 +3291,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await shoot(`layout-search-${device}-${theme}`, viewport, theme, async page => {
         await openHome(page);
         await page.setViewportSize(viewport);
-        const field = page.getByRole("textbox", { name: /^(Search workspaces, branches, PRs|Search, or ask the Overseer|Search or ask the Overseer)$/ }).first();
+        const field = page.getByRole("textbox", { name: /^(Search workspaces, branches, PRs|Search, or ask the Assistant|Search or ask the Assistant)$/ }).first();
         await field.fill("דצשרא דקדדןםמ");
         await page.getByText(/Showing results for.*smart session/).waitFor();
         if (await field.inputValue() !== "דצשרא דקדדןםמ") throw new Error("search rewrote the query");
@@ -3301,7 +3301,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     }
     await shoot("layout-search-physical-desktop-dark", DESKTOP, "dark", async page => {
       await openHome(page);
-      const field = page.getByRole("textbox", { name: /^(Search workspaces, branches, PRs|Search, or ask the Overseer|Search or ask the Overseer)$/ }).first();
+      const field = page.getByRole("textbox", { name: /^(Search workspaces, branches, PRs|Search, or ask the Assistant|Search or ask the Assistant)$/ }).first();
       await field.fill(""); await field.focus();
       const latin = "smart session", greek = "σμαρτ σεσσιον";
       for (const [i, key] of [...greek].entries()) {
@@ -3860,8 +3860,8 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await shoot("sidebar-search-overseer-light", DESKTOP, "light", async page => {
         const view = await pickView(page);
         await view.getByPlaceholder("Filter workspaces").fill("overseer");
-        await view.getByRole("button", { name: /^Overseer\./ }).first().waitFor({ timeout: 15000 });
-        log(`sidebar-search: "overseer" draws ${(await view.getByRole("button", { name: /^(Overseer|Staging|Search|SSO)/ }).evaluateAll(els => els.map(e => (e.getAttribute("aria-label") ?? "").split(/[.,]/)[0]))).join(" · ")}`);
+        await view.getByRole("button", { name: /^Assistant\./ }).first().waitFor({ timeout: 15000 });
+        log(`sidebar-search: "overseer" draws ${(await view.getByRole("button", { name: /^(Assistant|Staging|Search|SSO)/ }).evaluateAll(els => els.map(e => (e.getAttribute("aria-label") ?? "").split(/[.,]/)[0]))).join(" · ")}`);
       });
       await shoot("sidebar-search-none-dark", DESKTOP, "dark", async page => {
         const view = await pickView(page);
@@ -3959,7 +3959,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         await row.click({ button: "right", position: { x: 60, y: 12 } });
         await menuOpen(page);
         // Ask the Overseer needs Home's omnibox, so it isn't in this menu at all.
-        if (await page.getByRole("menuitem", { name: /Ask the Overseer/ }).count()) throw new Error("Ask the Overseer shown in the sidebar view");
+        if (await page.getByRole("menuitem", { name: /Ask the Assistant/ }).count()) throw new Error("Ask the Assistant shown in the sidebar view");
       });
       await pickShot(`sidebar-menu-key-${scheme}`, DESKTOP, scheme, async page => {
         const { row } = await sidebarRow(page);
@@ -4324,7 +4324,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         await page.mouse.click(34, 36);
       }
       const view = page.getByTestId("plugin-sidebar-view");
-      await view.getByRole("button", { name: new RegExp(`^Overseer\\. ${line}`) }).first().waitFor({ timeout: 60000 });
+      await view.getByRole("button", { name: new RegExp(`^Assistant\\. ${line}`) }).first().waitFor({ timeout: 60000 });
       return view;
     };
     await shoot("sidebar-overseer-start-light", SIDEBAR, "light", async page => { await sidebarView(page, "Ask about any workspace or agent", false); });
@@ -4338,7 +4338,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     // The ask lands in the Overseer's inbox entry when its turn ends. Then step the crawling clock past the inbox list's
     // freshness window (LIST_FRESH_MS, 3 s), so the list re-reads Paseo's agents and carries the new Overseer agent.
     const inboxFile = join(home, "plugin-data", "follow-up", "inbox.json");
-    for (let i = 0; !(await fs.readFile(inboxFile, "utf8").catch(() => "")).includes(ask); i++) { if (i > 120) throw new Error("the Overseer's ask never reached the inbox"); await new Promise(r => setTimeout(r, 250)); }
+    for (let i = 0; !(await fs.readFile(inboxFile, "utf8").catch(() => "")).includes(ask); i++) { if (i > 120) throw new Error("the Assistant's ask never reached the inbox"); await new Promise(r => setTimeout(r, 250)); }
     await setDaemonClock(BASE + VIEW + 10_000);
     for (const scheme of ["light", "dark"]) await shoot(`sidebar-overseer-asks-${scheme}`, SIDEBAR, scheme, async page => { await sidebarView(page, "Asks you", false); });
     await shoot("sidebar-overseer-asks-touch-light", DESKTOP, "light", async page => { await sidebarView(page, "Asks you", true); });
@@ -4347,7 +4347,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       const view = await sidebarView(page, "Asks you", false);
       await view.getByPlaceholder("Filter workspaces").fill("billing");
       await view.getByRole("button", { name: /^Billing retries/ }).first().waitFor();
-      await view.getByRole("button", { name: /^Overseer\. / }).first().waitFor();
+      await view.getByRole("button", { name: /^Assistant\. / }).first().waitFor();
     });
     const file = join(home, "plugin-data", "follow-up", "overseer.json");
     await fs.writeFile(file, JSON.stringify({ ...JSON.parse(await fs.readFile(file, "utf8")), error: "the agent was archived" }));
@@ -5578,7 +5578,7 @@ async function archiveShots({ shoot, call }) {
     const rows = page.getByRole("button", { name: new RegExp(`^${real}`) });
     for (let i = 0; i < 60 && await rows.count(); i++) await page.waitForTimeout(500);
     await page.keyboard.press("Escape");
-    const field = page.getByRole("textbox", { name: /^(Search workspaces, branches, PRs|Search, or ask the Overseer|Search or ask the Overseer)$/ }).first();
+    const field = page.getByRole("textbox", { name: /^(Search workspaces, branches, PRs|Search, or ask the Assistant|Search or ask the Assistant)$/ }).first();
     await field.fill("onboarding");
     await page.getByText("Archived", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
   }, opts());
@@ -6221,7 +6221,7 @@ async function homeKeysShots({ shoot, out }) {
   const TITLE = "Contact import";
   const onHome = page => page.url().includes("/surface/follow-up");
   const settle = async (page, ok) => { for (let i = 0; i < 20; i++) { if (await ok()) return true; await page.waitForTimeout(150); } return false; };
-  const search = page => page.getByRole("textbox", { name: /^(Search, or ask the Overseer|Search workspaces, branches, PRs)$/ }).filter({ visible: true }).first();
+  const search = page => page.getByRole("textbox", { name: /^(Search, or ask the Assistant|Search workspaces, branches, PRs)$/ }).filter({ visible: true }).first();
   const paneShows = page => page.getByRole("button", { name: "Open full" }).filter({ visible: true }).count().then(n => n > 0);
   const searchPick = async page => {
     await openHome(page);
@@ -6673,7 +6673,7 @@ async function newShots({ shoot, call, out, home, billing }) {
         await openSettingsAt(page, "agents", device === "phone" ? PHONE : DESKTOP);
         // The row's title, not the tab of the same name.
         const r = page.getByText("Starts the work you begin from Dispatch", { exact: false }).filter({ visible: true }).first(); await r.waitFor(); await r.evaluate(el => el.scrollIntoView({ block: "center" }));
-        check(`${theme} ${device}: Agents → New work copies the Overseer by default`, await page.getByText("Same as the Overseer").filter({ visible: true }).count() > 0);
+        check(`${theme} ${device}: Agents → New work copies the Assistant by default`, await page.getByText("Same as the Assistant").filter({ visible: true }).count() > 0);
       });
     }
     if (project("app")) await call("follow.set-dispatch-settings", { bases: { [project("app").id]: null } });
@@ -6723,9 +6723,9 @@ async function shortcutShots({ shoot, seeded, call, out, billing }) {
   const check = (name, okay, detail = {}) => { checks.push({ name, ok: !!okay, ...detail }); if (!okay) failures.push(`shortcut: ${name}`); log(`shortcut check ${okay ? "ok" : "FAILED"}: ${name} ${JSON.stringify(detail)}`); };
   const agent = seeded.workspaces.find(w => w.key === "audit").agentId;
   const setKey = value => actPlanned(call, agent, "set_display", { values: { search_shortcut: value } });
-  const SEARCH = /^(Search, or ask the Overseer|Search workspaces, branches, PRs)$/;
+  const SEARCH = /^(Search, or ask the Assistant|Search workspaces, branches, PRs)$/;
   const onHome = page => page.url().includes("/surface/follow-up");
-  const searchFocused = page => page.evaluate(() => { const a = document.activeElement; return !!a && /^(Search, or ask the Overseer|Search workspaces, branches, PRs)$/.test(a.getAttribute("aria-label") ?? a.getAttribute("placeholder") ?? ""); });
+  const searchFocused = page => page.evaluate(() => { const a = document.activeElement; return !!a && /^(Search, or ask the Assistant|Search workspaces, branches, PRs)$/.test(a.getAttribute("aria-label") ?? a.getAttribute("placeholder") ?? ""); });
   const settle = async (page, ok) => { for (let i = 0; i < 20; i++) { if (await ok()) return true; await page.waitForTimeout(150); } return false; };
   const inComposer = async page => {
     await openChat(page, billing.title, billing.prompt);
@@ -6816,7 +6816,7 @@ async function searchFocusChecks({ shoot, out, billing }) {
   let KEY = "Control+Shift+K";
   // The caret is in a Home search field that is on screen (hit-tested), not one kept mounted behind another screen.
   const state = page => page.evaluate(() => {
-    const re = /^(Search, or ask the Overseer|Search or ask the Overseer|Search workspaces, branches, PRs)$/;
+    const re = /^(Search, or ask the Assistant|Search or ask the Assistant|Search workspaces, branches, PRs)$/;
     const fields = [...document.querySelectorAll("input,textarea")].filter(e => re.test(e.getAttribute("aria-label") ?? e.getAttribute("placeholder") ?? ""));
     const shown = e => { const r = e.getBoundingClientRect(); if (!r.width || !r.height || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) return false; const hit = document.elementFromPoint(r.left + Math.min(8, r.width / 2), r.top + r.height / 2); return !!hit && (hit === e || e.contains(hit) || hit.contains(e) || e.parentElement?.contains(hit)); };
     const a = document.activeElement;
@@ -7286,7 +7286,7 @@ async function catchUpShots({ shoot, call, out }) {
   for (const [size, theme, tag] of [[DESKTOP, "dark", "desktop"], [PHONE, "light", "phone"]]) {
     const askAgent = async page => {
       await enter(page, size, "When a CSV row matches an existing contact"); await more(page);
-      await page.getByRole("button", { name: /^Ask (?!the Overseer)/ }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: /^Ask (?!the Assistant)/ }).filter({ visible: true }).first().click();
       await visible(page, /^1 getting context$/).waitFor();
     };
     await shoot(`cu-asked-${tag}-${theme}`, size, theme, askAgent);
@@ -10293,7 +10293,7 @@ async function switchesShots({ shoot, call, seeded, home }) {
   for (const [device, size, theme] of FOUR) {
     await shoot(`sw-settings-agents-${device}-${theme}`, size, theme, async page => {
       await page.setViewportSize(size); await openSettingsAt(page, "agents", size);
-      const row = vis(page, "Overseer");
+      const row = vis(page, "Assistant");
       await row.waitFor({ timeout: 60_000 });
       await row.evaluate(el => el.scrollIntoView({ block: "start" }));
       await page.waitForTimeout(800); await noSideways(page, "sw-settings-agents");
@@ -12473,12 +12473,12 @@ async function attachImagesShots({ shoot, call }) {
     });
     await shoot(name("overseer"), vp, theme, async page => {
       await openHome(page); if (phone) { await page.setViewportSize(vp); await page.waitForTimeout(300); }
-      await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
-      const reply = visible(page.getByRole("textbox", { name: "Reply to the Overseer" }));
+      await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
+      const reply = visible(page.getByRole("textbox", { name: "Reply to the Assistant" }));
       await reply.waitFor();
       const box = reply.locator("xpath=ancestor::*[.//*[@aria-label='Send']][1]");
-      check(`${device} ${theme}: the Overseer's reply box has Add image beside Send`, await box.getByRole("button", { name: "Add image", exact: true }).count() === 1);
-      if (!phone) check(`${device} ${theme}: Home's search asking the Overseer has Add image for the Overseer`, await page.getByRole("button", { name: "Add image for the Overseer" }).filter({ visible: true }).count() === 1);
+      check(`${device} ${theme}: the Assistant's reply box has Add image beside Send`, await box.getByRole("button", { name: "Add image", exact: true }).count() === 1);
+      if (!phone) check(`${device} ${theme}: Home's search asking the Assistant has Add image for the Assistant`, await page.getByRole("button", { name: "Add image for the Assistant" }).filter({ visible: true }).count() === 1);
       // At the cap: six pasted, then Add image opens no picker and says why on the box's line.
       await reply.fill("Six screenshots of the billing chart");
       await reply.evaluate(async el => {
@@ -12556,13 +12556,13 @@ async function pasteImagesShots({ shoot, call }) {
     });
     await shoot(name("overseer"), vp, theme, async page => {
       await openHome(page); if (phone) { await page.setViewportSize(vp); await page.waitForTimeout(300); }
-      await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
-      const field = visible(page.getByRole("textbox", { name: "Reply to the Overseer" }));
+      await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
+      const field = visible(page.getByRole("textbox", { name: "Reply to the Assistant" }));
       await field.waitFor();
       await field.fill("Ask the billing agent why the chart looks like this");
       await paste(field, ["billing-chart.png"]);
       await visible(page.getByRole("button", { name: "Remove billing-chart.png" })).waitFor();
-      check(`${device} ${theme}: the Overseer's reply shows one thumbnail`, await thumbs(page).count() === 1);
+      check(`${device} ${theme}: the Assistant's reply shows one thumbnail`, await thumbs(page).count() === 1);
       // A click on the thumbnail shows it larger; the X closes it and the image stays attached.
       await visible(page.getByRole("button", { name: /^View billing-chart\.png/ })).click();
       const viewer = page.getByRole("dialog", { name: /^billing-chart\.png/ });
@@ -12957,9 +12957,9 @@ async function keyboardRoomShots({ shoot, call, home }) {
     if (!asked) {
       const search = visible(page.getByPlaceholder(/^Search/));
       await search.click(); await search.fill("What's blocked on review?");
-      await visible(page.getByRole("button", { name: "Ask the Overseer: What's blocked on review?" })).click();
+      await visible(page.getByRole("button", { name: "Ask the Assistant: What's blocked on review?" })).click();
       asked = true;
-    } else await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
+    } else await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
     await visible(page.getByText(/^Two workspaces wait on review/)).waitFor({ timeout: 60000 });
     await visible(page.getByLabel(/^Reply to /)).fill("And which one should I review first?");
     await keys(page);
@@ -13012,9 +13012,9 @@ async function enterSendShots({ shoot, call, home, out }) {
     if (!asked) {
       const search = visible(page.getByPlaceholder(/^Search/));
       await search.click(); await search.fill("What's blocked on review?");
-      await visible(page.getByRole("button", { name: "Ask the Overseer: What's blocked on review?" })).click();
+      await visible(page.getByRole("button", { name: "Ask the Assistant: What's blocked on review?" })).click();
       asked = true;
-    } else await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
+    } else await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
     await visible(page.getByText(/^Two workspaces wait on review/)).waitFor({ timeout: 60000 });
     return visible(page.getByLabel(/^Reply to /));
   };
@@ -13035,7 +13035,7 @@ async function enterSendShots({ shoot, call, home, out }) {
     await page.keyboard.press("Enter");
     check("setting missing: Enter sends", await sent(page, box), { value: await box.inputValue() });
     await visible(page.getByText("Billing or onboarding?")).waitFor({ timeout: 20000 }).then(() => true, () => false)
-      .then(ok => check("the sent words reach the Overseer's chat, both lines", ok));
+      .then(ok => check("the sent words reach the Assistant's chat, both lines", ok));
     // IME: a composition's Enter (isComposing, and Safari's keyCode 229) never sends.
     await box.fill("にほんご");
     await box.evaluate(el => { el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true })); el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true })); });
@@ -13103,11 +13103,11 @@ async function overseerPaneShots({ shoot, call, home }) {
   await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
   const open = (wait, size) => async page => {
     await openHome(page); if (size) await page.setViewportSize(size);
-    await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
+    await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
     await visible(wait(page)).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(800);
-    if (await page.getByText(/Load (recent steps|the conversation)/i).count()) throw new Error("the Overseer pane offers to load its conversation");
-    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error("the Overseer pane scrolls sideways");
+    if (await page.getByText(/Load (recent steps|the conversation)/i).count()) throw new Error("the Assistant pane offers to load its conversation");
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error("the Assistant pane scrolls sideways");
   };
   const all = async (state, wait) => {
     for (const theme of ["light", "dark"]) {
@@ -13117,7 +13117,7 @@ async function overseerPaneShots({ shoot, call, home }) {
   };
   await all("empty", page => page.getByText(/^Nothing yet\. Ask it what needs you/));
   await call("follow.overseer-ask", { text: ask });
-  for (let i = 0; !(await fs.stat(join(home, "fixture-gated-overseer-pane")).then(() => true, () => false)); i++) { if (i > 240) throw new Error("the Overseer's turn never reached its gate"); await new Promise(r => setTimeout(r, 250)); }
+  for (let i = 0; !(await fs.stat(join(home, "fixture-gated-overseer-pane")).then(() => true, () => false)); i++) { if (i > 240) throw new Error("the Assistant's turn never reached its gate"); await new Promise(r => setTimeout(r, 250)); }
   await all("running", page => page.getByText("gh pr list --search review-requested:@me"));
   await fs.writeFile(join(home, "fixture-gate-overseer-pane"), "");
   await all("loaded", page => page.getByText(answer));
@@ -13129,7 +13129,7 @@ async function overseerPaneShots({ shoot, call, home }) {
   const agents = join(home, "agents");
   let record = null;
   for (const d of await fs.readdir(agents)) { const f = join(agents, d, `${id}.json`); if (await fs.stat(f).then(() => true, () => false)) record = f; }
-  if (!record) throw new Error("no record for the Overseer");
+  if (!record) throw new Error("no record for the Assistant");
   const raw = JSON.parse(await fs.readFile(record, "utf8"));
   const sessionId = "overseer-pane-saved";
   await fs.writeFile(record, JSON.stringify({ ...raw, provider: "claude", persistence: { ...(raw.persistence ?? {}), sessionId, nativeHandle: sessionId } }));
@@ -13205,7 +13205,7 @@ async function dayMessageShots({ shoot, call, home }) {
   if (zero.sources.some(x => x !== "GitHub") || zero.actions !== null) throw new Error(`zero sources read something: ${JSON.stringify({ sources: zero.sources, actions: zero.actions })}`);
   const pane = (size, wait) => async page => {
     await openHome(page); if (size) await page.setViewportSize(size);
-    await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
+    await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
     await visible(wait(page)).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(800);
     if (await scrollsSideways(page)) throw new Error("the day message scrolls sideways");
@@ -13217,7 +13217,7 @@ async function dayMessageShots({ shoot, call, home }) {
   await call("follow.set-feature", { id: "compass", on: true });
   const full = await seedFullDay({ call, home, now: Date.parse(zero.createdAt) + 60_000 });
   // The dot, before anything opens the message: the sidebar view (desktop) and Home's row (desktop and phone).
-  const dotted = page => visible(page.getByRole("button", { name: /^Overseer\. Unread today/ }));
+  const dotted = page => visible(page.getByRole("button", { name: /^Assistant\. Unread today/ }));
   for (const theme of ["light", "dark"]) {
     await shoot(`day-message-dot-sidebar-${theme}`, DESKTOP, theme, async page => {
       // A window open behind another one at 09:00 (visible, not focused): Home's default pane shows the message but
@@ -13248,7 +13248,7 @@ async function dayMessageShots({ shoot, call, home }) {
     await shoot(`day-message-${name}-${theme}`, size, theme, async page => {
       if (!chatUrl) {
         await openHome(page);
-        await visible(page.getByRole("button", { name: /^Overseer\. / })).focus(); await page.keyboard.press("Enter");
+        await visible(page.getByRole("button", { name: /^Assistant\. / })).focus(); await page.keyboard.press("Enter");
         await visible(page.getByRole("link", { name: /Open today's message$/ })).waitFor({ timeout: 60_000 });
         chatUrl = page.url();
       } else await page.goto(chatUrl);
@@ -13319,7 +13319,7 @@ async function overseerPanelShots({ shoot, call, home }) {
       // full-width screen (`view=overseer`) from the day's chat card instead.
       if (await sidebarOn(page)) {
         await openHome(page);
-        await page.getByTestId("plugin-sidebar-view").getByRole("button", { name: /^Overseer\. / }).first().click();
+        await page.getByTestId("plugin-sidebar-view").getByRole("button", { name: /^Assistant\. / }).first().click();
       } else await fromCard(page);
       await check(page, "wide");
       // Side by side: the conversation's column starts right of the message.
@@ -13329,7 +13329,7 @@ async function overseerPanelShots({ shoot, call, home }) {
     await shoot(`overseer-panel-narrow-${theme}`, DESKTOP, theme, async page => { await openHome(page); await check(page, "narrow"); });
     await shoot(`overseer-panel-phone-${theme}`, PHONE, theme, async page => {
       await openHome(page); await page.setViewportSize(PHONE);
-      await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
+      await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
       await visible(page.getByText(full.headline, { exact: true })).waitFor({ timeout: 60_000 });
       await visible(page.getByPlaceholder("Ask, or give a task")).waitFor({ timeout: 60_000 });
       await page.waitForTimeout(800);
@@ -13412,7 +13412,7 @@ async function overseerSetupShots({ shoot, call, home }) {
     for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
       await shoot(`overseer-setup-settings-${device}-${theme}`, vp, theme, async page => {
         await openSettingsAt(page, "brief", vp);
-        await visible(page.getByText("Let the Overseer connect your tools", { exact: true })).waitFor({ timeout: 60_000 });
+        await visible(page.getByText("Let the Assistant connect your tools", { exact: true })).waitFor({ timeout: 60_000 });
         await visible(page.getByRole("button", { name: "Start setup" })).waitFor();
         if (await scrollsSideways(page)) throw new Error("settings: Sources scrolls sideways");
       });
@@ -13476,7 +13476,7 @@ async function overseerSetupShots({ shoot, call, home }) {
   await until("setup's turn", async () => { const s = await call("follow.source-setup-state", {}); return s.active; }, { tries: 60, every: 250 });
   const panel = page => page.getByTestId("follow-up-overseer-panel");
   const open = async (page, device) => {
-    if (device === "phone") { await openHome(page); await page.setViewportSize(PHONE); await visible(page.getByRole("button", { name: /^Overseer\. / })).click(); }
+    if (device === "phone") { await openHome(page); await page.setViewportSize(PHONE); await visible(page.getByRole("button", { name: /^Assistant\. / })).click(); }
     else { await openHome(page); }
     await visible(panel(page).getByText("Setting up your sources", { exact: true })).waitFor({ timeout: 60_000 });
     await visible(panel(page).getByText("Ready: what your day reads", { exact: true })).waitFor({ timeout: 60_000 });
@@ -13674,7 +13674,7 @@ async function galleryShots({ shoot, call, home, billing, seeded }) {
   const COVER = { width: 1280, height: 1100 };
   if (F) await shoot("cover-home", COVER, "dark", async page => {
     await homeDrive(page, COVER);
-    const pane = await page.getByRole("textbox", { name: /^Search,? or ask the Overseer$/ }).first().evaluate(el => {
+    const pane = await page.getByRole("textbox", { name: /^Search,? or ask the Assistant$/ }).first().evaluate(el => {
       for (let up = el.parentElement; up; up = up.parentElement) {
         const r = up.getBoundingClientRect();
         if (r.height >= innerHeight * 0.95 && r.right >= innerWidth - 2) return { x: r.x, y: r.y, width: r.width, height: r.height };
@@ -13908,9 +13908,9 @@ async function galleryShots({ shoot, call, home, billing, seeded }) {
     if (!asked) {
       const search = page.getByPlaceholder(/^Search/).filter({ visible: true }).first();
       await search.click(); await search.fill(question);
-      await page.getByRole("button", { name: `Ask the Overseer: ${question}` }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: `Ask the Assistant: ${question}` }).filter({ visible: true }).first().click();
       asked = true;
-    } else await page.getByRole("button", { name: /^Overseer\. / }).filter({ visible: true }).first().click();
+    } else await page.getByRole("button", { name: /^Assistant\. / }).filter({ visible: true }).first().click();
     await page.getByText(/^Two workspaces wait on review/).filter({ visible: true }).first().waitFor({ timeout: 60000 });
     await page.waitForTimeout(600);
     await tidyOverseer(page); await page.waitForTimeout(200);

@@ -22,7 +22,7 @@ import { rm } from "./support/store-temp-dir";
 
 type Before = (input: { request: Record<string, unknown> }, context: { paseo: unknown }) => Promise<Record<string, unknown> | void>;
 
-test("an-agent-on-any-provider-gets-follow-up: the worker with only OpenCode: tools, needs_you, the Overseer and the helpers all work", { timeout: 120_000 }, async t => {
+test("an-agent-on-any-provider-gets-follow-up: the worker with only OpenCode: tools, needs_you, the Assistant and the helpers all work", { timeout: 120_000 }, async t => {
   const host = await hangingHost();
   t.after(() => host.close());
   // No Claude and no Codex: each command exists only to record that something tried it, and fails like a missing one.
@@ -76,7 +76,7 @@ test("an-agent-on-any-provider-gets-follow-up: the worker with only OpenCode: to
 
   // The Overseer on OpenCode gets its routing tools.
   const overseer = await open({ request: request("overseer-agent", { [OVERSEER_LABEL]: "1" }) }, { paseo }) as { tools: { name: string }[] };
-  assert.ok(overseer.tools.some(tool => tool.name === "follow_send_to_agent"), "the Overseer on OpenCode routes");
+  assert.ok(overseer.tools.some(tool => tool.name === "follow_send_to_agent"), "the Assistant on OpenCode routes");
 
   assert.equal(await readFile(tried, "utf8").catch(() => ""), "", "nothing tried Claude or Codex");
   await rm(tried, { force: true });

@@ -43,21 +43,21 @@ export const FEATURES = [
     gates: [
       { id: "compass:read", kind: "background", where: "index.server.ts", guards: ["compass.tick()", "linearQueue.tick()", "briefSources.tick()", "compass?.read(", "compass!.readWithin(", "compass!.find(", "briefSources!.set(", "linearQueue!.open()", "linearQueue!.sweepNow("], what: "the morning and daytime reads, the queue sweep, the inputs' daily check, Read now and the plan's read" },
       { id: "compass:inputs", kind: "background", where: "index.server.ts", guards: ["briefSources!.gate(id)"], what: "the inputs AI priority reads (Linear, chat, calendar, mail, docs)" },
-      { id: "compass:show", kind: "data", where: "index.server.ts", guards: ["compass.suggestions(", "compass.since(", "compass?.lines()", "compass.forRanker()", "compass?.digest()", "linearQueue?.needs().catch(", "priorityStore.read(); return"], what: "notes, suggestions, Nobody's-on-it rows, reason lines (a saved priority's Compass reason too), the Since block and the Overseer's Compass block" },
+      { id: "compass:show", kind: "data", where: "index.server.ts", guards: ["compass.suggestions(", "compass.since(", "compass?.lines()", "compass.forRanker()", "compass?.digest()", "linearQueue?.needs().catch(", "priorityStore.read(); return"], what: "notes, suggestions, Nobody's-on-it rows, reason lines (a saved priority's Compass reason too), the Since block and the Assistant's Compass block" },
       { id: "compass:note", kind: "background", where: "index.server.ts", guards: ["compass!.note(", "compass!.why("], what: "pinning, telling and explaining notes (compass_note, why_suggested)" },
       { id: "compass:panel", kind: "surface", where: "client/why-it-matters.tsx", what: "the panel's Why it matters" },
-      { id: "compass:since", kind: "surface", where: "client/overseer-panel.tsx", what: "the Overseer panel's read of the queue (moving its since) and the message's link to the queue screen" },
+      { id: "compass:since", kind: "surface", where: "client/overseer-panel.tsx", what: "the Assistant panel's read of the queue (moving its since) and the message's link to the queue screen" },
       { id: "compass:summary", kind: "surface", where: "client/settings.tsx", what: "Settings → Compass's line under the tab" },
     ],
   },
   {
-    id: "overseer", label: "Overseer", category: "agents", store: "display", field: "enable_overseer", default: true,
+    id: "overseer", label: "Assistant", category: "agents", store: "display", field: "enable_overseer", default: true,
     does: "A coordinating agent with a digest of every workspace each turn, on Home and in its own chat.",
-    off: "Off: no digest, no recreation, no Home row; an Overseer already running is never archived.",
+    off: "Off: no digest, no recreation, no Home row; an Assistant already running is never archived.",
     // Its tools keep their own answers while it's off (overseer_status says so; start and restart are how it comes back).
     tools: [],
     gates: [
-      { id: "overseer:run", kind: "background", where: "index.server.ts", what: "the digest, its backstop and the Overseer's recreation" },
+      { id: "overseer:run", kind: "background", where: "index.server.ts", what: "the digest, its backstop and the Assistant's recreation" },
     ],
   },
   {

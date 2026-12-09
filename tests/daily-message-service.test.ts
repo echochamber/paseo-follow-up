@@ -88,7 +88,7 @@ test("seen is host-scoped: one mark for every device", async t => {
   assert.equal((await h.store.read()).seenAt, new Date(h.time.now).toISOString());
 });
 
-test("the-day-is-one-message: the chat card goes only while the Overseer is loaded, never resumes it, and drops with its day", async t => {
+test("the-day-is-one-message: the chat card goes only while the Assistant is loaded, never resumes it, and drops with its day", async t => {
   const appended: DayCard[] = [];
   const state = { status: "closed", day: "2026-03-03", overseer: "ov1" as string | null, loads: 0 };
   const tl = new DayTimeline({

@@ -33,7 +33,7 @@ test("Paseo's pins are Pinned: newest pin first, lifted out of their group, whic
   assert.ok(!out.sections.some(s => s.group === "running"), "a group whose rows were all pinned draws no header");
 });
 
-test("a host without pins (no pinnedAt on its descriptors) has no Pinned section; the Overseer stays on top", () => {
+test("a host without pins (no pinnedAt on its descriptors) has no Pinned section; the Assistant stays on top", () => {
   const out = arrangeHome(model(rows), view(), facts({ a: {}, b: {} }));
   assert.equal(out.pinned, null);
   const entries = listEntries({ model: model(rows), closed: new Set(), openProjects: new Set(), pages: {}, results: null, hits: null, filter: null, overseer: true, touch: false, afterNeeds: false, arranged: out });
@@ -41,7 +41,7 @@ test("a host without pins (no pinnedAt on its descriptors) has no Pinned section
   assert.ok(!entries.some(e => e.type === "section" && e.title === "Pinned"));
 });
 
-test("with pins, the Overseer is the first row of Pinned", () => {
+test("with pins, the Assistant is the first row of Pinned", () => {
   const out = arrangeHome(model(rows), view(), facts({ e: { pinnedAt: "2026-11-01T00:00:00Z" } }));
   const entries = listEntries({ model: model(rows), closed: new Set(), openProjects: new Set(), pages: {}, results: null, hits: null, filter: null, overseer: true, touch: false, afterNeeds: false, arranged: out });
   assert.deepEqual(entries.slice(0, 3).map(e => e.key), ["h:pinned", "overseer", "ws:e"]);

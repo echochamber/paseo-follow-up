@@ -1648,7 +1648,7 @@ export default function contribute(server: PluginServerContext) {
     const actor = actorOf(context);
     const { images, ...ask } = input;
     const out = await askAgent(ask, actorBy(actor), actor.kind === "agent" ? actor.agentId : null, images);
-    return input.target === "overseer" ? { ...out, note: "More context always asks the card's own main agent, which can answer on the card; the Overseer can't, so target is ignored." } : out;
+    return input.target === "overseer" ? { ...out, note: "More context always asks the card's own main agent, which can answer on the card; the Assistant can't, so target is ignored." } : out;
   });
   // What happens to a question after it is asked (Your questions): every act is the developer's click or an agent's
   // confirmed question_action, by the same path; an agent's never reads the answer for the developer.
@@ -1915,7 +1915,7 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.setWaitRpc, async ({ enable_wait }, { paseo }) => { await requireReady(); seen(paseo); await agentSettings.setWait(enable_wait); return agentSettingsView(true); });
   handle(rpc.overseerActRpc, async ({ agentId, tool, args }, { paseo }) => {
     await requireReady(); seen(paseo);
-    if (!(OVERSEER_TOOLS as readonly string[]).includes(tool)) throw new Error(`Unknown Overseer tool ${tool}.`);
+    if (!(OVERSEER_TOOLS as readonly string[]).includes(tool)) throw new Error(`Unknown Assistant tool ${tool}.`);
     return overseer!.act(paseo as unknown as OverseerPaseo, agentId, tool as OverseerTool, args);
   });
   // New (server/dispatch.ts, docs/dispatch.md): start work from a Linear issue, a GitHub issue or PR, a link or the
@@ -2875,7 +2875,7 @@ export default function contribute(server: PluginServerContext) {
       const roles = await agentSettings.all();
       const use: Record<string, string[]> = {};
       const add = (provider: string, name: string) => { (use[provider] ??= []).push(name); };
-      if (on.enable_overseer !== false) add(roles.overseer.provider, "the Overseer");
+      if (on.enable_overseer !== false) add(roles.overseer.provider, "the Assistant");
       add(roles.about.provider, "Summaries");
       if (rankerEnabled(on, await onboarding.init().then(f => f.install, () => null))) add(roles.ranker.provider, "AI priority");
       return use;

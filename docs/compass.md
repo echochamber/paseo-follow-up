@@ -184,8 +184,8 @@ after the note ends.
   workspace's main row only. The lines ride on `follow.priorities` and the Home feed as `compass`.
 - **The panel's Why it matters** (`client/why-it-matters.tsx`), under the goal: the AI priority line ("2nd of 14 in AI
   priority · reason", from `compass {workspace}`), then the first note: what it says, the quote at two lines (press to
-  open), who, role, when, where and until. Open message opens the source message. Ask the Overseer puts a question about
-  the note in the Overseer's composer, unsent (hidden when the Overseer is off). ⋯ holds Tell the agent, Edit, Move to
+  open), who, role, when, where and until. Open message opens the source message. Ask the Assistant puts a question about
+  the note in the Assistant's composer, unsent (hidden when the Assistant is off). ⋯ holds Tell the agent, Edit, Move to
   another workspace and Unpin (asks once). "+N more" shows the rest.
 - **Catch up**: a card's head gains one muted line, the note itself: "Dana: client call Tue".
 - **Tell the agent** (invariant 107, `compass-reaches-an-agent-only-by-a-click`) queues one message to the workspace's
@@ -219,12 +219,12 @@ suggestions (at most 2, with Dispatch's actions), then the queue's changes, then
 "N notes aren't on any workspace" and a failed read. The same lines lead the daily message's Since yesterday
 ([morning-brief.md](morning-brief.md#the-daily-message)).
 
-## The Overseer: a user, not the engine
+## The Assistant: a user, not the engine
 
-Compass runs as Follow-up's own job with the Overseer off (compass-without-the-overseer). The Overseer's digest gains a
+Compass runs as Follow-up's own job with the Assistant off (compass-without-the-overseer). The Assistant's digest gains a
 Compass block when a note is live: this week's plan and at most 12 notes, `who · until · what · where · note id`, built
 only when its digest is. It acts through the same tools (`compass_note`, `set_compass`, dry run then confirm) and never
-reads a source. Why it matters' Ask the Overseer puts a question about a note in its composer, unsent.
+reads a source. Why it matters' Ask the Assistant puts a question about a note in its composer, unsent.
 
 ## Tools
 

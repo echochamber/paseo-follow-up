@@ -41,7 +41,7 @@ export const needsGuard = (role: AgentRole) => role === "ranker";
 /** The roles that can copy another agent: recovery (the workspace's main agent) and dispatch (the Overseer). */
 export const hasSame = (role: AgentRole) => role === "recovery" || role === "dispatch";
 /** What a role's "same" copies, in the picker's words. */
-export const SAME_LABEL: Partial<Record<AgentRole, string>> = { recovery: "Same as main agent", dispatch: "Same as the Overseer" };
+export const SAME_LABEL: Partial<Record<AgentRole, string>> = { recovery: "Same as main agent", dispatch: "Same as the Assistant" };
 
 const name = z.string().trim().min(1).max(120).regex(/^[\w.:@/[\]-]+$/);
 /** What the developer saved for one role. `model: null` means the provider's default; `same` is recovery and dispatch only. */
@@ -90,7 +90,7 @@ export const ROLE_DEFAULTS: Record<AgentRole, Omit<RoleConfig, "role" | "isDefau
 /** Each job's name and what it does: the one copy setup's step, Settings → Agents and agent tools share. */
 export const ROLE_INFO: Record<AgentRole, { title: string; does: string }> = {
   about: { title: "Summaries", does: "One sentence under each workspace's title saying what it's for." },
-  overseer: { title: "Overseer", does: "One agent you ask about all your workspaces, from Home's search. Starts only when you click Start on Home." },
+  overseer: { title: "Assistant", does: "One agent you ask about all your workspaces, from Home's search. Starts only when you click Start on Home." },
   recovery: { title: "Recovery", does: "Rebuilds a workspace's tracking when Follow-up lost track of it. Runs only when you ask." },
   ranker: { title: "AI priority", does: "Sorts Home by what matters most, from the sources you connect (Linear, Slack, GitHub review requests). About hourly on workdays." },
   dispatch: { title: NEW_WORK, does: `Starts the work you begin from ${NEW_NAME}, unless an action picks its own agent.` },
