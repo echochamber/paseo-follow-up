@@ -70,7 +70,7 @@ import { WhatsNewGate } from "./release-notes";
 import { ViewSync, useViewVersion } from "./view-store";
 import { CatchUp, CatchUpButton, KeysSheet } from "./catch-up";
 import { searchEnter } from "../shared/list-keys";
-import { HOME_KEYS } from "../shared/home-keys";
+import { HOME_KEYS, homeKey } from "../shared/home-keys";
 import { deckCards, needsSource } from "../shared/catch-up";
 import { questionsByWorkspace } from "../shared/your-questions";
 import { ResizableSplit } from "./split";
@@ -366,7 +366,8 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   openRef.current = openKey;
   // S: Home's keys (desktop web), from the one list (shared/home-keys.ts).
   const list = <HomeList model={model} theme={theme} dense={compact} touch={compact} selectedKey={selected} onSelect={onSelect}
-    keys={{ mode: "select", onOpen: openKey, onKeys: () => setKeysOpen(v => !v), scope: homeRef, claimBody: true }}
+    keys={{ mode: "select", onOpen: openKey, onKeys: () => setKeysOpen(v => !v), scope: homeRef, claimBody: true,
+      onExtra: e => { if (homeKey(e, false, !!openPrs) !== "prs" || e.repeat) return false; openPrs!(); return true; } }}
     results={omnibox.results} activeResult={omnibox.active} onResult={item => void pick(item)} filter={filter} arranged={arranged} view={view} facts={facts} overseer={overseer} asking={asking} menu={rowMenu} onSendNow={sendNow} onChip={onChip}
     // Phones: the host header already says Follow-up, so no "Home" title row; search, sort and settings share one row and
     // the meters move to the end of the list.
@@ -436,7 +437,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     </View>} />
     </PeekHost>
     {keysOpen && <KeysSheet theme={theme} label="Home keys" keyWidth={104} onClose={() => setKeysOpen(false)} sections={[
-      { title: "In the list", keys: HOME_KEYS.filter(k => !k.when) },
+      { title: "In the list", keys: HOME_KEYS.filter(k => !k.when && (k.needs !== "prs" || !!openPrs)) },
       { title: "In the search", keys: HOME_KEYS.filter(k => k.when === "search").map(k => k.key === "/" && anywhereKey ? { ...k, key: `/ or ${anywhereKey}` } : k) },
       { title: "Answering", keys: HOME_KEYS.filter(k => k.when === "pane") },
     ]} />}

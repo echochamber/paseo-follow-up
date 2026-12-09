@@ -470,6 +470,16 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   under the head, held at the pane's top while it scrolls, reads Description · Conversation N · Files N and jumps to
   each. Agents read the files in `pr_detail` (`files_after` pages them) and one file's patch with `pr_patch`
   (clipped at 20,000 characters).
+- **Keys** (desktop web, invariant 370; `shared/prs-keys.ts`): J/K or ↑/↓ move a row cursor (Home/End jump), G jumps
+  to the next section's first row, ↵ or O opens the row in the pane (with the pane open, the cursor carries it), X
+  selects the row, ⇧J/⇧K and ⇧click select up or down from where the selection started, M merges and A approves the
+  row, or the selection when there is one, and Esc closes the pane, then clears the selection. M and A run exactly
+  what the row's button or the batch bar would (`keyBatch` over `batchOf`, the same `follow.pr-batch` path and
+  `pr_batch` plan), and do nothing where no row offers it. The walk is Home's (`useListKeys`, invariant 27); the page
+  adds its keys through the hook's `onExtra`, so they share its guards: never while typing, never under a menu or
+  dialog, only while focus is on the page. S (or the header's keyboard icon) shows the keys sheet, which lists only
+  the keys that work right now, from `PRS_KEYS`. Every key is plain; none is a combo Paseo binds (`PASEO_BOUND`) and
+  none means something else on Home. On Home, P opens this page while it is on (`homeKey`, `HOME_KEYS`).
 - **Stats** is the page's header switch: PR statistics ([pr-stats.md](pr-stats.md)) under the same header
   (`?view=stats`). Every way to PR stats opens it there while the page is on, including Home's older `?view=stats`.
 - **Reads** (invariant 328): nothing before the page is first opened, every 60 s while it is on screen, never while it

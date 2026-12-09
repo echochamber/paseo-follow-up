@@ -6,7 +6,7 @@ import { rowDomId } from "./kit";
 type Row = { focus(o?: { preventScroll?: boolean }): void; scrollIntoView?(o?: { block?: string }): void };
 type Node = { contains(other: unknown): boolean; querySelector?(selector: string): Row | null; checkVisibility?(): boolean; getClientRects?(): { length: number } };
 type Target = { tagName?: string; isContentEditable?: boolean; id?: string; closest?(selector: string): unknown } | null;
-type DomKey = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; target: unknown; preventDefault(): void; stopPropagation(): void };
+type DomKey = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; repeat?: boolean; target: unknown; preventDefault(): void; stopPropagation(): void };
 type Doc = { body: unknown; activeElement: unknown; visibilityState?: string; querySelector(selector: string): Row | null;
   querySelectorAll?(selector: string): Iterable<Node>;
   addEventListener(t: string, f: (e: DomKey) => void, capture?: boolean): void; removeEventListener(t: string, f: (e: DomKey) => void, capture?: boolean): void };
@@ -21,8 +21,11 @@ export const OVERLAYS = '[role="menu"],[role="alertdialog"],[aria-modal="true"]'
 
 export type ListKeysOptions = {
   enabled: boolean;
-  /** The rows in the order the list draws them (brief, Overseer, then every row of an open group). */
-  order: readonly string[];
+  /**
+   * The rows in the order the list draws them (brief, Overseer, then every row of an open group). A getter is read at
+   * the key press (the Pull requests page reads its drawn rows then: folds and pages are its sections' own).
+   */
+  order: readonly string[] | (() => readonly string[]);
   /**
    * "select": the selection follows the keys (Home: its detail pane follows). "focus": only the focus moves, and Enter
    * opens the row (the sidebar view: opening loads a chat and moves the main pane, so it waits for Enter).
@@ -42,6 +45,12 @@ export type ListKeysOptions = {
   onKeys?: () => void;
   /** A row the virtualized list hasn't drawn yet: scroll it in, so it can take focus. */
   reveal: (key: string) => void;
+  /**
+   * A surface's own plain keys past the walk (Home's P, the Pull requests page's X, M, A, G, ⇧J/K and Esc), under the
+   * same guards: never while typing, never under a menu or dialog, only while the surface owns the key. True when it
+   * took the key, which then goes no further.
+   */
+  onExtra?: (e: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; repeat?: boolean }, ctx: { focused: string | null; order: readonly string[] }) => boolean;
 };
 
 /**
@@ -56,7 +65,7 @@ export function useListKeys(options: ListKeysOptions): void {
     const doc = (globalThis as { document?: Doc }).document;
     if (!options.enabled || Platform.OS !== "web" || !doc) return;
     const onKey = (e: DomKey) => {
-      const { order, mode, selectedKey, scope, claimBody, onSelect, onOpen, onKeys, reveal } = ref.current;
+      const { mode, selectedKey, scope, claimBody, onSelect, onOpen, onKeys, reveal, onExtra } = ref.current;
       const target = e.target as Target;
       const typing = !!target && (!!target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName ?? ""));
       if (typing && !target?.closest?.("[data-list-keys]")) return;
@@ -68,8 +77,12 @@ export function useListKeys(options: ListKeysOptions): void {
       if (!ownsKey({ inside: !!target && !!root?.contains(target), onBody, claimBody: !!claimBody,
         visible: !!claimBody && surfaceVisible(root, doc), overlayOpen: overlayOver(doc.querySelectorAll?.(OVERLAYS) ?? [], root) })) return;
       const move = listMove(e, typing);
-      if (!move) return;
+      const order = typeof ref.current.order === "function" ? ref.current.order() : ref.current.order;
       const focused = !typing && target?.id ? order.find(k => rowDomId(k) === target.id) ?? null : null;
+      if (!move) {
+        if (!typing && onExtra?.(e, { focused, order })) { e.preventDefault(); e.stopPropagation(); }
+        return;
+      }
       if (move === "keys") {
         if (!onKeys || typing) return;
         e.preventDefault(); e.stopPropagation(); onKeys();
@@ -112,7 +125,7 @@ function keepWalking(doc: Doc, root: Pick<Node, "querySelector">, key: string, r
   }, wait);
 }
 
-function focusRow(root: Pick<Node, "querySelector">, key: string, reveal: (key: string) => void, tries = 10): void {
+export function focusRow(root: Pick<Node, "querySelector">, key: string, reveal: (key: string) => void, tries = 10): void {
   const el = root.querySelector?.(`#${rowDomId(key)}`) ?? null;
   if (el) { el.focus({ preventScroll: true }); el.scrollIntoView?.({ block: "nearest" }); return; }
   if (tries === 10) reveal(key);
