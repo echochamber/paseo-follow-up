@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, View, type LayoutChangeEvent } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
@@ -14,12 +14,12 @@ import { useOpenLink } from "./open-link";
 import { PagedRows } from "./paged-list";
 import { useHoverWithin } from "./hover-within";
 import { numberOfKey, refOf, prRef } from "../shared/forge";
-import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prSeenRpc, prThreadRpc, setPrSectionsRpc } from "../shared/contracts";
+import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prPatchRpc, prSeenRpc, prThreadRpc, setPrSectionsRpc } from "../shared/contracts";
 import { Field } from "./field";
 import { useKept } from "./kept";
 import {
   ago, age, batchOf, bodyMarkdown, buildInbox, conversation, conversationCount, countLine, initials, mergeState, outcomeWord, pageColumns, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine,
-  reviewersBesideWords, threadRefusal, threadWhere, type ReviewThread, type ThreadAction,
+  reviewersBesideWords, threadRefusal, threadWhere, type ReviewThread, type ThreadAction, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES, type PrFile, type PatchLine,
   rowLabel, SORT_KEYS, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrDetail, type PrInboxView, type PrSections, type Reviewer, type Row, type Section, type SectionPref, type Tone,
 } from "../shared/pr-inbox";
@@ -709,6 +709,15 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
   const state = mergeState(row);
   const stack = inbox.stacks.get(row.key);
   const description = useDescription(row);
+  // The anchor line's jumps: each section's place in the window against the scroller's, plus how far it has scrolled.
+  const scroll = useRef<Measured & { scrollTo(o: { y: number; animated?: boolean }): void }>(null);
+  const scrollY = useRef(0);
+  const anchors = { description: useRef<View>(null), conversation: useRef<View>(null), files: useRef<View>(null) };
+  const jump = (to: Anchor) => {
+    const target = anchors[to].current, root = scroll.current;
+    if (!target || !root) return;
+    root.measureInWindow((_x, top) => target.measureInWindow((_tx, y) => root.scrollTo({ y: Math.max(0, scrollY.current + y - top - ANCHOR_H), animated: true })));
+  };
   // Esc closes the pane (web).
   useEffect(() => {
     if (!onClose || Platform.OS !== "web") return;
@@ -730,16 +739,21 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
   const rail = stack && stack.prs.length > 1 ? <StackRail ctx={ctx} row={row} prs={stack.prs} compact={compact} onSwitch={onSwitch} /> : null;
   const facts = <Facts ctx={ctx} row={row} state={state} compact={compact} folded={!wide} />;
   const reading = <View style={{ flex: 1, minWidth: 0, maxWidth: 760, gap: 18 }}>
-    <Block theme={theme} label="Description">
+    <View ref={anchors.description} collapsable={false}><Block theme={theme} label="Description">
       {description.body ? <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
         : description.loading ? <Text style={[t.body, { color: c.foregroundMuted }]}>Reading the description…</Text>
         : description.error ? <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
         : <Text style={[t.body, { color: c.foregroundMuted }]}>No description.</Text>}
-    </Block>
-    {description.detail && <Conversation ctx={ctx} row={row} detail={description.detail} queryKey={description.queryKey} />}
+    </Block></View>
+    {description.detail && <View ref={anchors.conversation} collapsable={false}><Conversation ctx={ctx} row={row} detail={description.detail} queryKey={description.queryKey} /></View>}
+    {description.detail && <View ref={anchors.files} collapsable={false}><Files ctx={ctx} row={row} detail={description.detail} queryKey={description.queryKey} /></View>}
   </View>;
-  const body = <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: phone ? 24 : 48 }}>
+  const anchorLine = description.detail && (description.detail.threads.length > 0 || description.detail.files.length > 0)
+    ? <AnchorLine ctx={ctx} detail={description.detail} onJump={jump} /> : null;
+  const body = <ScrollView ref={scroll as never} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: phone ? 24 : 48 }} stickyHeaderIndices={anchorLine ? [1] : undefined}
+    scrollEventThrottle={32} onScroll={(e: { nativeEvent: { contentOffset: { y: number } } }) => { scrollY.current = e.nativeEvent.contentOffset.y; }}>
     {head}
+    {anchorLine}
     <View style={{ paddingHorizontal: compact ? 16 : 20, paddingTop: 14, gap: 16 }}>
       {!wide && facts}
       {rail}
@@ -814,6 +828,143 @@ function Conversation({ ctx, row, detail, queryKey }: { ctx: RowCtx; row: Row; d
       <Button theme={theme} compact={compact} kind="ghost" icon="ChevronsDown" title={paging ? "Reading…" : `Show more · ${detail.threadsTotal - detail.threads.length}`} disabled={paging} onPress={() => void more()} />
     </View>}
   </View>;
+}
+
+// ---------- the pane's anchor line and files (invariant 331) ----------
+
+type Measured = { measureInWindow(cb: (x: number, y: number, w: number, h: number) => void): void };
+type Anchor = "description" | "conversation" | "files";
+const ANCHOR_H = 40;
+
+/** Description · Conversation 4 · Files 7, held at the pane's top while it scrolls; each jumps to its section. */
+function AnchorLine({ ctx, detail, onJump }: { ctx: RowCtx; detail: PrDetail; onJump: (to: Anchor) => void }) {
+  const { theme, compact } = ctx; const c = theme.colors;
+  const open = conversation(detail.threads).open.length;
+  const items: { to: Anchor; label: string; count?: number }[] = [
+    { to: "description", label: "Description" },
+    ...(detail.threads.length ? [{ to: "conversation" as const, label: "Conversation", count: open }] : []),
+    ...(detail.files.length ? [{ to: "files" as const, label: "Files", count: detail.filesTotal || detail.files.length }] : []),
+  ];
+  return <View accessibilityRole="toolbar" accessibilityLabel="Jump to" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, minHeight: ANCHOR_H, paddingHorizontal: compact ? 12 : 16, backgroundColor: c.surface0, borderBottomWidth: 1, borderBottomColor: c.border }}>
+    {items.map((it, i) => <View key={it.to} style={{ flexDirection: "row", alignItems: "center" }}>
+      {i > 0 && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>·</Text>}
+      <Pressable accessibilityRole="link" accessibilityLabel={it.count === undefined ? it.label : `${it.label}, ${it.count}`} onPress={() => onJump(it.to)}
+        style={state => ({ ...focusRing(focused(state), c, true), minHeight: compact ? 44 : 28, justifyContent: "center", paddingHorizontal: 6, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
+        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 5 }}>
+          <Text style={{ color: c.foreground, fontSize: 13 }}>{it.label}</Text>
+          {it.count !== undefined && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{String(it.count)}</Text>}
+        </View>
+      </Pressable>
+    </View>)}
+  </View>;
+}
+
+const CHANGE_ICON: Record<PrFile["change"], string> = { added: "FilePlus", removed: "FileMinus", modified: "FileDiff", renamed: "FileDiff", copied: "FileDiff", changed: "FileDiff" };
+
+/**
+ * The PR's changed files, from the pane's one read (invariant 331): each with what changed and its +/−. A file opens
+ * its patch in place, read then (one page of patches serves the next 99 files). Past the first 100, Show more reads
+ * the next page on ask. No line comments yet.
+ */
+function Files({ ctx, row, detail, queryKey }: { ctx: RowCtx; row: Row; detail: PrDetail; queryKey: readonly unknown[] }) {
+  const { theme, compact, inbox } = ctx; const c = theme.colors;
+  const queryClient = useQueryClient(); const toast = useToast();
+  const read = useRpc(prDetailRpc);
+  const [paging, setPaging] = useState(false);
+  const more = async () => {
+    if (!detail.filesCursor) return;
+    setPaging(true);
+    try {
+      const page = await read({ key: row.key, filesAfter: detail.filesCursor });
+      queryClient.setQueryData<PrDetail>(queryKey, d => d ? { ...d, files: [...d.files.filter(x => !page.files.some(n => n.path === x.path)), ...page.files], filesCursor: page.filesCursor } : d);
+    } catch (error) { toast.error(`Couldn't read more files: ${errorText(error)}`); }
+    finally { setPaging(false); }
+  };
+  if (!detail.files.length) return null;
+  const total = detail.filesTotal || detail.files.length;
+  return <View accessibilityLabel="Files" testID="follow-up-pr-files" style={{ gap: 8 }}>
+    <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+      <Text accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>Files</Text>
+      <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{`${total} · `}<Text style={{ color: c.statusSuccess }}>{`+${row.pr.additions}`}</Text>{" "}<Text style={{ color: c.statusDanger }}>{`−${row.pr.deletions}`}</Text></Text>
+    </View>
+    <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" }}>
+      {detail.files.map((f, i) => <FileRow key={f.path} ctx={ctx} row={row} file={f} first={i === 0} />)}
+    </View>
+    {detail.filesCursor && <View style={{ alignSelf: "flex-start" }}>
+      <Button theme={theme} compact={compact} kind="ghost" icon="ChevronsDown" title={paging ? "Reading…" : `Show more files · ${total - detail.files.length}`} disabled={paging} onPress={() => void more()} />
+    </View>}
+    {!compact && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{`Line comments are on ${inbox.noun.site} for now.`}</Text>}
+  </View>;
+}
+
+function FileRow({ ctx, row, file: f, first }: { ctx: RowCtx; row: Row; file: PrFile; first: boolean }) {
+  const { theme, compact } = ctx; const c = theme.colors;
+  const [open, setOpen] = useKept(`prs:${row.key}:file:${f.path}`, false);
+  const { dir, name } = fileName(f.path);
+  const words = `${f.change}, ${f.additions} added, ${f.deletions} removed`;
+  return <View style={first ? undefined : { borderTopWidth: 1, borderTopColor: c.border }}>
+    <Pressable accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${f.path}, ${words}, ${open ? "patch shown" : "open the patch"}`} onPress={() => setOpen(v => !v)}
+      style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 34, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: hovered(state) || open ? c.surface1 : "transparent" })}>
+      <Icon name={open ? "ChevronDown" : "ChevronRight"} size={13} color={c.foregroundMuted} />
+      <Icon name={CHANGE_ICON[f.change] as never} size={13} color={f.change === "added" ? c.statusSuccess : f.change === "removed" ? c.statusDanger : c.foregroundMuted} />
+      <Text numberOfLines={compact ? 2 : 1} style={{ flex: 1, minWidth: 0, fontFamily: MONO, fontSize: 12.5, color: c.foreground }}>
+        <Text style={{ color: c.foregroundMuted, fontFamily: MONO }}>{dir}</Text>{name}
+      </Text>
+      <Text style={{ fontSize: 12, fontVariant: ["tabular-nums"] }}>
+        {f.additions > 0 && <Text style={{ color: c.statusSuccess }}>{`+${f.additions}`}</Text>}{f.additions > 0 && f.deletions > 0 ? " " : ""}{f.deletions > 0 && <Text style={{ color: c.statusDanger }}>{`−${f.deletions}`}</Text>}
+      </Text>
+    </Pressable>
+    {open && <Patch ctx={ctx} row={row} file={f} />}
+  </View>;
+}
+
+/** One file's patch, read when it opens (follow.pr-patch) and kept for the PR's head. Lines wrap: nothing scrolls sideways (invariant 155). */
+function Patch({ ctx, row, file: f }: { ctx: RowCtx; row: Row; file: PrFile }) {
+  const { theme, compact, inbox } = ctx; const c = theme.colors;
+  const read = useRpc(prPatchRpc);
+  const q = useQuery({ queryKey: ["follow-up", "pr-patch", row.key, row.pr.headSha, f.path], queryFn: () => read({ key: row.key, path: f.path }), staleTime: 30 * 60_000 });
+  const lines = useMemo(() => q.data?.patch ? patchLines(q.data.patch) : [], [q.data]);
+  const all = q.data?.patch ? q.data.patch.split("\n").length : 0;
+  const pad = { paddingHorizontal: 10, paddingVertical: 8 };
+  if (q.isPending) return <Text style={[pad, { color: c.foregroundMuted, fontSize: 12.5 }]}>Reading the patch…</Text>;
+  if (q.error) return <Text style={[pad, { color: c.statusDanger, fontSize: 12.5 }]}>{`Couldn't read the patch: ${errorText(q.error)}`}</Text>;
+  if (!q.data?.patch) return <Text style={[pad, { color: c.foregroundMuted, fontSize: 12.5 }]}>{q.data?.why ?? "No patch."}</Text>;
+  // Desktop: old | new, as a unified diff reads. A phone: one column of new numbers, a removed line's old one dimmed.
+  const layout = compact ? "one" as const : "two" as const;
+  const colPx = (digits: number) => digits * 7 + 12;
+  const widths = layout === "two" ? [colPx(gutterDigits(lines, "old")), colPx(gutterDigits(lines, "new"))]
+    : [colPx(Math.max(gutterDigits(lines, "new"), gutterDigits(lines.filter(l => l.kind === "del"), "old")))];
+  return <View testID="follow-up-pr-patch" style={{ borderTopWidth: 1, borderTopColor: c.border, paddingVertical: 4, backgroundColor: c.surface0 }}>
+    {lines.map((l: PatchLine, i: number) => <View key={i} style={{ flexDirection: "row", backgroundColor: l.kind === "add" ? withAlpha(c.statusSuccess, 0.12) : l.kind === "del" ? withAlpha(c.statusDanger, 0.12) : l.kind === "hunk" ? withAlpha(c.foregroundMuted, 0.08) : "transparent" }}>
+      {patchGutter(l, layout).map((cell, j) => <Text key={j} accessibilityElementsHidden importantForAccessibility="no" style={{ width: widths[j], textAlign: "right", paddingRight: 6, fontFamily: MONO, fontSize: 11.5, lineHeight: 18, color: c.foregroundMuted, opacity: cell.dim ? 0.5 : 1 }}>{cell.text}</Text>)}
+      <Text style={{ width: 14, textAlign: "center", fontFamily: MONO, fontSize: 12, lineHeight: 18, color: l.kind === "add" ? c.statusSuccess : l.kind === "del" ? c.statusDanger : c.foregroundMuted }}>{l.kind === "add" ? "+" : l.kind === "del" ? "−" : ""}</Text>
+      <CodeText text={l.text} code={l.kind !== "hunk" && l.kind !== "note"} cap={compact ? HANG_CAP_PHONE : HANG_CAP} color={l.kind === "hunk" || l.kind === "note" ? c.foregroundMuted : c.foreground} />
+    </View>)}
+    {all > PATCH_LINES && <Pressable accessibilityRole="link" onPress={() => ctx.openLink(`${row.pr.url}/files`)} style={state => ({ ...focusRing(focused(state), c, true), ...pad, minHeight: compact ? 44 : undefined })}>
+      <Text style={{ color: c.foregroundMuted, fontSize: 12.5 }}>{`${all - PATCH_LINES} more lines · `}<Text style={{ color: c.accent }}>{`Open on ${inbox.noun.site}`}</Text></Text>
+    </Pressable>}
+  </View>;
+}
+
+/** Columns a wrapped line may hang by before its rest keeps its own spaces: enough for deep code, and room left on a phone. */
+const HANG_CAP = 40, HANG_CAP_PHONE = 16;
+/**
+ * One diff line's code. On the web a wrapped continuation hangs under the line's own indent (`hangingIndent`): the
+ * line is one selectable text whose start is padded by the indent's columns, and its real leading whitespace is an
+ * inline box as wide as those columns pulled back over the padding, so a copy gives the patch line, tabs and spaces
+ * as written. A phone app's text can't size an inline box, so there the line wraps from the code's edge.
+ */
+export function CodeText({ text, code, cap, color }: { text: string; code: boolean; cap: number; color: string }) {
+  const style = { fontFamily: MONO, fontSize: 12, lineHeight: 18, color };
+  const box = { flex: 1, minWidth: 0, paddingRight: 8 };
+  const hang = code && Platform.OS === "web" ? hangingIndent(text, 4, cap) : { columns: 0, rest: text };
+  if (hang.columns === 0) return <Text selectable style={[style, box]}>{text || " "}</Text>;
+  const w = `${hang.columns}ch`;
+  const lead = text.slice(0, text.length - hang.rest.length);
+  return <Text selectable style={[style, box, { paddingLeft: w } as object]}>
+    <Text style={{ display: "inline-block", width: w, marginLeft: `-${w}`, overflow: "hidden", whiteSpace: "pre", tabSize: 4 } as object}>{lead}</Text>
+    {hang.rest}
+  </Text>;
 }
 
 function ThreadCard({ ctx, row, thread: t, onAct }: { ctx: RowCtx; row: Row; thread: ReviewThread; onAct: (t: ReviewThread, action: ThreadAction, body?: string) => Promise<boolean> }) {

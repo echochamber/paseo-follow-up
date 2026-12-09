@@ -130,14 +130,27 @@ export type ThreadComment = z.infer<typeof threadCommentSchema>;
  * The pane's read (invariant 329, `pr-threads-ride-the-description-read`): the description, its signed images and the
  * first THREADS_PAGE review threads, in one request. `threadsCursor` pages the rest on ask.
  */
+export const FILE_CHANGES = ["added", "modified", "removed", "renamed", "copied", "changed"] as const;
+/** One changed file as the pane lists it and an agent reads it (pr_detail): its path, what changed and its +/−. */
+export const prFileSchema = z.object({ path: z.string(), change: z.enum(FILE_CHANGES), additions: z.number(), deletions: z.number() });
+export type PrFile = z.infer<typeof prFileSchema>;
 export const prDetailSchema = z.object({
   key: z.string(), body: z.string(), images: z.record(z.string(), z.string()),
   threads: z.array(reviewThreadSchema).default([]), threadsTotal: z.number().default(0), threadsCursor: z.string().nullable().default(null),
+  // Invariant 331 (`pr-files-ride-the-description-read`): the first FILES_PAGE changed files ride the same request.
+  files: z.array(prFileSchema).default([]), filesTotal: z.number().default(0), filesCursor: z.string().nullable().default(null),
 });
 export type PrDetail = z.infer<typeof prDetailSchema>;
 /** Threads per read, and comments per thread (GitHub's own page sizes; the rest is a count). */
 export const THREADS_PAGE = 50;
 export const THREAD_COMMENTS = 30;
+/** Changed files per read (GitHub's REST files page is the same 100, so one page of patches covers one page of files). */
+export const FILES_PAGE = 100;
+/** One file's patch, read when it opens (`follow.pr-patch`). `patch` is null when GitHub gives none (binary, too large). */
+export const prPatchSchema = z.object({ key: z.string(), path: z.string(), patch: z.string().nullable(), why: z.string().nullable() });
+export type PrPatch = z.infer<typeof prPatchSchema>;
+/** Lines of a patch the pane draws; the rest is a line saying how many, with the file on GitHub. */
+export const PATCH_LINES = 400;
 /** A reply's longest body (GitHub takes 65536; a reply here is a few lines). */
 export const REPLY_MAX = 10_000;
 export const THREAD_ACTIONS = ["reply", "resolve", "unresolve"] as const;
@@ -723,4 +736,38 @@ export function threadsForAgent(d: PrDetail) {
     resolved: c.resolved.map(t => ({ id: t.id, where: threadWhere(t), comments: t.comments.length + t.more })),
     ...(d.threadsCursor ? { more: d.threadsTotal - d.threads.length, threadsAfter: d.threadsCursor } : {}),
   };
+}
+
+/** A path as the files list draws it: the folder muted, then the name. */
+export function fileName(path: string): { dir: string; name: string } {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? { dir: "", name: path } : { dir: path.slice(0, i + 1), name: path.slice(i + 1) };
+}
+export type PatchLine = { kind: "hunk" | "context" | "add" | "del" | "note"; text: string; old: number | null; new: number | null };
+/** A unified-diff patch as drawn lines, each with its old and new line numbers, cut at PATCH_LINES. */
+export function patchLines(patch: string): PatchLine[] {
+  const out: PatchLine[] = [];
+  let o = 0, n = 0;
+  for (const raw of patch.split("\n")) {
+    if (out.length >= PATCH_LINES) break;
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
+    if (hunk) { o = Number(hunk[1]); n = Number(hunk[2]); out.push({ kind: "hunk", text: raw, old: null, new: null }); continue; }
+    const c = raw[0], text = raw.slice(1);
+    if (c === "+") out.push({ kind: "add", text, old: null, new: n++ });
+    else if (c === "-") out.push({ kind: "del", text, old: o++, new: null });
+    else if (c === "\\") out.push({ kind: "note", text: raw.slice(2), old: null, new: null });
+    else out.push({ kind: "context", text, old: o++, new: n++ });
+  }
+  return out;
+}
+/** The longest patch an agent reads whole (every-tool-reply-is-bounded); past it, `clipped`. */
+export const AGENT_PATCH_CHARS = 20_000;
+/** pr_detail's files: each changed file with its +/−, and how to page the rest. */
+export function filesForAgent(d: PrDetail) {
+  return { files: d.files, ...(d.filesCursor ? { more: d.filesTotal - d.files.length, filesAfter: d.filesCursor } : {}) };
+}
+/** pr_patch's answer, bounded. */
+export function patchForAgent(p: PrPatch) {
+  if (!p.patch) return { key: p.key, path: p.path, patch: null, why: p.why };
+  return p.patch.length > AGENT_PATCH_CHARS ? { key: p.key, path: p.path, patch: `${p.patch.slice(0, AGENT_PATCH_CHARS)}…`, clipped: true } : { key: p.key, path: p.path, patch: p.patch };
 }
