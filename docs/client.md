@@ -228,9 +228,9 @@ the active one. The line under the results says "Searching all workspaces" ("pas
 is on; `searchFooter` in `shared/search.ts`). It never says "Search" or takes a shortcut, because Paseo's own sidebar
 Search opens the Command Center (⌘K). The Display menu (`DisplayMenu`, the same one as Home's, Paseo's Settings2 icon
 and menu shape) holds Grouping (Status, Project, None), Sort, Title (title or branch name), Show (branch, project, pull
-request, labels, last activity), the Project and Labels filters and Show background. It is one Display field,
-`home_view` (`shared/home-arrange.ts`), shared with Home; a filter on puts a neutral dot on the icon and one
-"Project: acme/app · Clear" line above the list. Paseo's pins (`pinnedAt`) are the Pinned section on top, the Assistant
+request, labels, last activity), Focus (the Project and Labels filter as one page, [needs-you.md](needs-you.md#focus))
+and Show background. It is one Display field, `home_view` (`shared/home-arrange.ts`), shared with Home; a focus on puts
+a neutral dot on the icon and one "Focus: acme/app · 2 need you elsewhere · End" line above the list. Paseo's pins (`pinnedAt`) are the Pinned section on top, the Assistant
 first; a host without pins draws none (invariant `sidebar-view-is-paseo-s-sidebar-plus-follow-up-s-line`). Under the
 filter bar, above Pinned, one wrapping row of status badges ("12 Needs you", "4 Working"; `StatusBadges` in
 `client/home-chrome.tsx`) counts each status group the list holds, in its order, zero counts left out. A tap is the
