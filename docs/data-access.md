@@ -22,6 +22,24 @@ Another plugin's run (outside runs, [outside-runs.md](outside-runs.md)): while S
 
 The PR workflow setting lives in `plugin-data/follow-up/pr-workflow.json` (owner-only): the default, per-repository overrides, merge methods and the review-fix instruction. Auto-detection reads only files: PATH for a `gt` executable, `<config>/graphite/user_config`, `<config>/graphite/auth`, then `~/.graphite_user_config` for a sign-in token's presence (`<config>` is `$XDG_CONFIG_HOME` or `~/.config`) (never sent anywhere by detection), and `<git dir>/.graphite_repo_config` in the checkout of the repository's Paseo project, then in the working directories of tracked workspaces with PRs in that repository (from the agent list Follow-up already has). It never runs `gt` and caches for ten minutes. Repositories that resolve to GitHub get no Graphite API calls; their readiness, merge method and auto-merge come from the same `gh api graphql` query that already reads each PR, so there is no extra polling. The first start with this setting seeds the review-fix instruction to `/fix-pr` when `~/.claude/commands/fix-pr.md` or `~/.claude/skills/fix-pr/SKILL.md` exists, once.
 
+GitLab merge requests go through the GitLab CLI, `glab`, signed in on the daemon host (`glab auth login`, or
+`GITLAB_TOKEN` with `GITLAB_HOST` in the daemon's environment); Follow-up keeps no GitLab token of its own. A project
+whose remote isn't on github.com counts as GitLab when its host is gitlab.com or the host in `GITLAB_HOST`, or when
+`glab auth status --hostname <host>` succeeds; that check runs once per host, after the worker's first tick (a no is
+asked again after an hour), and never for github.com. Each tracked merge request is read with `glab api` on the same
+cadence and back-off as a GitHub PR: the merge request, its approvals, its resolvable discussions and its head
+pipeline's jobs, plus the project's default branch at most once an hour. Background reads are paced per GitLab host:
+by the host's own RateLimit headers when it sends them (reads run with `glab api -i`, and only the RateLimit numbers
+are kept; background reads stop while fewer than 20 calls remain, so your own actions keep those), otherwise 60 calls a
+minute to start, halved when GitLab answers with a rate limit. Your Refresh, agent tools and actions never wait on
+that pace, a Refresh within 30 seconds of a merge request's last read reuses that read, and a rate limit's own retry
+time is honoured. The Summary reads a linked merge request's title and description with one `glab api` read,
+never through GitHub. Merge, When ready and turning When ready off (`glab api`), retargeting a stacked merge request
+and Add reviewers (`glab mr update`) run only from your click or a plan you confirmed, like on GitHub. Every call is
+an argument list run without a shell, outside any git checkout, with glab's update check and usage telemetry off
+(`GLAB_CHECK_UPDATE=false`, `GLAB_SEND_TELEMETRY=false`), so glab talks only to that GitLab host. Nothing about GitLab loads or runs on a host with no GitLab project or merge
+request.
+
 Reviewer lists live in `plugin-data/follow-up/reviewers.json` (owner-only), apart from `state.json`. Each list is per repository, plus a default for repositories without one, and each user keeps their own. Collaborator and team suggestions are read with `gh api` only when you open Add reviewer. They are cached for ten minutes, and never polled.
 
 The Needs-you inbox (beta) keeps one flag per root agent in `plugin-data/follow-up/inbox.json`. When a turn starts it reads the newest user message from the agent's recent timeline to tell your messages from automation, and it reads, never writes, Defer's `plugin-data/defer/queue.json`, Smart Session's `plugin-data/smart-session/compactions.json`, Session Guard's `plugin-data/session-guard/state.json` and Paseo's schedule records. An unknown or unreadable format counts as your message, which clears a flag rather than adding one. Signing off also clears Paseo's own unread dot for that agent. The first-run import and the restart check read only Paseo's agent list: an agent's last activity is its unread time or your last message to it, never Paseo's `updatedAt` (which the daemon rewrites in bulk), and they don't fetch timelines, which would load every agent. Closed and archived agents are never imported. Turning the inbox off stops all of this.

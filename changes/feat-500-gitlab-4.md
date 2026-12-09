@@ -1,0 +1,3 @@
+- Follow-up works with GitLab merge requests, on gitlab.com and your own GitLab, through the glab CLI: pipelines, approvals, open discussions and merge status show like any pull request's.
+- Failed jobs, conflicts and open discussions go back to the agent, Merge, When ready and Add reviewers work on merge requests, and agents in a GitLab project are told glab's commands.
+- Reads are paced per GitLab host and slow down when it rate-limits; your Refresh and actions never wait. Graphite, merge queues, deploy checks and PR statistics aren't on GitLab yet.
