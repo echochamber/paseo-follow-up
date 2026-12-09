@@ -141,7 +141,7 @@ function ConnectCard({ card, c, compact }: { card: Extract<SetupCard, { kind: "c
     if (!ctx || busy) return; setBusy("cancel");
     try { await ctx.send(`Cancel that: don't add ${card.name}.`); setCancelled(true); } catch (e) { toast.error(errorText(e)); } finally { setBusy(null); }
   };
-  return <Frame c={c} compact={compact} icon="FilePen" title={`Connect ${card.name}`} tone={added || cancelled ? undefined : withAlpha(c.accent, 0.6)}>
+  return <Frame c={c} compact={compact} icon="FilePen" title={`Connect ${card.name}`}>
     <View style={{ backgroundColor: c.surface0, borderRadius: 6, borderWidth: 1, borderColor: c.border, padding: 10 }}>
       <Text selectable style={{ fontFamily: mono, fontSize: 12, lineHeight: 18, color: c.foreground }}>{card.command}</Text>
     </View>
@@ -186,10 +186,16 @@ function SignInCard({ card, c, compact }: { card: Extract<SetupCard, { kind: "si
     <Text style={t.body}>{card.connector
       ? `Sign in on claude.ai from any browser: open Connectors, find ${card.label} and connect it.`
       : `This machine has no browser. Open this link on your laptop or phone and sign in to ${card.label} there:`}</Text>
-    <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+    {compact ? <View style={{ gap: 6 }}>
+      {ctx && <View style={{ flexDirection: "row", gap: 8 }}>
+        <Button theme={ctx.theme} compact icon="ExternalLink" title="Open sign-in page" onPress={() => openLinkQuietly(url)} />
+        <Button theme={ctx.theme} compact icon="Copy" title="Copy link" onPress={() => void copyText(url).then(() => toast.show("Link copied"), () => undefined)} />
+      </View>}
+      <Text selectable numberOfLines={1} style={t.meta}>{shownUrl}</Text>
+    </View> : <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
       <Text accessibilityRole="link" numberOfLines={1} onPress={() => openLinkQuietly(url)} style={[t.body, { color: c.accent, textDecorationLine: "underline", flexShrink: 1 }]}>{shownUrl}</Text>
       {ctx && <IconButton theme={ctx.theme} compact={compact} icon="Copy" label="Copy link" onPress={() => void copyText(url).then(() => toast.show("Link copied"), () => undefined)} />}
-    </View>
+    </View>}
     {card.paste && ctx && <View style={{ gap: 6 }}>
       <Text style={t.meta}>Sign-in ended on a page that didn't load? Paste its address here:</Text>
       <Field accessibilityLabel="The address the sign-in ended on" value={typed} onChangeText={setTyped} autoCapitalize="none" autoCorrect={false}
@@ -214,7 +220,9 @@ function ReadyCard({ card, c, compact }: { card: Extract<SetupCard, { kind: "rea
   const toast = useToast();
   const [on, setOnState] = useState<Record<string, boolean>>(() => Object.fromEntries(card.rows.map(r => [r.id, r.on])));
   const [busy, setBusy] = useState(false);
-  const [built, setBuilt] = useState(false);
+  const [builtHere, setBuilt] = useState(false);
+  // a redraw or a reopened panel keeps "built": the server records when setup finished.
+  const built = builtHere || (!!state?.finishedAt && (!state.startedAt || state.finishedAt >= state.startedAt));
   const onBuild = async () => {
     if (!ctx || busy) return; setBusy(true);
     try {
