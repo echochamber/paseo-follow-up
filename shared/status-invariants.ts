@@ -445,8 +445,9 @@ export const INVARIANTS: Invariant[] = [
     check(w, now) {
       if (POLL_IDLE_MS + TICK_MS >= OBSERVATION_FRESH_MS) return `idle poll ${POLL_IDLE_MS} ms + tick ${TICK_MS} ms reaches the ${OBSERVATION_FRESH_MS} ms freshness gate`;
       if (RUNNING_POLL_MS > POLL_IDLE_MS) return `running checks read every ${RUNNING_POLL_MS} ms, slower than settled PRs`;
-      const backedOff = w.prs.find(p => movingReason(p.snapshot, p.error) && cadence(p.snapshot, p.error, null, now) === "idle");
-      return backedOff ? `${backedOff.key} (${movingReason(backedOff.snapshot, backedOff.error)}) would back off` : null;
+      // The readers back off on realPrError (server/gitlab.ts realError): the pause's line is no failed read here either.
+      const backedOff = w.prs.find(p => movingReason(p.snapshot, realPrError(p.error)) && cadence(p.snapshot, realPrError(p.error), null, now) === "idle");
+      return backedOff ? `${backedOff.key} (${movingReason(backedOff.snapshot, realPrError(backedOff.error))}) would back off` : null;
     },
   },
   {
