@@ -22,9 +22,8 @@ import { canonicalArtifactUrl } from "../shared/morning-brief";
 import { ARTIFACT_READ } from "./job-guard";
 import { clockFor, BRIEF_SETTINGS_DEFAULT, priorityName, zoned, type Clock, type QueueIssue } from "../shared/linear-queue";
 
-import { ghAccounts, githubApi, type AccountReads } from "./github-api";
+import { ghAccounts } from "./github-api";
 import { isGithubOff } from "../shared/github-setup";
-import { prKeyOf } from "../shared/forge";
 const exec = promisify(execFile);
 
 /** The inputs' fingerprint: equal means the model would see the same material. */
@@ -59,7 +58,8 @@ export type RankSources = {
   compass?(): Promise<RankCompassNote[]>;
   /** Unread mail since `since` (ms), when the mail source is on (off until turned on); `now` is the ranker's clock. */
   mail?(since: number, now: number): Promise<RankMessage[]>;
-  github(): Promise<RankReview[]>;
+  /** Open review requests (invariant 373: the Pull requests page's search, shared). `fresh`: Retry's read. */
+  github(o?: { fresh?: boolean }): Promise<RankReview[]>;
   /** The CPO's plan, read once a day at most (the caller caches). Null when there's no plan to read. */
   planning(url: string): Promise<RankPlanning | null>;
 };
@@ -88,18 +88,6 @@ export function parseSlackSearch(text: string, self: string | null): RankMessage
     out.push({ where, who, text: msg, at: at ? at[1] : null });
   }
   return out;
-}
-
-/** `gh search prs --review-requested=@me --json number,title,url,repository,author`. */
-export function parseReviewRequests(stdout: string): RankReview[] {
-  let j: unknown; try { j = JSON.parse(stdout); } catch { return []; }
-  // REST `search/issues` ({items}) or `gh search prs --json` (an array).
-  const list = Array.isArray(j) ? j : Array.isArray((j as { items?: unknown })?.items) ? (j as { items: unknown[] }).items : [];
-  return list.flatMap(raw => {
-    const r = raw as { number?: unknown; title?: unknown; url?: unknown; html_url?: unknown; repository_url?: unknown; repository?: { nameWithOwner?: unknown; name?: unknown }; author?: { login?: unknown }; user?: { login?: unknown } };
-    const repo = str(r.repository?.nameWithOwner) ?? str(r.repository?.name) ?? /\/repos\/([^/]+\/[^/]+)$/.exec(str(r.repository_url) ?? "")?.[1] ?? null;
-    return typeof r.number === "number" && repo && str(r.title) ? [{ repo, number: r.number, title: str(r.title)!, url: str(r.html_url) ?? str(r.url), author: str(r.author?.login) ?? str(r.user?.login) }] : [];
-  });
 }
 
 export const planReplySchema = z.object({
@@ -141,7 +129,7 @@ const runFile: Run = async (command, args, timeout, env) => (await exec(command,
 export { ghAccounts };
 
 /** The live sources: read-only mcpproxy calls, in-process GitHub reads, and one Artifact read for the plan. */
-export function liveRankSources(jobs: AiJobs, opts: { run?: Run; tools?: SourceDirectory; gate?: SourceGate; github?: AccountReads; slackSelf?: string | null; slackUser?: string | null; model?: () => Promise<string | null>; /** The `claude` command the plan reader runs (tests: a fake provider). */ claude?: string; queue?: { forRanker(): Promise<(QueueIssue & { change: string | null })[]> } } = {}): RankSources {
+export function liveRankSources(jobs: AiJobs, opts: { run?: Run; tools?: SourceDirectory; gate?: SourceGate; /** The one review-requested reader (index.server.ts: the Pull requests page's search, invariant 373). */ reviews?: (o: { fresh?: boolean }) => Promise<RankReview[]>; slackSelf?: string | null; slackUser?: string | null; model?: () => Promise<string | null>; /** The `claude` command the plan reader runs (tests: a fake provider). */ claude?: string; queue?: { forRanker(): Promise<(QueueIssue & { change: string | null })[]> } } = {}): RankSources {
   const run = opts.run ?? runFile;
   // The chat, calendar and mail servers are whichever have those recipes' tools (nothing-built-in-about-a-workplace).
   const tools = opts.tools ?? sourceDirectory(run);
@@ -183,28 +171,13 @@ export function liveRankSources(jobs: AiJobs, opts: { run?: Run; tools?: SourceD
       return parseMail(await tools.call("mail", "messages", { query: `is:unread to:me newer_than:${days}d`, q: `is:unread to:me newer_than:${days}d`, limit: 20, maxResults: 20 }, { reason, timeoutMs: 30_000, allowed }))
         .map(m => ({ where: "mail", who: m.from, text: m.subject, at: m.at }));
     },
-    async github() {
-      // Each logged-in account's own review requests (a work account is often not the active one).
-      // In process (worker-reads-github-in-process): the account list and each account's token are resolved once
-      // and cached; the searches are HTTPS.
+    async github(o = {}) {
+      // One review-requested search (invariant 373): the Pull requests page's, shared (server/pr-inbox.ts
+      // reviewRequests: its copy under 10 minutes old, else that same search once, every gh account). A failed read
+      // throws, so the source says failed, never "no requests"; GitHub off throws its own error, read as off.
       await gate("github", "GitHub");
-      const gh = opts.github ?? githubApi();
-      // GitHub off (works-without-github): the source is off, not failed.
-      const accounts = await gh.accounts().catch(e => { if (isGithubOff(e)) throw e; return [] as string[]; });
-      // REST search: `gh search prs` goes through GraphQL search, whose secondary limit a busy work account hits often
-      // (it then read as "no review requests").
-      const search = async (account: string | null) => parseReviewRequests(JSON.stringify(await gh.restAs(account, "search/issues?q=" + encodeURIComponent("is:pr is:open archived:false review-requested:@me") + "&per_page=30")));
-      if (accounts.length <= 1) return search(accounts[0] ?? null);
-      const seen = new Set<string>(); const out: RankReview[] = []; let read = 0; let failed = 0;
-      for (const user of accounts) {
-        try {
-          for (const r of await search(user)) { const k = prKeyOf(r.repo, r.number); if (!seen.has(k)) { seen.add(k); out.push(r); } }
-          read++;
-        } catch { failed++; /* the others still count */ }
-      }
-      // An account that couldn't search may hold the requests: none found plus a failure is a failure, not "none".
-      if (!read || (failed && !out.length)) throw new Error(`${failed} gh account(s) couldn't search review requests.`);
-      return out;
+      if (!opts.reviews) throw new SourceOffError("GitHub");
+      return opts.reviews(o);
     },
     async planning(url) {
       const model = (await opts.model?.()) ?? "sonnet";

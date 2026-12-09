@@ -150,7 +150,13 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
   };
 }
 
-type Cache = { prs: InboxPr[]; logins: string[]; gitlabLogins?: string[]; customKeys: Record<string, string[]>; at: number; error: string | null; waitUntil: number | null };
+type Cache = {
+  prs: InboxPr[]; logins: string[]; gitlabLogins?: string[]; customKeys: Record<string, string[]>; at: number; error: string | null; waitUntil: number | null;
+  /** Read for review requests alone while the page is off: GitHub only, so the page reads again before it shows it. */
+  partial?: boolean;
+  /** Why GitHub's part failed (the error itself), so a review-requests reader fails as it did rather than reading "none". */
+  githubFailure?: unknown;
+};
 type Outcome = PrInboxView["outcomes"][string];
 
 export type PrInboxDeps = {
@@ -233,7 +239,7 @@ export class PrInbox {
     if (!await this.listable()) return { ...await this.view(null), listable: false };
     this.opened = true;
     const c = this.cache;
-    const due = !c || o.fresh || cacheAge(this.now(), c.at) >= OPEN_MS;
+    const due = !c || o.fresh || c.partial || cacheAge(this.now(), c.at) >= OPEN_MS;
     if (!due) return this.view(c);
     const search = this.search();
     if (o.wait) return this.view(await search);
@@ -246,21 +252,38 @@ export class PrInbox {
     if (!await this.listable()) return { ...await this.view(null), listable: false };
     const c = this.cache;
     // Never waits: a due search starts and the next badge read takes it.
-    if (this.opened && (!c || cacheAge(this.now(), c.at) >= BADGE_MS)) this.search().catch(() => undefined);
+    if (this.opened && (!c || c.partial || cacheAge(this.now(), c.at) >= BADGE_MS)) this.search().catch(() => undefined);
     return this.view(c);
+  }
+  /**
+   * The developer's open review requests on GitHub, for the ranker, the daily message and the sources check
+   * (invariant 373, `one-review-requested-search`): the page's last search while under BADGE_MS old, else that same
+   * search once (joined when one is in flight), never a search of their own. It reads only when asked, like the page
+   * (invariant 328); before the page was opened, or with the feature off, it reads GitHub alone (no GitLab host) and
+   * never wakes the page or its badge. Under
+   * GitHub's reserve (invariant 60) it answers from the last copy. A failed GitHub read throws its error, so the source
+   * says failed (or off), never "no requests".
+   */
+  async reviewRequests(o: { fresh?: boolean } = {}): Promise<InboxPr[]> {
+    if (!await this.githubListable()) throw await this.d.api.accounts().then(() => new Error("GitHub isn't signed in on this host."), e => e);
+    const c = this.cache;
+    const got = c && !o.fresh && !c.githubFailure && cacheAge(this.now(), c.at) < BADGE_MS ? c : await this.search({ gitlab: this.opened && await this.d.on() });
+    if (got.githubFailure) throw got.githubFailure;
+    return got.prs.filter(p => isGithubRepo(p.repo) && p.state === "OPEN" && !!p.requested);
   }
   /** The last read, without reading (the ranker and the Overseer). */
   last(): PrInboxView | null { return this.cache ? this.viewSync(this.cache, {}, EMPTY_SECTIONS) : null; }
 
-  private search(): Promise<Cache> {
+  /** `gitlab: false` (review requests with the page off) reads GitHub alone and marks the copy partial. */
+  private search(o: { gitlab?: boolean } = {}): Promise<Cache> {
     // Under GitHub's reserve with no GitLab host, nothing to read until the reset.
     if (this.cache?.waitUntil && this.cache.waitUntil > this.now() && !this.cache.gitlabLogins?.length) return Promise.resolve(this.cache);
-    return this.inflight ??= this.searchNow().finally(() => { this.inflight = null; });
+    return this.inflight ??= this.searchNow(o.gitlab ?? true).finally(() => { this.inflight = null; });
   }
-  private async searchNow(): Promise<Cache> {
+  private async searchNow(withGitlab: boolean): Promise<Cache> {
     const prev = this.cache;
     const since = this.now() - 24 * 3600_000;
-    const hosts = await this.gitlabHosts();
+    const hosts = withGitlab ? await this.gitlabHosts() : [];
     // GitLab first, host by host: a host that fails keeps the rows it had and says so (a failed read never blanks).
     const gitlab: InboxPr[] = []; const gitlabLogins: string[] = []; const gitlabErrors: string[] = [];
     for (const host of hosts) {
@@ -279,26 +302,31 @@ export class PrInbox {
     const waiting = prev?.waitUntil && prev.waitUntil > this.now();
     const github = !await this.githubListable() ? { prs: [], logins: [], customKeys: {}, error: null, waitUntil: null }
       // GitHub's reserve: its rows stay as they were until the reset; GitLab still reads.
-      : waiting ? { prs: prev.prs.filter(p => isGithubRepo(p.repo)), logins: prev.logins.filter(l => !gh.has(l)), customKeys: prev.customKeys, error: prev.error, waitUntil: prev.waitUntil }
+      : waiting ? { prs: prev.prs.filter(p => isGithubRepo(p.repo)), logins: prev.logins.filter(l => !gh.has(l)), customKeys: prev.customKeys, error: prev.error, waitUntil: prev.waitUntil, githubFailure: prev.githubFailure }
       : await this.githubSearch(prev, since);
     const prs = [...github.prs, ...gitlab];
     for (const p of gitlab) { const w = await this.d.workspaceOf(prKeyOf(p.repo, p.number)).catch(() => null); if (w) p.workspace = w; }
     const logins = [...new Set([...github.logins, ...gitlabLogins])];
-    this.cache = { prs, logins, gitlabLogins: [...new Set(gitlabLogins)], customKeys: github.customKeys, at: this.now(), error: github.error ?? gitlabErrors[0] ?? null, waitUntil: github.waitUntil };
+    this.cache = { prs, logins, gitlabLogins: [...new Set(gitlabLogins)], customKeys: github.customKeys, at: this.now(), error: github.error ?? gitlabErrors[0] ?? null, waitUntil: github.waitUntil,
+      ...!withGitlab ? { partial: true } : {}, ...github.githubFailure !== undefined ? { githubFailure: github.githubFailure } : {} };
     void this.prune(prs);
     return this.cache;
   }
-  /** GitHub's part of a read: one search per gh account. A failure keeps the GitHub rows it had. */
-  private async githubSearch(prev: Cache | null, since: number): Promise<Pick<Cache, "prs" | "logins" | "customKeys" | "error" | "waitUntil">> {
+  /**
+   * GitHub's part of a read: one search per gh account. An account that fails leaves the others' rows; every account
+   * failing, or a failure with nothing found (the failed one may hold them), keeps the GitHub rows it had.
+   */
+  private async githubSearch(prev: Cache | null, since: number): Promise<Pick<Cache, "prs" | "logins" | "customKeys" | "error" | "waitUntil" | "githubFailure">> {
     try {
       if (!this.d.api.graphqlAs) throw new Error("GitHub search isn't available here.");
       const accounts = await this.d.api.accounts().catch(e => { if (isGithubOff(e)) throw e; return [] as string[]; });
       const customs = (await this.sections()).custom;
-      const replies: Node[] = [];
+      const replies: Node[] = []; const failures: unknown[] = [];
       for (const account of accounts.length ? accounts : [null]) {
         this.stats.searches++;
-        replies.push(await this.d.api.graphqlAs(account, searchQuery(customs), searchVariables(customs, since)));
+        try { replies.push(await this.d.api.graphqlAs(account, searchQuery(customs), searchVariables(customs, since))); } catch (error) { failures.push(error); }
       }
+      if (!replies.length) throw failures[0];
       const logins = [...new Set(replies.map(r => r?.data?.viewer?.login).filter((l): l is string => typeof l === "string"))];
       const requested = new Set(replies.flatMap(r => (r?.data?.requested?.nodes ?? []).map(keyOf)).filter((k): k is string => !!k));
       const byKey = new Map<string, InboxPr>();
@@ -307,6 +335,7 @@ export class PrInbox {
         if (p && isGithubRepo(p.repo) && !byKey.has(prKeyOf(p.repo, p.number))) byKey.set(prKeyOf(p.repo, p.number), p);
       }
       const prs = [...byKey.values()];
+      if (failures.length && !prs.length) throw failures[0];
       for (const p of prs) { const w = await this.d.workspaceOf(prKeyOf(p.repo, p.number)).catch(() => null); if (w) p.workspace = w; }
       const customKeys = Object.fromEntries(customs.map((c, i) => [c.id, [...new Set(replies.flatMap(r => (r?.data?.[`c${i}`]?.nodes ?? []).map(keyOf)).filter((k): k is string => !!k))]]));
       const low = replies.map(r => r?.data?.rateLimit).find(rl => rl && typeof rl.remaining === "number" && typeof rl.limit === "number" && rl.remaining < rl.limit * RESERVE);
@@ -316,7 +345,7 @@ export class PrInbox {
       const e = error as { rateLimited?: boolean; resetAt?: number; message?: string };
       const message = isGithubOff(error) ? "GitHub isn't set up on this host. Sign in with gh auth login to see your pull requests." : e?.rateLimited ? "GitHub limit low" : e?.message ?? String(error);
       const gh = new Set(prev?.gitlabLogins ?? []);
-      return { prs: (prev?.prs ?? []).filter(p => isGithubRepo(p.repo)), logins: (prev?.logins ?? []).filter(l => !gh.has(l)), customKeys: prev?.customKeys ?? {}, error: message, waitUntil: e?.rateLimited ? e.resetAt ?? this.now() + 600_000 : null };
+      return { prs: (prev?.prs ?? []).filter(p => isGithubRepo(p.repo)), logins: (prev?.logins ?? []).filter(l => !gh.has(l)), customKeys: prev?.customKeys ?? {}, error: message, waitUntil: e?.rateLimited ? e.resetAt ?? this.now() + 600_000 : null, githubFailure: error ?? new Error(message) };
     }
   }
   private async prune(prs: InboxPr[]) {
