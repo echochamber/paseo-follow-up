@@ -65,17 +65,29 @@ export const ENVELOPE_GUIDANCE = "One Follow-up message can carry several parts,
  * that never name one (review-comment-wording-follows-the-setting).
  */
 export const FIX_ONLY_LINE = "push the fix only and leave every GitHub comment and thread to people";
+/** FIX_ONLY_LINE for a GitLab workspace (PR-workflow mode "gitlab"). */
+export const FIX_ONLY_LINE_GITLAB = "push the fix only and leave every GitLab comment and discussion to people";
+/**
+ * PR-workflow mode "gitlab" (a workspace whose repository is a GitLab project; agent-facing only): the glab commands
+ * that stand in for gh's, so a GitLab agent is never told to run gh. `submit`, `restack` and `threads` per mode.
+ */
+const GITLAB_SUBMIT = "push the branch (glab mr create --fill --yes for a new merge request, glab mr update --ready when it leaves draft)";
+const GITHUB_SUBMIT = "push the branch (gh pr create for a new PR, gh pr ready when it leaves draft)";
+const fixOnly = mode => mode === "gitlab" ? FIX_ONLY_LINE_GITLAB : FIX_ONLY_LINE;
 export function batchParagraph(workflow) {
   const mode = workflow?.mode ?? "graphite";
   const fix = workflow === undefined || workflow === null ? "/fix-pr" : workflow.reviewFix ?? null;
   const comments = workflow?.reviewComments ?? "reply";
   const steps = "Follow-up batches contain a batch ID and task list. Read workspace_status and refresh live conditions before acting; skip resolved tasks. Process dependent PRs bottom to top, one PR fully before the next.";
-  const submit = mode === "graphite" ? "submit through Graphite with --publish" : "push the branch (gh pr create for a new PR, gh pr ready when it leaves draft)";
-  const restack = mode === "graphite" ? "Follow the repository's safe reparent procedure for merged parents" : "Keep stacked PRs as a chain of base branches: restack with git rebase --update-refs and push with --force-with-lease, and when a parent merges retarget its child with gh pr edit --base if GitHub didn't already";
+  const submit = mode === "graphite" ? "submit through Graphite with --publish" : mode === "gitlab" ? GITLAB_SUBMIT : GITHUB_SUBMIT;
+  const restack = mode === "graphite" ? "Follow the repository's safe reparent procedure for merged parents"
+    : mode === "gitlab" ? "Keep stacked merge requests as a chain of target branches: restack with git rebase --update-refs and push with --force-with-lease, and when a parent merges retarget its child with glab mr update --target-branch if GitLab didn't already"
+    : "Keep stacked PRs as a chain of base branches: restack with git rebase --update-refs and push with --force-with-lease, and when a parent merges retarget its child with gh pr edit --base if GitHub didn't already";
   // Off: Follow-up sends no review-comment repairs, so the paragraph says nothing of review comments.
   if (comments === "off") return `${steps} Validate each change, ${submit}. ${restack} and preserve uncommitted work.`;
-  const review = fix ? `Use the repository's ${fix} workflow, validate feedback, verify changes,` : comments === "fix" ? "For review comments, read the PR's open threads with gh, validate the feedback, fix it and verify the change," : "For review comments, read the PR's unresolved threads with gh, validate the feedback, fix it and verify the change,";
-  if (comments === "fix") return `${steps} ${review} then ${FIX_ONLY_LINE}: ${submit}. ${restack} and preserve uncommitted work.`;
+  const threads = mode === "gitlab" ? "read the merge request's unresolved discussions with glab api (projects/:id/merge_requests/:iid/discussions)" : comments === "fix" ? "read the PR's open threads with gh" : "read the PR's unresolved threads with gh";
+  const review = fix ? `Use the repository's ${fix} workflow, validate feedback, verify changes,` : `For review comments, ${threads}, validate the feedback, fix it and verify the change,`;
+  if (comments === "fix") return `${steps} ${review} then ${fixOnly(mode)}: ${submit}. ${restack} and preserve uncommitted work.`;
   const reply = fix ? "reply/resolve addressed threads" : "reply to each addressed thread and resolve it";
   return `${steps} ${review} ${submit}, and ${reply}. ${restack} and preserve uncommitted work.`;
 }
@@ -90,6 +102,11 @@ export const mergeLine = workflow => workflow?.noReview ? NO_REVIEW_MERGE : "Mer
  */
 export const checksLine = "To wait for CI after pushing, call wait_for_checks and end your turn; don't poll GitHub (gh pr checks --watch, gh run watch, sleep loops).";
 export const pollNudge = "That command polls GitHub for CI, which spends the developer's shared GitHub budget. Stop it, call wait_for_checks with the PR (no prs = every open PR of this workspace) and end your turn: Follow-up messages you once when the checks finish, from reads it already makes. A single gh pr checks to look once is fine.";
+/** checksLine and pollNudge for a GitLab workspace (mode "gitlab"): its pipelines, glab's commands. */
+export const checksLineGitlab = "To wait for CI after pushing, call wait_for_checks and end your turn; don't poll GitLab (glab ci status --live, glab ci view, sleep loops).";
+export const pollNudgeGitlab = "That command polls GitLab for CI. Stop it, call wait_for_checks with the merge request (no prs = every open one of this workspace) and end your turn: Follow-up messages you once when the pipeline finishes, from reads it already makes. A single glab ci status to look once is fine.";
+/** The checks line for this workspace's mode. */
+export const checksLineFor = workflow => workflow?.mode === "gitlab" ? checksLineGitlab : checksLine;
 /**
  * update_obligation's rules that matter only once a field is set (invariant 208, agent-text-has-one-home): said in the
  * reply of the call that sets it, never in the tool's description or the session text.
@@ -197,10 +214,12 @@ export function batchInstructions(workflow) {
   const merging = workflow?.noReview ? atNoReviewMerge : null;
   const comments = workflow?.reviewComments ?? "reply";
   if (mode === "graphite" && fix === "/fix-pr" && comments === "reply") return merging ? atBatchMain.replace("Leave merging and archiving to the developer.", merging) : atBatchMain;
-  const fixing = comments === "off" ? null : fix ? `using the repository's ${fix} workflow for review comments` : comments === "fix" ? "reading each PR's open review threads with gh" : "reading each PR's unresolved review threads with gh";
-  const restack = mode === "graphite" ? "the repository's safe reparent workflow" : "base branches kept in a chain (restack with git rebase --update-refs, push with --force-with-lease, and after a parent merges retarget its child with gh pr edit --base if GitHub didn't)";
-  const submit = mode === "graphite" ? "submit with Graphite --publish" : "push the branch (gh pr create for a new PR, gh pr ready when it leaves draft)";
-  const reply = comments === "fix" ? FIX_ONLY_LINE : fix ? "reply/resolve addressed threads" : "reply to each addressed thread and resolve it";
+  const fixing = comments === "off" ? null : fix ? `using the repository's ${fix} workflow for review comments` : mode === "gitlab" ? "reading each merge request's unresolved discussions with glab api" : comments === "fix" ? "reading each PR's open review threads with gh" : "reading each PR's unresolved review threads with gh";
+  const restack = mode === "graphite" ? "the repository's safe reparent workflow"
+    : mode === "gitlab" ? "target branches kept in a chain (restack with git rebase --update-refs, push with --force-with-lease, and after a parent merges retarget its child with glab mr update --target-branch if GitLab didn't)"
+    : "base branches kept in a chain (restack with git rebase --update-refs, push with --force-with-lease, and after a parent merges retarget its child with gh pr edit --base if GitHub didn't)";
+  const submit = mode === "graphite" ? "submit with Graphite --publish" : mode === "gitlab" ? GITLAB_SUBMIT : GITHUB_SUBMIT;
+  const reply = comments === "fix" ? fixOnly(mode) : fix ? "reply/resolve addressed threads" : "reply to each addressed thread and resolve it";
   return atBatchMain
     .replace("using the repository's /fix-pr and safe reparent workflow.", fixing ? `${fixing}, with ${restack}.` : `with ${restack}.`)
     .replace("Validate feedback, verify changes, submit with Graphite --publish, reply/resolve addressed threads", comments === "off" ? `Verify changes, ${submit}` : `Validate feedback, verify changes, ${submit}, ${reply}`)

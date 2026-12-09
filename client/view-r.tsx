@@ -75,7 +75,7 @@ import { answerLine, askingNow, questionLine, unreadAnswer } from "../shared/you
 import { HEADLINE_ICON, HEADLINE_WORD } from "../shared/headline";
 import { CardBoundary, orLogged } from "./card-boundary";
 import { CONTEXT_MAX, CONTEXT_MIN, MEASURE_PX, QUESTION_ROW_MAX, READER_CARD_MAX, READER_TEXT_MAX, WIDE_FORM_MAX } from "../shared/question-layout";
-import { prRef } from "../shared/forge";
+import { changeNoun, prRef, refOf } from "../shared/forge";
 /** A reader page's title line: a question's title spans its text and answers columns, never the context column. */
 const HEAD_MAX = MEASURE_PX + 28 + WIDE_FORM_MAX;
 
@@ -523,8 +523,8 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
     for (const s of stackRows(w.prs, x => shownTone(x, w, now))) {
       if (s.kind === "lone") {
         const p = s.pr; const tone = shownTone(p, w, now); const st = prWord(compactPrStatus(p).label);
-        out.push({ key: `pr:${p.key}`, section: "prs", icon: tone === "merged" ? "GitMerge" : tone === "draft" ? "GitPullRequestDraft" : "GitPullRequest", color: toneColor(c, tone), title: p.snapshot?.title ?? `#${p.number}`,
-          meta: st, metaColor: tone === "danger" || tone === "warning" || tone === "approved" ? toneColor(c, tone) : undefined, a11y: `#${p.number} ${p.snapshot?.title ?? ""}, ${st}`, open: { kind: "pr", key: p.key }, ...(finishedPr(p) ? { settled: true } : {}) });
+        out.push({ key: `pr:${p.key}`, section: "prs", icon: tone === "merged" ? "GitMerge" : tone === "draft" ? "GitPullRequestDraft" : "GitPullRequest", color: toneColor(c, tone), title: p.snapshot?.title ?? `${refOf(p.repo, p.number)}`,
+          meta: st, metaColor: tone === "danger" || tone === "warning" || tone === "approved" ? toneColor(c, tone) : undefined, a11y: `${refOf(p.repo, p.number)} ${p.snapshot?.title ?? ""}, ${st}`, open: { kind: "pr", key: p.key }, ...(finishedPr(p) ? { settled: true } : {}) });
       } else {
         const tone = s.worst;
         out.push({ key: `stack:${s.stack}`, section: "prs", icon: "Layers", color: toneColor(c, tone), title: s.stack, meta: s.words, metaColor: tone === "danger" || tone === "warning" ? toneColor(c, tone) : undefined,
@@ -575,7 +575,8 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
     ...w.prs.map(x => x.snapshot?.mergedAt ?? ""), ...w.questions.map(q => q.askedAt ?? "")].sort().pop() || null;
   // Unsettled rows by default (invariant 271); `all` keeps the settled ones for "Show all N".
   const resources = res.pinned.filter(i => !finishedLink(i)).length;
-  return { now, lastAt, all: sorted, rows: sorted.filter(r => !r.settled), cards, linked: items, res, sections, summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, subagents, cards: cards.current, resources, resourcesAll: res.pinned.length, needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
+  // A GitLab-only workspace's section reads "Merge requests"; mixed or none, "Pull requests".
+  return { now, lastAt, all: sorted, rows: sorted.filter(r => !r.settled), cards, linked: items, res, sections, label: (s: IndexSection) => s === "prs" ? changeNoun(w.prs.map(p => p.repo)).Many : SECTION_LABEL[s], summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, subagents, cards: cards.current, resources, resourcesAll: res.pinned.length, needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
 }
 
 type Index = ReturnType<typeof useIndexRows>;
@@ -603,7 +604,7 @@ function IndexSectionBlockBody({ section: s, index, selected, also = null, theme
   if (!rows.length && !allTop && s !== "needs") return null;
   // Needs you's heading (needsHeading, invariant 281): "Updates" when the block holds only the workspace's update.
   const heading = s === "needs" ? needsHeading(rows.filter(r => r.open.kind !== "questions" && !isUpdateRow(r)).length, rows.filter(isUpdateRow).length) : null;
-  const label = heading?.title ?? SECTION_LABEL[s];
+  const label = heading?.title ?? index.label(s);
   const sum = label ? index.summary(s) : null;
   const pad = compact ? 16 : 14;
   const updatesLabel = <Text key="updates-label" accessibilityRole="header" style={[t.section, { paddingHorizontal: pad, paddingTop: compact ? 10 : 8, paddingBottom: 2 }]}>Updates</Text>;
@@ -805,7 +806,7 @@ function Reader(props: ReaderProps) {
       } else if (n.kind === "merge" || n.kind === "reviewers") {
         body = <>{head(n.kind === "merge" ? "GitMerge" : "Users", n.kind === "merge" ? readable(c.statusSuccess, c) : c.statusWarning, n.title, n.detail)}{briefWords}
           <PrDetail workspace={w} prKey={n.prKey} intent={n.kind === "merge" ? "merge" : "reviewers"} theme={theme} compact={compact} browserReady={browserReady} />
-          {reply(w.mainAgentId, `#${n.number}`)}</>;
+          {reply(w.mainAgentId, `${prRef(n.prKey)}`)}</>;
       } else if (n.kind === "send") {
         // The index row's glyph and colour (needLook): one ask wears one icon in the row and the reader.
         const l = needLook({ kind: "item", item: n });
@@ -997,7 +998,7 @@ function StackLadder({ w, prs, now, theme, compact, onPick, fix }: { w: Workspac
       const words = queuedWords(mine);
       const queued = words && fix && mine.some(x => !x.sent && x.batch === fix.batchId) ? `${words} · ${fix.why}` : words;
       const checks = s?.state === "OPEN" ? checksLine(p) : null;
-      return <Pressable key={p.key} accessibilityRole="button" accessibilityLabel={`#${p.number} ${s?.title ?? ""}, ${st.label}`} onPress={() => onPick({ kind: "pr", key: p.key })}
+      return <Pressable key={p.key} accessibilityRole="button" accessibilityLabel={`${refOf(p.repo, p.number)} ${s?.title ?? ""}, ${st.label}`} onPress={() => onPick({ kind: "pr", key: p.key })}
         style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", gap: 12, paddingRight: 8, borderRadius: 6, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
         {/* The stack line: a dot per PR on one rule, base at the top of the list. */}
         <View style={{ width: 16, alignItems: "center" }}>
@@ -1007,8 +1008,8 @@ function StackLadder({ w, prs, now, theme, compact, onPick, fix }: { w: Workspac
         </View>
         <View style={{ flex: 1, minWidth: 0, paddingVertical: 6, gap: 2 }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-            <RichText plain numberOfLines={1} style={[t.label, { flex: 1, minWidth: 0 }]}>{s?.title ?? `#${p.number}`}</RichText>
-            <Text style={[t.meta, { flexShrink: 0, color: tone === "danger" || tone === "warning" ? toneColor(c, tone) : c.foregroundMuted }]}>#{p.number} · {prWord(st.label)}</Text>
+            <RichText plain numberOfLines={1} style={[t.label, { flex: 1, minWidth: 0 }]}>{s?.title ?? `${refOf(p.repo, p.number)}`}</RichText>
+            <Text style={[t.meta, { flexShrink: 0, color: tone === "danger" || tone === "warning" ? toneColor(c, tone) : c.foregroundMuted }]}>{refOf(p.repo, p.number)} · {prWord(st.label)}</Text>
           </View>
           {!!checks && <Text numberOfLines={2} style={t.small}>{checks}</Text>}
           {!!queued && <Text numberOfLines={1} style={t.small}>{queued}</Text>}
@@ -1191,8 +1192,8 @@ function expandRows(rows: Row[], w: Workspace, theme: Theme, open: readonly stri
     return [head, ...stackOrder(w.prs.filter(x => x.stack === st)).map((x): Row => {
       const tone = shownTone(x, w, now); const word = prWord(compactPrStatus(x).label);
       return { key: `pr:${x.key}`, section: "prs", icon: tone === "merged" ? "GitMerge" : tone === "draft" ? "GitPullRequestDraft" : "GitPullRequest", color: toneColor(c, tone), depth: 1,
-        title: x.snapshot?.title ?? `#${x.number}`, meta: `#${x.number} · ${word}`, metaColor: tone === "danger" || tone === "warning" || tone === "approved" ? toneColor(c, tone) : undefined,
-        a11y: `#${x.number} ${x.snapshot?.title ?? ""}, ${word}`, open: { kind: "pr", key: x.key } };
+        title: x.snapshot?.title ?? `${prRef(x.key)}`, meta: `${prRef(x.key)} · ${word}`, metaColor: tone === "danger" || tone === "warning" || tone === "approved" ? toneColor(c, tone) : undefined,
+        a11y: `${prRef(x.key)} ${x.snapshot?.title ?? ""}, ${word}`, open: { kind: "pr", key: x.key } };
     })];
   });
 }
@@ -1257,7 +1258,7 @@ function NothingNeedsYou(p: PanelProps) {
   const running = index.rows.filter(r => r.section === "agents" && r.open.kind === "agent" && !r.depth && r.icon === SPIN);
   const waiting = w.prs.filter(x => shownTone(x, w, index.now) === "pending").map((x): Row => {
     const word = prWord(compactPrStatus(x).label);
-    return { key: `pr:${x.key}`, section: "prs", icon: "GitPullRequest", color: toneColor(c, "pending"), title: x.snapshot?.title ?? `#${x.number}`, meta: word, a11y: `#${x.number} ${x.snapshot?.title ?? ""}, ${word}`, open: { kind: "pr", key: x.key } };
+    return { key: `pr:${x.key}`, section: "prs", icon: "GitPullRequest", color: toneColor(c, "pending"), title: x.snapshot?.title ?? `${prRef(x.key)}`, meta: word, a11y: `${prRef(x.key)} ${x.snapshot?.title ?? ""}, ${word}`, open: { kind: "pr", key: x.key } };
   });
   const moving = quietRows(running, waiting);
   const line = moving.length ? "Nothing needs you" : lastActivityWords(index.lastAt, index.now);
@@ -1333,7 +1334,7 @@ function PaneListBody(p: PanelProps & { section: PaneKey }) {
   const rows = expandRows(everything ? list : list.filter(r => !r.settled), w, theme, p.stacks, p.index.now);
   const allN = everything ? 0 : cut.all;
   const sum = index.summary(section);
-  const label = SECTION_LABEL[section];
+  const label = index.label(section);
   return <View style={{ flex: 1, minHeight: 0 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, minHeight: compact ? 48 : 36, borderBottomWidth: 1, borderBottomColor: c.border }}>
       <BackButton theme={theme} compact={compact} onPress={back} />
@@ -1344,7 +1345,7 @@ function PaneListBody(p: PanelProps & { section: PaneKey }) {
       {!rows.length && <Text style={[t.meta, { paddingHorizontal: compact ? 16 : 14, paddingVertical: 8 }]}>Nothing here yet</Text>}
       {rows.map(r => <PanelRow key={r.key} row={r} p={p} />)}
       {allN > 0 && <PanelRow p={p} row={{ key: `all:${section}`, section, icon: "ChevronsDown", color: c.foregroundMuted, title: showAllWords(allN), muted: true, open: { kind: "list", section }, a11y: `${showAllWords(allN)} in ${label}, settled ones too` }} onPress={() => setEverything(true)} />}
-      {section === "prs" && rows.length > 0 && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><InlineLink icon="ArrowRight" label="See all pull requests" theme={theme} compact={compact} onPress={() => openOpen({ kind: "prs-all" })} /></View>}
+      {section === "prs" && rows.length > 0 && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><InlineLink icon="ArrowRight" label={`See all ${changeNoun(w.prs.map(p => p.repo)).many}`} theme={theme} compact={compact} onPress={() => openOpen({ kind: "prs-all" })} /></View>}
       {section === "resources" && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><InlineLink icon="Pencil" label="Edit resources" theme={theme} compact={compact} onPress={p.editLinks} /></View>}
     </ScrollView>
   </View>;
@@ -1651,26 +1652,28 @@ function PrTile(p: BoardProps & { waits: ReturnType<typeof overviewWaits>; fit: 
   const c = theme.colors; const t = text(c, compact);
   // The view's one PR count (prTally): open, with merged and closed beside it, as the header and the index say.
   const tally = prTally(w);
+  // forge-refs (invariant 346): "!N" and "Merge requests" on GitLab, "#N" and "Pull requests" on GitHub.
+  const noun = changeNoun(w.prs.map(x => x.repo));
   const fit = useFitRows(TILE_ROWS.prs, waits.length, p.fit);
   const shown = waits.slice(0, fit.shown);
   const rest = waits.length - shown.length;
   // With room for every PR, the stacks open on their own (all PRs show); a press then closes one.
   const hidden = shown.reduce((k, r) => k + (r.kind === "pr" ? 0 : r.prs.length), 0);
   const auto = !rest && hidden > 0 && fit.spare != null && fit.spare >= hidden;
-  const prRow = (x: PrWait, inGroup = false) => <Pressable key={x.key} accessibilityRole="button" accessibilityLabel={`#${x.number} ${x.title}, ${x.words}`} onPress={() => onPick({ kind: "pr", key: x.key })}
+  const prRow = (x: PrWait, inGroup = false) => <Pressable key={x.key} accessibilityRole="button" accessibilityLabel={`${prRef(x.key)} ${x.title}, ${x.words}`} onPress={() => onPick({ kind: "pr", key: x.key })}
     style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), flexDirection: "row", gap: 9, paddingVertical: compact ? 8 : 5, paddingHorizontal: 6, marginHorizontal: -6, paddingLeft: inGroup ? 30 : 6, borderRadius: 6, backgroundColor: (s as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     <View style={{ paddingTop: 2 }}><Icon name={x.tone === "draft" ? "GitPullRequestDraft" : "GitPullRequest"} size={14} color={toneColor(c, x.tone)} /></View>
     <View style={{ flex: 1, minWidth: 0 }}>
-      <Text numberOfLines={1} style={[t.label, { fontWeight: "400" }]}><Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>#{x.number} </Text><RichText plain style={{ color: c.foreground }}>{x.title}</RichText></Text>
+      <Text numberOfLines={1} style={[t.label, { fontWeight: "400" }]}><Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{prRef(x.key)} </Text><RichText plain style={{ color: c.foreground }}>{x.title}</RichText></Text>
       {!inGroup && <RichText plain numberOfLines={1} style={[t.small, { color: x.tone === "danger" ? c.statusDanger : x.tone === "warning" ? readable(c.statusWarning, c) : c.foregroundMuted }]}>{x.words}</RichText>}
     </View>
   </Pressable>;
   const done = [tally.merged ? `${tally.merged} merged` : null, tally.closed ? `${tally.closed} closed` : null].filter(Boolean).join(", ");
   return <FitFrame testID="follow-up-prs" theme={theme} compact={compact} fit={fit}>
-    <TileHead theme={theme} compact={compact} icon="GitPullRequest" color={c.foregroundMuted} title="Pull requests" count={tally.open} meta={done ? (tally.open ? `open, ${done}` : done) : tally.open ? "open" : null}>
-      <TileLink theme={theme} compact={compact} label="All" a11y="All pull requests, in the reader" onPress={() => onPick({ kind: "prs-all" })} />
+    <TileHead theme={theme} compact={compact} icon="GitPullRequest" color={c.foregroundMuted} title={noun.Many} count={tally.open} meta={done ? (tally.open ? `open, ${done}` : done) : tally.open ? "open" : null}>
+      <TileLink theme={theme} compact={compact} label="All" a11y={`All ${noun.many}, in the reader`} onPress={() => onPick({ kind: "prs-all" })} />
     </TileHead>
-    {!waits.length && <Text style={[t.meta, { paddingVertical: 4 }]}>{!tally.open ? "Every PR merged or closed" : "Nothing open waits"}</Text>}
+    {!waits.length && <Text style={[t.meta, { paddingVertical: 4 }]}>{!tally.open ? `Every ${noun.short} merged or closed` : "Nothing open waits"}</Text>}
     <View onLayout={fit.rows}>
       {shown.map(r => {
         if (r.kind === "pr") return prRow(r);
@@ -1686,7 +1689,7 @@ function PrTile(p: BoardProps & { waits: ReturnType<typeof overviewWaits>; fit: 
         </View>;
       })}
     </View>
-    {rest > 0 && <View style={{ flexDirection: "row" }}><TileLink theme={theme} compact={compact} label={`${rest} more`} a11y={`${rest} more pull requests, all of them in the reader`} onPress={() => onPick({ kind: "prs-all" })} /></View>}
+    {rest > 0 && <View style={{ flexDirection: "row" }}><TileLink theme={theme} compact={compact} label={`${rest} more`} a11y={`${rest} more ${noun.many}, all of them in the reader`} onPress={() => onPick({ kind: "prs-all" })} /></View>}
   </FitFrame>;
 }
 

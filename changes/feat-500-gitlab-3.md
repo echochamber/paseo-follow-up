@@ -1,0 +1,1 @@
+- Merge, When ready and Add reviewers work on GitLab merge requests too, through the glab CLI, and agents working in a GitLab project are told glab's commands.

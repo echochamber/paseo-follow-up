@@ -1,4 +1,5 @@
 import { closedTaskReason } from "../shared/finished";
+import { realPrError } from "../shared/pr-error";
 import { followUpObligations } from "../shared/follow-up";
 import { taskSchedule } from "../shared/task-trigger";
 import { STOP_WAIT_MS, settleWithin, type Deadline } from "./teardown";
@@ -749,7 +750,7 @@ export class Engine {
     if (item.ref.automatic && (!w.enable_auto_sends || this.autoSendsHeld())) return { cancel: "Auto-send was turned off." };
     if (w.goneAgent?.agentId === w.mainAgentId) return { cancel: GONE_REASON };
     if (w.batches.some(o => o.id !== b.id && !isRecovery(o) && holdsQueue(o))) return { defer: "waits for the last message to finish" };
-    if (needsPrObservations(w, b) && w.prs.some(p => p.error || !p.snapshot?.complete)) return { defer: "waits until GitHub answers, so the message isn't based on stale PRs" };
+    if (needsPrObservations(w, b) && w.prs.some(p => realPrError(p.error) || !p.snapshot?.complete)) return { defer: "waits until GitHub answers, so the message isn't based on stale PRs" };
     for (const t of b.tasks) if (t.kind === "obligation") { const closed = closedTaskReason(w, t.target); if (closed) return { cancel: closed }; }
     const eligible = tasksFor(w, this.now(), this.wording);
     if (b.tasks.some(t => t.kind === "obligation" && !eligible.some(e => e.key === t.key && e.fingerprint === t.fingerprint))) return { cancel: "Task dependencies changed or deployment evidence expired. Review the updated message." };
@@ -894,7 +895,7 @@ export class Engine {
       // Each PR's first complete read within the settle window adds what it already shows; PRs found later are new work.
       const base = w.autoSendsBaseline;
       const repairs = tasks.filter(t => ["conflict", "review", "checks", "restack"].includes(t.kind));
-      const read = w.prs.filter(p => !p.error && p.snapshot?.complete);
+      const read = w.prs.filter(p => !realPrError(p.error) && p.snapshot?.complete);
       if (base.keys === null && read.length === w.prs.length)
         w.autoSendsBaseline = { at: base.at, keys: repairs.map(conditionId).slice(0, AUTO_BASELINE_MAX), prs: read.map(p => p.key).slice(0, AUTO_BASELINE_MAX) };
       else if (base.keys !== null && this.now() - Date.parse(base.at) < AUTO_BASELINE_SETTLE_MS) {

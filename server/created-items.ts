@@ -6,6 +6,7 @@ import { prPresentation } from "../shared/presentation";
 import { settled } from "../shared/model";
 import { taskAgentStates } from "../shared/task-status";
 import type { DirectoryRows } from "./directory";
+import { refOf } from "../shared/forge";
 
 /**
  * Live facts for the chat's created cards, from the directory snapshot the engine already keeps (metadata only, so
@@ -40,7 +41,7 @@ export function followLine(w: Workspace | undefined, now = Date.now()): FollowLi
   const shown = [...ordered.filter(p => !settled(p)), ...ordered.filter(settled).reverse()].slice(0, 2);
   const chips = shown.map(p => {
     const view = prPresentation(p); const tone = prTone(p);
-    return { text: `#${p.number} ${view.label.toLowerCase()}`, tone: tone === "danger" ? "danger" as const : view.tone === "approved" ? "success" as const : view.tone === "neutral" ? "muted" as const : view.tone };
+    return { text: `${refOf(p.repo, p.number)} ${view.label.toLowerCase()}`, tone: tone === "danger" ? "danger" as const : view.tone === "approved" ? "success" as const : view.tone === "neutral" ? "muted" as const : view.tone };
   });
   const live = liveLine(w, now);
   const line = live.icon === "idle" ? null : live.text;

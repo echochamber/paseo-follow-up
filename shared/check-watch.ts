@@ -1,6 +1,7 @@
+import { realPrError } from "./pr-error";
 import { z } from "zod";
 import { SCALE } from "./scale";
-import { numberOfKey, parsePrRef as forgePrRef, repoOfKey } from "./forge";
+import { numberOfKey, parsePrRef as forgePrRef, repoOfKey, fullRefOf } from "./forge";
 
 /**
  * Wait for checks (docs/wait-for-checks.md): an agent asks Follow-up to tell it when a PR's checks finish, ends its
@@ -62,7 +63,7 @@ export const WATCH_HEADER = "Follow-up checks";
 
 /** The message (or the tool's immediate answer) for a verdict: one header line, then what happened and what to do. */
 export function verdictText(kind: VerdictKind, pr: WatchedPr, extra: { failed?: string[]; pending?: boolean; running?: boolean; none?: boolean } = {}): string {
-  const name = `${pr.repo}#${pr.number}`;
+  const name = fullRefOf(pr.repo, pr.number);
   const head = short(pr.snapshot?.head);
   const link = checksUrl(pr);
   switch (kind) {
@@ -99,7 +100,7 @@ export function watchVerdict(watch: CheckWatch, pr: WatchedPr | undefined, now: 
   if (!pr) return { fire: { kind: "gone", prKey: watch.prKey, head: null, failed: [], text: verdictText("gone", { key: watch.prKey, repo: repoOfKey(watch.prKey), number: Number(numberOfKey(watch.prKey)) || 0, error: null, snapshot: null }) }, next: watch };
   const s = pr.snapshot;
   if (now >= Date.parse(watch.until)) return end("expired", pr);
-  if (!s || pr.error || !s.complete) return keep();
+  if (!s || realPrError(pr.error) || !s.complete) return keep();
   if (Date.parse(s.observedAt) < Date.parse(watch.createdAt)) return keep();
   if (s.state === "MERGED") return end("merged", pr);
   if (s.state === "CLOSED") return end("closed", pr);

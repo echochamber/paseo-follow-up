@@ -291,7 +291,7 @@ async function githubFixture(o: { refuseFirstChildMerge?: boolean } = {}) {
   let refuseFirstChildMerge = o.refuseFirstChildMerge ?? true;
   const github = {
     observe: async () => new Map(observed.map(p => [p.key, { snapshot: p.snapshot, error: p.error }])),
-    merge: async (p: Pick<Pr, "number">, o: { method: string; head: string }) => {
+    merge: async (p: Pick<Pr, "number">, o: { method: string | null; head: string }) => {
       if (p.number === 2 && refuseFirstChildMerge) { refuseFirstChildMerge = false; const { GithubWriteError } = await import("../server/github"); throw new GithubWriteError("GitHub refused it: not mergeable yet", false); }
       calls.push(`merge #${p.number} ${o.method} ${o.head}`);
     },

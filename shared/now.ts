@@ -6,7 +6,7 @@ import type { Question } from "./questions";
 import type { InboxRow } from "./inbox";
 import { answeredThereText, askAgent, outsideAskId, runOpen, runWork, type OutsideAnswer, type OutsideRun } from "./outside-run";
 import { mainClosed } from "./main-closed";
-import { prRef as keyRef } from "./forge";
+import { prRef as keyRef, refOf, changeNoun } from "./forge";
 
 /**
  * What each agent is working on now, in one line Tom reads at a glance (phase 2, step 1): the work it is on toward the
@@ -107,7 +107,7 @@ export type Now = {
   needs: string | null;
 };
 
-const prRef = (key: string, prs: NowWorkspace["prs"]) => { const pr = prs.find(p => p.key === key); return pr ? `#${pr.number}` : keyRef(key); };
+const prRef = (key: string, prs: NowWorkspace["prs"]) => { const pr = prs.find(p => p.key === key); return pr ? `${refOf(pr.repo, pr.number)}` : keyRef(key); };
 const VERB: Partial<Record<Task["kind"], string>> = { checks: "Fixing CI on", review: "Answering review on", conflict: "Resolving conflicts on", restack: "Restacking" };
 
 /** Work Follow-up handed this agent and it hasn't settled: a sent batch addressed to it (the main agent's when unaddressed). */
@@ -191,7 +191,7 @@ export function stateOf(w: NowWorkspace, agent: AgentFacts, now: number): { stat
   if ((agent.backgroundWork ?? 0) > 0) return { state: { kind: "background", text: agent.backgroundWork === 1 ? "Its background job is running" : `${agent.backgroundWork} background jobs are running`, since: null }, waitingOn: null, needs: null };
   const ci = ownedPrs(w, agent).filter(p => isOpenPr(p) && !!p.snapshot && checksState(p.snapshot) === "running");
   if (ci.length) {
-    const on = ci.length === 1 ? `#${ci[0]!.number}` : `${ci.length} PRs`;
+    const on = ci.length === 1 ? `${refOf(ci[0]!.repo, ci[0]!.number)}` : `${ci.length} ${changeNoun(ci.map(p => p.repo)).shorts}`;
     return { state: { kind: "waiting-ci", text: `Waiting on CI for ${on}`, since: null }, waitingOn: `CI on ${on}`, needs: null };
   }
   if (agent.status === "unknown") return { state: { kind: "unknown", text: "", since: null }, waitingOn: null, needs: null };

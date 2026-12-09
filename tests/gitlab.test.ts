@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { REFRESH_REUSE_MS, glabRetryAfterMs, Gitlab, GlabError, LIMIT_PAUSE_MAX_MS, LIMIT_PAUSE_MS, checksOf, glabApi, glabArgs, glabStatus, mergeState, notesPrint, pipelinePrint, reviewDecision, FULL_READ_MS, threadsOf, type GlabApi } from "../server/gitlab";
+import { REFRESH_REUSE_MS, glabInclude, glabRates, glabRetryAfterMs, Gitlab, GlabError, LIMIT_PAUSE_MAX_MS, LIMIT_PAUSE_MS, checksOf, glabApi, glabArgs, glabStatus, mergeState, notesPrint, pipelinePrint, reviewDecision, FULL_READ_MS, threadsOf, type GlabApi } from "../server/gitlab";
 import { Github } from "../server/github";
-import { PACE_QUIET_MS, PACE_START, POLL_IDLE_MS, RECENT_CHANGE_MS, TICK_MS, paceKey } from "../shared/poll";
+import { GITLAB_RESERVE, PACE_QUIET_MS, PACE_START, POLL_IDLE_MS, RECENT_CHANGE_MS, TICK_MS, paceKey } from "../shared/poll";
 import type { GithubApi } from "../server/github-api";
 import { parsePrRef } from "../shared/check-watch";
 import { prLink } from "../shared/presentation";
@@ -64,7 +64,7 @@ test("a settled merge request is read alone; only a change reads approvals, disc
   assert.equal(again.get(`${REPO}#18`)!.snapshot!.observedAt, new Date(now).toISOString());
   await lab.observe([mr(18)], { fresh: new Set([`${REPO}#18`]) });
   assert.equal(lab.stats.calls - first, 3 + 3, "a fresh read: the MR, approvals and discussions; the finished pipeline's jobs and the project's branch stand");
-  assert.match(await readFile(log, "utf8"), /^api --hostname gitlab\.acme\.dev projects\/platform%2Fweb%2Fapp\/merge_requests\/18$/m);
+  assert.match(await readFile(log, "utf8"), /^api -i --hostname gitlab\.acme\.dev projects\/platform%2Fweb%2Fapp\/merge_requests\/18$/m);
 });
 
 test("a final merged MR isn't read again; a failure never blanks a known one; a missing MR says so", async () => {
@@ -505,4 +505,88 @@ test("gitlab-rate-limit-pauses-the-host: a Refresh during a pause answers at onc
   now += LIMIT_PAUSE_MS;
   const back = await lab.observe([mr(18)], { fresh: new Set([`${REPO}#18`]) });
   assert.equal(back.get(`${REPO}#18`)!.error, null);
+});
+
+// gitlab-reads-follow-the-host-budget: the host's own RateLimit numbers (glab api -i) pace background reads.
+test("glab api -i: the body after the headers, and GitLab's RateLimit numbers (Reset in Unix seconds)", () => {
+  const now = Date.parse("2026-01-01T10:00:00Z");
+  const out = "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nRatelimit-Limit: 100\r\nRatelimit-Name: burst_traffic_per_user\r\nRatelimit-Observed: 63\r\nRatelimit-Remaining: 37\r\nRatelimit-Reset: 1767261642\r\n\r\n{\"iid\": 7}";
+  assert.deepEqual(glabInclude(out, now), { body: "{\"iid\": 7}", rate: { limit: 100, remaining: 37, resetAt: 1767261642_000 } });
+  assert.deepEqual(glabInclude("HTTP/1.1 200 OK\nContent-Type: application/json\n\n[]", now), { body: "[]", rate: null }, "a host that sends none");
+  assert.deepEqual(glabInclude("[1]", now), { body: "[1]", rate: null }, "no status line: all body");
+  assert.equal(glabInclude("HTTP/2.0 200 OK\r\nRatelimit-Limit: 50\r\nRatelimit-Remaining: 9\r\nRatelimit-Reset: 30\r\n\r\n{}", now).rate!.resetAt, now + 30_000, "a small Reset is seconds from now");
+});
+
+/** An in-memory gitlab.com: 20 MRs with running pipelines, a per-user budget of `limit` a minute that others on the account spend too. */
+function budgetHost(limit: number, headers = true) {
+  let now = clock, remaining = limit, resetAt = now + 60_000;
+  const calls: string[] = [];
+  const api: GlabApi = async (_host, path) => {
+    if (now >= resetAt) { remaining = limit; resetAt = now + 60_000; }
+    remaining--;
+    calls.push(path);
+    const m = /merge_requests\/(\d+)(\/\w+)?/.exec(path);
+    const body: unknown = /pipelines\/\d+\/jobs/.test(path) ? [{ name: "unit", status: "running" }]
+      : !m ? { default_branch: "main" } : m[2] === "/approvals" ? { approved: false, approvals_left: 1, approved_by: [] } : m[2] === "/discussions" ? []
+      : { iid: Number(m[1]), title: `Change ${m[1]}`, state: "opened", sha: `head${m[1]}`, target_branch: "main", source_branch: `topic-${m[1]}`, detailed_merge_status: "ci_still_running", user_notes_count: 0, updated_at: "2026-01-01T09:00:00Z", head_pipeline: { id: 900 + Number(m[1]), status: "running", sha: `head${m[1]}` } };
+    if (headers) glabRates.set(body as object, { limit, remaining: Math.max(0, remaining), resetAt });
+    return body;
+  };
+  const lab = new Gitlab(api, () => now, new Map());
+  const mrs = Array.from({ length: 20 }, (_, i) => mr(100 + i));
+  return { lab, mrs, calls, advance: (ms: number) => { now += ms; }, others: (n: number) => { remaining -= n; }, at: () => now, resetAt: () => resetAt };
+}
+
+test("gitlab-reads-follow-the-host-budget: background reads stop while Remaining is under the reserve, until Reset; Refresh and writes still go", async () => {
+  const h = budgetHost(100);
+  const host = "gitlab.acme.dev";
+  await h.lab.observe(h.mrs, { background: true }); // the first read tells the host's numbers
+  // Something else on the account (an agent's glab, a browser tab) spends most of the minute.
+  h.others(60);
+  for (let tick = 0; tick < 3; tick++) { await h.lab.observe(h.mrs, { background: true }); h.advance(TICK_MS); }
+  const seen = h.lab.paceOf(host).pace!.server!;
+  assert.ok(seen.remaining >= 0 && seen.remaining < GITLAB_RESERVE + 5, `background reads ran the budget down to the reserve (${seen.remaining})`);
+  const before = h.calls.length;
+  await h.lab.observe(h.mrs, { background: true });
+  assert.equal(h.calls.length, before, "no background read while Remaining is under the reserve");
+  // The developer's Refresh and a write never wait on it.
+  await h.lab.observe(h.mrs, { background: true, fresh: new Set([h.mrs[3].key]) });
+  assert.ok(h.calls.length > before, "a Refresh reads");
+  const ran: string[] = [];
+  const writer = new Gitlab(async () => ({}), h.at, undefined, async args => { ran.push(args[0]); return "{}"; });
+  await writer.retarget(h.mrs[0], "main");
+  assert.deepEqual(ran, ["mr"], "a write goes");
+  // After Reset, background reads resume.
+  while (h.at() < h.resetAt()) h.advance(TICK_MS);
+  const after = h.calls.length;
+  await h.lab.observe(h.mrs, { background: true });
+  assert.ok(h.calls.length > after, "reads resume after Reset");
+});
+
+test("gitlab-reads-follow-the-host-budget: with the numbers, a minute may spend past PACE_START's guess; without them, the pace stands", async () => {
+  const minute = async (h: ReturnType<typeof budgetHost>) => {
+    await h.lab.observe(h.mrs, { background: true }); h.advance(TICK_MS);
+    const from = h.calls.length;
+    for (let tick = 0; tick < 4; tick++) { await h.lab.observe(h.mrs, { background: true }); h.advance(TICK_MS); }
+    return h.calls.length - from;
+  };
+  const told = budgetHost(2000), silent = budgetHost(2000, false);
+  const toldCalls = await minute(told), silentCalls = await minute(silent);
+  assert.ok(toldCalls > PACE_START, `a big per-user budget isn't held to ${PACE_START} a minute (${toldCalls})`);
+  assert.equal(silent.lab.paceOf("gitlab.acme.dev").pace!.server, undefined, "no headers, no server numbers");
+  assert.ok(silentCalls <= PACE_START + 5, `the fixed pace holds a host that sends no headers (${silentCalls})`);
+});
+
+test("gitlab-reads-follow-the-host-budget: the fake glab's -i headers reach the pace (Remaining 10 holds background reads)", async t => {
+  const dir = await tempDir(t, "fake-glab-rate-");
+  const log = join(dir, "calls.log"), rate = join(dir, "rate.json");
+  await writeFile(rate, JSON.stringify({ limit: 100, remaining: 10, reset: Math.floor(Date.now() / 1000) + 50 }));
+  const lab = new Gitlab(fake({ FAKE_GLAB_LOG: log, FAKE_GLAB_RATE: rate }), Date.now);
+  await lab.observe([mr(18)]); // a foreground read: goes, and tells Remaining 10
+  assert.equal(lab.paceOf("gitlab.acme.dev").pace!.server!.remaining, 10);
+  const before = (await readFile(log, "utf8")).trim().split("\n").length;
+  await lab.observe([mr(19)], { background: true });
+  assert.equal((await readFile(log, "utf8")).trim().split("\n").length, before, "held: under the reserve until Reset");
+  await lab.observe([mr(19)], { background: true, fresh: new Set([`${REPO}#19`]) });
+  assert.ok((await readFile(log, "utf8")).trim().split("\n").length > before, "a Refresh goes");
 });

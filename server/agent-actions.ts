@@ -1,3 +1,4 @@
+import { realPrError } from "../shared/pr-error";
 import { featureOffError } from "../shared/agent-text.mjs";
 import { turnAutoSendOn } from "../shared/settings";
 import type { OutsideRunsStatus } from "./outside-runs";
@@ -44,7 +45,7 @@ import { boundDone, newestFirst, pageInput } from "../shared/paged";
 import { boundReply } from "./bounded-reply";
 import { dispatchInputSchema } from "../shared/dispatch";
 import type { DispatchInput, DispatchPlan } from "./dispatch";
-import { prKeySchema } from "../shared/forge";
+import { prKeySchema, fullRefOf } from "../shared/forge";
 
 type DispatchToolInput = Partial<Omit<DispatchInput, "images">> & { images?: string[]; dry_run?: boolean; planId?: string; confirm?: boolean };
 type DispatchPreview = DispatchPlan;
@@ -109,7 +110,7 @@ export function controlWorkspace(state: State, input: { workspaceId: string; rep
     const check = input.repairCheck.check;
     if (!pr?.snapshot || pr.snapshot.state !== "OPEN") throw new Error("That PR isn't open any more. Refresh to see its state.");
     if (pr.snapshot.failedChecks.includes(check)) throw new Error(`${check} is a required check: its repair is already in the next message.`);
-    if (!pr.snapshot.otherFailedChecks?.includes(check)) throw new Error(`${check} isn't failing on ${pr.repo}#${pr.number} now. Refresh to see its checks.`);
+    if (!pr.snapshot.otherFailedChecks?.includes(check)) throw new Error(`${check} isn't failing on ${fullRefOf(pr.repo, pr.number)} now. Refresh to see its checks.`);
     if (!pr.repairChecks?.includes(check)) pr.repairChecks = [...(pr.repairChecks ?? []), check].slice(-50);
   }
   if (input.retryTask) {
@@ -286,7 +287,7 @@ export function prRow(w: Workspace, p: Pr) {
   const blockers = mergeBlockers(p);
   return {
     key: p.key, workspaceId: w.id, workspace: w.title, stack: p.stack, parent: p.parent, title: s?.title ?? null, url: s?.url ?? null,
-    state: p.error ? "unknown" : s?.state ?? "unknown", draft: !!s?.draft, error: p.error,
+    state: realPrError(p.error) ? "unknown" : s?.state ?? "unknown", draft: !!s?.draft, error: p.error,
     checks: !s ? "unknown" : ({ failed: "failed", running: "pending", "not-started": "not_started", passed: "passed" } as const)[checksState(s)], failedChecks: s?.failedChecks ?? [],
     openThreads: s?.threads.length ?? 0, reviewDecision: s?.reviewDecision ?? null,
     reviewers: s?.reviewers ? { requested: s.reviewers.requested, teams: s.reviewers.teams, reviewed: s.reviewers.reviewed } : null,
@@ -535,7 +536,7 @@ export class AgentActions {
         const chosen = args.reviewers ?? this.reviewersFor(p.repo).map(r => r.login);
         const reviewers = withoutAuthor(chosen.map(l => ({ login: l, name: null })), s?.reviewers?.author).map(r => r.login);
         const blockers: string[] = [];
-        if (p.error || !s?.complete || !s.reviewers?.complete) blockers.push("Reviewer status is unavailable. Refresh first.");
+        if (realPrError(p.error) || !s?.complete || !s.reviewers?.complete) blockers.push("Reviewer status is unavailable. Refresh first.");
         else if (s.state !== "OPEN" || s.draft) blockers.push("Not an open PR that is ready for review.");
         else if (!noReviewers(p)) blockers.push("Reviewers already assigned.");
         if (!chosen.length) blockers.push(`No reviewers set for ${p.repo}. Pass reviewers, or ask the developer to set them in Settings → Reviewers.`);

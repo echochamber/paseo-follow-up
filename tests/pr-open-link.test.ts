@@ -76,7 +76,7 @@ test("pr-open-link: every surface that draws Needs-you rows renders the link bes
   const card = await readFile(join(import.meta.dirname, "../client/agent-card.tsx"), "utf8");
   assert.match(card, /<PrLinksProvider prs=\{prLinksByNumber\(prs\)\}><TurnView /, "the Chat section links the PRs the agent names");
   const questions = await readFile(join(import.meta.dirname, "../client/question-context.tsx"), "utf8");
-  assert.match(questions, /<PrLinksProvider prs=\{prLinksByNumber\(\[pr\]\)\}><RichText[^>]*>\{`About #\$\{pr\.number\}/, "a question's \"About #142\" links #142");
+  assert.match(questions, /<PrLinksProvider prs=\{prLinksByNumber\(\[pr\]\)\}><RichText[^>]*>\{`About \$\{refOf\(pr\.repo, pr\.number\)\}/, "a question's \"About #142\" (\"About !142\" on GitLab) links it");
 });
 
 test("pr-open-link: a Graphite repository's PR opens in Graphite; a GitHub one on GitHub", () => {

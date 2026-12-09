@@ -1,10 +1,12 @@
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import type { Pr, Snapshot } from "../shared/model";
-import { cadence, dueForRead, paceKey, paceLimited, paceNow, PACE_PAUSE_MAX_MS, PACE_PAUSE_MS, type Budget } from "../shared/poll";
+import { cadence, dueForRead, GITLAB_RESERVE, paceKey, paceLimited, paceNow, paceRoom, paceTake, type ServerRate, PACE_PAUSE_MAX_MS, PACE_PAUSE_MS, type Budget } from "../shared/poll";
 import { cacheAge } from "../shared/cache-age";
-import { gitlabMrApi, gitlabParts, gitlabProjectApi } from "../shared/forge";
-import type { Observation } from "./github";
+import { gitlabMrApi, gitlabParts, gitlabProjectApi, repoUrl, prKeyOf } from "../shared/forge";
+import { GITLAB_USER } from "../shared/reviewers";
+import { GITLAB_LIMITED, GITLAB_NO_PIPELINE, gitlabPipelineOnHead, realPrError } from "../shared/pr-actions";
+import { GithubWriteError, ReviewRequestError, type Observation } from "./github";
 import { httpStatusOf } from "./http-status";
 
 /**
@@ -27,6 +29,8 @@ import { httpStatusOf } from "./http-status";
  * map as GitHub's accounts (Github passes its own). A tick reads the developer's Refresh and foreground reads first and
  * never holds them back, then hot MRs, then settled ones, longest unread first, while the host's window has calls left
  * for the MR's likely cost (`likelyCost`); an MR held back keeps its last snapshot, whose age shows as GitHub's does.
+ * A host that sends RateLimit headers (read with `glab api -i`, `glabInclude`) paces background reads by its own
+ * Remaining instead, keeping GITLAB_RESERVE for the developer until Reset (`gitlab-reads-follow-the-host-budget`).
  *
  * Rate limits (HTTP 429, `gitlab-rate-limit-pauses-the-host`): the pace halves, and like GitHub's out-of-budget nothing
  * more is read on that host until the pause ends; each MR keeps its last snapshot, with a plain line ("GitLab is
@@ -34,12 +38,32 @@ import { httpStatusOf } from "./http-status";
  * nothing blanked, and an MR never read yet says when reads resume. glab 1.132.0 prints only `glab: HTTP 429` (no
  * Retry-After), so the pause is GitLab.com's one-minute window, doubling while 429s repeat, up to 15 minutes; a
  * successful read ends the doubling.
+ * Writes (the developer's Merge, When ready, a stacked MR's retarget, Add reviewers; never on its own, invariant 6) run
+ * `glab mr update` with `--repo <project URL>` (`glabRun`), and `glab api` for merging and turning auto-merge off. Merge
+ * and When ready are one `PUT …/merge` pinned to the reviewed head (`sha`): glab 1.132.0's `mr merge --auto-merge` asks for
+ * auto-merge only while the MR's deprecated `pipeline` field runs, which gitlab.com leaves null, so it merged at once.
  */
 export type GlabApi = (host: string, path: string) => Promise<unknown>;
 type Node = Record<string, any>;
 
 export class GlabError extends Error {
-  constructor(message: string, readonly status: number | null, readonly missing = false, readonly retryAfterMs: number | null = null) { super(message); }
+  constructor(message: string, readonly status: number | null, readonly missing = false, readonly retryAfterMs: number | null = null, readonly rate: ServerRate | null = null) { super(message); }
+}
+/** The host's RateLimit numbers on a `glab api` answer (`-i`), by the parsed body: GlabApi stays body-only. */
+export const glabRates = new WeakMap<object, ServerRate>();
+/**
+ * Splits `glab api -i` output (glab 1.132.0: `HTTP/2.0 200 OK`, `Name: value` lines, a blank line, then the body) into
+ * the body and GitLab's RateLimit-Limit/-Remaining/-Reset (Reset: Unix seconds; a small number is seconds from now).
+ * Output without a status line is all body; a response without all three headers has no rate.
+ */
+export function glabInclude(out: string, now = Date.now()): { body: string; rate: ServerRate | null } {
+  if (!out.startsWith("HTTP/")) return { body: out, rate: null };
+  const m = /\r?\n\r?\n/.exec(out);
+  const head = m ? out.slice(0, m.index) : out, body = m ? out.slice(m.index + m[0].length) : "";
+  const h = new Map(head.split(/\r?\n/).slice(1).map(l => { const i = l.indexOf(":"); return [l.slice(0, i).trim().toLowerCase(), l.slice(i + 1).trim()] as const; }));
+  const limit = Number(h.get("ratelimit-limit")), remaining = Number(h.get("ratelimit-remaining")), reset = Number(h.get("ratelimit-reset"));
+  if (![limit, remaining, reset].every(n => Number.isFinite(n) && n >= 0) || !h.has("ratelimit-limit") || !h.has("ratelimit-remaining") || !h.has("ratelimit-reset")) return { body, rate: null };
+  return { body, rate: { limit, remaining, resetAt: reset > 1e9 ? reset * 1000 : now + reset * 1000 } };
 }
 /**
  * GitLab's Retry-After, as glab prints it when the 429 carries RateLimit headers: `glab: rate limited by <name>, retry
@@ -68,17 +92,79 @@ export function glabApi(env: NodeJS.ProcessEnv = process.env): GlabApi {
   const bin = env.FOLLOW_UP_GLAB_BIN || "glab";
   return (host, path) => new Promise((resolve, reject) => {
     const run = glabArgs(host, path, env);
-    execFile(bin, run.args, { env: run.env, cwd: tmpdir(), timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+    // -i: the response headers come first, for the host's RateLimit numbers (glabInclude).
+    execFile(bin, ["api", "-i", ...run.args.slice(1)], { env: run.env, cwd: tmpdir(), timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+      const { body, rate } = glabInclude(String(stdout ?? ""));
       if (error) {
         const code = (error as NodeJS.ErrnoException).code;
         const text = String(stderr ?? "");
-        reject(new GlabError(text.trim().split("\n")[0] || error.message, glabStatus(text), code === "ENOENT", glabRetryAfterMs(text)));
+        reject(new GlabError(text.trim().split("\n")[0] || error.message, glabStatus(text), code === "ENOENT", glabRetryAfterMs(text), rate));
         return;
       }
-      try { resolve(JSON.parse(stdout)); } catch { reject(new GlabError("glab returned something that isn't JSON", null)); }
+      let parsed: unknown;
+      try { parsed = JSON.parse(body); } catch { reject(new GlabError("glab returned something that isn't JSON", null)); return; }
+      if (rate && parsed && typeof parsed === "object") glabRates.set(parsed, rate);
+      resolve(parsed);
     });
   });
 }
+
+/**
+ * Any other glab command (`mr update`, a PUT or POST through `glab api`) against `host`, its stdout: the same
+ * environment as glabArgs (no update check, `GITLAB_HOST` for a host with a port, run outside any git checkout). An
+ * argument array, never a shell.
+ */
+export type GlabRun = (args: string[], host: string) => Promise<string>;
+export function glabRun(env: NodeJS.ProcessEnv = process.env, timeoutMs = TIMEOUT_MS): GlabRun {
+  const bin = env.FOLLOW_UP_GLAB_BIN || "glab";
+  return (args, host) => new Promise((resolve, reject) => {
+    const { env: runEnv } = glabArgs(host, "", env);
+    execFile(bin, args, { env: runEnv, cwd: tmpdir(), timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+      if (error) { reject(Object.assign(error, { stderr: String(stderr ?? "") })); return; }
+      resolve(String(stdout));
+    });
+  });
+}
+type Method = "squash" | "merge" | "rebase";
+/**
+ * Merge or When ready as one `glab api --method PUT …/merge` (never `glab mr merge`, see above), pinned to the reviewed
+ * head. When ready sends `auto_merge` and its pre-17 name `merge_when_pipeline_succeeds` (self-managed GitLab before
+ * `auto_merge` ignores the new key and would merge at once). `squash` only when chosen: otherwise, and for "rebase", the
+ * project's own merge method and squash setting apply. Fields go with -f (string) and -F (typed booleans), the path last.
+ */
+export function glabMergeArgs(repo: string, iid: number, o: { method?: Method | null; head: string; auto: boolean }): string[] {
+  const call = glabArgs(gitlabParts(repo).host, gitlabMrApi(repo, iid, "/merge"), {});
+  const fields = ["-f", `sha=${o.head}`, ...(o.auto ? ["-F", "auto_merge=true", "-F", "merge_when_pipeline_succeeds=true"] : []), ...(o.method === "squash" ? ["-F", "squash=true"] : [])];
+  return ["api", "--method", "PUT", ...fields, ...call.args.slice(1)];
+}
+/** `glab mr update` to point a stacked MR at a new target branch. */
+export const glabRetargetArgs = (repo: string, iid: number, base: string) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", "--target-branch", base];
+/** `glab mr update` adding reviewers (`+login` adds, never replaces who is already asked). */
+export const glabReviewerArgs = (repo: string, iid: number, logins: string[]) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", ...logins.flatMap(l => ["--reviewer", `+${l}`])];
+/** What a rate-limited write says: GitLab refused it before doing anything, so it's certain. */
+export const gitlabRateLimited = (nothing: string) => `GitLab is rate-limiting requests right now; ${nothing}. Try again in a minute.`;
+/**
+ * A failed glab write. Certain only with evidence (gitlab-write-certain-only-with-evidence): GitLab answered a 4xx
+ * (`glabStatus`, the one status reader; a 429 is a rate limit), or GitLab wasn't reached (glab missing, "no such host",
+ * "connection refused"). Everything else is uncertain, every 5xx included, and a Go error after the request went out
+ * (EOF, a GOAWAY, a broken pipe): the request may have gone through, so the follow-up read decides. A glab killed on the
+ * timeout is uncertain whatever it printed.
+ */
+function writeError(error: unknown, fallback: string, nothing = "nothing changed", host = "GitLab"): GithubWriteError {
+  // glab's notices aren't the error: a deprecation warning can be the first line, and "!" lines are its warnings.
+  const lines = String((error as { stderr?: string }).stderr ?? "").split("\n").map(l => l.trim()).filter(l => l && !/^ERROR$/i.test(l) && !/^DEPRECATION WARNING/i.test(l) && !l.startsWith("!"));
+  if ((error as NodeJS.ErrnoException).code === "ENOENT") return new GithubWriteError("glab isn't installed on this machine, so Follow-up can't act on GitLab merge requests.", false);
+  if ((error as { killed?: boolean }).killed) return new GithubWriteError(fallback, true);
+  const unreached = /no such host|connection refused/i.exec(lines.join("\n"))?.[0].toLowerCase();
+  if (unreached) return new GithubWriteError(`Couldn't reach ${host} (${unreached}), so ${nothing}. Check the host name and the network.`, false);
+  const status = statusOf(error);
+  if (status === 429) return new GithubWriteError(gitlabRateLimited(nothing), false, true);
+  if (status !== null && status >= 400 && status < 500) return new GithubWriteError(`GitLab refused it: ${(lines[0] ?? "").replace(/^(?:glab:|ERROR|X)\s*:?\s*/i, "").slice(0, 300)}`, false);
+  return new GithubWriteError(fallback, true);
+}
+
+const statusOf = (error: unknown) => error instanceof GlabError ? error.status : glabStatus(String((error as { stderr?: string }).stderr ?? ""));
+const rateLimited = (error: unknown) => statusOf(error) === 429;
 
 /** Jobs that still run (or wait to): their pipeline isn't done. */
 const RUNNING_JOB = new Set(["created", "pending", "running", "preparing", "waiting_for_resource", "waiting_for_callback", "scheduled", "canceling"]);
@@ -135,6 +221,13 @@ export function checksOf(mr: Node, jobs: Node[]): Pick<Snapshot, "failedChecks" 
   if (!jobs.length && RUNNING_PIPELINE.has(pipeline.status)) { checksRunning = true; checksPending = true; }
   return { failedChecks: [...new Set(failedChecks)], otherFailedChecks: [...new Set(otherFailedChecks)], checksPending, checksRunning, checksSeen, ...(checksHead ? { checksHead } : {}) };
 }
+/** Who is asked to review and who approved, in the Snapshot's reviewers shape (GitLab has no team reviewers). */
+export function reviewersOf(mr: Node, approvals: Node | null): Snapshot["reviewers"] {
+  const name = (u: Node) => typeof u?.username === "string" ? u.username : null;
+  const reviewed = (approvals?.approved_by ?? []).map((a: Node) => name(a?.user)).filter((u: string | null): u is string => !!u);
+  const asked = (Array.isArray(mr.reviewers) ? mr.reviewers : []).map(name).filter((u: string | null): u is string => !!u);
+  return { author: name(mr.author), requested: asked.filter((u: string) => !reviewed.some((r: string) => r.toLowerCase() === u.toLowerCase())), teams: [], reviewed, complete: Array.isArray(mr.reviewers) && !!approvals };
+}
 /** One merge request as a Snapshot. `complete`: every list came back whole, and GitLab knew whether it can merge. */
 export function parseMr(mr: Node, parts: { trunk: string; approvals: Node | null; threads: Snapshot["threads"]; jobs: Node[]; whole: boolean; observedAt: string }): Snapshot {
   const state = STATE[mr.state] ?? "OPEN";
@@ -145,7 +238,7 @@ export function parseMr(mr: Node, parts: { trunk: string; approvals: Node | null
     trunk: parts.trunk, draft: !!(mr.draft ?? mr.work_in_progress), conflict: mr.has_conflicts === true || mergeStateStatus === "DIRTY",
     graphiteMergeStatus: null, reviewDecision: reviewDecision(mr, parts.approvals), changesRequested: null,
     mergeWhenReady: open ? (mr.merge_when_pipeline_succeeds || mr.auto_merge_enabled ? "on" : "off") : "unknown",
-    threads: parts.threads, ...checksOf(mr, parts.jobs),
+    threads: parts.threads, ...checksOf(mr, parts.jobs), reviewers: reviewersOf(mr, parts.approvals),
     mergeCommit: mr.merge_commit_sha ?? mr.squash_commit_sha ?? null, mergedAt: mr.merged_at ?? null, closedAt: mr.closed_at ?? mr.merged_at ?? null,
     complete: parts.whole && (!open || mergeStateStatus !== "UNKNOWN"), observedAt: parts.observedAt,
     prWorkflow: "gitlab", mergeStateStatus,
@@ -184,9 +277,9 @@ export const LIMIT_PAUSE_MAX_MS = PACE_PAUSE_MAX_MS;
 /** The most one MR read costs: the MR, approvals, discussions, the pipeline's jobs and the project's default branch. */
 const FULL_COST = 5;
 /** What a known MR says during a 429 pause; not a failed read (it never forces a full read once the pause ends). */
-const LIMITED = "GitLab is rate-limiting requests; status as of";
+const LIMITED = GITLAB_LIMITED;
 const limitedLine = (observedAt: string) => `${LIMITED} ${observedAt.slice(11, 16)} UTC`;
-const realError = (error: string | null | undefined): string | null => error && !error.startsWith(LIMITED) ? error : null;
+const realError = realPrError;
 const PACED = "GitLab status not read yet; Follow-up spreads its GitLab reads over the next minute";
 /** A Refresh within this long of an MR's last read reuses that read (`gitlab-refresh-reuses-a-recent-read`). */
 export const REFRESH_REUSE_MS = 30_000;
@@ -208,16 +301,84 @@ export class Gitlab {
    * glab calls made, for tests and the poll-cost harness. `reused`: MRs whose lone read settled them; `held`: due MRs the
    * host's pace held back to a later tick.
    */
-  readonly stats = { calls: 0, skipped: 0, reused: 0, limited: 0, held: 0, coalesced: 0 };
+  readonly stats = { calls: 0, skipped: 0, reused: 0, limited: 0, held: 0, coalesced: 0, spared: 0 };
   /** `budgets`: the read budgets keyed per forge host, shared with Github's (one governor); each host's pace is `paceKey(host)`. */
-  constructor(private api: GlabApi = glabApi(), private now = Date.now, private budgets = new Map<string, Budget>()) {}
+  constructor(private api: GlabApi = glabApi(), private now = Date.now, private budgets = new Map<string, Budget>(), private run: GlabRun = glabRun()) {}
+
+  private async write(repo: string, args: string[], uncertain: string, nothing?: string): Promise<string> {
+    try { return await this.run(args, gitlabParts(repo).host); } catch (error) { throw this.writeFailed(repo, error, uncertain, nothing); }
+  }
+  /** writeError, and a 429 on a write starts the host's read pause too (the same budget), at least glab's "retry after". */
+  private writeFailed(repo: string, error: unknown, uncertain: string, nothing?: string): GithubWriteError {
+    if (!(error as { killed?: boolean }).killed && rateLimited(error)) {
+      this.limit(gitlabParts(repo).host, error instanceof GlabError ? error.retryAfterMs : glabRetryAfterMs(String((error as { stderr?: string }).stderr ?? "")));
+    }
+    return writeError(error, uncertain, nothing, gitlabParts(repo).host);
+  }
+  /** Merge one MR now, at the head the developer saw. */
+  async merge(pr: Pick<Pr, "repo" | "number">, o: { method?: Method | null; head: string }): Promise<void> {
+    await this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { ...o, auto: false }), "GitLab did not confirm the merge. Check state before trying again.", "nothing was merged");
+  }
+  /**
+   * When ready: GitLab's auto-merge (merge when the pipeline succeeds) on, pinned to the head, or off. `{ merged: true }`
+   * when GitLab merged it at once instead (nothing left to wait for): a merge, never a failure, so a stack's next MR still
+   * gets When ready (gitlab-merged-at-once-is-a-merge).
+   */
+  async autoMerge(pr: Pick<Pr, "repo" | "number">, o: { enable: true; method?: Method | null; head: string } | { enable: false }): Promise<void | { merged: true }> {
+    const fallback = "GitLab did not confirm the auto-merge change. Check state before trying again.";
+    if (o.enable) {
+      // GitLab merges at once when nothing is left to wait for, so When ready needs a pipeline running on the head: read
+      // it fresh first. Under the host's reserve, a read REFRESH_REUSE_MS old or newer stands (gitlab-actions-spare-the-
+      // reserve). A pipeline on an older commit counts as none (gitlab-when-ready-needs-the-head-pipeline).
+      const key = prKeyOf(pr.repo, pr.number), last = this.last.get(key)?.snapshot, host = gitlabParts(pr.repo).host;
+      // During a pause the last status stands too: no read into a paused host (gitlab-pause-spares-actions).
+      if (this.paused(host) && !last) throw new GithubWriteError(gitlabRateLimited("When ready wasn't turned on"), false);
+      if (last && (this.paused(host) || this.underReserve(host) && this.recent({ key }))) {
+        this.stats.spared++;
+        if (!gitlabPipelineOnHead(last) || last.head !== o.head) throw new GithubWriteError(GITLAB_NO_PIPELINE, false);
+      } else {
+        const mr = await this.call(pr.repo, gitlabMrApi(pr.repo, pr.number)).catch(error => {
+          if (rateLimited(error)) throw this.writeFailed(pr.repo, error, fallback, "When ready wasn't turned on");
+          return null;
+        }) as Node | null;
+        if (!mr) throw new GithubWriteError("Couldn't read the merge request from GitLab, so When ready wasn't turned on. Try again.", false);
+        if (!pipelineRunning(mr) || (typeof mr.head_pipeline.sha === "string" && mr.head_pipeline.sha !== mr.sha)) throw new GithubWriteError(GITLAB_NO_PIPELINE, false);
+      }
+    }
+    if (o.enable) {
+      const out = await this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { method: o.method, head: o.head, auto: true }), fallback, "When ready wasn't turned on");
+      let state: unknown; try { state = (JSON.parse(out) as Node)?.state; } catch { /* not JSON: nothing to tell */ }
+      return state === "merged" ? { merged: true } : undefined;
+    }
+    // glab has no flag to cancel it: the REST call GitLab's own button makes.
+    const call = glabArgs(gitlabParts(pr.repo).host, gitlabMrApi(pr.repo, pr.number, "/cancel_merge_when_pipeline_succeeds"), {});
+    await this.write(pr.repo, ["api", "--method", "POST", ...call.args.slice(1)], fallback);
+  }
+  /** Point a stacked MR at a new target branch after its parent merged, when GitLab didn't already. */
+  async retarget(pr: Pick<Pr, "repo" | "number">, base: string): Promise<void> {
+    await this.write(pr.repo, glabRetargetArgs(pr.repo, pr.number, base), "GitLab did not confirm the new target branch. Check state before trying again.");
+  }
+  /** Add reviewers by GitLab username. */
+  async requestReviewers(pr: Pick<Pr, "repo" | "number">, logins: string[]): Promise<void> {
+    if (!logins.length || logins.some(l => !GITLAB_USER.test(l))) throw new ReviewRequestError("GitLab asks people by username; it has no team reviewers. Pick GitLab usernames.", false);
+    try { await this.run(glabReviewerArgs(pr.repo, pr.number, logins), gitlabParts(pr.repo).host); }
+    catch (error) {
+      const e = this.writeFailed(pr.repo, error, "GitLab did not confirm the review request. Check state before retrying.", "no one was asked");
+      throw new ReviewRequestError(e.uncertain ? e.message : `${e.message.replace(/^GitLab refused it: /, "GitLab refused the review request: ")}`, e.uncertain);
+    }
+  }
 
   private call(repo: string, path: string, spend?: Spend): Promise<unknown> {
     this.stats.calls++;
     if (spend) spend.calls++;
     else this.spend(gitlabParts(repo).host, 1);
-    return this.api(gitlabParts(repo).host, path);
+    const host = gitlabParts(repo).host;
+    return this.api(host, path).then(
+      got => { const r = got && typeof got === "object" ? glabRates.get(got) : undefined; if (r) this.rate(host, r); return got; },
+      error => { if (error instanceof GlabError && error.rate) this.rate(host, error.rate); throw error; });
   }
+  /** The host's own RateLimit numbers from its latest answer (shared/poll.ts `ServerRate`). */
+  private rate(host: string, r: ServerRate): void { this.pace(host).pace.server = r; }
   /** The host's pace now (shared/poll.ts `paceNow`), stored. */
   private pace(host: string) { const b = paceNow(this.budgets.get(paceKey(host)), this.now()); this.budgets.set(paceKey(host), b); return b; }
   /** Counts `calls` against the host's pace (a negative count gives back what a read reserved and didn't use). */
@@ -234,9 +395,18 @@ export class Gitlab {
     return 2 + (last.snapshot.checksRunning ? 1 : 0) + (before.threads.length || fresh ? 1 : 0);
   }
   /** A Refresh this soon after an MR's last read reuses it: mashing Refresh can't spend the host's pace (or 429 a write). */
-  private recent(p: Pr): boolean {
+  private recent(p: Pick<Pr, "key"> & { error?: string | null }): boolean {
     const last = this.last.get(p.key), at = this.readAt.get(p.key);
     return at !== undefined && cacheAge(this.now(), at) < REFRESH_REUSE_MS && !!last?.snapshot && !last.error && !realError(p.error);
+  }
+  /**
+   * Whether the host's last-seen RateLimit-Remaining is under GITLAB_RESERVE (until Reset): then an action (Merge, When
+   * ready, retarget, reviewers: prepare and confirm) reuses an MR read REFRESH_REUSE_MS old or newer, leaving the reserve
+   * for the write (`gitlab-actions-spare-the-reserve`). Safe: the merge is pinned to the reviewed head (`sha`).
+   */
+  private underReserve(host: string): boolean {
+    const s = this.pace(host).pace.server;
+    return !!s && this.now() < s.resetAt && s.remaining < GITLAB_RESERVE;
   }
   private async pages(repo: string, path: string, spend?: Spend): Promise<{ items: Node[]; whole: boolean }> {
     const items: Node[] = [];
@@ -264,7 +434,7 @@ export class Gitlab {
   }
 
   /** The same contract as `Github.observe`: every PR gets an observation; a failed read never blanks a known one. */
-  async observe(prs: Pr[], o: { background?: boolean; fresh?: Set<string>; hot?: Set<string>; watched?: ReadonlyMap<string, number> } = {}): Promise<Map<string, Observation>> {
+  async observe(prs: Pr[], o: { background?: boolean; fresh?: Set<string>; hot?: Set<string>; watched?: ReadonlyMap<string, number>; action?: boolean } = {}): Promise<Map<string, Observation>> {
     const result = new Map<string, Observation>();
     const targets = [...new Map(prs.map(p => [p.key, p])).values()];
     const due: Pr[] = [];
@@ -289,14 +459,18 @@ export class Gitlab {
       // a background read goes only while the host's window has its likely cost left; exempt reads always go.
       const read = await Promise.all(due.slice(i, i + PARALLEL).map(async p => {
         const host = hostOf(p);
+        // During a pause every read, an action's too, is the last status with the pause's line: Home keeps the line and
+        // the print doesn't move, and the line is never a blocker (realPrError; gitlab-pause-keeps-the-limited-line).
         if (this.paused(host)) return [p, this.waiting(p)] as const;
         // The developer's Refresh (a background pass that names it fresh) right after a read: that read stands.
         if (o.background && o.fresh?.has(p.key) && this.recent(p)) { this.stats.coalesced++; return [p, this.standIn(p)] as const; }
+        // An action's readiness read under the host's reserve: a recent read stands, the reserve is for the write.
+        if (o.action && !o.background && this.underReserve(host) && this.recent(p)) { this.stats.spared++; return [p, this.standIn(p)] as const; }
         const fresh = exempt(p);
         const cost = this.likelyCost(p, fresh);
         const pace = this.pace(host);
-        if (!fresh && pace.remaining < cost) { pace.pace.held = true; this.stats.held++; return [p, this.standIn(p, this.last.has(p.key) || p.snapshot?.complete ? undefined : PACED)] as const; }
-        pace.remaining -= cost;
+        if (!fresh && paceRoom(pace, this.now()) < cost) { pace.pace.held = true; this.stats.held++; return [p, this.standIn(p, this.last.has(p.key) || p.snapshot?.complete ? undefined : PACED)] as const; }
+        paceTake(pace, cost, this.now());
         const spend: Spend = { calls: 0 };
         try { return [p, await this.read(p, fresh, spend)] as const; }
         finally { if (!this.paused(host)) this.spend(host, spend.calls - cost); }

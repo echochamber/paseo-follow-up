@@ -227,5 +227,7 @@ export function workspaceReviewComments(each: readonly ReviewComments[]): Review
 export const reviewFixLabel = (fix: ReviewFix) => fix.kind === "builtin" ? "Built-in steps" : commandName(fix)!;
 
 /** What an agent's instructions depend on: the workspace's workflow and its review-fix command (null: built-in). */
-export type AgentWorkflow = { mode: PrWorkflow; reviewFix: string | null; noReview?: boolean; /** Absent: "reply". */ reviewComments?: ReviewComments };
+/** What an agent is told it ships with: the repository's workflow, or "gitlab" for a GitLab project (agent-facing only; glab, never gh). */
+export type AgentMode = PrWorkflow | "gitlab";
+export type AgentWorkflow = { mode: AgentMode; reviewFix: string | null; noReview?: boolean; /** Absent: "reply". */ reviewComments?: ReviewComments };
 

@@ -9,6 +9,7 @@ import { agentView } from "../shared/history";
 import { finishedAgent } from "../shared/finished";
 import { PAGE, TOOL_BUDGET } from "../shared/paged";
 import { httpStatusOf } from "./http-status";
+import { fullRefOf } from "../shared/forge";
 
 /**
  * Follow-up's adapter for the shared Report-an-issue module (server/report-issue/): its repository, its tool name,
@@ -165,7 +166,7 @@ function workspaceLocal(w: Workspace, agents: ReportAgent[], logs: string[], now
     ...head,
     prs: v.prs.map(p => {
       const g = p as typeof p & { glance?: true; snapshot: (typeof p.snapshot & { failedChecksCount?: number }) | null };
-      return { pr: `${p.repo}#${p.number}`, title: p.snapshot?.title ?? null, state: p.snapshot?.state ?? "unknown", draft: p.snapshot?.draft ?? null,
+      return { pr: fullRefOf(p.repo, p.number), title: p.snapshot?.title ?? null, state: p.snapshot?.state ?? "unknown", draft: p.snapshot?.draft ?? null,
         checks: !p.snapshot ? "unknown" : g.glance ? (g.snapshot?.failedChecksCount ? "failed" : "not read here") : checksState(p.snapshot),
         conflict: p.snapshot?.conflict ?? null, review: p.snapshot?.reviewDecision ?? null, error: p.error, observed: age(p.snapshot?.observedAt, now) };
     }),

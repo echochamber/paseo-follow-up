@@ -15,7 +15,7 @@ import type { ContextRequest } from "./catch-up";
 import { unreadAnswers } from "./your-questions";
 import { shownTone } from "./overview-waits";
 import { mainClosed } from "./main-closed";
-import { prRef } from "./forge";
+import { changeNoun, forgeOf, prRef, refOf } from "./forge";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
@@ -184,7 +184,7 @@ export function needWords(n: NeedItem, w: Pick<Workspace, "batches">): { title: 
     return { title: `Send ${n.what}${about ? ` · ${about}` : ""}`, meta: null, line: n.detail ? `${why} ${n.detail}` : why };
   }
   if (n.kind === "finish") return { title: n.title, meta: null, line: n.blocker ?? n.detail };
-  const meta = n.kind === "question" ? (n.state === "stopped" ? "stopped" : null) : n.kind === "merge" ? (n.title.includes(`#${n.number}`) ? null : `#${n.number}`) : null;
+  const meta = n.kind === "question" ? (n.state === "stopped" ? "stopped" : null) : n.kind === "merge" ? (n.title.includes(`${prRef(n.prKey)}`) ? null : `${prRef(n.prKey)}`) : null;
   return { title: n.title, meta, line: "detail" in n ? n.detail || null : null };
 }
 
@@ -316,7 +316,9 @@ export function stackRows(prs: readonly Pr[], toneOf: (p: Pr) => PrTone = prTone
     const fix = mine.filter(p => prTone(p) === "danger").length;
     const look = tones.filter(t => t === "warning").length;
     const merged = tones.filter(t => t === "merged").length;
-    const words = [plural(mine.length, "PR"), fix ? `${fix} to fix` : look ? `${look} to look at` : merged === mine.length ? "all merged" : merged ? `${merged} merged` : null].filter(Boolean).join(" · ");
+    // A GitLab stack spells its noun out ("2 merge requests"); GitHub keeps the "PRs" abbreviation.
+    const count = mine.every(p => forgeOf(p.repo) === "gitlab") ? plural(mine.length, changeNoun(mine.map(p => p.repo)).one, changeNoun(mine.map(p => p.repo)).many) : plural(mine.length, "PR");
+    const words = [count, fix ? `${fix} to fix` : look ? `${look} to look at` : merged === mine.length ? "all merged" : merged ? `${merged} merged` : null].filter(Boolean).join(" · ");
     return [{ kind: "stack", stack, prs: mine, worst, words }, i];
   });
   const rank = (r: StackRow) => { const t = r.kind === "lone" ? toneOf(r.pr) : r.worst; return t === "danger" ? 0 : t === "warning" ? 1 : 2; };

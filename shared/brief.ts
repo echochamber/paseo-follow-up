@@ -1,3 +1,4 @@
+import { realPrError } from "./pr-error";
 import { CHECKS_NOT_STARTED, checksState } from "./pr-status";
 import { prLink } from "./presentation";
 import { z } from "zod";
@@ -5,7 +6,7 @@ import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { agentMergesKey } from "./pr-workflow";
 import { reviewersAsk } from "./reviewers";
 import { ANSWER_PREFIX, OTHER_LABEL, answerLabel, answerTitle, isOther, type Question } from "./questions";
-import { numberOfKey } from "./forge";
+import { numberOfKey, refOf, prRef, refsIn } from "./forge";
 
 /**
  * The brief: "what you need to do", appended as one card at the end of an agent's timeline when it needs
@@ -284,7 +285,7 @@ export function pickBrief(s: BriefSources): BriefContent {
     const pr = a.kind === "done" ? null : subjectPr(s, a.kind, a.links);
     const facts = (pr?.facts ?? []).slice(0, 3);
     const moves: BriefMove[] = a.kind === "done" ? []
-      : a.kind === "review" && pr ? [...(pr.mergeable ? [move("merge", `Squash & merge #${pr.number}`, { prKey: pr.key })] : []), ...(pr.url ? [move("open_pr", "Open PR", { url: pr.url, prKey: pr.key })] : [])]
+      : a.kind === "review" && pr ? [...(pr.mergeable ? [move("merge", `Squash & merge ${prRef(pr.key)}`, { prKey: pr.key })] : []), ...(pr.url ? [move("open_pr", "Open PR", { url: pr.url, prKey: pr.key })] : [])]
       // An Action is something the developer does elsewhere; Done tells the agent in one tap ("Done: <ask>").
       : a.kind === "action" ? [move("done", "Done"), ...openPr(pr)]
       // A decision or question about a PR still opens it in one click (a-row-that-names-a-pr-opens-it-in-one-click).
@@ -296,7 +297,7 @@ export function pickBrief(s: BriefSources): BriefContent {
     const r = s.reviewers;
     const named = r.names.length ? r.names.join(" and ") : null;
     return { ...base, source: "followup", kind: "reviewers", slim: false,
-      ask: line(reviewersAsk(r.number, r.names, `#${r.number} has no reviewers yet`)),
+      ask: line(reviewersAsk(prRef(r.prKey), r.names, `${prRef(r.prKey)} has no reviewers yet`)),
       ...(() => { const facts = (s.pr?.key === r.prKey ? s.pr.facts : []).slice(0, 3); return { facts, factsPr: facts.length ? r.prKey : null }; })(),
       // With nobody set, Add reviewers opens the picker; it never asks anyone without a click.
       moves: [move("add_reviewers", "Add reviewers", { prKey: r.prKey }), ...(r.url ? [move("open_pr", "Open PR", { url: r.url, prKey: r.prKey })] : [])],
@@ -389,17 +390,17 @@ export function collapsedLine(b: Pick<Brief, "state" | "source" | "outcome" | "a
 /** Facts for the agent's newest open PR in a tracked workspace. No PR, no facts. */
 export function prState(w: Pick<Workspace, "prs" | "mainAgentId"> | null | undefined, agentId: string, event: string | null = null): PrState | null {
   if (!w) return null;
-  const owned = w.prs.filter(p => (p.registeredAgentId ?? w.mainAgentId) === agentId && p.snapshot?.complete && !p.error);
-  // An event that names its PR ("Merge conflict to fix on #7307") shows that PR's facts, never the newest one's.
-  const n = event?.match(/#(\d+)(?!\d)/)?.[1];
-  const named = n ? w.prs.find(p => p.number === Number(n) && p.snapshot?.complete && !p.error && p.snapshot.state === "OPEN") : undefined;
+  const owned = w.prs.filter(p => (p.registeredAgentId ?? w.mainAgentId) === agentId && p.snapshot?.complete && !realPrError(p.error));
+  // An event that names its PR ("Merge conflict to fix on #7307", "!49" on GitLab) shows that PR's facts, never the newest one's.
+  const n = refsIn(event)[0]?.number;
+  const named = n ? w.prs.find(p => p.number === Number(n) && p.snapshot?.complete && !realPrError(p.error) && p.snapshot.state === "OPEN") : undefined;
   const pr: Pr | undefined = named ?? owned.filter(p => p.snapshot!.state === "OPEN").at(-1);
   return pr ? prFactsOf(pr, event) : null;
 }
 
 /** Every readable open PR in the workspace with its own facts, for briefs that link one (`BriefSources.prs`). */
 export function prStates(w: Pick<Workspace, "prs"> | null | undefined): PrState[] {
-  return (w?.prs ?? []).filter(p => p.snapshot?.complete && !p.error && p.snapshot.state === "OPEN").map(p => prFactsOf(p, null));
+  return (w?.prs ?? []).filter(p => p.snapshot?.complete && !realPrError(p.error) && p.snapshot.state === "OPEN").map(p => prFactsOf(p, null));
 }
 
 function prFactsOf(pr: Pr, event: string | null): PrState {
@@ -806,7 +807,7 @@ export function briefCardAsk<B extends Pick<Brief, "state" | "kind" | "source" |
 export function repairBriefPrs(b: { kind?: string; source?: string; factsPr?: string | null; ask?: string; moves?: readonly { kind: string; prKey?: string | null }[] }): ((prKey: string) => boolean) | null {
   if (b.kind !== "review" || b.source !== "followup") return null;
   const keys = [b.factsPr, ...(b.moves ?? []).map(m => m.prKey)].filter((k): k is string => !!k);
-  const numbers = keys.length ? [] : [...(b.ask ?? "").matchAll(/#(\d+)\b/g)].map(m => m[1]!);
+  const numbers = keys.length ? [] : refsIn(b.ask).map(r => r.number);
   return key => keys.includes(key) || numbers.includes(numberOfKey(key) ?? key);
 }
 export function reviewersBriefPr(b: { kind: string; moves?: readonly { kind: string; prKey?: string | null }[]; prKey?: string }): string | null {

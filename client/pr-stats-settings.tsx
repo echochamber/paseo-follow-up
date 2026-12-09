@@ -11,7 +11,7 @@ import { Button, errorText, SubmitScope, text, type Theme } from "./kit";
 import { Pressable } from "./text";
 import { Field } from "./field";
 import { DialogFrame } from "./dialog-frame";
-import { GITHUB_REPO, isGithubRepo } from "../shared/forge";
+import { GITHUB_REPO, forgeOf, isGithubRepo, isRepo } from "../shared/forge";
 
 export const prStatsSettingsKey = ["follow-up", "pr-stats-settings"];
 type Row = StatsSettingsView["repos"][number];
@@ -70,7 +70,7 @@ export function PrStatsSettings({ theme, compact, onPage = false }: { theme: The
             style={{ flex: compact ? undefined : 1, minWidth: 0, minHeight: compact ? 44 : 32, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, fontSize: compact ? 15 : 13, backgroundColor: c.surface0 }} />
           {!!adding.trim() && <Button theme={theme} compact={compact} grow={compact} icon="Plus" title="Add" disabled={!addValid} onPress={() => setOptIn(adding.trim())} />}
         </SubmitScope>
-        {!!adding.trim() && !alreadyOn && !isGithubRepo(adding.trim()) && <Text style={[t.meta, { paddingHorizontal: compact ? 16 : 14, paddingBottom: 10, marginTop: -4 }]}>Use owner/repo, like example/app.</Text>}
+        {!!adding.trim() && !alreadyOn && !isGithubRepo(adding.trim()) && <Text style={[t.meta, { paddingHorizontal: compact ? 16 : 14, paddingBottom: 10, marginTop: -4 }]}>{isRepo(adding.trim()) && forgeOf(adding.trim()) === "gitlab" ? "PR statistics aren't on GitLab yet." : "Use owner/repo, like example/app."}</Text>}
         {alreadyOn && <Text style={[t.meta, { paddingHorizontal: compact ? 16 : 14, paddingBottom: 10, marginTop: -4 }]}>{`${alreadyOn.repo} is already ${alreadyOn.state === "on" ? "on" : "listed above (paused): turn its switch on"}.`}</Text>}
       </SettingsCard>
       {!data.repos.length && <Text style={t.meta}>Repositories show here once Follow-up sees a PR in them or a project with a GitHub remote, or add one above.</Text>}

@@ -2,12 +2,12 @@ import { checksState } from "./pr-status";
 import { z } from "zod";
 import { idSchema, textSchema } from "./model";
 import type { ListPr as Pr, ListSnapshot as Snapshot, ListWorkspace as Workspace } from "./list";
-import { forgeOf, githubRepoSchema } from "./forge";
+import { forgeOf, githubRepoSchema, refOf, prRef } from "./forge";
 
 export const prActionKind = z.enum(["merge", "enable_mwr", "disable_mwr"]);
 export const actionPrSchema = z.object({ key: idSchema, repo: z.string(), number: z.number(), title: z.string(), head: z.string(), parent: idSchema.nullable(), base: z.string(), trunk: z.string(), blockers: z.array(z.string()) });
-/** `via` and `method` (GitHub mode): who merges, and with which merge method, so the confirmation can say so. */
-export const actionPlanSchema = z.object({ id: idSchema, workspaceId: idSchema, target: idSchema, kind: prActionKind, expiresAt: z.string(), prs: z.array(actionPrSchema), blockers: z.array(z.string()), via: z.enum(["graphite", "github"]).optional(), method: z.enum(["squash", "merge", "rebase"]).optional(), mergeQueue: z.boolean().optional() });
+/** `via` and `method` (GitHub mode; GitLab passes a method only when the repository has one saved): who merges, and with which merge method, so the confirmation can say so. */
+export const actionPlanSchema = z.object({ id: idSchema, workspaceId: idSchema, target: idSchema, kind: prActionKind, expiresAt: z.string(), prs: z.array(actionPrSchema), blockers: z.array(z.string()), via: z.enum(["graphite", "github", "gitlab"]).optional(), method: z.enum(["squash", "merge", "rebase"]).optional(), mergeQueue: z.boolean().optional() });
 export type ActionPlan = z.infer<typeof actionPlanSchema>;
 export type PrActionKind = z.infer<typeof prActionKind>;
 
@@ -27,11 +27,12 @@ export function browserBatches<T>(items: readonly T[], size = BROWSER_BATCH): T[
 }
 /**
  * PR numbers for a sentence: the first `shown`, then "+N more", so a long stack never grows a result past its text cap
- * (invariant pr-scale-lists-batch-not-throw). `prRefs([1, 2, 3], 2)` is "#1, #2 +1 more".
+ * (invariant pr-scale-lists-batch-not-throw). `prRefs(["#1", "#2", "#3"], 2)` is "#1, #2 +1 more". Each ref is
+ * built by shared/forge.ts (`refOf`, `prRef`), so a GitLab stack reads "!1, !2".
  */
-export function prRefs(numbers: readonly (number | string)[], shown = 8): string {
-  const head = numbers.slice(0, shown).map(n => `#${n}`).join(", ");
-  return numbers.length > shown ? `${head} +${numbers.length - shown} more` : head;
+export function prRefs(refs: readonly string[], shown = 8): string {
+  const head = refs.slice(0, shown).join(", ");
+  return refs.length > shown ? `${head} +${refs.length - shown} more` : head;
 }
 export const browserCommandSchema = z.object({ id: idSchema, nonce: idSchema, expiresAt: z.string(), op: z.enum(["read", "enable_mwr", "disable_mwr"]), repo: githubRepoSchema(), prs: z.array(z.object({ number: z.number().int().positive(), head: z.string(), trunk: z.string() })).min(1).max(BROWSER_BATCH) });
 export type BrowserCommand = z.infer<typeof browserCommandSchema>;
@@ -107,8 +108,29 @@ export function graphiteBlocker(status: string | null | undefined): string {
   if (!status) return "Graphite hasn't reported this PR ready to merge. Check the Graphite CLI sign-in on the daemon host, or open the PR in Graphite.";
   return `Graphite says: ${status.toLowerCase().replace(/__/g, ": ").replace(/_/g, " ")}`;
 }
-/** Snapshots from before workflows existed were Graphite's. */
-export const isGithubFlow = (s: Pick<Snapshot, "prWorkflow"> | null | undefined) => s?.prWorkflow === "github";
+/**
+ * Whether the forge itself merges the PR, with no Graphite between: GitHub mode, or any GitLab merge request. Both read
+ * merge readiness from the forge's own verdict (`mergeStateStatus`), and When ready is the forge's auto-merge.
+ * Snapshots from before workflows existed were Graphite's.
+ */
+/** Without a running pipeline GitLab merges at once instead of waiting, so When ready waits for one. */
+export { GITLAB_LIMITED, realPrError } from "./pr-error";
+import { realPrError } from "./pr-error";
+export const GITLAB_NO_PIPELINE = "No pipeline is running for it, so GitLab would merge it at once. Use Merge, or wait for its pipeline.";
+/**
+ * GitLab's When ready waits only for a pipeline running on the MR's head: one on an older commit counts as none, so
+ * GitLab would merge at once (gitlab-when-ready-needs-the-head-pipeline).
+ */
+export const gitlabPipelineOnHead = (s: Pick<Snapshot, "head" | "checksPending" | "checksRunning"> & { checksHead?: string | null } | null | undefined) =>
+  !!s && !!(s.checksPending || s.checksRunning) && (!s.checksHead || s.checksHead === s.head);
+export const forgeMerges = (s: Pick<Snapshot, "prWorkflow"> | null | undefined) => s?.prWorkflow === "github" || s?.prWorkflow === "gitlab";
+/** The forge a direct-flow PR ships on, for sentences ("Waiting for GitLab to confirm."). */
+export const forgeName = (s: Pick<Snapshot, "prWorkflow"> | null | undefined) => s?.prWorkflow === "gitlab" ? "GitLab" : "GitHub";
+/**
+ * Whether When ready (the forge's auto-merge) can be turned on: GitHub asks the repository's Allow auto-merge setting;
+ * GitLab always offers it (it sets the MR to merge when its pipeline succeeds).
+ */
+export const autoMergeAllowed = (s: Pick<Snapshot, "prWorkflow" | "repoMerge"> | null | undefined) => s?.prWorkflow === "gitlab" || !!s?.repoMerge?.autoMerge;
 /** Whether a PR ships through Graphite (the PR sheet's and prLink's rule): a GitHub repository not read in GitHub mode. Never a GitLab one. */
 export const viaGraphite = (pr: { repo: string; snapshot: Pick<Snapshot, "prWorkflow"> | null }) => forgeOf(pr.repo) === "github" && pr.snapshot?.prWorkflow !== "github";
 /** GitHub merges these; UNSTABLE means only optional checks failed, HAS_HOOKS that pre-receive hooks run. */
@@ -124,9 +146,9 @@ export function githubBlocker(s: Snapshot): string | null {
   if (state === "BLOCKED") {
     if (s.threads?.length) return `${s.threads?.length} unresolved review thread${s.threads?.length === 1 ? "" : "s"}`;
     if (s.failedChecks?.length || s.checksPending || !githubApproved(s)) return null; // Already named.
-    return "A branch protection rule or ruleset";
+    return s.prWorkflow === "gitlab" ? "A GitLab merge check" : "A branch protection rule or ruleset";
   }
-  return "GitHub’s mergeability check";
+  return `${forgeName(s)}’s mergeability check`;
 }
 /**
  * What stands between a PR and Merge, each a noun phrase (P3-18): the PR sheet reads them after "Merge opens when it
@@ -134,10 +156,10 @@ export function githubBlocker(s: Snapshot): string | null {
  */
 export function mergeBlockers(pr: Pr): string[] {
   const s = pr.snapshot;
-  if (pr.error || !s?.complete) return ["An unread PR status (refresh it)"];
+  if (realPrError(pr.error) || !s?.complete) return ["An unread PR status (refresh it)"];
   if (s.state !== "OPEN") return [s.state === "MERGED" ? "Already merged" : "PR is closed"];
   const blockers: string[] = [];
-  const github = isGithubFlow(s);
+  const github = forgeMerges(s);
   if (s.draft) blockers.push("Draft status");
   if (github ? !githubApproved(s) : s.reviewDecision !== "APPROVED") blockers.push(github && s.reviewDecision === "CHANGES_REQUESTED" ? "Requested changes" : "A missing approval");
   if (s.conflict) blockers.push("Merge conflicts");
@@ -146,6 +168,20 @@ export function mergeBlockers(pr: Pr): string[] {
   if (github) { if (s.inMergeQueue) blockers.push("Already in the merge queue"); const g = githubBlocker(s); if (g) blockers.push(g); }
   else if (!graphiteReady(s.graphiteMergeStatus)) blockers.push(graphiteBlocker(s.graphiteMergeStatus));
   return blockers;
+}
+
+/**
+ * Why a merge confirm was refused after the fresh readiness check: the blockers that check found and the confirmed plan
+ * didn't have (all of them if none is new), in the merge sheet's words, each PR's as "#n: …" like its row.
+ */
+export function readinessChanged(before: Pick<ActionPlan, "blockers" | "prs">, after: Pick<ActionPlan, "blockers" | "prs">): string {
+  const had = (key: string) => new Set(before.prs.find(p => p.key === key)?.blockers ?? []);
+  const named = (only: boolean) => [
+    ...after.prs.flatMap(p => { const old = had(p.key); const list = p.blockers.filter(b => !only || !old.has(b)); return list.length ? [`${prRef(p.key)}: ${list.join(" · ")}`] : []; }),
+    ...after.blockers.filter(b => !only || !before.blockers.includes(b)),
+  ];
+  const changes = named(true).length ? named(true) : named(false);
+  return `Merge readiness changed${changes.length ? `: ${changes.map(c => c.replace(/\.$/, "")).join("; ")}` : ""}. Refresh the confirmation.`;
 }
 
 /** Reviewer requests on other PRs do not own this PR's action slot. */
