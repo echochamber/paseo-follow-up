@@ -20,6 +20,7 @@ const AGENT_BOUND: Record<string, string> = {
   "home-chrome.tsx|{fullPlaceholder(placeholder)}": "QueryField: Home's search asks the Overseer (SearchField wraps it); the sidebar filter reuses it",
 };
 const NOT_AGENT_BOUND: Record<string, string> = {
+  "source-setup.tsx|\"The address the sign-in ended on\"": "setup's paste-back: a localhost sign-in address for the login, never words to an agent",
   "shipping.tsx|{`Name for ${w.name}`}": "a workflow's name (a setting)",
   "new.tsx|{label}": "EditLine: a branch or title value in New's preview, not words to the agent",
   "linked.tsx|\"Filter, or paste a link or key\"": "a filter and link field for linked items",

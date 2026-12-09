@@ -4,11 +4,11 @@
 //
 // Invariant 340 setup-changes-config-only-after-confirm: Apply is the developer's click on the exact command shown.
 // Invariant 341 sign-in-callback-is-local-and-single-use: the pasted address goes to the server, which checks it.
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { regenerateDayRpc, setCompassRpc, sourceConnectRpc, sourceSetupStartRpc, sourceSetupStateRpc, sourceSignInRpc } from "../shared/contracts";
 import { errorText } from "../shared/errors";
 import { CONNECTORS_URL, EXPLAIN_FOOT, signInButtons, type SetupCard } from "../shared/source-setup";
@@ -24,12 +24,18 @@ const stateKey = ["follow-up", "source-setup-state"];
 let openPanel: () => void = () => undefined;
 export function registerOpenOverseer(open: () => void): () => void { openPanel = open; return () => { if (openPanel === open) openPanel = () => undefined; }; }
 export const openOverseerPanel = () => openPanel();
+// Setup's state moved (a start, an Apply, Build today's message): every reader reads it again. No query client needed
+// by the writers, so a surface outside one (New's dialog in its tests) can start setup too.
+const moved = new Set<() => void>();
+const stateMoved = () => { for (const f of moved) f(); };
 export type SetupStateView = { startedAt: string | null; finishedAt: string | null; active: boolean; tested: Record<string, string>; applied: Record<string, string> };
 
 /** Setup's own state: whether it is running (the panel's layout), each server's tested line, what Apply added. */
 export function useSetupState(enabled = true): SetupStateView | null {
   const read = useRpc(sourceSetupStateRpc);
   const q = useQuery({ queryKey: stateKey, queryFn: () => read({}), enabled, staleTime: 15_000 });
+  const refetch = q.refetch;
+  useEffect(() => { if (!enabled) return; const f = () => void refetch(); moved.add(f); return () => { moved.delete(f); }; }, [enabled, refetch]);
   return q.data ?? null;
 }
 
@@ -39,13 +45,12 @@ export function useSetupState(enabled = true): SetupStateView | null {
  */
 export function useStartSetup(open: () => void = openOverseerPanel): { start: () => Promise<void>; starting: boolean } {
   const call = useRpc(sourceSetupStartRpc);
-  const cache = useQueryClient();
   const toast = useToast();
   const [starting, setStarting] = useState(false);
   const start = async () => {
     if (starting) return;
     setStarting(true);
-    try { await call({}); void cache.invalidateQueries({ queryKey: stateKey }); open(); }
+    try { await call({}); stateMoved(); open(); }
     catch (e) { toast.error(errorText(e)); }
     finally { setStarting(false); }
   };
@@ -118,7 +123,6 @@ function ConnectCard({ card, c, compact }: { card: Extract<SetupCard, { kind: "c
   const ctx = useContext(Ctx);
   const state = useSetupState(!!ctx);
   const apply = useRpc(sourceConnectRpc);
-  const cache = useQueryClient();
   const toast = useToast();
   const [busy, setBusy] = useState<"apply" | "cancel" | null>(null);
   const [cancelled, setCancelled] = useState(false);
@@ -127,7 +131,7 @@ function ConnectCard({ card, c, compact }: { card: Extract<SetupCard, { kind: "c
     if (!ctx || busy) return; setBusy("apply");
     try {
       await apply(card.change as never);
-      void cache.invalidateQueries({ queryKey: stateKey });
+      stateMoved();
       await ctx.send(`I applied it: ${card.name} is added.`);
     } catch (e) { toast.error(errorText(e)); } finally { setBusy(null); }
   };
@@ -205,7 +209,6 @@ function ReadyCard({ card, c, compact }: { card: Extract<SetupCard, { kind: "rea
   const setOn = useRpc(setCompassRpc);
   const regenerate = useRpc(regenerateDayRpc);
   const finish = useRpc(sourceSetupStateRpc);
-  const cache = useQueryClient();
   const toast = useToast();
   const [on, setOnState] = useState<Record<string, boolean>>(() => Object.fromEntries(card.rows.map(r => [r.id, r.on])));
   const [busy, setBusy] = useState(false);
@@ -216,7 +219,7 @@ function ReadyCard({ card, c, compact }: { card: Extract<SetupCard, { kind: "rea
       await setOn({ inputs: { on } });
       await regenerate({});
       await finish({ finish: true });
-      void cache.invalidateQueries({ queryKey: stateKey });
+      stateMoved();
       setBuilt(true);
       toast.show("Building today's message", { variant: "success" });
     } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }

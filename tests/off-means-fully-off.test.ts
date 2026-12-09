@@ -291,7 +291,9 @@ test("setup asks the big features that spend model usage, through the same switc
   const group = setup.slice(setup.indexOf('title="Features"'), setup.indexOf('title="On its own, with your model usage"'));
   assert.ok(group.includes("SETUP_FEATURES.map"), "the Features group sits above the model-usage group");
   for (const id of ["dispatch", "compass", "overseer"]) assert.match(setup, new RegExp(`\\{ id: "${id}", hint: "`), `${id} is asked in setup`);
-  assert.match(setup, /const f = useFeature\(id\);[\s\S]{0,200}onChange=\{v => f\.set\(v\)\}/, "each row writes through follow.set-feature");
+  assert.match(setup, /const f = useFeature\(id\);[\s\S]{0,400}onChange=\{v => f\.set\(v\)\}/, "each row writes through follow.set-feature");
+  // Sources while off (a fresh install's default) is setup's Set up link, not a bare switch (setup by conversation).
+  assert.match(setup, /id === "compass" && !f\.on\) return <SetupLinkRow/, "Sources off offers Set up");
 });
 
 

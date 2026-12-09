@@ -277,8 +277,7 @@ const SETUP_FEATURES: readonly { id: FeatureId; hint: string }[] = [
 ];
 function FeatureRow({ theme, compact, id, hint, first }: { theme: Theme; compact: boolean; id: FeatureId; hint: string; first?: boolean }) {
   const f = useFeature(id);
-  // Sources off (a fresh install): its row is setup's Set up link, the same as Home's invite (setup by conversation).
-  if (id === "compass" && !f.on) return <SetupLinkRow theme={theme} compact={compact} first={first} />;
+  if (id === "compass" && !f.on) return <SetupLinkRow theme={theme} compact={compact} first={first} />; // Sources off: setup's Set up link
   return <SwitchRow first={first} theme={theme} compact={compact} label={featureById(id)?.label ?? id} hint={hint} value={f.on} disabled={f.busy} onChange={v => f.set(v)} />;
 }
 
