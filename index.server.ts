@@ -29,7 +29,7 @@ import { ValueFeed, WorkspacesFeed } from "./server/feeds";
 import { ContextRequests, contextRecipient, questionRecipient } from "./server/context-requests";
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, needsSource, type ContextVia } from "./shared/catch-up";
-import { briefPane, buildHome, lastWorkdayEnd, raisedLeads } from "./shared/home";
+import { buildHome, lastWorkdayEnd, raisedLeads } from "./shared/home";
 import { workspaceNow } from "./shared/now";
 import { needsYou } from "./shared/attention";
 import type { SortMode } from "./shared/sort";

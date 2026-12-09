@@ -75,13 +75,11 @@ test("1: every Home-level Needs-you number reads one count (Display's filters ap
     assert.doesNotMatch(src, /rows\(\)\.filter\(r => r\.needs/, `client/${f}: counts flagged inbox rows on its own`);
     if (f !== "home-data.ts") assert.doesNotMatch(src, /\barrangedCounts\(/, `client/${f}: counts through useHomeCounts`);
   }
-  // The brief pane's line and headline say the count they are given.
-  const { briefPane, buildHome } = await import("../shared/home");
-  const w = workspace({ questions: [ask("Q1"), ask("Q2")] });
-  const model = buildHome({ rows: [], tracked: [w], paseo: [], now: clock });
-  const pane = briefPane({ model, rows: [], tracked: [w], now: clock, counts: { needs: 3 } as never });
-  assert.equal(pane.counts.needs, 3);
-  assert.match(pane.headline, /2 other things/);
+  // The Overseer panel's Catch up says the deck's number, the same one the phone's Catch up button says (Home's brief
+  // pane, which took the count it was given, is gone since 2.8.0).
+  const home = await readFile(new URL("home.tsx", dir), "utf8");
+  assert.match(home, /count: deckSize/);
+  assert.match(home, /CatchUpButton theme=\{theme\} compact count=\{deckSize\}/);
 });
 
 test("2: after Ask again, a finish row says the Done check is out, never \"No ask stated\" (Home, inbox_list, the pill)", async () => {

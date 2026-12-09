@@ -18,7 +18,8 @@ import { TOOL_INPUT } from "../server/agent-actions";
 import { refineTasksRpc } from "../shared/contracts";
 import { rankReplySchema, reasonReplySchema } from "../shared/ranker";
 import { planReplySchema } from "../server/ranker";
-import { buildHome, briefPane } from "../shared/home";
+import { buildHome } from "../shared/home";
+import { whatsMoving } from "../shared/overseer-panel";
 import { listEntry } from "../shared/list";
 import { agentCard } from "../shared/status";
 import { activity } from "../shared/activity";
@@ -142,7 +143,7 @@ test("pr-scale: GitHub-mode auto-merge and merge on a 260-PR stack keep their re
   } finally { await f.close(); }
 });
 
-test("pr-scale: the panel, Home, pr-workspaces and the status checks build for the big workspace", () => {
+test("pr-scale: the panel, Home, the Overseer panel's What's moving, pr-workspaces and the status checks build for the big workspace", () => {
   const w = bigWorkspace(); const now = clock + 60_000;
   const entry = listEntry(w); assert.ok(entry);
   agentCard(w, now);
@@ -150,7 +151,7 @@ test("pr-scale: the panel, Home, pr-workspaces and the status checks build for t
   assert.ok(Array.isArray(violations(w, now)));
   const model = buildHome({ rows: [], tracked: [w], paseo: [], now });
   assert.ok(model.groups.some(g => g.items.length));
-  briefPane({ model, rows: [], tracked: [w], now });
+  whatsMoving({ model, tasks: [], actions: null, now, timeZone: "UTC" });
   const state = { version: 1, workspaces: [w], workspaceOptOuts: [], migrations: [] } as unknown as State;
   assert.equal(prClaims(state, "example/app", 10_100).length, 1);
   const many = Array.from({ length: 12 }, (_, i) => ({ workspace: { ...w, id: `w${i}` }, agent: { status: "idle" } }));

@@ -3759,16 +3759,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    of 2.7.0: the agent that planned "install Send to Paseo" could confirm it itself, which installed and started the
    `send-to-paseo` npm package with no action by the developer. Guarded by `tests/agent-install-approval.test.ts`.
 
-311. **The brief counts and lists what Needs you lists** (`the-brief-counts-and-lists-what-needs-you-lists`). Since 2.8.0
-   Home's brief pane is gone (invariant 338); the daily message's Catch up counts the same Needs-you rows. The headline
-   (`briefPane`) starts where Needs you starts and counts the same rows: Home-level
-   rows with no workspace (another plugin's ask, an agent's request for approval, an issue nobody's on; `raisedLeads`,
-   in the order they head the group) lead it ("Start with Disk at 97%. It's urgent."), then the first workspace row, and
-   "N other things after that" is the strip's one Needs-you number. It never says "Nothing needs you" while Needs you
-   counts a row; a count it has no row for reads "1 thing needs you." 2026-12-07, renders of an agent's approval
-   request: the strip read "1 Needs you" and listed the row while the pane said "Nothing needs you.", since `briefPane`
-   read workspace rows only. (The brief's Needs you today list went with `follow.daily-brief` in 2.8.0.) Guarded by
-   `tests/brief-counts-raised.test.ts`.
+311. **The brief counts and lists what Needs you lists** (`the-brief-counts-and-lists-what-needs-you-lists`). The one
+   Needs-you count takes Home-level rows with no workspace (another plugin's ask, an agent's request for approval, an
+   issue nobody's on; `raisedLeads`, in the order they head the group), so it is never zero while Needs you lists one,
+   and the worker's model for the daily message counts them the same way (`buildHome` with `raised`). The Overseer
+   panel never says "Nothing needs you"; its Catch up says the deck's number, the same as the phone's Catch up button
+   (Catch up deals workspace asks; a Home-level row's buttons are on its row in Needs you). 2026-12-07, renders of an
+   agent's approval request: the strip read "1 Needs you" and listed the row while the brief pane said "Nothing needs
+   you.", since its headline read workspace rows only. The pane, its headline (`briefPane`) and its Needs you today
+   list went in 2.8.0 (invariant 338). Guarded by `tests/brief-counts-raised.test.ts`.
 
 312. **Daemon clients use the local credential** (`daemon-clients-use-the-local-credential`). Every `DaemonClient`
    Follow-up builds (the worker, the standalone bridge, the update watchdog's install and move via `jobClientOptions`)
