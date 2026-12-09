@@ -248,9 +248,10 @@ test("the page's noun follows the repositories it lists: GitLab alone reads merg
   for (const file of ["client/prs.tsx", "client/prs-entry.tsx"]) {
     const src = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
     const fixed = src.split("\n").map((l, i) => [i + 1, l] as const)
-      .filter(([, l]) => !/^\s*(\/\/|\*|\/\*)/.test(l) && /(["`>])[^"`<]*\b(PRs?|MRs?|[Pp]ull requests?|[Mm]erge requests?|GitLab)\b/.test(l))
-      // Settings name the feature (the settings index reads static labels).
-      .filter(([, l]) => !/PRS_NAME = "Pull requests"|SettingsSection title="Pull requests"|label="Pull requests in the sidebar"/.test(l));
+      .filter(([, l]) => !/^\s*(\/\/|\*|\/\*)/.test(l) && /(["`>])[^"`<]*\b(PRs?|MRs?|[Pp]ull requests?|[Mm]erge requests?|GitLab|GitHub)\b/.test(l))
+      // Settings name the feature (the settings index reads static labels). The meta line's wait is GitHub's search
+      // reserve and its unnamed error GitHub's (a GitLab host's error names its host), so those two name GitHub.
+      .filter(([, l]) => !/PRS_NAME = "Pull requests"|SettingsSection title="Pull requests"|label="Pull requests in the sidebar"|`GitHub limit low · |`Couldn't read GitHub: /.test(l));
     assert.deepEqual(fixed, [], `${file} names a change without the page's noun`);
   }
 });
