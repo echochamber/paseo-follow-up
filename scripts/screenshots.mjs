@@ -12973,6 +12973,8 @@ async function overseerPanelShots({ shoot, call, home }) {
  * on screen once the conversation scrolls to its newest card. The fixture plays the turn; every name is invented.
  */
 const INVITE_TITLE = "Connect Slack, Linear or your calendar to your day";
+/** shared/source-setup.ts INVITE_KEY (this script imports no TypeScript). */
+const INVITE_KEY = "sources-invite";
 async function overseerSetupShots({ shoot, call, home }) {
   const visible = l => l.filter({ visible: true }).first();
   const out = v => ({ type: "unknown", output: JSON.stringify(v) });
@@ -13042,6 +13044,8 @@ async function overseerSetupShots({ shoot, call, home }) {
   }
   // The second click removes it for good (recorded): it leaves Home, and Undo brings it back for the shots after.
   await shoot("overseer-setup-invite-removed-desktop-light", DESKTOP, "light", async page => {
+    // Each pass (the wide copy too) starts with the invite there: a pass before this one removed it.
+    await call("follow.dismiss", { alert: `follow-up/${INVITE_KEY}`, undo: true }).catch(() => null);
     await openHome(page);
     const row = visible(page.getByText(INVITE_TITLE, { exact: true }));
     await row.waitFor({ timeout: 60_000 }); await row.hover();
@@ -13050,7 +13054,7 @@ async function overseerSetupShots({ shoot, call, home }) {
     await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}`, exact: true })).click();
     await until("the invite leaves Home", async () => !(await page.getByText(INVITE_TITLE, { exact: true }).filter({ visible: true }).count()), { tries: 40, every: 250 });
   });
-  await call("follow.dismiss", { alert: "follow-up/sources-invite", undo: true }).catch(() => null);
+  await call("follow.dismiss", { alert: `follow-up/${INVITE_KEY}`, undo: true }).catch(() => null);
   await call("follow.source-setup-start", {});
   await until("setup's turn", async () => { const s = await call("follow.source-setup-state", {}); return s.active; }, { tries: 60, every: 250 });
   const panel = page => page.getByTestId("follow-up-overseer-panel");
@@ -13816,7 +13820,9 @@ try {
     await fs.rename(join(bin, "gh"), join(bin, "gh-fixture"));
     await fs.writeFile(join(bin, "gh"), `#!/bin/sh\nif [ "$1" = api ] && [ "$2" = user ]; then echo '{"login":"alice-example"}'; exit 0; fi\nexec ${JSON.stringify(join(bin, "gh-fixture"))} "$@"\n`); await fs.chmod(join(bin, "gh"), 0o700);
   }
-  github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overseer-setup") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}) });
+  github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overseer-setup") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
+    // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
+    ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.
