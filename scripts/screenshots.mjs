@@ -11517,6 +11517,8 @@ async function deployCheckShots({ shoot: shootAny, call }) {
  * auto-merge on and one merged this morning. `PRS_FIXTURE.empty` answers nothing, for the empty page.
  */
 const PRS_FIXTURE = { empty: false };
+/** prs only: the PRs left unread (the rest are marked read before the shots), so each section mixes read and unread rows. */
+const PRS_UNREAD = [318, 2222, 334, 2201, 330];
 function prsSearchReply() {
   const now = BASE + VIEW, iso = hoursAgo => new Date(now - hoursAgo * 3600_000).toISOString();
   const check = (name, state = "SUCCESS") => state === "RUNNING" ? { __typename: "CheckRun", name, status: "IN_PROGRESS", conclusion: null } : { __typename: "CheckRun", name, status: "COMPLETED", conclusion: state };
@@ -11605,10 +11607,24 @@ async function prsShots({ shoot, call }) {
     await visible(page.getByText(wait)).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(600);
   };
-  await call("follow.pr-inbox", { fresh: true });
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  // A mixed page: the dot means unread, so most rows are marked read up front (several per section), including every
+  // row a shot opens (opening one marks it read, which would make a later theme's list differ). Only PRS_UNREAD keep it.
+  for (const p of view.prs ?? []) if (!PRS_UNREAD.includes(p.number)) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  const dots = {};
+  const dotted = async (page, name) => {
+    // Every row that draws the dot, by its title; a read row with one fails, and light and dark must agree.
+    const rows = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Unread"]')].filter(el => el.getBoundingClientRect().width > 0)
+      .map(el => el.closest('[role="button"]')?.getAttribute("aria-label") ?? "?"));
+    const unreadTitles = PRS_UNREAD.map(n => (view.prs ?? []).find(p => p.number === n)?.title).filter(Boolean);
+    const wrong = rows.filter(l => !unreadTitles.some(t => l.includes(t)));
+    dots[name] = rows.length;
+    results.push({ shot: `${name}-dots`, dots: rows.length, readRowsDotted: wrong });
+    if (wrong.length) results.push({ shot: name, error: `read rows dotted: ${wrong.join(" | ")}` });
+  };
   for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     const phone = size === "phone";
-    await shoot(`prs-list-${size}-${theme}`, vp, theme, async page => { await open(page, vp, {}, "Retry failed webhook deliveries with backoff"); await check(page, `prs-list-${size}-${theme}`); });
+    await shoot(`prs-list-${size}-${theme}`, vp, theme, async page => { await open(page, vp, {}, "Retry failed webhook deliveries with backoff"); await check(page, `prs-list-${size}-${theme}`); await dotted(page, `prs-list-${size}-${theme}`); });
     await shoot(`prs-pr-${size}-${theme}`, vp, theme, async page => {
       if (phone) await open(page, vp, { item: "example/app#2210" }, "WEBHOOK_RETRY_MAX");
       else {
@@ -11646,6 +11662,7 @@ async function prsShots({ shoot, call }) {
       await check(page, `prs-settings-${size}-${theme}`);
     });
   }
+  for (const size of ["desktop", "phone"]) if (dots[`prs-list-${size}-light`] !== dots[`prs-list-${size}-dark`]) results.push({ shot: `prs-list-${size}`, error: `light draws ${dots[`prs-list-${size}-light`]} dots, dark ${dots[`prs-list-${size}-dark`]}` });
   // The empty page last: the search answers nothing from here on.
   PRS_FIXTURE.empty = true;
   await call("follow.pr-inbox", { fresh: true });
