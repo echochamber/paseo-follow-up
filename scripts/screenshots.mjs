@@ -4906,6 +4906,48 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         if (await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("not-needed sheet scrolls sideways");
       });
     }
+    // #649 review: a task that waits in Needs you (its row opens the card) keeps Not needed under the row.
+    const ASKED = "Pick who gets usage alerts";
+    const needsLink = async page => {
+      const link = page.getByRole("button", { name: `Mark ${ASKED} not needed` }).filter({ visible: true }).first();
+      await link.waitFor({ timeout: 30_000 }); await link.scrollIntoViewIfNeeded();
+    };
+    for (const theme of ["light", "dark"]) {
+      await shoot(`not-needed-needs-row-${theme}`, TALL, theme, async page => { await panel(page); await needsLink(page); });
+      await shoot(`not-needed-needs-row-phone-${theme}`, PHONE, theme, async page => {
+        await panel(page, PHONE); await needsLink(page);
+        if (await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("not-needed needs row scrolls sideways");
+      });
+    }
+    // And in the new view (beta): an open task's reader has the same Not needed, opening the same sheet.
+    await actPlanned(call, usage.agentId, "set_display", { values: { enable_workspace_view_beta: true } });
+    const reader = async (page, size) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openChat(page, spec.title, spec.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      const index = page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
+      await index.waitFor({ timeout: 60_000 });
+      await index.getByRole("button", { name: new RegExp(TASK) }).first().click();
+      if (size) await page.setViewportSize(size);
+      const button = page.getByRole("button", { name: `Mark ${TASK} not needed` }).filter({ visible: true }).first();
+      await button.waitFor({ timeout: 30_000 }); await button.scrollIntoViewIfNeeded();
+      return button;
+    };
+    const bypass = { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } };
+    try {
+      for (const theme of ["light", "dark"]) {
+        await shoot(`not-needed-reader-${theme}`, { width: 1440, height: 900 }, theme, async page => { await reader(page); }, bypass);
+        await shoot(`not-needed-reader-sheet-${theme}`, { width: 1440, height: 900 }, theme, async page => {
+          await (await reader(page)).click();
+          const field = page.getByLabel(`Why ${TASK} isn't needed`).filter({ visible: true }).last();
+          await field.waitFor(); await field.fill(REASON);
+        }, bypass);
+        await shoot(`not-needed-reader-phone-${theme}`, PHONE, theme, async page => {
+          await reader(page, PHONE);
+          if (await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("not-needed reader scrolls sideways");
+        }, bypass);
+      }
+    } finally { await actPlanned(call, usage.agentId, "set_display", { values: { enable_workspace_view_beta: false } }); }
     const { workspace } = await call("follow.get", { workspaceId: usage.workspaceId });
     const o = workspace.obligations.find(x => x.title === TASK);
     await call("follow.waive-task", { workspaceId: usage.workspaceId, obligationId: o.id, expectedRevision: o.revision, reason: REASON });

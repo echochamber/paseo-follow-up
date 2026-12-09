@@ -161,3 +161,15 @@ test("the-view-draws-before-its-read: a due task's note is a skeleton line while
   assert.match(words(r), /Will read the dashboard after deploy/, "the read's note fills the same place");
   await act(() => { r.unmount(); });
 });
+
+test("#633 review: a task row that waits in Needs you still has Not needed, under the row it opens Needs you from", { timeout: 60_000 }, async () => {
+  (globalThis as { __firstFrameHost?: Host }).__firstFrameHost = { calls: [], answers: {} };
+  const { TasksCard, writeOpen, PANEL_FOLDS } = await bundle();
+  writeOpen(PANEL_FOLDS.tasks!, true);
+  const t = new Date(clock).toISOString();
+  const w = workspace({ obligations: [{ id: "t2", title: "Pick the kiln firing schedule", status: "blocked", ask: "Which firing schedule should the kiln use?", afterPrs: [], evidence: "", createdAt: t, updatedAt: t } as never] });
+  let r!: Rendered;
+  await act(() => { r = create(createElement(TasksCard as never, { workspace: w, theme, compact: false, open: () => false, toggle: () => undefined, now: clock } as never)) as Rendered; });
+  assert.ok(labelled(r, "Mark Pick the kiln firing schedule not needed") >= 1, "the needs-you row offers Not needed without opening details");
+  await act(() => { r.unmount(); });
+});

@@ -1,1 +1,1 @@
-- A task you know no longer matters can be marked Not needed from its row, with a short reason. Only that task closes, the reason shows in Activity, and no agent gets a message.
+- A task you know no longer matters can be marked Not needed from its row or the new view, with a short reason. Only that task closes, the reason shows in Activity, no agent gets a message, and a message already queued for it is not sent.

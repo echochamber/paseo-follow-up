@@ -1,3 +1,4 @@
+import { closedTaskReason } from "../shared/finished";
 import { followUpObligations } from "../shared/follow-up";
 import { taskSchedule } from "../shared/task-trigger";
 import { STOP_WAIT_MS, settleWithin, type Deadline } from "./teardown";
@@ -747,6 +748,7 @@ export class Engine {
     if (w.goneAgent?.agentId === w.mainAgentId) return { cancel: GONE_REASON };
     if (w.batches.some(o => o.id !== b.id && !isRecovery(o) && holdsQueue(o))) return { defer: "waits for the last message to finish" };
     if (needsPrObservations(w, b) && w.prs.some(p => p.error || !p.snapshot?.complete)) return { defer: "waits until GitHub answers, so the message isn't based on stale PRs" };
+    for (const t of b.tasks) if (t.kind === "obligation") { const closed = closedTaskReason(w, t.target); if (closed) return { cancel: closed }; }
     const eligible = tasksFor(w, this.now(), this.wording);
     if (b.tasks.some(t => t.kind === "obligation" && !eligible.some(e => e.key === t.key && e.fingerprint === t.fingerprint))) return { cancel: "Task dependencies changed or deployment evidence expired. Review the updated message." };
     let runtime: Runtime;
@@ -766,6 +768,10 @@ export class Engine {
     if (item.ref.automatic && (!fresh.enable_auto_sends || this.autoSendsHeld())) return { cancel: "Auto-send was turned off." };
     // An Auto-sent repair whose conditions cleared down to the Done check never goes out as one (done-check-waits-on-you).
     if (item.ref.automatic && completionCheck(freshBatch)) return { cancel: "The Done check waits for Ask to finish." };
+    // The task list after the last wait decides what goes (invariant 349): a task closed meanwhile never reaches the agent.
+    for (const t of freshBatch.tasks) if (t.kind === "obligation") { const closed = closedTaskReason(fresh, t.target); if (closed) return { cancel: closed }; }
+    const freshEligible = tasksFor(fresh, this.now(), this.wording);
+    if (freshBatch.tasks.some(t => t.kind === "obligation" && !freshEligible.some(e => e.key === t.key && e.fingerprint === t.fingerprint))) return { cancel: "Task dependencies changed or deployment evidence expired. Review the updated message." };
     item.text = batchPrompt(fresh, freshBatch);
     return { target: { workspaceId: w.id, recipients: [w.mainAgentId] } };
   }

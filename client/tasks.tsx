@@ -177,6 +177,13 @@ function TaskRow({ row, w, theme, compact, open, onPress, openAgent, onSchedule,
       </View>
       {inNeeds && <View style={{ paddingTop: 2 }}><Icon name="ArrowUpRight" size={14} color={c.foregroundMuted} /></View>}
     </Pressable>
+    {/* A row in Needs you opens its card, not details, so its Not needed sits under it (#649 review). */}
+    {inNeeds && <View style={{ paddingLeft: compact ? 40 : 38, paddingRight: compact ? 14 : 12, paddingBottom: 8, marginTop: -4, flexDirection: "row" }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Mark ${o.title} not needed`} hitSlop={compact ? 12 : 6} onPress={onNotNeeded}
+        style={state => ({ borderRadius: 4, opacity: state.pressed ? 0.6 : 1, ...((state as { hovered?: boolean }).hovered ? { textDecorationLine: "underline" } : {}) } as object)}>
+        <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17 }}>Not needed…</Text>
+      </Pressable>
+    </View>}
     {detail && <View style={{ paddingLeft: compact ? 40 : 38, paddingRight: compact ? 14 : 12, paddingBottom: 10, gap: 8 }}>
       {evidence ? <Note text={evidence} theme={theme} full /> : reading ? <NoteSkeleton theme={theme} /> : <Text style={t.meta}>No note yet. The agent adds one when it checks or finishes the task.</Text>}
       {prs ? <Text style={[t.meta, { paddingLeft: 10 }]}>{`Moves with ${prs}`}</Text> : null}
@@ -216,7 +223,7 @@ function ScheduleSheet({ o, w, theme, compact, onClose }: { o: Obligation | null
  * a-developer-can-retire-one-task (#633): Not needed on one task. A short reason, kept in Activity; only this task is
  * waived, the other tasks stay open, and no agent gets a message (an agent tool too: waive_task).
  */
-function NotNeededSheet({ o, w, theme, compact, onClose }: { o: Obligation | null; w: Workspace; theme: Theme; compact: boolean; onClose: () => void }) {
+export function NotNeededSheet({ o, w, theme, compact, onClose }: { o: Obligation | null; w: Workspace; theme: Theme; compact: boolean; onClose: () => void }) {
   return <Modal title="Not needed" icon={<Icon name="CircleSlash" size={18} color={theme.colors.foreground} />} open={!!o} onOpenChange={next => { if (!next) onClose(); }}>
     {/* Mounted only while open, so a closed sheet costs the card no hooks (the panel draws before its client is ready). */}
     {o && <NotNeededBody key={`${o.id}:${o.revision}`} o={o} w={w} theme={theme} compact={compact} onClose={onClose} />}

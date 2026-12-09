@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { NotNeededSheet } from "./tasks";
 import { useLineHover } from "./line-hover";
 import { Platform, View, useWindowDimensions, type TextStyle } from "react-native";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
@@ -745,6 +746,7 @@ function Reader(props: ReaderProps) {
   const pad = compact ? 16 : 28;
   const beside = place === "panel";
   const [replying, setReplying] = useState(false);
+  const [waive, setWaive] = useState<string | null>(null);
   // The reader's content width, measured: whether a card's reply box fits beside it (invariant 301).
   const [readerW, setReaderW] = useState(0);
   // The Overview's goal (two lines until Read all) and its grouped rows, opened in place.
@@ -890,7 +892,12 @@ function Reader(props: ReaderProps) {
           {open.kind === "task" ? head(taskWaitsOnYou(o, entries, w.questions) ? "CircleAlert" : "Circle", c.foregroundMuted, o.title, [taskWordFor(o, w, entries), o.afterPrs.length ? `after ${o.afterPrs.map(k => `#${k.split("#").pop()}`).join(", ")} merges` : null].filter(Boolean).join(" · "))
             : <RichText plain style={t.label}>{o.title}</RichText>}
           {!!o.evidence && <RichText selectable style={[t.body, { color: c.foregroundMuted, paddingLeft: open.kind === "task" ? 26 : 0 }]}>{o.evidence}</RichText>}
-        </View>)}</>;
+          {/* a-developer-can-retire-one-task (#633): the same Not needed as the Tasks card's, in the new view too. */}
+          {open.kind === "task" && o.status !== "done" && o.status !== "waived" && !o.movedTo && <View style={{ flexDirection: "row", marginTop: 12, paddingLeft: 26 }}>
+            <Button theme={theme} compact={compact} kind="secondary" icon="CircleSlash" title="Not needed…" accessibilityLabel={`Mark ${o.title} not needed`} onPress={() => setWaive(o.id)} />
+          </View>}
+        </View>)}
+        <NotNeededSheet o={tasks.find(x => x.id === waive) ?? null} w={w} theme={theme} compact={compact} onClose={() => setWaive(null)} /></>;
       break;
     }
     case "link": case "found": {
