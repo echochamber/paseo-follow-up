@@ -128,7 +128,7 @@ export const githubIssueUrl = (repo: string, number: number | string) => `https:
 /** A PR's page on Graphite (GitHub only). */
 export const graphiteUrl = (repo: string, number: number | string) => `https://app.graphite.com/github/pr/${repo}/${number}`;
 
-/** A PR named by a URL: GitHub's and Graphite's PR pages, and GitLab's merge request pages on any host. */
+/** A PR named by a URL: GitHub's and Graphite's PR pages, and GitLab's merge request pages on any host (with or without `/-/`). */
 export function prOfUrl(url: string): { repo: string; number: number; forge: Forge } | null {
   let u: URL;
   try { u = new URL(url.trim()); } catch { return null; }
@@ -137,7 +137,10 @@ export function prOfUrl(url: string): { repo: string; number: number; forge: For
   const gh = host === "github.com" ? new RegExp(`^/(${SEG})/(${SEG})/pull/(\\d+)`).exec(u.pathname)
     : /^app\.graphite\.(com|dev)$/.test(host) ? new RegExp(`^/github/pr/(${SEG})/(${SEG})/(\\d+)`).exec(u.pathname) : null;
   if (gh) return { repo: `${gh[1]}/${gh[2]}`, number: Number(gh[3]), forge: "github" };
-  const gl = new RegExp(`^/((?:${SEG}/){1,20}${SEG})/-/merge_requests/(\\d+)`).exec(u.pathname);
+  // GitLab's `/-/merge_requests/N`, or the legacy `/merge_requests/N` glab prints on some self-managed GitLab: one key.
+  const gl = new RegExp(`^/((?:${SEG}/){1,20}${SEG})/-/merge_requests/(\\d+)`).exec(u.pathname)
+    ?? new RegExp(`^/((?:${SEG}/){1,20}${SEG})/merge_requests/(\\d+)`).exec(u.pathname);
+  if (gl && gl[1].split("/").at(-1) === "-") return null;
   const repo = gl ? `${u.host.toLowerCase()}/${gl[1]}` : null;
   if (gl && repo && isRepo(repo) && forgeOf(repo) === "gitlab") return { repo, number: Number(gl[2]), forge: "gitlab" };
   return null;
@@ -179,9 +182,10 @@ export function githubRepoOf(url: string): string | null {
  * `ssh://git@host:2222/group/app.git`, Paseo's `remote:host/group/app` project key), lower-case; null for a local path
  * or a remote with a single path segment. GitLab's projects are named by their web host, so an http(s) remote (and
  * Paseo's key) keeps its port, as the merge request's URL does (`https://host:8443/…` is `host:8443`; a scheme's own
- * port, 443 or 80, is no port). An ssh remote's port is ssh's, not the web host's, so it is dropped.
+ * port, 443 or 80, is no port). An ssh remote's port is ssh's, not the web host's, so it is dropped. `web`: an http(s)
+ * remote, whose host and port are the web's as written.
  */
-export function remoteOf(remote: string): { host: string; path: string } | null {
+export function remoteOf(remote: string): { host: string; path: string; web: boolean } | null {
   const text = remote.trim();
   const m = /^(?:(remote:)|(https?|ssh|git):\/\/(?:[^@/]+@)?)([^/:@\s]+)(?::(\d+))?\/(.+?)(?:\.git)?\/?$/i.exec(text);
   const scp = m ? null : /^[^@/\s]+@([^/:\s]+):\/?(.+?)(?:\.git)?\/?$/.exec(text);
@@ -189,19 +193,19 @@ export function remoteOf(remote: string): { host: string; path: string } | null 
   const scheme = m ? (m[1] ? "remote" : m[2].toLowerCase()) : "ssh";
   const port = m?.[4] && /^(?:remote|https?)$/.test(scheme) && !(scheme === "https" && m[4] === "443") && !(scheme === "http" && m[4] === "80") ? `:${Number(m[4])}` : "";
   const host = (m ? m[3] : scp![1]).toLowerCase() + port, path = (m ? m[5] : scp![2]).toLowerCase();
-  return new RegExp(`^${HOST}$`).test(host) && new RegExp(`^${SEG}(?:/${SEG}){1,20}$`).test(path) && noDotSegments(path) ? { host, path } : null;
+  return new RegExp(`^${HOST}$`).test(host) && new RegExp(`^${SEG}(?:/${SEG}){1,20}$`).test(path) && noDotSegments(path) ? { host, path, web: /^https?$/.test(scheme) } : null;
 }
 /**
  * The repository a git remote names: GitHub's `owner/name`, or a GitLab project `host/path` when `isGitlab(host)` says
- * the host is a GitLab. `webHost` gives a portless host its web port (an ssh remote of the `GITLAB_HOST` host:port), so a
- * merge request has one key whether it was met by its URL or its remote. Null otherwise. GitHub keeps its own reader (`githubRepoOf`), so a github.com remote reads as before.
+ * the host is a GitLab. `webHost` gives an ssh remote's host (or Paseo's `remote:` key, whose transport is unknown) its web
+ * port, the `GITLAB_HOST` host:port's; an http(s) remote is the web's as written. So a merge request has one key whether it was met by its URL or its remote. Null otherwise. GitHub keeps its own reader (`githubRepoOf`), so a github.com remote reads as before.
  */
 export function repoOfRemote(remote: string, isGitlab: (host: string) => boolean, webHost: (host: string) => string = h => h): string | null {
   const github = githubRepoOf(remote.replace(/^remote:/, "https://"));
   if (github) return github;
   const r = remoteOf(remote);
   if (!r || r.host === "github.com" || r.host === "www.github.com") return null;
-  const host = webHost(r.host);
+  const host = r.web ? r.host : webHost(r.host);
   if (!isGitlab(host)) return null;
   const repo = `${host}/${r.path}`;
   return isRepo(repo) && forgeOf(repo) === "gitlab" ? repo : null;
@@ -230,8 +234,8 @@ export const SUBMITTED_PR_URL = /https:\/\/(?:github\.com\/([\w.-]+)\/([\w.-]+)\
 export const PR_URLS_IN_TEXT = /https:\/\/(?:github\.com|app\.graphite\.(?:com|dev)\/github\/pr)\/([\w.-]+)\/([\w.-]+)\/(?:pull\/)?(\d+)(?=[/?#\s)\]"'.,;:<>}]|$)/g;
 
 /** What a change is called, in each form a sentence needs. */
-export type ChangeNoun = { one: string; many: string; One: string; Many: string; short: string; shorts: string };
-const GITHUB_NOUN: ChangeNoun = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests", short: "PR", shorts: "PRs" };
-const GITLAB_NOUN: ChangeNoun = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests", short: "MR", shorts: "MRs" };
+export type ChangeNoun = { one: string; many: string; One: string; Many: string; short: string; shorts: string; site: string };
+const GITHUB_NOUN: ChangeNoun = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests", short: "PR", shorts: "PRs", site: "GitHub" };
+const GITLAB_NOUN: ChangeNoun = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests", short: "MR", shorts: "MRs", site: "GitLab" };
 /** "merge request" only when there are repositories and every one is on GitLab; "pull request" otherwise (none or mixed). */
 export const changeNoun = (repos: readonly string[]): ChangeNoun => repos.length && repos.every(r => forgeOf(r) === "gitlab") ? GITLAB_NOUN : GITHUB_NOUN;

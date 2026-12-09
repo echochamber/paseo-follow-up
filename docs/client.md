@@ -113,7 +113,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/last-known.ts`, `shared/last-known.ts` | What each store kept when the client stopped, drawn by the next client on its first frame ([A client restart](#a-client-restart), invariant 213). |
 | `client/feeds.ts` | `openFeed`, `hasFeeds`: the stores subscribe to the worker's feeds on Paseo 0.16 (resubscribing after a worker restart) and poll on 0.15. See [Feeds](#feeds). |
 | `client/shared-read.ts` | `sharedRead`: a read the client's modules make together at mount (the Display document on Paseo 0.15, the usage meters) goes out once; a caller joins the read in flight or, for `freshMs`, reuses its answer (one-read-per-key-at-mount, invariant 142). On Paseo 0.16 the feeds' first events are the documents, so Home's order and the search shortcut read none, and each feed is subscribed once: Home's order follows the Display store's feed (`followDisplayDoc`, `client/display.tsx`). |
-| `client/home-list.tsx`, `shared/list-entries.ts` | The one virtualised list, used by Home and the sidebar view; `listEntries` builds what it draws, in order. A desktop row's badges and PR chip sit in `ChipRail`, which yields (shrinks, drops the last chip in `railChips`' red-amber-green-grey order, truncates) before the time column moves (invariant `row-chips-never-cover-the-time`, `tests/row-chips.test.ts`). A row draws again only when what it shows moved: `Row` compares its search hit by value (`sameHit`), the result pick is one stable callback, and `ChipRail` and the time are memoised on the row's `sig`, so a key in the search redraws only rows whose highlight moved (invariant `typing-never-redraws-unchanged-rows`, `tests/search-rows.test.ts`). |
+| `client/home-list.tsx`, `shared/list-entries.ts` | The one virtualised list, used by Home and the sidebar view; `listEntries` builds what it draws, in order. A desktop row's badges and PR chip sit in `ChipRail`, which yields (shrinks, drops the last chip in `railChips`' red-amber-green-grey order, truncates) before the time column moves (invariant `row-chips-never-cover-the-time`, `tests/row-chips.test.ts`). A red chip (Conflict, failed checks) never folds: the rail holds its width (`railHolds`, capped by the room the row leaves, `holdsCss`) and the line gives way first (invariant `a-red-chip-never-folds`, `tests/red-chip-never-folds.test.ts`). A phone row draws the same chips as text in its meta line, badges and the PR in the rail's order, from `metaChips` (`shared/home.ts`); the sidebar view's one-line rows keep the PR alone (invariant `a-phone-row-says-what-the-desktop-row-says`, `tests/phone-row-says-the-rail.test.ts`). A row draws again only when what it shows moved: `Row` compares its search hit by value (`sameHit`), the result pick is one stable callback, and `ChipRail` and the time are memoised on the row's `sig`, so a key in the search redraws only rows whose highlight moved (invariant `typing-never-redraws-unchanged-rows`, `tests/search-rows.test.ts`). |
 | `client/home-chrome.tsx` | Omnibox (the field takes each key at once; results follow the typed query through `useDeferredValue`, and Enter reads the typed query's own results with `enterItem`), Display menu (`DisplayMenu`) and its filter line, status strip, provider and memory meters. |
 | `client/list-keys.ts`, `shared/list-keys.ts` | The keyboard walk through a list's rows, for Home and the sidebar view. See [Keyboard walk](#keyboard-walk). |
 | `client/row-menu.tsx`, `client/menu-item.tsx`, `client/row-actions.ts`, `shared/row-menu.ts`, `client/panel-menu.tsx`, `client/rename.tsx` | The row menu: right-click, long-press or the menu key (Shift+F10) on a Home row or search result. See [Row menu](#row-menu). |
@@ -389,6 +389,16 @@ read, so an update starts with it off whatever it stored. On, `WorkspaceViewBody
 ⌂ Home, the title, the status, the stack bar, Checked and ↻, Auto-send, ⋯ with Settings and the version), and keeps the
 same sheets and actions.
 
+- **The Overview** (invariant 343, `Board` in `client/view-r.tsx`, the layout in `shared/overview-board.ts`): where
+  the view opens, and the index's first row. A band (the goal, Now, the spec and resources as one line of chips, a held
+  fix), then tiles: Needs you as one card (a numbered step per ask, one ask open and answerable in place, Previous and
+  Next) with the main agent's latest turn under it, Pull requests (invariant 295's rows), Tasks, Agents, Resources,
+  Activity (the log Follow-up keeps, `activityPage`) and Cards, and from four columns the newest card whole.
+  `boardLayout` picks the columns from the reader's width (1 under 1000 px, 2 under 1560, 3 under 2200, then 4; always
+  1 on a phone and in the side panel) and puts each tile in the shortest column. On a desktop the columns reach the
+  fold: tiles grow, lists show the rows that fit (`useFitRows`), the chat's steps grow (`RecentSteps` `height`). The
+  index marks the card's ask and, on the Overview, moves the card when an ask's row is pressed. Every PR count in the
+  view is `prTally` ("14 open, 3 merged"). On a phone and in the side panel the same board sits under the dock.
 - **The index** (on the right of the reader, from 760; invariant 269): a divider the developer drags (← → on it, Enter
   or a double-click resets), its share kept per device (default the old column, 272-320 px by the view's width; never under 240 px). One line
   per thing in the workspace, in one fixed order on every surface (`indexSections`, `shared/view-r.ts`, invariant 272):
@@ -516,7 +526,9 @@ pasted survives a fold, leaving, a remount and a reload, and Send clears it.
 - **The box grows** with the words (`useGrowHeight`, `client/grow.ts`; `the-box-grows-with-the-words`): from one line
   up to 240 px on desktop (200 on a phone), then it scrolls inside. On desktop the browser's handle also drags it
   taller (up to `HAND_MAX`), and that height is kept for the session. The image and Send buttons stay at its bottom
-  right. Dispatch's task field grows through the same hook.
+  right. Dispatch's task field grows through the same hook. The words wrap at the box's width, so a width change
+  (Home's divider dragged, a phone browser rotated) measures it again, without a keystroke
+  (`a-field-measures-at-its-own-width`, `tests/grow-width.test.ts`).
 
 ## Section hints
 
@@ -668,8 +680,9 @@ older than its list copy, and `useWorkspace` reads again when the list copy chan
 `client/live-copies.ts`) and says so in a toast.
 ## A client restart
 
-Paseo stops and starts a plugin's client on a plugin reload and, on Paseo 0.19's web app, on every popstate
-navigation (browser Back, Workspace Switcher's fallback when a workspace's row isn't drawn in Paseo's sidebar). The new
+Paseo stops and starts a plugin's client on a plugin reload and, on Paseo 0.19.0 to 0.20.2's web app, on every popstate
+navigation (browser Back, Workspace Switcher's fallback when a workspace's row isn't drawn in Paseo's sidebar). Paseo
+0.20.3 keeps plugin clients running through a popstate (getpaseo/paseo#11916, #12521); the reload path is unchanged. The new
 client's stores start before any feed answers, so each draws what the last client kept (invariant 213,
 `a-client-restart-never-blanks-follow-up`): the tracked list (`workspaces`), Needs you (`inbox`, without its etag),
 Home's feed values (`home`), the Display document (`display`, which the header button and pill wait on) and Paseo's
@@ -681,7 +694,8 @@ bounded (`LAST_KNOWN_MAX_CHARS` per store), dropped when older than `LAST_KNOWN_
 changed, and when two Follow-up clients are alive on one page (two hosts), since they can't tell their records apart.
 Storage that throws keeps nothing and draws as before. Each record names the host whose client kept it (the `host.id` a mounted surface was given, else the `/h/<serverId>/` route when the client started), and a client that knows its host draws only records kept for it, so switching hosts in one page (the desktop app) never draws one host's lists under another; with no host known on either side, one host per page is assumed.
 `tests/last-known.test.ts` restarts the real stores against a fake host; `scripts/screenshots.mjs --only restart` measures each
-surface's blank frames after a popstate restart and a plugin reload in the harness.
+surface's blank frames after a plugin reload and, on 0.19.0 to 0.20.2, a popstate restart; on 0.20.3 and later it checks
+that a popstate stops no client and blanks no surface.
 
 ## Created agent and workspace cards
 

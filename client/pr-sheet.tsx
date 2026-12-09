@@ -57,7 +57,7 @@ export function PrSheet({ workspace: w, prKey, intent, theme, compact, browserRe
         <View style={{ gap: 8 }}>
           {/* A known status stays; a failed read after it only makes the Checked line say how old it is. */}
           {pr.error && !s?.complete && <Fact theme={theme} icon="TriangleAlert" color={c.statusWarning}>{pr.error}</Fact>}
-          {parent && <Fact theme={theme} icon="CornerLeftDown">Stacked on #{parent.number} · {parent.snapshot?.title ?? parent.stack}</Fact>}
+          {parent && <Fact theme={theme} icon="CornerLeftDown">Stacked on {refOf(parent.repo, parent.number)} · {parent.snapshot?.title ?? parent.stack}</Fact>}
           {s?.conflict && <Fact theme={theme} icon="TriangleAlert" color={c.statusDanger}>Conflicts with its base branch</Fact>}
           {!!s?.failedChecks.length && <Fact theme={theme} icon="CircleX" color={c.statusDanger}>Required checks failed: {s.failedChecks.join(", ")}</Fact>}
           {!!s?.otherFailedChecks?.length && <Fact theme={theme} icon="CircleX" color={c.statusWarning}>Optional checks failed (not required to merge): {s.otherFailedChecks.join(", ")}</Fact>}
@@ -102,7 +102,7 @@ export function PrDetail({ workspace: w, prKey, intent, theme, compact, browserR
         <View style={{ gap: 8 }}>
           {/* A known status stays; a failed read after it only makes the Checked line say how old it is. */}
           {pr.error && !s?.complete && <Fact theme={theme} icon="TriangleAlert" color={c.statusWarning}>{pr.error}</Fact>}
-          {parent && <Fact theme={theme} icon="CornerLeftDown">Stacked on #{parent.number} · {parent.snapshot?.title ?? parent.stack}</Fact>}
+          {parent && <Fact theme={theme} icon="CornerLeftDown">Stacked on {refOf(parent.repo, parent.number)} · {parent.snapshot?.title ?? parent.stack}</Fact>}
           {s?.conflict && <Fact theme={theme} icon="TriangleAlert" color={c.statusDanger}>Conflicts with its base branch</Fact>}
           {!!s?.failedChecks.length && <Fact theme={theme} icon="CircleX" color={c.statusDanger}>Required checks failed: {s.failedChecks.join(", ")}</Fact>}
           {/* Each failing optional check with Add to repairs (invariant 222): a required one is repaired already. */}
