@@ -353,13 +353,13 @@ export const countLine = (sections: readonly Section[]) => sections.filter(s => 
 
 // ---------- the columns ----------
 
-export const COLUMNS = ["unread", "author", "title", "reviewers", "stack", "threads", "status", "changes", "updated", "action"] as const;
+// Stack and threads are sparse, so they ride on the row's meta line ("Approved · 1/3 · 2/3 · Kai Doe · #2220"), as
+// the phone's row has them, and the title keeps the width.
+export const COLUMNS = ["unread", "author", "title", "reviewers", "status", "changes", "updated", "action"] as const;
 export type Column = typeof COLUMNS[number];
 /** Columns a row may leave empty; the page drops each one no row of a visible section fills. */
 const FILLS: Partial<Record<Column, (r: Row) => boolean>> = {
   reviewers: r => r.pr.reviewers.length > 0,
-  stack: r => !!r.stack,
-  threads: r => r.pr.threads.total > 0,
   changes: r => r.pr.additions + r.pr.deletions > 0,
   action: r => !!r.primary,
 };

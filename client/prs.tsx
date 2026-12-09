@@ -383,7 +383,9 @@ function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Secti
 }
 
 // Wide columns (px). The title takes the free width; a column no visible section fills is left out (pageColumns).
-const COL: Partial<Record<Column, number>> = { reviewers: 76, stack: 52, threads: 60, status: 70, changes: 78, updated: 64, action: 136 };
+const COL: Partial<Record<Column, number>> = { reviewers: 72, status: 60, changes: 72, updated: 56, action: 136 };
+/** The gap between the wide row's cells (and its column heads, which must match). */
+const CELL_GAP = 8;
 const LEAD_W = 46;
 /**
  * The action column as wide as its widest button (a label's glyphs at 12px semibold, its icon and padding), so a short
@@ -392,17 +394,17 @@ const LEAD_W = 46;
 function actionWidth(rows: readonly Row[], ctx: RowCtx): number {
   const labels = rows.map(r => { const o = ctx.outcomes[r.key]; return o ? (o.phase === "failed" ? "Retry" : outcomeWord(o).text) : r.primary?.label ?? ""; });
   const longest = Math.max(0, ...labels.map(l => l.length));
-  return Math.min(COL.action!, Math.max(72, 12 + 20 + 18 + Math.ceil(longest * 6.8)));
+  return Math.min(COL.action!, Math.max(64, 4 + 20 + 18 + Math.ceil(longest * 6.8)));
 }
 const HEADS: Partial<Record<Column, { label: string; align: "left" | "right" | "center" }>> = {
-  reviewers: { label: "Reviewers", align: "left" }, stack: { label: "Stack", align: "left" }, threads: { label: "Threads", align: "left" },
+  reviewers: { label: "Reviewers", align: "left" },
   status: { label: "Status", align: "center" }, changes: { label: "Changes", align: "right" }, updated: { label: "Updated", align: "right" }, action: { label: "", align: "right" },
 };
 
 function ColumnHeads({ theme, cols, widths }: { theme: Theme; cols: Column[]; widths: Partial<Record<Column, number>> }) {
   const c = theme.colors;
   const style = { color: c.foregroundMuted, fontSize: 10, lineHeight: 14, fontWeight: "600" as const, letterSpacing: 0.5, textTransform: "uppercase" as const };
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, height: 26, borderBottomWidth: 1, borderBottomColor: c.border }}>
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: CELL_GAP, paddingHorizontal: 12, height: 26, borderBottomWidth: 1, borderBottomColor: c.border }}>
     <View style={{ width: LEAD_W }} />
     <Text style={[style, { flex: 1 }]}>Title</Text>
     {cols.filter(k => widths[k]).map(k => <Text key={k} style={[style, { width: widths[k], textAlign: HEADS[k]!.align }]}>{HEADS[k]!.label}</Text>)}
@@ -506,6 +508,14 @@ function FailLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   </View>;
 }
 
+/** One part of the wide row's meta line, after a " · " when something comes before it; it never shrinks. */
+function MetaPart({ theme, lead, label, children }: { theme: Theme; lead: boolean; label?: string; children: ReactNode }) {
+  const c = theme.colors;
+  return <View accessibilityLabel={label} style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>
+    {lead && <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{" · "}</Text>}{children}
+  </View>;
+}
+
 function WideRow({ ctx, row, first, cols, widths, hoverAction }: { ctx: RowCtx; row: Row; first: boolean; cols: Column[]; widths: Partial<Record<Column, number>>; hoverAction: boolean }) {
   // Invariant 287: the checkbox and the hover-only action are drawn while the pointer is anywhere in the row, its own
   // controls included (a nested Pressable would end the row's own hover).
@@ -526,12 +536,6 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction }: { ctx: RowCtx; 
         {revs.map(r => <Disc key={r.login} theme={theme} name={r.name ?? r.login} size={20} mark={r.state} team={r.team} />)}
         {p.reviewers.length > 3 && <Text style={{ color: c.foregroundMuted, fontSize: 11 }}>{`+${p.reviewers.length - 3}`}</Text>}
       </View>;
-      case "stack": return <View key={k} style={{ width: COL.stack, flexDirection: "row", alignItems: "center", gap: 3 }}>
-        {row.stack && <><Icon name="Layers" size={12} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{`${row.stack.at}/${row.stack.of}`}</Text></>}
-      </View>;
-      case "threads": return <View key={k} style={{ width: COL.threads }}>
-        {p.threads.total > 0 && <Text accessibilityLabel={threadsWords(p)} style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, fontVariant: ["tabular-nums"] }}>{`${p.threads.resolved}/${p.threads.total}`}</Text>}
-      </View>;
       case "status": return <View key={k} style={{ width: COL.status, flexDirection: "row", justifyContent: "center", gap: 3 }}>
         {statusGlyphs(p).map(g => <GlyphIcon key={g.what} theme={theme} g={g} />)}
       </View>;
@@ -539,21 +543,23 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction }: { ctx: RowCtx; 
         {p.additions + p.deletions > 0 && <><Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text><Text style={{ color: c.foregroundMuted }}>{" "}</Text><Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text></>}
       </Text>;
       case "updated": return <Text key={k} style={{ width: COL.updated, textAlign: "right", color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"], opacity: floating ? 0 : 1 }}>{age(p, now)}</Text>;
-      case "action": return <View key={k} style={{ width: widths.action, paddingLeft: 12, alignItems: "flex-end" }}><ActionCell ctx={ctx} row={row} show={row.restful || hw.shown} /></View>;
+      case "action": return <View key={k} style={{ width: widths.action, paddingLeft: 4, alignItems: "flex-end" }}><ActionCell ctx={ctx} row={row} show={row.restful || hw.shown} /></View>;
       default: return null;
     }
   };
   return <View {...hw.props}><Pressable accessibilityRole="button" accessibilityLabel={rowLabel(row, now)} aria-selected={open === row.key} onPress={() => ctx.openRow(row.key)}
-    style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, minHeight: 48, paddingVertical: 6,
+    style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: CELL_GAP, paddingHorizontal: 12, minHeight: 48, paddingVertical: 6,
       borderTopWidth: first ? 0 : 1, borderTopColor: withAlpha(c.border, 0.7), backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
     {state => <>
       <View style={{ width: LEAD_W }}><Lead ctx={{ ...ctx, selecting: ctx.selecting || hw.shown }} row={row} size={22} /></View>
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
         <Text numberOfLines={1} style={{ color: merged ? c.foregroundMuted : c.foreground, fontSize: 13, lineHeight: 18, fontWeight: row.unread ? "600" : "500" }}>{p.title}</Text>
-        <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>
-          {!!word.text && <Text style={{ color: toneInk(c, word.tone), fontWeight: o && !failed ? "600" : "400" }}>{`${word.text} · `}</Text>}
-          {subLine(row, inbox.oneRepo)}
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", minWidth: 0, height: 16 }}>
+          {!!word.text && <Text numberOfLines={1} style={{ flexShrink: 0, color: toneInk(c, word.tone), fontSize: 12, lineHeight: 16, fontWeight: o && !failed ? "600" : "400" }}>{word.text}</Text>}
+          {row.stack && <MetaPart theme={theme} lead={!!word.text}><Icon name="Layers" size={12} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{`${row.stack.at}/${row.stack.of}`}</Text></MetaPart>}
+          {p.threads.total > 0 && <MetaPart theme={theme} lead={!!word.text || !!row.stack} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{`${p.threads.resolved}/${p.threads.total}`}</Text></MetaPart>}
+          <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{`${word.text || row.stack || p.threads.total > 0 ? " · " : ""}${subLine(row, inbox.oneRepo)}`}</Text>
+        </View>
         {failed && <FailLine ctx={ctx} row={row} />}
       </View>
       {cols.map(k => cell(k, state))}

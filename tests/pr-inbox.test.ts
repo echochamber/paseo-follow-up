@@ -75,16 +75,15 @@ test("a stacked PR that still needs review offers no Merge and says its own bloc
   assert.equal(inbox.rows.get("example/app#2220")!.primary?.label, "Merge", "the base merges on its own");
 });
 
-test("a section's columns drop the ones no row fills (Needs your review has no Stack column)", () => {
-  const inbox = buildInbox({ prs: [pr({ number: 7, author: someone, requested: "you", reviewers: [{ login: "kai-dev", state: "waiting" }] }), pr({ number: 8, author: someone, requested: "you" })], logins: ME, now: NOW });
+test("a section's columns drop the ones no row fills; stack and threads are never columns (they ride on the meta line)", () => {
+  assert.deepEqual([...COLUMNS], ["unread", "author", "title", "reviewers", "status", "changes", "updated", "action"]);
+  const inbox = buildInbox({ prs: [pr({ number: 7, author: someone, requested: "you" }), pr({ number: 8, author: someone, requested: "you" })], logins: ME, now: NOW });
   const review = inbox.sections.find(s => s.id === "review")!;
   const cols = columnsFor(review.rows);
-  assert.ok(!cols.includes("stack"), "no PR in the section is stacked");
-  assert.ok(!cols.includes("threads"), "no PR in the section has threads");
-  assert.ok(cols.includes("reviewers"));
+  assert.ok(!cols.includes("reviewers"), "no PR in the section has reviewers");
   assert.ok(cols.includes("title") && cols.includes("status") && cols.includes("updated"), "title, status and updated always show");
-  const stacked = buildInbox({ prs: [pr({ number: 1, headRef: "x" }), pr({ number: 2, baseRef: "x", headRef: "y" })], logins: ME, now: NOW });
-  assert.ok(columnsFor(stacked.all).includes("stack"));
+  const stacked = buildInbox({ prs: [pr({ number: 1, headRef: "x", threads: { resolved: 1, total: 3, fromOthers: true } }), pr({ number: 2, baseRef: "x", headRef: "y" })], logins: ME, now: NOW });
+  assert.deepEqual(columnsFor(stacked.all).filter(c => !["unread", "author", "title", "status", "changes", "updated", "action", "reviewers"].includes(c)), [], "a stack and threads add no column");
 });
 
 test("one column template for the page: a column one section fills sits in every visible section, and drops only when none fills it", () => {
@@ -95,13 +94,12 @@ test("one column template for the page: a column one section fills sits in every
   ], logins: ME, now: NOW });
   const shown = inbox.sections.filter(s => s.count && s.id !== "all");
   const review = shown.find(s => s.id === "review")!;
-  assert.ok(!columnsFor(review.rows).includes("stack"), "the review section alone has no stack");
+  assert.ok(!columnsFor(review.rows).includes("reviewers"), "the review section alone has no reviewers");
   const cols = pageColumns(shown);
-  assert.ok(cols.includes("stack") && cols.includes("reviewers"), "another visible section's stack and reviewers keep their columns everywhere");
-  assert.ok(!cols.includes("threads"), "a column no visible section fills drops");
+  assert.ok(cols.includes("reviewers"), "another visible section's reviewers keep their column everywhere");
   assert.deepEqual(cols, [...cols].sort((a, b) => COLUMNS.indexOf(a) - COLUMNS.indexOf(b)), "in the one fixed order");
   const folded = shown.map(s => s.id === "review" ? s : { ...s, folded: true });
-  assert.ok(!pageColumns(folded).includes("stack"), "a folded section's rows aren't drawn, so they keep no column");
+  assert.ok(!pageColumns(folded).includes("reviewers"), "a folded section's rows aren't drawn, so they keep no column");
 });
 
 test("each status glyph has its words, and the row label and the pane use the same words", () => {
