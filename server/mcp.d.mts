@@ -4,6 +4,7 @@ export type ToolSchema = { name: string; description: string; inputSchema: { typ
 export const tools: ToolTuple[];
 export const actionTools: ToolTuple[];
 export const overseerTools: ToolTuple[];
+export const SETUP_ACTIONS: string[];
 export function toolList(recovery?: boolean, contributor?: boolean, brief?: boolean, briefOnly?: boolean, actions?: boolean, off?: string[]): ToolTuple[];
 export function schemas(list: ToolTuple[], workflows?: "graphite" | "github" | "mixed" | null): ToolSchema[];
 export function validate(value: unknown, schema: unknown, path?: string): void;

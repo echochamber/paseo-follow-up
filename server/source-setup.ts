@@ -41,9 +41,13 @@ const fileSchema = z.object({
   everOnAt: z.string().nullable(),
   /** Each server's last setup test, as its line. */
   tested: z.record(z.string(), z.object({ at: z.string(), line: z.string(), ok: z.boolean() })),
+  /** A fresh install's Sources switch was written off by Follow-up (once) and nobody has set it since. */
+  freshOff: z.boolean().default(false),
+  /** When that one-time default was written (so it is written once). */
+  freshOffAt: z.string().nullable().default(null),
 });
 type SetupFile = z.infer<typeof fileSchema>;
-const empty = (): SetupFile => ({ version: 1, startedAt: null, finishedAt: null, inviteRemovedAt: null, everOnAt: null, tested: {} });
+const empty = (): SetupFile => ({ version: 1, startedAt: null, finishedAt: null, inviteRemovedAt: null, everOnAt: null, tested: {}, freshOff: false, freshOffAt: null });
 export class SourceSetupStore extends JsonFileStore<SetupFile> {
   constructor(directory: string) { super({ path: join(directory, "source-setup.json"), schema: fileSchema as never, empty }); }
 }
@@ -98,6 +102,7 @@ export class SourceSetup {
   private sessions = new Map<string, Session>();
   /** Hashes of callback addresses already used (the addresses themselves are never kept). */
   private used = new Set<string>();
+  private writingDefault = false;
   /** `claude mcp add` runs, for tests. */
   applied = 0;
   constructor(private d: SourceSetupDeps) {}
@@ -238,6 +243,21 @@ export class SourceSetup {
   async finished(): Promise<void> { await this.d.store.mutate(f => { f.finishedAt = this.iso(); }); }
   /** A source was turned on: the invite never shows again. */
   async noteOn(): Promise<void> { await this.d.store.mutate(f => { f.everOnAt ??= this.iso(); }); }
+  /**
+   * Fresh installs start with Sources off (nothing runs unset): written once, on the first start of a fresh install.
+   * `off` writes the switch; the flag stays until anyone sets the switch (`switchSet`).
+   */
+  async freshDefault(install: "fresh" | "existing" | null, off: () => Promise<void>): Promise<boolean> {
+    if (install !== "fresh" || (await this.d.store.read()).freshOffAt) return false;
+    this.writingDefault = true;
+    try { await off(); } finally { this.writingDefault = false; }
+    await this.d.store.mutate(f => { f.freshOff = true; f.freshOffAt = this.iso(); });
+    return true;
+  }
+  /** Sources was set by the developer or an agent: the fresh default no longer holds it. */
+  async switchSet(): Promise<void> { if (this.writingDefault) return; if ((await this.d.store.read()).freshOff) await this.d.store.mutate(f => { f.freshOff = false; }); }
+  /** Whether Sources is off only because of the fresh default (turning a source on then turns it on). */
+  async heldOff(): Promise<boolean> { return (await this.d.store.read()).freshOff; }
   async state(): Promise<{ startedAt: string | null; finishedAt: string | null; active: boolean }> {
     const f = await this.d.store.read();
     const active = !!f.startedAt && this.now() - Date.parse(f.startedAt) < 2 * 60 * 60_000 && (!f.finishedAt || f.finishedAt < f.startedAt);
