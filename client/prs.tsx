@@ -508,11 +508,19 @@ function FailLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   </View>;
 }
 
+/**
+ * The wide meta line's separator. Its room is margin, never spaces: a space at either end of a flex item's text
+ * collapses on the web ("Approved· Kai Doe").
+ */
+function MetaDot({ theme }: { theme: Theme }) {
+  return <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 16, marginHorizontal: 4 }}>·</Text>;
+}
+
 /** One part of the wide row's meta line, after a " · " when something comes before it; it never shrinks. */
 function MetaPart({ theme, lead, label, children }: { theme: Theme; lead: boolean; label?: string; children: ReactNode }) {
   const c = theme.colors;
   return <View accessibilityLabel={label} style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>
-    {lead && <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{" · "}</Text>}{children}
+    {lead && <MetaDot theme={theme} />}{children}
   </View>;
 }
 
@@ -558,7 +566,8 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction }: { ctx: RowCtx; 
           {!!word.text && <Text numberOfLines={1} style={{ flexShrink: 0, color: toneInk(c, word.tone), fontSize: 12, lineHeight: 16, fontWeight: o && !failed ? "600" : "400" }}>{word.text}</Text>}
           {row.stack && <MetaPart theme={theme} lead={!!word.text}><Icon name="Layers" size={12} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{`${row.stack.at}/${row.stack.of}`}</Text></MetaPart>}
           {p.threads.total > 0 && <MetaPart theme={theme} lead={!!word.text || !!row.stack} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{`${p.threads.resolved}/${p.threads.total}`}</Text></MetaPart>}
-          <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{`${word.text || row.stack || p.threads.total > 0 ? " · " : ""}${subLine(row, inbox.oneRepo)}`}</Text>
+          {(!!word.text || !!row.stack || p.threads.total > 0) && <MetaDot theme={theme} />}
+          <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{subLine(row, inbox.oneRepo)}</Text>
         </View>
         {failed && <FailLine ctx={ctx} row={row} />}
       </View>
