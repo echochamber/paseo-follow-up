@@ -196,19 +196,13 @@ export function DailyMessageView({ theme, compact, view, regenerate, navigation,
       {m.day_line.meetings.length > 0 && <Text style={t.meta}>{m.day_line.meetings.map(x => `${x.title} ${x.time}`).join(" · ")}</Text>}
     </Section>}
     {m.errors.length > 0 && <Text style={[t.meta, { color: c.statusWarning }]}>{m.errors.join(" · ")}</Text>}
-    {zero
-      ? <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, padding: compact ? 14 : 12, gap: 8, backgroundColor: c.surface1 }}>
-          <Text style={t.body}>Connect Slack, Linear or your calendar to see asks and changes here.</Text>
-          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-            {onSetup && <Button theme={theme} compact={compact} kind="primary" icon="Plug" title="Set up" onPress={onSetup} />}
-            <Button theme={theme} compact={compact} icon="RefreshCw" title={view.running ? "Reading…" : "Regenerate"} loading={view.running} onPress={regenerate} />
-          </View>
-        </View>
-      : <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", paddingTop: 8, borderTopWidth: 1, borderTopColor: c.border }}>
-          <Button theme={theme} compact={compact} icon="RefreshCw" title={view.running ? "Reading…" : "Regenerate"} loading={view.running} onPress={regenerate} />
-          {openQueue && m.sources.includes("Linear") && <Button theme={theme} compact={compact} kind="ghost" icon="ListOrdered" title="Your Linear queue" accessibilityHint="Every issue by priority" onPress={openQueue} />}
-          {onSetup && <Button theme={theme} compact={compact} kind="ghost" icon="Plug" title="Connect more" onPress={onSetup} />}
-        </View>}
+    {/* No sources yet: a quiet line in the footer, no card. The Needs-you invite is the one call to action, and Catch up
+        stays the panel's only filled button (2026-12-09 review). */}
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", paddingTop: 8, borderTopWidth: 1, borderTopColor: c.border }}>
+      <Button theme={theme} compact={compact} icon="RefreshCw" title={view.running ? "Reading…" : "Regenerate"} loading={view.running} onPress={regenerate} />
+      {!zero && openQueue && m.sources.includes("Linear") && <Button theme={theme} compact={compact} kind="ghost" icon="ListOrdered" title="Your Linear queue" accessibilityHint="Every issue by priority" onPress={openQueue} />}
+      {onSetup && <Button theme={theme} compact={compact} kind="ghost" icon="Plug" title={zero ? "Connect Slack, Linear or your calendar" : "Connect more"} onPress={onSetup} />}
+    </View>
   </View>;
 }
 

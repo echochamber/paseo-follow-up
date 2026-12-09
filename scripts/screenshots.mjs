@@ -13020,6 +13020,12 @@ async function overseerSetupShots({ shoot, call, home }) {
         await row.waitFor({ timeout: 60_000 });
         await row.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
         if (await page.getByText(/No GitHub token/).filter({ visible: true }).count()) throw new Error("invite: a GitHub token error is on screen");
+        // Said once: the invite is the call to action; the panel's no-sources state is a ghost button in its footer, no card.
+        if (device === "desktop") {
+          await visible(page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: "Connect Slack, Linear or your calendar", exact: true })).waitFor({ timeout: 60_000 });
+          if (await page.getByText(/to see asks and changes here/).filter({ visible: true }).count()) throw new Error("invite: the panel still shows the zero-sources card");
+          if (await page.getByRole("button", { name: "Set up", exact: true }).filter({ visible: true }).count() !== 1) throw new Error("invite: Set up is said more than once");
+        }
       });
     }
     // The sidebar view is Home's list, so the invite is there too.
@@ -13038,6 +13044,8 @@ async function overseerSetupShots({ shoot, call, home }) {
       await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}` })).click();
       await visible(page.getByRole("button", { name: /^Keep / })).waitFor();
       await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}`, exact: true })).waitFor();
+      // Set up steps aside while Remove is armed, so Keep never slides over the green button.
+      if (await page.getByRole("button", { name: "Set up", exact: true }).filter({ visible: true }).count()) throw new Error("invite armed: Set up still shows beside Keep");
       page.keepPointer = true; page.keepFocus = true;
       await page.waitForTimeout(300);
     });

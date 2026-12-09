@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
@@ -45,6 +45,8 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
   const { start: startSetup } = useStartSetup();
   const now = Date.now();
   const items = useMemo(() => [...alerts], [alerts]);
+  // The invite's Remove armed: its Set up steps aside, so the Keep/Remove pair never slides over the green button.
+  const [inviteArmed, setInviteArmed] = useState(false);
   if (!items.length) return null;
   return <PagedRows items={items} theme={theme} compact={compact} noun="items" row={a => {
     const id = alertId(a);
@@ -66,10 +68,11 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
           <BarBtn c={c} compact={compact} small primary disabled={false} b={{ name: "Approve", icon: "Check", key: null }} onPress={() => choose("approve")} />
           <BarBtn c={c} compact={compact} small primary={false} disabled={false} b={{ name: "Decline", icon: "X", key: null }} onPress={() => choose("decline")} />
         </View>
+      : invite && inviteArmed ? null
       : a.action
       ? <BarBtn c={c} compact={compact} small primary={critical || invite} disabled={false} b={{ name: a.action.label, icon: invite ? "Plug" : critical ? "Zap" : "Wrench", key: null }} onPress={run} />
       : a.agentId && openAgent ? <BarBtn c={c} compact={compact} small primary={false} disabled={false} b={{ name: "Open chat", icon: "MessageSquare", key: null }} onPress={() => openAgent(a.agentId!)} /> : null;
-    const x = approval ? null : <DismissX theme={theme} compact={compact} label={`Remove ${a.title}`} onPress={() => dismiss({ alert: id }, { restore: { need: a as unknown as { key: string }, index: items.indexOf(a) } })} />;
+    const x = approval ? null : <DismissX theme={theme} compact={compact} label={`Remove ${a.title}`} onArmed={invite ? setInviteArmed : undefined} onPress={() => dismiss({ alert: id }, { restore: { need: a as unknown as { key: string }, index: items.indexOf(a) } })} />;
     const glyph = <View style={{ width: compact ? 18 : 16, alignItems: "center", paddingTop: compact ? 2 : 0 }}><Icon name={approval ? "ShieldQuestion" : invite ? "Plug" : critical ? "OctagonAlert" : "TriangleAlert"} size={compact ? 17 : 15} color={tone} /></View>;
     const failed = words.failed ? <Text numberOfLines={2} style={{ color: c.statusDanger, fontSize: compact ? 13 : 12, lineHeight: compact ? 18 : 16 }}>{words.failed}</Text> : null;
     return <RevealScope key={id} accessibilityLabel={`Needs you: ${words.label}`}
