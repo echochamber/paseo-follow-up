@@ -280,8 +280,9 @@ export class PrActions {
           for (let attempt = 0; ; attempt++) {
             try { await gh.merge(p, { method: method(p), head: s.head, mergeQueue: queue }); break; }
             catch (error) {
-              // A child just behind its merged parent: GitHub needs a moment before it can merge it.
-              if (i === 0 || attempt >= 3 || !(error instanceof GithubWriteError) || error.uncertain) throw error;
+              // A child just behind its merged parent: GitHub needs a moment before it can merge it. Never a rate limit: the
+              // host is paused, a retry in seconds only meets the same 429 (gitlab-merge-gateway-is-uncertain).
+              if (i === 0 || attempt >= 3 || !(error instanceof GithubWriteError) || error.uncertain || error.limited) throw error;
               await this.settle(3_000);
             }
           }

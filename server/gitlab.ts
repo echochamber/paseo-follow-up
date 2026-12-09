@@ -148,18 +148,21 @@ export const gitlabRateLimited = (nothing: string) => `GitLab is rate-limiting r
  * retrying). A 429 (`glab: … (HTTP 429)`) is a refusal before anything happened, so it's certain too, unless glab was
  * killed on the timeout (whatever it printed, the request may still have gone through).
  */
-function writeError(error: unknown, fallback: string, nothing = "nothing changed"): GithubWriteError {
+function writeError(error: unknown, fallback: string, nothing = "nothing changed", host = "GitLab"): GithubWriteError {
   // glab's notices aren't the error: a deprecation warning can be the first line, and "!" lines are its warnings.
   const lines = String((error as { stderr?: string }).stderr ?? "").split("\n").map(l => l.trim()).filter(l => l && !/^ERROR$/i.test(l) && !/^DEPRECATION WARNING/i.test(l) && !l.startsWith("!"));
   const timedOut = (error as { killed?: boolean }).killed || /timed? ?out|ETIMEDOUT|ECONNRESET|EAI_AGAIN|connection/i.test(lines.join("\n"));
   const line = lines[0]?.replace(/^(?:glab:|ERROR|X)\s*:?\s*/i, "").slice(0, 300);
   if ((error as NodeJS.ErrnoException).code === "ENOENT") return new GithubWriteError("glab isn't installed on this machine, so Follow-up can't act on GitLab merge requests.", false);
-  if (!(error as { killed?: boolean }).killed && rateLimited(error)) return new GithubWriteError(gitlabRateLimited(nothing), false);
+  if (!(error as { killed?: boolean }).killed && rateLimited(error)) return new GithubWriteError(gitlabRateLimited(nothing), false, true);
+  // A gateway error: GitLab's proxy gave up waiting, the request may still have gone through (gitlab-merge-gateway-is-uncertain).
+  if ([502, 504].includes(statusOf(error) ?? 0)) return new GithubWriteError(fallback, true);
   if (!timedOut && line) return new GithubWriteError(`GitLab refused it: ${line}`, false);
   return new GithubWriteError(fallback, true);
 }
 
-const rateLimited = (error: unknown) => (error instanceof GlabError ? error.status : glabStatus(String((error as { stderr?: string }).stderr ?? ""))) === 429;
+const statusOf = (error: unknown) => error instanceof GlabError ? error.status : glabStatus(String((error as { stderr?: string }).stderr ?? ""));
+const rateLimited = (error: unknown) => statusOf(error) === 429;
 
 /** Jobs that still run (or wait to): their pipeline isn't done. */
 const RUNNING_JOB = new Set(["created", "pending", "running", "preparing", "waiting_for_resource", "waiting_for_callback", "scheduled", "canceling"]);
@@ -308,7 +311,7 @@ export class Gitlab {
     if (!(error as { killed?: boolean }).killed && rateLimited(error)) {
       this.limit(gitlabParts(repo).host, error instanceof GlabError ? error.retryAfterMs : glabRetryAfterMs(String((error as { stderr?: string }).stderr ?? "")));
     }
-    return writeError(error, uncertain, nothing);
+    return writeError(error, uncertain, nothing, gitlabParts(repo).host);
   }
   /** Merge one MR now, at the head the developer saw. */
   async merge(pr: Pick<Pr, "repo" | "number">, o: { method?: Method | null; head: string }): Promise<void> {

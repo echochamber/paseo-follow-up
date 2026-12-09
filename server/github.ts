@@ -146,7 +146,8 @@ commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100){${COUNTS}
  */
 const finalMerged = (p: Pr): boolean => (p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED") && !!p.snapshot.complete;
 
-export class GithubWriteError extends Error { constructor(message: string, readonly uncertain: boolean) { super(message); } }
+/** `limited`: the forge refused it for its rate limit (certain); retrying soon only meets the same pause. */
+export class GithubWriteError extends Error { constructor(message: string, readonly uncertain: boolean, readonly limited = false) { super(message); } }
 type Method = "squash" | "merge" | "rebase";
 /** `gh pr merge` for one PR, pinned to the reviewed head. A merge queue picks its own method, so none is passed. */
 export function mergeArgs(number: number, o: { method: Method; head: string; mergeQueue?: boolean }): string[] {
