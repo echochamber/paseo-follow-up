@@ -168,10 +168,21 @@ export type Outcome = { action: Action; phase: "running" | "done" | "failed"; re
 export const prKey = (p: Pick<InboxPr, "repo" | "number">) => prKeyOf(p.repo, p.number);
 export const mineOf = (p: InboxPr, logins: readonly string[]) => logins.some(l => l.toLowerCase() === p.author.login.toLowerCase());
 /**
- * The forges the page lists changes from. GitHub only for now: GitLab's merge requests are a later PR, which widens
- * this list and nothing else (the page's words already follow changeNoun).
+ * The forges the page lists changes from (invariant 347, `gitlab-mrs-on-the-pr-page`): GitHub's PRs and GitLab's merge
+ * requests, read through glab. The page's words follow changeNoun over what it lists.
  */
-export const LISTED_FORGES: readonly Forge[] = ["github"];
+export const LISTED_FORGES: readonly Forge[] = ["github", "gitlab"];
+/**
+ * What the page can do to a change on each forge. GitLab's merge, auto-merge and reviewers go through glab (invariant
+ * 336); approving and draft or ready aren't built for GitLab yet, so they are absent on its rows (no button, a batch's
+ * refusal says "not on GitLab yet"), never a button that fails.
+ */
+export const FORGE_ACTIONS: Record<Forge, readonly BatchKind[]> = {
+  github: BATCH_ACTIONS,
+  gitlab: ["merge", "auto_merge", "auto_merge_off", "add_reviewers"],
+};
+/** Whether the page can take this action on a change in `repo`. */
+export const forgeActs = (repo: string, action: BatchKind) => FORGE_ACTIONS[forgeOf(repo)].includes(action);
 /** "PRs", or "MRs" when every repository the page lists is on GitLab (pageNoun). */
 export const nounShort = (repos: readonly string[]) => pageNoun(repos).short;
 /**
@@ -310,6 +321,9 @@ export function mergeCount(p: InboxPr, stacks: Map<string, Stack>): number {
 }
 
 function primaryOf(section: SectionId, p: InboxPr, n: number): { action: Action; label: string } | null {
+  // An action the forge can't take here is absent (FORGE_ACTIONS): Approve reads Open, Ready for review nothing.
+  if (section === "review" && !forgeActs(p.repo, "approve")) return { action: "open", label: "Open" };
+  if (section === "drafts" && !forgeActs(p.repo, "ready")) return null;
   switch (section) {
     case "review": return { action: "approve", label: "Approve" };
     case "returned": return { action: "open", label: "Open" };
@@ -502,7 +516,9 @@ export function rowLabel(r: Row, now: number): string {
   const parts = [`${refOf(p.repo, p.number)} ${p.title}`, `by ${p.author.name}`, r.word.text || SECTION_NAMES[r.section], ...statusGlyphs(p).map(g => g.words)];
   if (p.threads.total) parts.push(threadsWords(p));
   if (r.stack) parts.push(`${r.stack.at} of ${r.stack.of} in its stack`);
-  parts.push(`+${p.additions} −${p.deletions}`, `updated ${age(p, now)} ago`);
+  // GitLab's list has no line counts: none is said rather than "+0 −0".
+  if (p.additions + p.deletions > 0) parts.push(`+${p.additions} −${p.deletions}`);
+  parts.push(`updated ${age(p, now)} ago`);
   if (r.unread) parts.unshift("Unread");
   return parts.join(", ");
 }
@@ -530,7 +546,7 @@ export type BatchPlan = { action: BatchKind; runs: { key: string; head: string }
 export function refuseWhy(action: BatchKind, r: Row): string | null {
   const p = r.pr;
   if (p.state !== "OPEN") return "already merged";
-  if (forgeOf(p.repo) !== "github") return "not on GitHub";
+  if (!forgeActs(p.repo, action)) return `not on ${forgeOf(p.repo) === "gitlab" ? "GitLab" : "GitHub"} yet`;
   const theirs = `someone else's ${abbrOf(p.repo)}`;
   switch (action) {
     case "merge":
@@ -653,7 +669,7 @@ export function inboxForAgent(v: PrInboxView, now: number) {
   const inbox = buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys });
   return {
     noun: inbox.noun.long, logins: v.logins, readAt: v.at ? new Date(v.at).toISOString() : null, error: v.error,
-    ...(v.waitUntil ? { githubWait: `${inbox.noun.site} limit low · updates again at ${new Date(v.waitUntil).toISOString()}` } : {}),
+    ...(v.waitUntil ? { githubWait: `GitHub limit low · updates again at ${new Date(v.waitUntil).toISOString()}` } : {}),
     sections: inbox.sections.filter(s => s.count && s.id !== "all").map(s => ({
       id: s.id, name: s.name, count: s.count,
       prs: s.rows.slice(0, AGENT_ROWS).map(r => ({

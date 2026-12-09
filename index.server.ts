@@ -185,7 +185,7 @@ import { ARCHIVED_NEEDS_YOU_NOTE, paseoShowsLive } from "./shared/reopen";
 import { ImageStore, readAttachmentImage } from "./server/image-store";
 import type { ImageRef, ImageUpload } from "./shared/images";
 import { imageSupport, trustHarnessImageProviders } from "./server/image-support";
-import { forgeOf, prOfUrl, repoOfKey, prKeyOf, refOf } from "./shared/forge";
+import { forgeOf, gitlabParts, prOfUrl, repoOfKey, prKeyOf, refOf } from "./shared/forge";
 
 /** Agent calls that only the main agent makes: one of these from a successor means the handover is in use. */
 const MAIN_WORK = new Set(["follow.sync", "follow.register-pr", "follow.obligation", "follow.done", "follow.acknowledge", "follow.exclude-stack", "follow.ask-question", "follow.record-answer", "follow.withdraw-question", "follow.needs-you"]);
@@ -1513,11 +1513,20 @@ export default function contribute(server: PluginServerContext) {
   const prInboxFile = { flush: async () => { await (await prInboxMade)?.flush(); } };
   const prInbox = () => prInboxMade ??= import("./server/pr-inbox").then(({ PrInbox }) => new PrInbox({
     dir: directory, api: githubApi(), repoApi: githubApi(), on: () => gate("prs:read"),
-    // A host with nothing the page lists (GitHub not signed in; GitLab isn't listed yet) isn't offered the page.
-    // Never waits on gh (an-ack-never-waits-on-the-disk): the last-known answer, unknown reads listable (invariant 7),
-    // and a first check starts in the background.
+    // GitHub is listed while signed in. Never waits on gh (an-ack-never-waits-on-the-disk): the last-known answer,
+    // unknown reads listable (invariant 7), and a first check starts in the background. A host with neither GitHub nor
+    // a GitLab host isn't offered the page.
     reviewComments: repo => prWorkflow.reviewComments(repo),
     listable: () => { githubSetup().current().catch(() => undefined); return githubSetup().off() === null; },
+    // Invariant 347: the GitLab hosts the developer works on are those of the repositories Follow-up follows (tracked
+    // PRs and workspaces). The reader loads on the first list (invariant 335), so a GitHub-only host never loads it.
+    gitlab: {
+      hosts: async () => {
+        const repos = (await store.snapshot()).workspaces.filter(w => !w.archived).flatMap(w => [w.repo ?? "", ...w.prs.map(p => p.repo)]);
+        return [...new Set(repos.filter(r => r && forgeOf(r) === "gitlab").map(r => gitlabParts(r).host))].sort();
+      },
+      list: async (host, since) => { const m = await import("./server/gitlab"); return m.listMine(m.glabApi(), host, since); },
+    },
     workspaceOf: async key => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.prs.some(p => p.key === key))?.id ?? null,
     // Invariant 327: a tracked PR's merge, auto-merge and reviewers go through its workspace, so its panel, Home and
     // Needs you move with it; anything else goes through the page's own inventory, read fresh first.

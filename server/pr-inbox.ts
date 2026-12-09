@@ -149,7 +149,7 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
   };
 }
 
-type Cache = { prs: InboxPr[]; logins: string[]; customKeys: Record<string, string[]>; at: number; error: string | null; waitUntil: number | null };
+type Cache = { prs: InboxPr[]; logins: string[]; gitlabLogins?: string[]; customKeys: Record<string, string[]>; at: number; error: string | null; waitUntil: number | null };
 type Outcome = PrInboxView["outcomes"][string];
 
 export type PrInboxDeps = {
@@ -169,8 +169,13 @@ export type PrInboxDeps = {
    * agent's reply or resolve runs only under "reply" (Fix and reply). The developer's own click always runs.
    */
   reviewComments?: (repo: string) => ReviewComments;
-  /** Whether the host has somewhere the page lists from (GitHub signed in). False reads nothing and isn't offered. */
+  /** Whether GitHub is somewhere the page lists from (signed in). False skips GitHub's search. */
   listable?: () => boolean | Promise<boolean>;
+  /**
+   * GitLab's merge requests (invariant 347): the GitLab hosts the developer works on, and one host's list. The worker
+   * loads the reader (server/gitlab.ts) on the first `list`, so a host with no GitLab never loads it (invariant 335).
+   */
+  gitlab?: { hosts(): readonly string[] | Promise<readonly string[]>; list(host: string, since: number): Promise<{ login: string | null; prs: InboxPr[]; bodies: Record<string, string> }> };
 };
 
 export class PrInbox {
@@ -180,6 +185,8 @@ export class PrInbox {
   private opened = false;
   private outcomes = new Map<string, Outcome>();
   /** The pane's reads, kept per head and per the list's update time (a new comment moves it), and updated by a write. */
+  /** GitLab descriptions from the last list (the pane's read for a merge request: no request of its own). */
+  private bodies = new Map<string, string>();
   private details = new Map<string, { head: string; updatedAt: number; at: number; value: PrDetail }>();
   /** Patches read when a file opens, by REST page, kept for the head they were read at (invariant 331). */
   private patches = new Map<string, { head: string; pages: Map<number, Map<string, string | null>> }>();
@@ -210,7 +217,10 @@ export class PrInbox {
    * waits on GitHub (an-ack-never-waits-on-the-disk's rule for reads): a due search starts and the reply is the copy it
    * has, `reading` while one runs, and the page reads again shortly. `wait` (agents' pr_inbox) waits for the search.
    */
-  private async listable(): Promise<boolean> { try { return await (this.d.listable?.() ?? true); } catch { return true; } }
+  private async githubListable(): Promise<boolean> { try { return await (this.d.listable?.() ?? true); } catch { return true; } }
+  private async gitlabHosts(): Promise<readonly string[]> { try { return await (this.d.gitlab?.hosts() ?? []); } catch { return []; } }
+  /** Somewhere to list from: GitHub signed in, or a GitLab host the developer works on. */
+  private async listable(): Promise<boolean> { return await this.githubListable() || (await this.gitlabHosts()).length > 0; }
   async read(o: { fresh?: boolean; wait?: boolean } = {}): Promise<PrInboxView> {
     if (!await this.d.on()) return this.view(null);
     if (!await this.listable()) return { ...await this.view(null), listable: false };
@@ -236,16 +246,47 @@ export class PrInbox {
   last(): PrInboxView | null { return this.cache ? this.viewSync(this.cache, {}, EMPTY_SECTIONS) : null; }
 
   private search(): Promise<Cache> {
-    if (this.cache?.waitUntil && this.cache.waitUntil > this.now()) return Promise.resolve(this.cache);
+    // Under GitHub's reserve with no GitLab host, nothing to read until the reset.
+    if (this.cache?.waitUntil && this.cache.waitUntil > this.now() && !this.cache.gitlabLogins?.length) return Promise.resolve(this.cache);
     return this.inflight ??= this.searchNow().finally(() => { this.inflight = null; });
   }
   private async searchNow(): Promise<Cache> {
     const prev = this.cache;
+    const since = this.now() - 24 * 3600_000;
+    const hosts = await this.gitlabHosts();
+    // GitLab first, host by host: a host that fails keeps the rows it had and says so (a failed read never blanks).
+    const gitlab: InboxPr[] = []; const gitlabLogins: string[] = []; const gitlabErrors: string[] = [];
+    for (const host of hosts) {
+      try {
+        const got = await this.d.gitlab!.list(host, since);
+        gitlab.push(...got.prs); if (got.login) gitlabLogins.push(got.login);
+        for (const [k, b] of Object.entries(got.bodies)) this.bodies.set(k, b);
+      } catch (error) {
+        gitlab.push(...(prev?.prs ?? []).filter(p => !isGithubRepo(p.repo) && p.repo.startsWith(`${host}/`)));
+        gitlabLogins.push(...(prev?.gitlabLogins ?? []));
+        const message = (error as Error)?.message ?? String(error);
+        gitlabErrors.push(/\b429\b/.test(message) ? `GitLab (${host}) is rate-limiting requests; these merge requests are as of the last read.` : `GitLab (${host}) couldn't be read: ${message}`);
+      }
+    }
+    const gh = new Set(prev?.gitlabLogins ?? []);
+    const waiting = prev?.waitUntil && prev.waitUntil > this.now();
+    const github = !await this.githubListable() ? { prs: [], logins: [], customKeys: {}, error: null, waitUntil: null }
+      // GitHub's reserve: its rows stay as they were until the reset; GitLab still reads.
+      : waiting ? { prs: prev.prs.filter(p => isGithubRepo(p.repo)), logins: prev.logins.filter(l => !gh.has(l)), customKeys: prev.customKeys, error: prev.error, waitUntil: prev.waitUntil }
+      : await this.githubSearch(prev, since);
+    const prs = [...github.prs, ...gitlab];
+    for (const p of gitlab) { const w = await this.d.workspaceOf(prKeyOf(p.repo, p.number)).catch(() => null); if (w) p.workspace = w; }
+    const logins = [...new Set([...github.logins, ...gitlabLogins])];
+    this.cache = { prs, logins, gitlabLogins: [...new Set(gitlabLogins)], customKeys: github.customKeys, at: this.now(), error: github.error ?? gitlabErrors[0] ?? null, waitUntil: github.waitUntil };
+    void this.prune(prs);
+    return this.cache;
+  }
+  /** GitHub's part of a read: one search per gh account. A failure keeps the GitHub rows it had. */
+  private async githubSearch(prev: Cache | null, since: number): Promise<Pick<Cache, "prs" | "logins" | "customKeys" | "error" | "waitUntil">> {
     try {
       if (!this.d.api.graphqlAs) throw new Error("GitHub search isn't available here.");
       const accounts = await this.d.api.accounts().catch(e => { if (isGithubOff(e)) throw e; return [] as string[]; });
       const customs = (await this.sections()).custom;
-      const since = this.now() - 24 * 3600_000;
       const replies: Node[] = [];
       for (const account of accounts.length ? accounts : [null]) {
         this.stats.searches++;
@@ -263,14 +304,13 @@ export class PrInbox {
       const customKeys = Object.fromEntries(customs.map((c, i) => [c.id, [...new Set(replies.flatMap(r => (r?.data?.[`c${i}`]?.nodes ?? []).map(keyOf)).filter((k): k is string => !!k))]]));
       const low = replies.map(r => r?.data?.rateLimit).find(rl => rl && typeof rl.remaining === "number" && typeof rl.limit === "number" && rl.remaining < rl.limit * RESERVE);
       const errors = replies.flatMap(r => r?.errors ?? []).map((e: Node) => String(e?.message ?? "")).filter(Boolean);
-      this.cache = { prs, logins, customKeys, at: this.now(), error: !prs.length && errors.length ? errors[0]! : null, waitUntil: low ? Date.parse(low.resetAt) || this.now() + 3_600_000 : null };
-      void this.prune(prs);
+      return { prs, logins, customKeys, error: !prs.length && errors.length ? errors[0]! : null, waitUntil: low ? Date.parse(low.resetAt) || this.now() + 3_600_000 : null };
     } catch (error) {
       const e = error as { rateLimited?: boolean; resetAt?: number; message?: string };
       const message = isGithubOff(error) ? "GitHub isn't set up on this host. Sign in with gh auth login to see your pull requests." : e?.rateLimited ? "GitHub limit low" : e?.message ?? String(error);
-      this.cache = { prs: prev?.prs ?? [], logins: prev?.logins ?? [], customKeys: prev?.customKeys ?? {}, at: this.now(), error: message, waitUntil: e?.rateLimited ? e.resetAt ?? this.now() + 600_000 : null };
+      const gh = new Set(prev?.gitlabLogins ?? []);
+      return { prs: (prev?.prs ?? []).filter(p => isGithubRepo(p.repo)), logins: (prev?.logins ?? []).filter(l => !gh.has(l)), customKeys: prev?.customKeys ?? {}, error: message, waitUntil: e?.rateLimited ? e.resetAt ?? this.now() + 600_000 : null };
     }
-    return this.cache;
   }
   private async prune(prs: InboxPr[]) {
     const seen = await this.seen(); const keys = new Set(prs.map(p => prKeyOf(p.repo, p.number)));
@@ -343,6 +383,9 @@ export class PrInbox {
    * head and per the list's update time, so a new comment reads again and an unchanged PR doesn't.
    */
   async detail(key: string): Promise<PrDetail> {
+    const lab = parsePrKey(key);
+    // A merge request's pane is its description from the list; threads and files are GitHub's only for now (absent).
+    if (lab && !isGithubRepo(lab.repo)) return { key, body: this.bodies.get(key) ?? "", images: {}, threads: [], threadsTotal: 0, threadsCursor: null, files: [], filesTotal: 0, filesCursor: null };
     const ref = this.githubRef(key);
     const known = this.cache?.prs.find(p => p.repo === ref.repo && p.number === ref.number);
     const kept = this.details.get(key);
@@ -417,7 +460,7 @@ export class PrInbox {
   }
   private githubRef(key: string) {
     const ref = parsePrKey(key);
-    if (!ref || !isGithubRepo(ref.repo)) throw new Error("Only GitHub pull requests have a description here.");
+    if (!ref || !isGithubRepo(ref.repo)) throw new Error("Threads and files aren't read for GitLab merge requests yet; open it on GitLab.");
     const [owner, name] = ref.repo.split("/");
     return { ...ref, vars: { owner: owner!, name: name! } };
   }
