@@ -11621,7 +11621,6 @@ function prsHandle({ path, body }) {
   if (/\bopen: search\(/.test(body.query)) return { status: 200, body: prsSearchReply() };
   if (/\bbodyHTML\b/.test(body.query)) return { status: 200, body: prsDetailReply(Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1])) };
   if (/\bmutation\b/.test(body.query) && /ReviewThread/.test(body.query)) return { status: 200, body: prsThreadWrite(body.query, body.variables) };
-  // The number is written into the query (server/pr-inbox.ts detailQuery).
   return undefined;
 }
 /**

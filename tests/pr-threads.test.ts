@@ -4,6 +4,7 @@ import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { PrInbox, detailQuery, type PrInboxDeps } from "../server/pr-inbox";
 import { conversation, threadWhere, threadRefusal, threadsForAgent, prDetailSchema, type ReviewThread } from "../shared/pr-inbox";
 import { DEVELOPER, agentActor } from "../shared/actor";
+import { checkedApi } from "./support/checked-graphql";
 
 // Invented data only: the pane's review threads (invariants 329 and 330).
 const NOW = Date.parse("2026-03-10T12:00:00Z");
@@ -29,7 +30,7 @@ function deps(o: { calls: Call[]; threads?: unknown[]; mode?: "reply" | "fix" | 
     api: { accounts: async () => ["kai-dev"] },
     act: async () => ({ state: "submitted", result: "ok" }),
     reviewComments: () => o.mode ?? "reply",
-    repoApi: { graphql: async (_repo, query, variables) => {
+    repoApi: checkedApi({ graphql: async (_repo: string, query: string, variables: Record<string, string>) => {
       o.calls.push({ query, variables });
       if (query.includes("addPullRequestReviewThreadReply")) return { data: { addPullRequestReviewThreadReply: { comment: comment("c9", "kai-dev", variables.body!, "2026-03-10T12:00:00Z") } } };
       if (query.includes("unresolveReviewThread")) return { data: { unresolveReviewThread: { thread: { id: variables.thread, isResolved: false } } } };
@@ -37,7 +38,7 @@ function deps(o: { calls: Call[]; threads?: unknown[]; mode?: "reply" | "fix" | 
       if (query.includes("node(id:")) return { data: { node: null } };
       if (variables.after) return detailReply([threadNode({ id: "PRRT_page2" })]);
       return detailReply(threads, o.threads === undefined ? false : threads.length >= 2);
-    } },
+    } }),
     ...Object.fromEntries(Object.entries(o).filter(([k]) => !["calls", "threads", "mode"].includes(k))),
   };
 }

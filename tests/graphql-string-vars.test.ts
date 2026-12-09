@@ -38,14 +38,15 @@ function declarations(text: string): { name: string; type: string; line: number 
   return out;
 }
 
-test("every GraphQL variable server/ declares is a String, so RepoApi.graphql's string values reach GitHub as typed", () => {
+test("every GraphQL variable server/ declares is a String or an ID, so RepoApi.graphql's string values reach GitHub as typed", () => {
   const found: string[] = [];
   const wrong: string[] = [];
   for (const f of files(join(ROOT, "server"))) {
     const rel = relative(ROOT, f);
     for (const d of declarations(readFileSync(f, "utf8"))) {
       found.push(`${rel}:${d.line}`);
-      if (/^String!?$/.test(d.type)) continue;
+      // An ID's input coercion takes a string (the GraphQL spec, and GitHub), so `$thread: ID!` arrives as typed.
+      if (/^(String|ID)!?$/.test(d.type)) continue;
       const at = `${rel}:${d.line} $${d.name}: ${d.type}`;
       if (!TYPED_ELSEWHERE[`${rel} $${d.name}`]) wrong.push(at);
     }
