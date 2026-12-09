@@ -24,14 +24,14 @@ const READY = "READY_TO_MERGE";
 const needs = { since: new Date(clock).toISOString(), reasons: [{ reason: "finished", detail: "Finished", at: new Date(clock).toISOString() }] } as any;
 
 /** A real store and the real PrActions, with GitHub stubbed at its boundary. */
-async function fixture(t: TestContext, prs = [pr({ snapshot: snapshot({ reviewers: reviewers() }) })]) {
+async function fixture(t: TestContext, prs = [pr({ snapshot: snapshot({ reviewers: reviewers() }) })], observedError: string | null = null) {
   const directory = await tempDir(t, "follow-agent-actions-");
   const store = testStore(Store, directory);
   await store.mutate(s => { s.workspaces = [workspace({ prs })]; });
   const current = new Map(prs.map(p => [p.key, structuredClone(p.snapshot!)]));
   const writes: { key: string; logins: string[] }[] = [];
   const github = {
-    observe: async (list: { key: string }[]) => new Map(list.map(p => [p.key, { snapshot: structuredClone(current.get(p.key)!), error: null }])),
+    observe: async (list: { key: string }[]) => new Map(list.map(p => [p.key, { snapshot: structuredClone(current.get(p.key)!), error: observedError }])),
     requestReviewers: async (p: { key: string }, logins: string[]) => { writes.push({ key: p.key, logins }); current.get(p.key)!.reviewers!.requested = logins; },
   };
   const prActions = new PrActions(store, github as any, { merge: async () => { throw Error("Unexpected merge"); }, invalidate() {} }, new BrowserBridge(), () => clock, () => [{ name: "First", login: "reviewer-a" }, { name: "Second", login: "reviewer-b" }]);
@@ -204,4 +204,23 @@ test("list_prs workspace filter finds either keyboard layout and keeps exact ids
   assert.equal((await f.agent.run("orchestrator", "list_prs", { workspace: id }) as any).workspaces[0].id, id);
   await f.store.mutate(s => { s.workspaces[0].title = "שלום"; });
   assert.equal((await f.agent.run("orchestrator", "list_prs", { workspace: "akuo" }) as any).workspaces[0].title, "שלום");
+});
+
+test("pause-gates-read-the-real-error: during a GitLab pause the Add reviewers button, list_prs and add_reviewers take the known status as read; a real error still blocks", async t => {
+  const repo = "gitlab.acme.dev/platform/web/app", key = `${repo}#1`;
+  const line = "GitLab is rate-limiting requests; status as of 10:00 UTC";
+  const lab = () => [pr({ key, repo, number: 1, error: line, snapshot: snapshot({ prWorkflow: "gitlab", mergeStateStatus: "CLEAN", reviewers: reviewers() }) })];
+  const f = await fixture(t, lab(), line);
+  const listed = (await f.agent.run("orchestrator", "list_prs", { needs_reviewers: true }) as any).prs;
+  assert.deepEqual(listed.map((p: any) => [p.key, p.state, p.needsReviewers, p.error]), [[key, "OPEN", true, line]], "known status, the line kept for the agent");
+  const plan = await f.agent.run("orchestrator", "add_reviewers", { prs: [key] }) as any;
+  assert.deepEqual(plan.rows[0].blockers, [], "no 'Reviewer status is unavailable' during a pause");
+  const reply = await f.prActions.requestReviewers("workspace", key, ["reviewer-a"]);
+  assert.equal(reply.state, "submitted", reply.result);
+  assert.notEqual(reply.result, "Reviewers already assigned.");
+  assert.deepEqual(f.writes, [{ key, logins: ["reviewer-a"] }], "someone is asked");
+  const broken = await fixture(t, lab().map(p => ({ ...p, error: "Merge request unavailable" })), "Merge request unavailable");
+  const refused = await broken.agent.run("orchestrator", "add_reviewers", { prs: [key] }) as any;
+  assert.deepEqual(refused.rows[0].blockers, ["Reviewer status is unavailable. Refresh first."], "a real error still blocks");
+  assert.deepEqual((await broken.agent.run("orchestrator", "list_prs", {}) as any).prs.map((p: any) => p.state), ["unknown"]);
 });

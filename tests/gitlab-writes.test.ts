@@ -9,7 +9,8 @@ import { BrowserBridge } from "../server/browser-bridge";
 import { Store } from "../server/store";
 import { submittedPrs } from "../server/submissions";
 import { tasksFor } from "../server/tasks";
-import { autoMergeAllowed, GITLAB_NO_PIPELINE, forgeMerges, forgeName, mergeBlockers } from "../shared/pr-actions";
+import { autoMergeAllowed, GITLAB_LIMITED, GITLAB_NO_PIPELINE, forgeMerges, forgeName, mergeBlockers, realPrError } from "../shared/pr-actions";
+import { noReviewers } from "../shared/reviewers";
 import { mergeReady, needsYou } from "../shared/attention";
 import { batchInstructions, batchParagraph, checksLineFor, checksLine, checksLineGitlab } from "../shared/agent-text.mjs";
 import { registerPrRpc } from "../shared/contracts";
@@ -490,4 +491,29 @@ test("gitlab-pause-keeps-the-limited-line: during a pause the rate-limit line st
     assert.equal(reply.state, "submitted", reply.result);
     assert.deepEqual(mergeBlockers(mr(18, { error: line })), [], "Merge either");
   } finally { await f.close(); }
+});
+
+test("pause-gates-read-the-real-error: during a pause Needs you keeps Merge and Merge-ready, and Add reviewers; GitHub's errors read as before", () => {
+  const line = `${GITLAB_LIMITED} 10:00 UTC`;
+  const ready = mr(18, { error: line });
+  assert.ok(mergeReady(ready, workspace({ prs: [ready] })), "Merge-ready stays");
+  assert.ok(needsYou(workspace({ prs: [ready] })).some(i => i.kind === "merge"), "Needs you keeps Merge");
+  const bare = mr(19, { error: line, snapshot: labSnapshot({ reviewDecision: "REVIEW_REQUIRED", reviewers: { author: "alice", requested: [], teams: [], reviewed: [], complete: true } }) });
+  assert.ok(noReviewers(bare), "a paused MR with nobody asked still asks for reviewers");
+  // With no pause the gates read exactly the raw error: GitHub's output can't move.
+  for (const error of [null, "", "GitHub's API limit for this account is used up", "Merge request unavailable"]) assert.equal(realPrError(error), error || null);
+  assert.ok(!noReviewers({ ...bare, error: "Merge request unavailable" }));
+});
+
+// pause-gates-read-the-real-error (invariant 336's pause clause): a PR's raw error as a truthy gate reads the pause's
+// line as unread. Gates read realPrError; display, copies and the stored-text checks keep the raw error.
+test("pause-gates-read-the-real-error: no PR gate reads the raw pr.error / p.error in the action and readiness modules", async () => {
+  const FILES = ["shared/attention.ts", "shared/reviewers.ts", "shared/pr-actions.ts", "shared/merge-click.ts", "server/pr-actions.ts", "server/agent-actions.ts", "server/pr-workflow.ts",
+    "shared/send-decision.ts", "shared/check-watch.ts", "shared/inbox.ts", "server/inbox.ts", "shared/brief.ts", "server/engine.ts", "server/submissions.ts", "shared/task-trigger.ts", "shared/follow-up.ts", "shared/model.ts", "shared/status-invariants.ts"];
+  const GATE = /!\s*(?:pr|p|row)\.error\b|\b(?:pr|p|row)\.error\s*(?:\|\||&&|\?(?![?.]))|(?:\|\||&&)\s*(?:pr|p|row)\.error\b/;
+  // The schema clears a merged PR's stored error, and the invariant that checks it reads the stored text.
+  const ALLOWED = /\? \{ \.\.\.pr, error: null \}|stores "\$\{p\.error\}"|=== p\.error/;
+  const found: string[] = [];
+  for (const file of FILES) (await readFile(join(ROOT, file), "utf8")).split("\n").forEach((line, i) => { if (GATE.test(line) && !ALLOWED.test(line)) found.push(`${file}:${i + 1}: ${line.trim().slice(0, 90)}`); });
+  assert.deepEqual(found, [], "gate on realPrError(…) (shared/pr-actions.ts)");
 });
