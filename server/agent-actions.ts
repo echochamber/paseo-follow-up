@@ -44,6 +44,7 @@ import { boundDone, newestFirst, pageInput } from "../shared/paged";
 import { boundReply } from "./bounded-reply";
 import { dispatchInputSchema } from "../shared/dispatch";
 import type { DispatchInput, DispatchPlan } from "./dispatch";
+import { prKeySchema } from "../shared/forge";
 
 type DispatchToolInput = Partial<Omit<DispatchInput, "images">> & { images?: string[]; dry_run?: boolean; planId?: string; confirm?: boolean };
 type DispatchPreview = DispatchPlan;
@@ -242,7 +243,7 @@ export type AgentActionDeps = {
 };
 
 const login = reviewerLoginSchema;
-const prKey = z.string().trim().regex(/^[\w.-]+\/[\w.-]+#\d+$/, "Use owner/repo#number keys from list_prs.");
+const prKey = prKeySchema();
 const id = z.string().trim().min(1).max(200);
 const confirm = { planId: id.optional(), confirm: z.boolean().optional() };
 const agentIds = z.array(id).min(1).max(SCALE.agents);
@@ -255,7 +256,7 @@ export const TOOL_INPUT = {
   send_repairs: z.strictObject({ workspace: id, batchId: id.optional() }),
   set_auto_send: z.strictObject({ workspace: id, value: z.boolean(), task: z.string().max(400).optional() }),
   clear_hold: z.strictObject({ workspace: id }),
-  add_repair: z.strictObject({ workspace: id, prKey: z.string().trim().regex(/^[\w.-]+\/[\w.-]+#\d+$/), check: z.string().trim().min(1).max(200) }),
+  add_repair: z.strictObject({ workspace: id, prKey, check: z.string().trim().min(1).max(200) }),
   retry_batch: z.strictObject({ workspace: id, batchId: id.optional(), task: z.string().max(400).optional() }).refine(a => !!a.batchId !== !!a.task, "retry_batch: give batchId or task, not both"),
   track: z.strictObject({ workspace: id }),
   inbox_list: z.strictObject({ flagged_only: z.boolean().optional(), ...pageInput }),

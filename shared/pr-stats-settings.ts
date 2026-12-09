@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PERIODS } from "./pr-stats";
+import { GITHUB_REPO, githubRepoSchema } from "./forge";
 
 /**
  * PR statistics' settings (`stats.json`, docs/pr-stats.md): which repositories are on, per repository its window,
@@ -12,8 +13,7 @@ export const STATS_TEAM_MAX = 200;
 export const STATS_IGNORE_MAX = 100;
 /** A week's days in a working-hours schedule. */
 export const SCHEDULE_DAYS_MAX = 7;
-const REPO = /^[\w.-]+\/[\w.-]+$/;
-export const statsRepoName = z.string().trim().regex(REPO, "Use owner/repo.").refine(r => !r.split("/").some(p => p === "." || p === ".."), "Use owner/repo.");
+export const statsRepoName = z.string().trim().pipe(githubRepoSchema());
 const login = z.string().trim().min(1).max(100).regex(/^[\w.[\]-]+$/, "A GitHub login");
 /** An ignore pattern: a login, `*` matching anything (`renovate*`). */
 const pattern = z.string().trim().min(1).max(100).regex(/^[\w.[\]*-]+$/, "A login, with * as a wildcard");
@@ -22,7 +22,7 @@ export const statsTeamSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("everyone") }),
   z.object({ kind: z.literal("people"), logins: z.array(login).min(1).max(STATS_TEAM_MAX) }),
   /** A GitHub team, `org/slug`; read once a day. A token that can't read it shows everyone, and says so. */
-  z.object({ kind: z.literal("github"), team: z.string().trim().regex(/^[\w.-]+\/[\w.-]+$/, "Use org/team-slug.") }),
+  z.object({ kind: z.literal("github"), team: z.string().trim().regex(GITHUB_REPO, "Use org/team-slug.") }),
 ]);
 export type StatsTeam = z.infer<typeof statsTeamSchema>;
 const scheduleSchema = z.object({ days: z.array(z.number().int().min(0).max(6)).min(1).max(SCHEDULE_DAYS_MAX), from: z.number().int().min(0).max(1439), to: z.number().int().min(1).max(1440) }).refine(s => s.to > s.from, "Hours end after they start.");

@@ -2,6 +2,7 @@ import { onBehalfOf } from "./actor";
 import { BRIDGE_TOOL, BRIDGE_SHELL_CALL, splitBatchText, isRecoveryText } from "./legacy";
 import { z } from "zod";
 import { toolResult } from "./tool-result";
+import { prRef } from "./forge";
 
 /** Follow-up's own messages and tool calls, recognised in agent chats so they render as compact rows. */
 export const FOLLOW_TOOLS = ["workspace_status", "sync_workspace", "enroll_workspace", "register_pr", "exclude_stack", "update_obligation", "acknowledge_batch", "declare_done", "ask_question", "record_answer", "withdraw_question", "set_spec", "note_question", "show_card", "context_reply"] as const;
@@ -65,7 +66,7 @@ export function json(text: string | undefined): Record<string, unknown> | null {
 const str = (value: unknown) => typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
 const firstLine = (text: string) => text.split("\n").map(l => l.trim()).find(Boolean) ?? "";
 const specHost = (url: string) => { try { return new URL(url).host.replace(/^www\./, ""); } catch { return url; } };
-const prKey = (key: string) => key.includes("#") ? `#${key.split("#")[1]}` : key;
+const prKey = prRef;
 
 const RUNNING: Record<FollowTool, string> = {
   workspace_status: "Reading Follow-up status…", sync_workspace: "Syncing Follow-up…", enroll_workspace: "Updating the goal…",

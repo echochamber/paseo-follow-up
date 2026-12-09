@@ -24,6 +24,24 @@
 - **UI:** Settings → Following → Shipping PRs (`client/shipping.tsx`). Tests: `tests/pr-workflow.test.ts`.
   End to end: `npm run test:github-mode`.
 
+## Repositories, keys and links (GitHub and GitLab)
+
+`shared/forge.ts` is the one place that knows what a repository and a PR key look like (invariant 334,
+`one-forge-module`). A repository is GitHub's `owner/name` or a GitLab project `host/group/…/project` (the host comes
+first, with a dot; any depth of subgroups). A PR key is `<repo>#<number>` on both, so `gitlab.acme.dev/platform/app#18`
+is merge request !18. Callers parse with `parsePrKey`, `repoOfKey`, `numberOfKey`, `prRef` and `prOfUrl`, validate
+with `repoSchema` (or `githubRepoSchema` for GitHub-only features: reviewers, PR stats, Graphite, the browser
+companion, Compass trackers) and build links with `prUrl`/`repoUrl`. GitLab's API id for a project is its path,
+URL-encoded once (`gitlabProjectId`).
+
+A project's repository (`gitProjectRepo`, `server/daemon.ts`) comes from Paseo's remote key, else the checkout's
+`origin`, through `repoOfRemote`. A github.com remote reads as before. Another host counts as a GitLab when it is
+gitlab.com, the host in `GITLAB_HOST`, or one `glab auth status --hostname <host>` knows (`server/gitlab-hosts.ts`,
+`gitlab-host-check-is-lazy`): asked once per host after the worker's first tick (a no is asked again after an hour),
+never for github.com and never during the cold start; until then the project has no repository, as before.
+`FOLLOW_UP_GLAB_BIN` points the check at another glab (tests use a fake). Reading and acting on GitLab merge requests
+comes in later steps.
+
 ## Without GitHub (optional integration)
 
 GitHub is optional (invariant 110, `works-without-github`). `GithubSetup` (`server/github-setup.ts`, one per worker:

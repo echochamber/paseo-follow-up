@@ -28,6 +28,7 @@ import { OFFLINE_FINISH, askExpired, briefAnswer, briefReply, briefAsks, briefAn
 import { OTHER_LABEL, isOther } from "../shared/questions";
 import { foldPointerBrief } from "../shared/needs-block";
 import { cacheAge } from "../shared/cache-age";
+import { repoOfKey } from "../shared/forge";
 // The brief answer texts live with the brief (shared, so the status invariants build the same message).
 export { briefAnswer, briefAnswers } from "../shared/brief";
 
@@ -958,10 +959,10 @@ export class Inbox {
   private async prBrief(agentId: string, event: InboxEvent): Promise<BriefDecider | undefined> {
     if (!this.o.briefs || (event.type !== "ci" && event.type !== "review" && event.type !== "reviewers")) return undefined;
     const reason = event.type;
-    // The detail already reads as a sentence ("1 review thread to fix on #1499"); CI's is a list of checks.
+    // The detail already reads as a sentence ("1 review thread to fix on #87"); CI's is a list of checks.
     const pr = await this.o.briefs.pr(agentId, reason === "ci" ? `Checks failed on ${event.detail}` : reason === "review" ? event.detail : null).catch(() => null);
     if (!pr && reason !== "reviewers") return undefined;
-    const sources: BriefSources = event.type === "reviewers" ? { pr, reviewers: { prKey: event.prKey, repo: event.prKey.split("#")[0], number: Number(event.detail.slice(1)), url: event.url, names: event.names } } : { pr };
+    const sources: BriefSources = event.type === "reviewers" ? { pr, reviewers: { prKey: event.prKey, repo: repoOfKey(event.prKey), number: Number(event.detail.slice(1)), url: event.url, names: event.names } } : { pr };
     const create = await this.creator(agentId, null, `:${reason}:${event.dedupeKey.replace(/[^\w#:,.-]/g, "")}`, reason, sources);
     return (prev, next, at) => {
       if (!next.needs?.reasons.some(r => r.reason === reason && r.at === at)) return null;

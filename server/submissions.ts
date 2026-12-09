@@ -1,7 +1,8 @@
 import type { Pr, Workspace } from "../shared/model";
+import { SUBMITTED_PR_URL } from "../shared/forge";
 
 export type Submission = { repo: string; number: number; agentId: string; branch: string | null };
-const reference = /https:\/\/(?:github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)|app\.graphite\.(?:com|dev)\/github\/pr\/([\w.-]+)\/([\w.-]+)\/(\d+))(?=[/?#\s]|$)/;
+const reference = SUBMITTED_PR_URL;
 
 /** Ignore command-like text inside quoted arguments and comments; never execute shell text. */
 function unquoted(command: string): string {

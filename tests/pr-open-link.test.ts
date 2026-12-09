@@ -122,3 +122,9 @@ test("pr-open-link: the invariant holds on every PR row and names a row without 
   // A Graphite PR's merge row links Graphite, as its PR sheet does.
   assert.equal(needsYou(workspace({ prs: [graphite(1634)] }), clock).find(i => i.kind === "merge")?.pr?.url, "https://app.graphite.com/github/pr/example/app/1634");
 });
+
+test("a GitLab link's label names a merge request, !N", () => {
+  const gl = pr({ key: "gitlab.acme.dev/platform/app#12", repo: "gitlab.acme.dev/platform/app", number: 12, snapshot: snapshot({ prWorkflow: "github", url: "https://gitlab.acme.dev/platform/app/-/merge_requests/12" }) });
+  assert.equal(prLink(gl).label, "Open merge request !12");
+  assert.equal(prLink(pr({ key: "example/app#12", number: 12 })).label, "Open pull request #12");
+});

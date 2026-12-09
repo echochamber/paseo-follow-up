@@ -15,6 +15,7 @@ import type { ContextRequest } from "./catch-up";
 import { unreadAnswers } from "./your-questions";
 import { shownTone } from "./overview-waits";
 import { mainClosed } from "./main-closed";
+import { prRef } from "./forge";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
@@ -178,7 +179,7 @@ export function needLook(e: NeedEntry): NeedLook {
 export function needWords(n: NeedItem, w: Pick<Workspace, "batches">): { title: string; meta: string | null; line: string | null } {
   if (n.kind === "send") {
     const batch = w.batches.find(b => b.id === n.batchId);
-    const about = batch ? [...new Set(batch.tasks.map(t => t.target.includes("#") ? `#${t.target.split("#").pop()}` : null).filter(Boolean))].join(", ") : "";
+    const about = batch ? [...new Set(batch.tasks.map(t => t.target.includes("#") ? prRef(t.target) : null).filter(Boolean))].join(", ") : "";
     const why = n.blocker ?? `${n.title[0]!.toUpperCase()}${n.title.slice(1)}.`;
     return { title: `Send ${n.what}${about ? ` · ${about}` : ""}`, meta: null, line: n.detail ? `${why} ${n.detail}` : why };
   }

@@ -1,3 +1,4 @@
+import { GITHUB_KEY_IN_TEXT, prUrl } from "./forge";
 /**
  * Links inside text an agent or the developer wrote (a question, a brief, a task's evidence, a Done summary). Pure, so
  * every surface and the tests share one rule; client/rich-text.tsx renders the result. No markdown: only bare
@@ -9,8 +10,6 @@ export type NumberedPr = { url: string; label: string };
 
 // A URL runs to the next whitespace or bracket/quote that can't be part of it; trailing punctuation is trimmed below.
 const URL = /https?:\/\/[^\s<>"'`]+/gi;
-// owner/repo#123, not inside a URL or a path (a/b/c#1), and not followed by more word characters.
-const PR_KEY = /(?<![\w./#-])([A-Za-z0-9][\w.-]*)\/([\w.-]+)#(\d+)(?![\w#])/g;
 // #123 on its own: not part of a word, a path, an owner/repo key or a URL fragment, and not followed by more digits.
 const BARE_PR = /(?<![\w./#&-])#(\d+)(?![\w#])/g;
 const TRAILING = /[.,;:!?…]+$/;
@@ -32,10 +31,10 @@ export function linkify(input: string, prs?: ReadonlyMap<number, NumberedPr>): T
     const url = trimUrl(m[0]);
     if (/^https?:\/\/[^/\s]+/i.test(url)) hits.push({ start: m.index!, end: m.index! + url.length, url });
   }
-  for (const m of text.matchAll(PR_KEY)) {
+  for (const m of text.matchAll(GITHUB_KEY_IN_TEXT)) {
     const start = m.index!, end = start + m[0].length;
     if (hits.some(h => start < h.end && end > h.start)) continue;
-    hits.push({ start, end, url: `https://github.com/${m[1]}/${m[2]}/pull/${m[3]}` });
+    hits.push({ start, end, url: prUrl(`${m[1]}/${m[2]}`, m[3]!) });
   }
   // A bare "#123" links only when it names a PR this workspace tracks (a-row-that-names-a-pr-opens-it-in-one-click).
   if (prs?.size) for (const m of text.matchAll(BARE_PR)) {
