@@ -4244,9 +4244,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `ROW_ACTIONS` entry naming the agent tool with the same plan → confirm (Auto-merge, Mark as draft and Pick
    reviewers… are `pr_batch`, which takes `reviewers`; Send to an agent is `pr_send_to_agent`, dispatch's dry run and
    confirm) or why it needs none (opening, copying). Send to an agent only opens Dispatch's form with the PR and the
-   words ("Fix review comments" on the developer's own, "Review this PR" on someone else's); it never starts anything
+   words ("Fix review comments" on the developer's own with unresolved threads or changes requested, "Work on this PR"
+   on the developer's own with nothing to fix, "Review this PR" on someone else's); it never starts anything
    itself. Copy stack copies the rail's PRs as `#N title` lines through `refOf`. Guarded by `tests/pr-menu.test.ts`
    and `tests/row-menu.test.ts`.
+374. **A PR description reads GitHub's Markdown, never its HTML** (`pr-bodies-read-githubs-markdown`). The one parser
+   (`shared/markdown.ts`) reads GitHub's extras a PR body uses: a table (head, rows, alignment from the delimiter row,
+   short rows padded) drawn as a grid whose cells wrap, or, when its box gives a column less than `TABLE_MIN_COLUMN`
+   (`tableFits`), as stacked rows of "head cell" lines, never a sideways scroll (invariant 155); a task item's box,
+   read-only (a checkbox to assistive tech, checked or not, disabled, never pressable); `<details>` with its
+   `<summary>` as a fold, closed unless the tag says `open`, its body read as Markdown. `bodyMarkdown` keeps
+   `<details>`/`<summary>` (a `<details>` starting its own line), turns `<img>` into an image and `<br>` into a line
+   break, drops comments, and drops every other tag with its words kept; those two are the only tags read as
+   structure, and nothing is ever rendered as HTML. The one-line view reads a box as ☐/☑, a table as its rows, a fold
+   as its summary and words. Every surface on the parser gets the same. Guarded by `tests/pr-markdown.test.ts` and
+   `scripts/screenshots.mjs --only prs-markdown`.
 
 ## Bugs
 

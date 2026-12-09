@@ -448,7 +448,12 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   Back to draft.
 - **The pane** opens beside the list (a resizable split; on a phone, its own screen): the title, branch and changes, the
   actions, the stack, and the description (`follow.pr-detail`). GitHub bodies mix in HTML, which the page never renders
-  as HTML: `bodyMarkdown` turns `<img>` into Markdown images and drops other tags, keeping their words. Images GitHub
+  as HTML: `bodyMarkdown` turns `<img>` into Markdown images, keeps `<details>` and `<summary>` for the parser and drops
+  other tags, keeping their words. The parser (`shared/markdown.ts`, invariant 374) reads GitHub's extras: a table is a
+  grid whose cells wrap, aligned by its delimiter row, and on a box too narrow for its columns (`tableFits`) each row
+  stacks as "head cell" lines, never a sideways scroll; a task item shows a read-only box (checked or not); a
+  `<details>` is a fold, its summary line with a chevron, closed unless the tag says `open`. Every other surface that
+  reads Markdown (chat, Home, briefs) gets the same. Images GitHub
   signed load through `follow.pr-image` as data URLs (`SIGNED_HOSTS`, at most 5 MB, image bytes; `IMAGES_MAX` a
   description); any other image is a link chip (invariant 185). Files come in a later release.
 - **Conversation** (invariants 329, 330): under the description, the PR's review threads, read in the same request as
@@ -491,7 +496,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   logins through `follow.pr-batch` `reviewers` (`pr_batch` takes the same). Each item's `ROW_ACTIONS` entry names its
   tool (`runPrAction`, `client/row-actions.ts`).
 - **Send to an agent** (the menu and the pane's actions row, where a tracked PR shows Open workspace instead): opens
-  Dispatch's form with the PR's link as the source and "Fix review comments" (the developer's own) or "Review this PR"
+  Dispatch's form with the PR's link as the source and "Fix review comments" (the developer's own with unresolved
+  threads or changes requested), "Work on this PR" (the developer's own with nothing to fix) or "Review this PR"
   (someone else's; "MR" on GitLab) in its note (`sendWords`, `NewRequest.note`). It starts nothing; the developer picks
   the action there (docs/dispatch.md). Agents do the same with `pr_send_to_agent`: dispatch's dry run and confirm,
   with the PR as the source and the same words unless they give a note.

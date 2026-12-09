@@ -221,7 +221,7 @@ test("a row and its pane name the row's own forge, never the page's", async () =
 
 test("a PR body's HTML reads as Markdown: images become images, other tags keep their words", () => {
   const body = 'Fixes the retry.<!-- template -->\n<img width="400" alt="the new screen" src="https://github.com/user-attachments/assets/1234">\n<details><summary>Logs</summary>line one<br>line two</details>';
-  assert.equal(bodyMarkdown(body), "Fixes the retry.\n![the new screen](https://github.com/user-attachments/assets/1234)\nLogsline one\nline two");
+  assert.equal(bodyMarkdown(body), "Fixes the retry.\n![the new screen](https://github.com/user-attachments/assets/1234)\n<details><summary>Logs</summary>line one\nline two</details>", "<details> stays for the parser's fold (invariant 374)");
   assert.equal(bodyMarkdown("<img src='x.png'>"), "![Image](x.png)");
 });
 

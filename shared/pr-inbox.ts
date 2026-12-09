@@ -693,18 +693,20 @@ export function inboxForAgent(v: PrInboxView, now: number) {
 /**
  * A PR body as the page's Markdown draws it: GitHub bodies mix in HTML, which the page never renders as HTML (invariant
  * 145's rule: no HTML). An `<img>` becomes a Markdown image (so it loads through follow.pr-image like any other), a
- * `<br>` a line break, comments go, and any other tag is dropped with its words kept.
+ * `<br>` a line break, comments go, `<details>` and `<summary>` stay for the parser's fold (invariant 374, a `<details>`
+ * starting its own line), and any other tag is dropped with its words kept.
  */
 export function bodyMarkdown(body: string): string {
   return body
     .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/[ \t]*(<details\b[^>]*>)/gi, (_tag, open: string, at: number, all: string) => at === 0 || all[at - 1] === "\n" ? open : `\n${open}`)
     .replace(/<img\b[^>]*>/gi, tag => {
       const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
       const alt = /\balt\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1] ?? "Image";
       return src ? `![${alt.replace(/[[\]]/g, "")}](${src})` : "";
     })
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/?(?:details|summary|p|div|span|sub|sup|picture|source|kbd|b|strong|i|em|code|a|h[1-6]|ul|ol|li|table|thead|tbody|tr|td|th)\b[^>]*>/gi, "")
+    .replace(/<\/?(?:p|div|span|sub|sup|picture|source|kbd|b|strong|i|em|code|a|h[1-6]|ul|ol|li|table|thead|tbody|tr|td|th)\b[^>]*>/gi, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
