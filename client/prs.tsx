@@ -21,7 +21,10 @@ import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prPatchRpc, prSeenRpc,
 import { Field } from "./field";
 import { copyText } from "@getpaseo/plugin/client/ui";
 import { RowMenu, useRowMenuTrigger, type DomNode, type MenuAnchor, type RowMenuOpen } from "./row-menu";
-import { runPrAction } from "./row-actions";
+import { runPrAction, runSectionAction } from "./row-actions";
+import { applySectionOp, checkSection, SECTION_WORDS, sectionMenu, type SectionOp } from "../shared/pr-sections";
+import { Modal } from "@getpaseo/plugin/client/ui";
+import { DialogFrame } from "./dialog-frame";
 import { pushToast, runAction } from "./toast-store";
 import { ToastHost } from "./toasts";
 import { UNDO_MS, undoToast } from "../shared/pr-undo";
@@ -37,7 +40,7 @@ import {
   ago, age, batchOf, bodyMarkdown, forgeActs, pageNoun, buildInbox, conversation, conversationCount, countLine, initials, mergeState, outcomeWord, pageColumns, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine,
   canAddReviewers, checksInOrder, checksUrl, checksWords, editLink, foldedFacts, type PrCheck, type PrIssue,
   reviewersBesideWords, threadRefusal, threadWhere, type ReviewThread, type ThreadAction, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES, type PrFile, type PatchLine,
-  rowLabel, SORT_KEYS, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
+  rowLabel, CUSTOM_MAX, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrDetail, type PrInboxView, type PrSections, type Reviewer, type Row, type Section, type SectionPref, type Tone,
 } from "../shared/pr-inbox";
 
@@ -131,7 +134,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const range = useRef<{ anchor: string; base: string[] } | null>(null);
   const rootRef = useRef<View>(null);
   const v = query.data;
-  const inbox = useMemo(() => buildInbox({ prs: v?.prs ?? [], logins: v?.logins ?? [], now, seen: v?.seen, repo, sections: v?.sections, customKeys: v?.customKeys }), [v, now, repo]);
+  const inbox = useMemo(() => buildInbox({ prs: v?.prs ?? [], logins: v?.logins ?? [], now, seen: v?.seen, repo, sections: v?.sections, customKeys: v?.customKeys, customErrors: v?.customErrors }), [v, now, repo]);
   useEffect(() => { if (v) notePrsNoun(inbox.noun); }, [v === undefined, inbox.noun.Many]);
   const outcomes = useMemo(() => {
     const out: Record<string, Outcome> = {};
@@ -169,12 +172,23 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     setView({ ...v, seen: { ...v.seen, [key]: row.pr.updatedAt } });
     seenRpc({ key, updatedAt: row.pr.updatedAt }).catch(() => undefined);
   };
-  const savePref = (id: string, patch: SectionPref) => {
+  /**
+   * One section edit (invariant 375): the gear, Add section and a card's fold all send the whole new value through
+   * follow.set-pr-sections, which set_pr_sections runs with plan → confirm. Shown at once; a refusal puts it back.
+   */
+  const editSections = (op: SectionOp) => {
     if (!v) return;
-    const next: PrSections = { ...v.sections, prefs: { ...v.sections.prefs, [id]: { ...v.sections.prefs[id], ...patch } } };
+    let next: PrSections;
+    try { next = applySectionOp(v.sections, op); } catch (e) { toast.error(errorText(e)); return; }
     setView({ ...v, sections: next });
-    saveSections(next).catch(e => { toast.error(errorText(e)); void cache.invalidateQueries({ queryKey: PRS_KEY }); });
+    saveSections(next).then(saved => { const now = cache.getQueryData<PrInboxView>(PRS_KEY); if (now) setView({ ...now, sections: saved }); },
+      e => { toast.error(errorText(e)); void cache.invalidateQueries({ queryKey: PRS_KEY }); });
   };
+  const savePref = (id: string, patch: SectionPref) => editSections({ op: "pref", id, patch });
+  /** The gear open now: its section, where it opens (null: the phone's sheet) and where focus goes back. */
+  const [gear, setGear] = useState<{ id: string; anchor: MenuAnchor; returnTo: DomNode | null } | null>(null);
+  /** The section form: Add section (no id), or Rename… / Edit filter… on a custom one. */
+  const [form, setForm] = useState<{ id?: string; field: "name" | "filter" } | null>(null);
   const toggle = (key: string) => {
     const next = selected.includes(key) ? selected.filter(k => k !== key) : [...selected, key];
     setSelected(next); setCursor(key); range.current = { anchor: key, base: next };
@@ -184,7 +198,9 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   // The rows as the list draws them (folds and pages are the sections' own), read at the key press or click.
   const drawn = (): { key: string; section: string }[] => {
     const root = rootRef.current as unknown as { querySelectorAll?(s: string): Iterable<{ getAttribute(n: string): string | null }> } | null;
-    return [...(root?.querySelectorAll?.("[data-pr-key]") ?? [])].map(el => ({ key: el.getAttribute("data-pr-key") ?? "", section: el.getAttribute("data-pr-section") ?? "" })).filter(r => r.key);
+    // A PR in a custom section is drawn twice; the walk takes it where it is first drawn.
+    const seen = new Set<string>();
+    return [...(root?.querySelectorAll?.("[data-pr-key]") ?? [])].map(el => ({ key: el.getAttribute("data-pr-key") ?? "", section: el.getAttribute("data-pr-section") ?? "" })).filter(r => r.key && !seen.has(r.key) && !!seen.add(r.key));
   };
   /** ⇧click or ⇧J/K: every row from where the range started to `to`, on top of what was selected then. */
   const extendTo = (to: string, order: readonly string[] = drawn().map(r => r.key)) => {
@@ -199,6 +215,9 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const keyApprove = keyBatch("approve", targets, inbox, running);
   const ctx: RowCtx = {
     theme, compact, now, inbox, selected, outcomes, open, selecting: selecting || selected.length > 0, toggle, openRow, act, savePref,
+    openGear: (id, anchor, returnTo) => setGear({ id, anchor: compact ? null : anchor, returnTo }), gearId: gear?.id ?? null,
+    addSection: canAddSection(inbox, v?.sections) ? () => setForm({ field: "name" }) : null,
+    editFilter: id => setForm({ id, field: "filter" }),
     openLink, openWorkspace: deps.openWorkspace, cursor, extendTo,
     retry: (row, action) => action === "add_reviewers" ? act("add_reviewers", [row.key], retryReviewers(action, pickedLogins.current[row.key])) : runPrimary(ctx, row, action),
     dispatchOn, menuKey: menu?.key ?? null,
@@ -226,7 +245,17 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     });
   };
   const menuOpen: RowMenuOpen | null = menuRow && menuItems.length ? { s: { key: menuRow.key, title: menuRow.pr.title } as unknown as Workstream, anchor: menu!.anchor, sections: [{ key: "pr", items: menuItems }], returnTo: menu!.returnTo, keyboard: menu!.keyboard } : null;
-  const rowMenu = menuOpen ? <RowMenu menu={menuOpen} theme={theme} onClose={() => setMenu(null)} onPick={pickItem} /> : null;
+  const gearSection = gear ? inbox.sections.find(s => s.id === gear.id) ?? null : null;
+  const customs = inbox.sections.filter(s => s.custom);
+  const gearItems = gearSection ? sectionMenu(gearSection, gearSection.custom ? { index: customs.indexOf(gearSection), of: customs.length } : null) : [];
+  const gearOpen: RowMenuOpen | null = gearSection && gear ? { s: { key: gearSection.id, title: gearSection.name } as unknown as Workstream, anchor: gear.anchor, sections: [{ key: "section", items: gearItems }], returnTo: gear.returnTo } : null;
+  const rowMenu = menuOpen ? <RowMenu menu={menuOpen} theme={theme} onClose={() => setMenu(null)} onPick={pickItem} />
+    : gearOpen ? <RowMenu menu={gearOpen} theme={theme} onClose={() => setGear(null)} onPick={item => {
+      const s = gearSection!;
+      void runSectionAction(item, { id: s.id, customId: s.custom?.id, edit: editSections, form: field => setForm({ id: s.custom?.id, field }) });
+    }} /> : null;
+  const formDialog = form && v ? <SectionForm theme={theme} compact={compact} sections={v.sections} id={form.id} field={form.field} mixed={inbox.repos.some(r => forgeOf(r) !== "github")}
+    onClose={() => setForm(null)} onSave={op => { editSections(op); setForm(null); }} /> : null;
   const listOn = on && view === "list" && !compact && !!v && pageOffered(v);
   // The page's keys (desktop web, invariant 370): Home's walk (J/K, ↑/↓, Home/End, ↵/O, S) plus the page's own.
   useListKeys({
@@ -306,7 +335,8 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
 
   const empty = inbox.rows.size === 0;
   const paneRow = open && !compact ? inbox.rows.get(open) ?? null : null;
-  const shownSections = focus ? inbox.sections.filter(s => s.id === focus) : inbox.sections.filter(s => builtIn(s) && s.count && !s.hidden);
+  // Custom sections follow the built-in ones as cards of their own, even empty (their card says why), unless hidden.
+  const shownSections = focus ? inbox.sections.filter(s => s.id === focus) : inbox.sections.filter(s => !s.hidden && (builtIn(s) ? s.count : !!s.custom));
   const bar = selected.length > 0 ? <BatchBar ctx={ctx} onClear={() => { clearSelection(); if (compact) setSelecting(false); }} /> : null;
   const focusLine = focus ? <FocusLine theme={theme} compact={compact} name={inbox.sections.find(s => s.id === focus)?.name ?? ""} onClear={() => setFocus(null)} /> : null;
 
@@ -314,13 +344,16 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bar ? 168 : 48 }}>
       {header}
       {empty ? <EmptyPage theme={theme} compact repos={inbox.repos} noun={inbox.noun} /> : shownSections.map(s => <PhoneSection key={s.id} ctx={ctx} section={s} />)}
+      {!empty && !focus && <AddSectionButton ctx={ctx} />}
     </ScrollView>
     {bar && <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface0, paddingHorizontal: 16, paddingTop: 10, ...bottomInset(true) }}>{bar}</View>}
     {rowMenu}
+    {formDialog}
     {toasts}
   </View>;
 
-  const list = (narrowCounts: boolean) => <ListColumn ctx={ctx} header={header} bar={bar} empty={empty} counts={narrowCounts} sections={shownSections} focusLine={focusLine} />;
+  const list = (narrowCounts: boolean) => <ListColumn ctx={ctx} header={header} bar={bar} empty={empty} counts={narrowCounts} sections={shownSections} focusLine={focusLine}
+    add={narrowCounts && !focus} />;
   return <View ref={rootRef} style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
     {paneRow
       ? <ResizableSplit theme={theme} main={list(true)} side={<PrPane ctx={ctx} row={paneRow} width={Math.round(width * paneFraction(width))} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)} />}
@@ -331,6 +364,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
       </View>}
     {sheet}
     {rowMenu}
+    {formDialog}
     {toasts}
   </View>;
 }
@@ -362,6 +396,10 @@ type RowCtx = {
   retry: (row: Row, action: Action) => void;
   /** The pane's Refresh: the page's own fresh read (pr_inbox fresh), and the open PR's pane read again. */
   refresh: () => void; refreshing: boolean;
+  /** Opens a section card's gear (invariant 375); the card whose gear is open keeps it drawn. */
+  openGear: (id: string, anchor: MenuAnchor, returnTo: DomNode | null) => void; gearId: string | null;
+  /** Add section's form, or null at the cap or where custom sections can't search (a GitLab-only page). */ addSection: (() => void) | null;
+  /** A refused filter's Edit filter. */ editFilter: (customId: string) => void;
 };
 
 /** A press with Shift held (react-native-web hands the DOM event over; native has none). */
@@ -438,18 +476,25 @@ function SectionsColumn({ ctx, focus, onFocus }: { ctx: RowCtx; focus: string | 
   const { theme, inbox } = ctx; const c = theme.colors;
   const item = (s: Section) => {
     const active = focus === s.id;
-    const muted = !s.count || s.hidden;
+    const muted = (!s.count && !s.filterError) || s.hidden;
     const press = () => s.hidden ? ctx.savePref(s.id, { hidden: false }) : onFocus(active ? null : s.id);
-    return <Pressable key={s.id} accessibilityRole="button" aria-selected={active} accessibilityLabel={`${s.name}, ${s.count}${s.hidden ? ", hidden. Show it" : ""}`} onPress={press}
+    return <Pressable key={s.id} accessibilityRole="button" aria-selected={active} accessibilityLabel={`${s.name}, ${s.filterError ? SECTION_WORDS.refused : s.count}${s.hidden ? ", hidden. Show it" : ""}`} onPress={press}
       style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 8, minHeight: 30, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 6, backgroundColor: active ? c.surface2 : hovered(state) ? c.surface1 : "transparent" })}>
       <Text numberOfLines={2} style={{ flex: 1, minWidth: 0, color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, lineHeight: 18, fontWeight: active ? "600" : "400" }}>{s.nav}</Text>
-      {s.hidden ? <Icon name="EyeOff" size={12} color={c.foregroundMuted} /> : <Text style={{ color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{s.count}</Text>}
+      {s.hidden ? <Icon name="EyeOff" size={12} color={c.foregroundMuted} />
+        // A refused filter never reads as "0 match" (invariant 375); one not searched yet shows no count.
+        : s.filterError ? <Icon name="CircleAlert" size={12} color={c.statusDanger} />
+        : s.reading ? null : <Text style={{ color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{s.count}</Text>}
     </Pressable>;
   };
   return <View accessibilityLabel="Sections" style={{ width: COLUMN_W, borderRightWidth: 1, borderRightColor: c.border, paddingHorizontal: 8, paddingTop: 20, gap: 1 }}>
     {inbox.sections.filter(builtIn).map(item)}
     <View style={{ height: 1, backgroundColor: c.border, marginVertical: 8, marginHorizontal: 10 }} />
     {inbox.sections.filter(s => !builtIn(s)).map(item)}
+    {ctx.addSection && <Pressable accessibilityRole="button" accessibilityLabel="Add section" onPress={ctx.addSection}
+      style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 6, minHeight: 30, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
+      <Icon name="Plus" size={13} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 18 }}>Add section</Text>
+    </Pressable>}
   </View>;
 }
 
@@ -461,7 +506,8 @@ function FocusLine({ theme, compact, name, onClear }: { theme: Theme; compact: b
   </View>;
 }
 
-function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine }: { ctx: RowCtx; header: ReactNode; bar: ReactNode; empty: boolean; counts: boolean; sections: Section[]; focusLine: ReactNode }) {
+function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add }: { ctx: RowCtx; header: ReactNode; bar: ReactNode; empty: boolean; counts: boolean; sections: Section[]; focusLine: ReactNode;
+  /** Add section ends the cards (the sections column, which has it, isn't drawn: a PR is open). */ add: boolean }) {
   const { theme, inbox } = ctx; const c = theme.colors;
   const [w, setW] = useState(0);
   const wide = w >= WIDE_LIST;
@@ -475,6 +521,7 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine }: { 
     {bar && <View style={{ paddingHorizontal: 20, paddingBottom: 10 }}>{bar}</View>}
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 48, gap: 12 }}>
       {empty ? <EmptyPage theme={theme} compact={false} repos={inbox.repos} noun={inbox.noun} /> : sections.map(s => <SectionCard key={s.id} ctx={ctx} section={s} wide={wide} grid={grid} />)}
+      {!empty && add && <AddSectionButton ctx={ctx} />}
     </ScrollView>
   </View>;
 }
@@ -531,21 +578,19 @@ function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Secti
   const folded = section.folded;
   const { cols, widths, hoverAction } = grid;
   const muted = section.id === "merging";
-  const nextSort = SORT_KEYS[(SORT_KEYS.indexOf(section.sort) + 1) % SORT_KEYS.length]!;
   return <View accessibilityLabel={section.name} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, overflow: "hidden" }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 12, paddingRight: 6, minHeight: 38, backgroundColor: withAlpha(c.foregroundMuted, isLight(c) ? 0.04 : 0.06), borderBottomWidth: folded ? 0 : 1, borderBottomColor: c.border }}>
       <Pressable accessibilityRole="button" aria-expanded={!folded} accessibilityLabel={`${section.name}, ${section.count}`} onPress={() => ctx.savePref(section.id, { folded: !folded })} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32 }}>
         <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={13} color={c.foregroundMuted} />
         <Text accessibilityRole="header" style={{ color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>{section.name}</Text>
-        <Text style={{ color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{section.count}</Text>
+        {!section.filterError && !section.reading && <Text style={{ color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{section.count}</Text>}
+        {section.custom && <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, fontFamily: MONO, marginLeft: 4 }}>{section.custom.filter}</Text>}
       </Pressable>
-      {!folded && <Pressable accessibilityRole="button" accessibilityLabel={`Sort: ${SORTS[section.sort]}. Change to ${SORTS[nextSort]}`} onPress={() => ctx.savePref(section.id, { sort: nextSort })}
-        style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", gap: 4, minHeight: 28, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(state) ? c.surface2 : "transparent" })}>
-        <Icon name="ArrowDownWideNarrow" size={13} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{SORTS[section.sort]}</Text>
-      </Pressable>}
-      {builtIn(section) && <IconButton theme={theme} icon="EyeOff" label={`Hide ${section.name}`} tooltip onPress={() => ctx.savePref(section.id, { hidden: true })} />}
+      {!folded && section.sort !== "updated" && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{SORTS[section.sort]}</Text>}
+      <GearButton ctx={ctx} section={section} />
     </View>
-    {!folded && <>
+    {!folded && section.custom && !section.count && <CustomState ctx={ctx} section={section} />}
+    {!folded && section.count > 0 && <>
       {wide && <ColumnHeads theme={theme} cols={cols} widths={widths} />}
       <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} theme={theme} compact={false} icon="GitPullRequest" noun={ctx.inbox.noun.many}
         row={(r, i) => wide ? <WideRow key={r.key} ctx={ctx} row={r} first={i === 0} cols={cols} widths={widths} hoverAction={hoverAction} section={section.id} /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} />} />
@@ -832,16 +877,109 @@ function PhoneSection({ ctx, section }: { ctx: RowCtx; section: Section }) {
   const [all, setAll] = useState(false);
   const folded = section.folded;
   return <View style={{ marginTop: 6 }}>
-    <Pressable accessibilityRole="button" aria-expanded={!folded} accessibilityLabel={`${section.name}, ${section.count}`} onPress={() => ctx.savePref(section.id, { folded: !folded })} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 16 }}>
-      <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={14} color={c.foregroundMuted} />
-      <Text accessibilityRole="header" style={{ color: section.id === "merging" ? c.foregroundMuted : c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{section.name}</Text>
-      <Text style={{ color: c.foregroundMuted, fontSize: 13, fontVariant: ["tabular-nums"] }}>{section.count}</Text>
-    </Pressable>
-    {!folded && <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
+    <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 4 }}>
+      <Pressable accessibilityRole="button" aria-expanded={!folded} accessibilityLabel={`${section.name}, ${section.count}`} onPress={() => ctx.savePref(section.id, { folded: !folded })} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}>
+        <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={14} color={c.foregroundMuted} />
+        <Text accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1, color: section.id === "merging" ? c.foregroundMuted : c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{section.name}</Text>
+        {!section.filterError && !section.reading && <Text style={{ color: c.foregroundMuted, fontSize: 13, fontVariant: ["tabular-nums"] }}>{section.count}</Text>}
+      </Pressable>
+      <GearButton ctx={ctx} section={section} />
+    </View>
+    {!folded && section.custom && !section.count && <CustomState ctx={ctx} section={section} />}
+    {!folded && section.count > 0 && <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
       <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} theme={theme} compact icon="GitPullRequest" noun={ctx.inbox.noun.many}
         row={(r, i) => <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} />} />
     </View>}
   </View>;
+}
+
+// ---------- custom sections (invariant 375) ----------
+
+/** Add section is offered below the cap, and only where custom sections can search: GitHub (they're GitHub search words). */
+function canAddSection(inbox: Inbox, sections: PrSections | undefined): boolean {
+  if (!sections || sections.custom.length >= CUSTOM_MAX) return false;
+  return inbox.repos.length === 0 || inbox.repos.some(r => forgeOf(r) === "github");
+}
+
+/** A section card's gear: Sort, Start folded, Hide, and a custom one's own (`sectionMenu`), drawn by Home's RowMenu. */
+function GearButton({ ctx, section }: { ctx: RowCtx; section: Section }) {
+  const ref = useRef<View>(null);
+  const at = (): MenuAnchor => { const b = (ref.current as unknown as DomNode | null)?.getBoundingClientRect?.() as { right?: number; left: number; bottom: number } | undefined; return b ? { x: (b.right ?? b.left) - 220, y: b.bottom + 4 } : null; };
+  return <View ref={ref} collapsable={false}>
+    <IconButton theme={ctx.theme} compact={ctx.compact} icon="Settings2" label={`${section.name} settings`} tooltip onPress={() => ctx.openGear(section.id, at(), ref.current as unknown as DomNode | null)} />
+  </View>;
+}
+
+/** An empty custom card says which: not searched yet, GitHub refused the filter (with its words), or nothing matches. */
+function CustomState({ ctx, section }: { ctx: RowCtx; section: Section }) {
+  const { theme, compact } = ctx; const c = theme.colors; const t = text(c, compact);
+  const filter = section.custom!.filter;
+  const pad = { paddingHorizontal: compact ? 16 : 14, paddingVertical: compact ? 12 : 12 };
+  if (section.filterError) return <View accessibilityRole="alert" style={{ ...pad, gap: 8, alignItems: "flex-start", backgroundColor: withAlpha(c.statusDanger, isLight(c) ? 0.06 : 0.1) }}>
+    <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+      <Icon name="CircleAlert" size={14} color={c.statusDanger} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text style={[t.body, { fontWeight: "600" }]}>{SECTION_WORDS.refused}</Text>
+        <Text style={[t.meta, { color: c.foreground }]}>{section.filterError}</Text>
+      </View>
+    </View>
+    <Button theme={theme} compact={compact} kind="secondary" icon="Filter" title="Edit filter" onPress={() => ctx.editFilter(section.custom!.id)} />
+  </View>;
+  if (section.reading) return <Text style={[t.meta, pad]}>{SECTION_WORDS.reading(filter)}</Text>;
+  return <Text style={[t.meta, pad]}>{SECTION_WORDS.none(filter)}</Text>;
+}
+
+function AddSectionButton({ ctx }: { ctx: RowCtx }) {
+  if (!ctx.addSection) return null;
+  return <View style={{ alignItems: "flex-start", paddingHorizontal: ctx.compact ? 16 : 0, paddingTop: ctx.compact ? 12 : 0 }}>
+    <Button theme={ctx.theme} compact={ctx.compact} kind="ghost" icon="Plus" title="Add section" onPress={ctx.addSection} />
+  </View>;
+}
+
+/**
+ * Add section, Rename… and Edit filter…: one form, a name and a filter in GitHub's search words. It checks what the
+ * server checks (`checkSection`) as you type, so Save is never offered for a value the server refuses.
+ */
+function SectionForm({ theme, compact, sections, id, field, mixed, onClose, onSave }: {
+  theme: Theme; compact: boolean; sections: PrSections; id?: string; field: "name" | "filter";
+  /** The page lists GitLab merge requests too: say plainly that the filter searches GitHub only. */ mixed: boolean;
+  onClose: () => void; onSave: (op: SectionOp) => void;
+}) {
+  const c = theme.colors; const t = text(c, compact);
+  const was = id ? sections.custom.find(x => x.id === id) : undefined;
+  const [name, setName] = useState(was?.name ?? "");
+  const [filter, setFilter] = useState(was?.filter ?? "");
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const check = checkSection(sections, { name, filter }, id);
+  const save = () => { if (check.ok) onSave(id ? { op: "edit", id, name: check.name, filter: check.filter } : { op: "add", name: check.name, filter: check.filter }); };
+  const title = !was ? "Add section" : field === "name" ? `Rename ${was.name}` : `Edit ${was.name}'s filter`;
+  const box = (bad: boolean) => ({ minHeight: compact ? 44 : 34, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, color: c.foreground, backgroundColor: c.surface1,
+    fontSize: compact ? 16 : 14, borderColor: bad ? c.statusDanger : c.border });
+  const wrong = (f: "name" | "filter") => !check.ok && check.field === f && touched[f];
+  return <Modal title={title} icon={<Icon name={was ? "Pencil" : "Plus"} size={18} color={c.foregroundMuted} />} open onOpenChange={o => { if (!o) onClose(); }}>
+    <DialogFrame compact={compact} edge={c.border} scope={inner => <SubmitScope enabled={check.ok} onSubmit={save}>{inner}</SubmitScope>}
+      contentContainerStyle={{ padding: compact ? 16 : 20, gap: compact ? 16 : 14, maxWidth: 520 }}
+      footer={<View style={{ flexDirection: "row", gap: 8, paddingHorizontal: compact ? 16 : 20, paddingBottom: compact ? 16 : 20 }}>
+        <Button shortcut={check.ok} theme={theme} compact={compact} kind="primary" icon="Check" title={was ? "Save" : "Add section"} disabled={!check.ok} onPress={save} />
+        <Button theme={theme} compact={compact} kind="ghost" title="Cancel" onPress={onClose} />
+      </View>}>
+      <View style={{ gap: 6 }}>
+        <Text style={t.label}>Name</Text>
+        <Field value={name} onChangeText={setName} onBlur={() => setTouched(x => ({ ...x, name: true }))} autoFocus={field === "name"} maxLength={40}
+          placeholder="Billing" accessibilityLabel="Section name" style={box(wrong("name"))} />
+        {wrong("name") && !check.ok && <Text style={[t.small, { color: c.statusDanger }]}>{check.why}</Text>}
+      </View>
+      <View style={{ gap: 6 }}>
+        <Text style={t.label}>Filter</Text>
+        <Field value={filter} onChangeText={setFilter} onBlur={() => setTouched(x => ({ ...x, filter: true }))} autoFocus={field === "filter"} maxLength={200} autoCapitalize="none" autoCorrect={false}
+          placeholder={SECTION_WORDS.example} accessibilityLabel={SECTION_WORDS.filterLabel} style={[box(wrong("filter")), { fontFamily: MONO }]} />
+        {wrong("filter") && !check.ok
+          ? <Text style={[t.small, { color: c.statusDanger }]}>{check.why}</Text>
+          : <Text style={t.small}>{SECTION_WORDS.filterHelp}</Text>}
+        {mixed && <Text style={t.small}>{SECTION_WORDS.githubOnly}</Text>}
+      </View>
+    </DialogFrame>
+  </Modal>;
 }
 
 // ---------- the batch bar ----------
