@@ -22,6 +22,7 @@ import { MorningBriefCategory, briefSettingsKey, briefSourcesKey } from "./morni
 import type { SourcesView } from "../shared/brief-sources";
 import { briefSummary, type BriefSettingsView } from "../shared/morning-brief";
 import { PrStatsSettings } from "./pr-stats-settings";
+import { PrsSettings } from "./prs-entry";
 import { NewWorkCategory, newActionsKey, newSettingsKey } from "./new-settings";
 import { newWorkSummary, type SettingsView as NewSettingsView } from "../shared/new-settings";
 import type { DispatchAction } from "../shared/dispatch";
@@ -93,6 +94,7 @@ function FollowingCategory({ theme, compact }: { theme: Theme; compact: boolean 
       </SettingsCard>}
     </SettingsSection>
     <ShippingSettings theme={theme} compact={compact} />
+    <PrsSettings />
     <PrStatsSettings theme={theme} compact={compact} />
     <PermissionsSection theme={theme} />
     <ProjectsFold theme={theme} compact={compact} />

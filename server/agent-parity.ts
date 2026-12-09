@@ -20,6 +20,7 @@ import { noteActionBase } from "../shared/compass";
 import { boundDone, newestFirst, pageInput } from "../shared/paged";
 import { compareVersions } from "../shared/version";
 import { githubRepoSchema, prKeySchema } from "../shared/forge";
+import { BATCH_ACTIONS, BATCH_KEYS_MAX, REPLY_MAX, inboxForAgent, prSectionsSchema, threadsForAgent, filesForAgent, patchForAgent } from "../shared/pr-inbox";
 
 /**
  * Agent parity, part 2 (1.4.0-beta.21): tools that are a developer RPC one-to-one. A read runs the RPC's handler; a
@@ -68,6 +69,24 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "set_pr_workflow", rpc: "follow.set-pr-workflow", kind: "planned", before: { rpc: "follow.pr-workflow" }, input: setPrWorkflowInputSchema.extend(confirm) },
   // PR statistics (docs/pr-stats.md): the page's model, Settings → PR statistics, and its writes. Turning a repository
   // on shows the estimate first (the dry run's `before`), like the opt-in sheet.
+  // The Pull requests page (docs/prs.md#the-pull-requests-page): its sections, a PR's description, its batches and its
+  // custom sections. pr_batch's dry run is the page's own plan (what runs, in what order, what is refused and why).
+  { name: "pr_inbox", rpc: "follow.pr-inbox", kind: "read", input: z.strictObject({ fresh: z.boolean().optional(), wait: z.literal(true).default(true) }), view: out => inboxForAgent(out, Date.now()) },
+  // pr_detail reads the pane's one request (description and review threads, invariant 329); threads_after pages the
+  // rest. pr_reply and pr_resolve run the pane's own Reply, Resolve and Unresolve (invariant 330), planned.
+  { name: "pr_detail", rpc: "follow.pr-detail", kind: "read", input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), threads_after: z.string().min(1).max(500).optional(), files_after: z.string().min(1).max(500).optional() }),
+    toRpc: a => a.threads_after ? { key: a.key, after: a.threads_after } : a.files_after ? { key: a.key, filesAfter: a.files_after } : { key: a.key },
+    view: (out, a) => a.threads_after ? { key: out.key, threads: threadsForAgent(out) } : a.files_after ? { key: out.key, files: filesForAgent(out) }
+      : { key: out.key, body: out.body, threads: threadsForAgent(out), files: filesForAgent(out) } },
+  // pr_patch reads one changed file's patch, as the pane does when the file opens (invariant 331).
+  { name: "pr_patch", rpc: "follow.pr-patch", kind: "read", input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), path: z.string().min(1).max(1000) }), view: out => patchForAgent(out) },
+  { name: "pr_reply", rpc: "follow.pr-thread", kind: "planned", before: { rpc: "follow.pr-thread-plan", input: a => ({ key: a.key, thread: a.thread, action: "reply", body: a.body }) },
+    input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), thread: id, body: z.string().trim().min(1).max(REPLY_MAX), ...confirm }), toRpc: a => ({ key: a.key, thread: a.thread, action: "reply", body: a.body }) },
+  { name: "pr_resolve", rpc: "follow.pr-thread", kind: "planned", before: { rpc: "follow.pr-thread-plan", input: a => ({ key: a.key, thread: a.thread, action: a.resolved === false ? "unresolve" : "resolve" }) },
+    input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), thread: id, resolved: z.boolean().default(true), ...confirm }), toRpc: a => ({ key: a.key, thread: a.thread, action: a.resolved === false ? "unresolve" : "resolve" }) },
+  { name: "pr_batch", rpc: "follow.pr-batch", kind: "planned", before: { rpc: "follow.pr-batch-plan", input: a => ({ action: a.action, keys: a.keys }) },
+    input: z.strictObject({ action: z.enum(BATCH_ACTIONS), keys: z.array(prKeySchema("Use owner/repo#number keys from pr_inbox.")).min(1).max(BATCH_KEYS_MAX), ...confirm }) },
+  { name: "set_pr_sections", rpc: "follow.set-pr-sections", kind: "planned", before: { rpc: "follow.pr-sections" }, input: prSectionsSchema.extend(confirm).strict() },
   { name: "pr_stats", rpc: "follow.pr-stats", kind: "read", input: prStatsInputSchema },
   { name: "pr_stats_settings", rpc: "follow.pr-stats-settings", kind: "read", input: z.strictObject({ repo: statsRepoName.optional(), estimate: z.boolean().optional() }) },
   { name: "set_pr_stats", rpc: "follow.set-pr-stats", kind: "planned", before: { rpc: "follow.pr-stats-settings", input: a => ({ ...(a.repo ? { repo: a.repo } : {}), estimate: a.enable === true }) }, input: setPrStatsInputSchema.extend(confirm) },
@@ -267,6 +286,15 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.set-project-tracking": { tools: ["set_project_tracking"] },
   "follow.pr-workflow": { tools: ["pr_workflow", "agent_settings"] },
   "follow.set-pr-workflow": { tools: ["set_pr_workflow"] },
+  "follow.pr-inbox": { tools: ["pr_inbox"], note: "The page's sections; fresh: true searches GitHub again." },
+  "follow.pr-inbox-badge": { exempt: "The sidebar row's and Home's icon count: Needs your review's length from the page's last read, which pr_inbox returns whole." },
+  "follow.pr-detail": { tools: ["pr_detail"] },
+  "follow.pr-patch": { tools: ["pr_patch"] },
+  "follow.pr-image": { exempt: "Draws a description image GitHub signed as a thumbnail, read-only; pr_detail gives the agent the description and its image links." },
+  "follow.pr-seen": { exempt: "Marks a PR read when the developer opens it in the pane: their own read marks, nothing an agent reads for them." },
+  "follow.set-pr-sections": { tools: ["set_pr_sections"] },
+  "follow.pr-batch": { tools: ["pr_batch"] },
+  "follow.pr-thread": { tools: ["pr_reply", "pr_resolve"], note: "The pane's Reply, Resolve and Unresolve on one review thread." },
   "follow.pr-stats": { tools: ["pr_stats"], note: "The page's leaderboard, a person's drill-down (person) and a refresh (fresh); pr_stats also returns the waiting-now list the page leaves out." },
   "follow.pr-stats-settings": { tools: ["pr_stats_settings"], note: "With estimate: true it is the opt-in sheet's numbers; set_pr_stats enable shows them as its dry run." },
   "follow.set-pr-stats": { tools: ["set_pr_stats"] },

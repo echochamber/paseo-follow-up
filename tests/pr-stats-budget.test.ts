@@ -10,6 +10,7 @@ import { StatsSync } from "../server/pr-stats-sync";
 import { FakeStatsGithub } from "./support/fake-stats-github";
 import { rm, trackPersistence } from "./support/store-temp-dir";
 import { clock } from "./fixtures";
+import { checkedApi } from "./support/checked-graphql";
 
 /**
  * stats-stay-in-their-slice, over time: a 50-person team's repository (~3,250 PRs in 90 days), synced every 5 minutes
@@ -23,12 +24,12 @@ test("stats-stay-in-their-slice: six hours of syncs never spend more than the sl
     const fake = new FakeStatsGithub(() => now, { count: 3250 });
     fake.cost = 3; // pricier than measured (1 a page), so the slice has to bite
     const spent: { at: number; cost: number }[] = [];
-    const api = { graphql: async (repo: string, query: string, variables: Record<string, string>) => {
+    const api = checkedApi({ graphql: async (repo: string, query: string, variables: Record<string, string>) => {
       const body = await fake.graphql(repo, query, variables);
       spent.push({ at: now, cost: body.data?.rateLimit?.cost ?? 0 });
       return body;
-    }, rest: fake.rest.bind(fake) };
-    const github = new Github(undefined, undefined, undefined, { graphql: async () => ({}), rest: async () => [] }, () => now);
+    }, rest: fake.rest.bind(fake) });
+    const github = new Github(undefined, undefined, undefined, checkedApi({ graphql: async () => ({}), rest: async () => [] }), () => now);
     const gate = new StatsGate({ budget: o => github.budget(o), noteRateLimit: (o, r) => github.noteRateLimit(o, r), noteLimited: (o, at) => github.noteLimited(o, at), allowsBackground: () => true, now: () => now });
     const store = trackPersistence(directory, new StatsStore(directory, { now: () => now, log: () => undefined }));
     const sync = new StatsSync({ api, gate, store, now: () => now, log: () => undefined });

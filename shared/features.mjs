@@ -34,6 +34,19 @@ export const FEATURES = [
     ],
   },
   {
+    id: "prs", label: "Pull requests", category: "following", store: "display", field: "enable_prs", default: true,
+    does: "One page of every open pull request you're on, by what each needs from you, with one-click Approve, Merge and Auto-merge: its sidebar row, Home's icon, ⌘K and the badge.",
+    off: "Off: no page, sidebar row, icon, ⌘K item or badge, and nothing is searched on GitHub. Sections and read marks are kept; PR stats stays in Settings.",
+    tools: ["pr_inbox", "pr_detail", "pr_patch", "pr_batch", "pr_reply", "pr_resolve", "set_pr_sections"],
+    gates: [
+      { id: "prs:read", kind: "background", where: "index.server.ts", what: "the page's search and the badge's read (PrInbox asks it before every read)" },
+      { id: "prs:sidebar", kind: "surface", where: "client/prs-entry.tsx", what: "the sidebar's Pull requests row" },
+      { id: "prs:home", kind: "surface", where: "client/home.tsx", what: "Home's Pull requests icon and its p key" },
+      { id: "prs:command", kind: "surface", where: "index.client.tsx", what: "⌘K's Pull requests item" },
+      { id: "prs:page", kind: "surface", where: "client/prs.tsx", what: "the page itself" },
+    ],
+  },
+  {
     // Shown as "Sources" (setup by conversation); `compass` stays the internal id. A fresh install starts off, written
     // once at its first start (server/source-setup.ts freshDefault), and turning a source on turns it on.
     id: "compass", label: "Sources", category: "brief", store: "display", field: "enable_compass", default: true,

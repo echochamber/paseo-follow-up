@@ -102,6 +102,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335); acting on them through glab (invariant 336) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
+| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/prs-entry.tsx` | [prs](docs/prs.md#the-pull-requests-page) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
@@ -121,7 +122,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/tool-name.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
 | Each workspace's sidebar word as Paseo workspace metadata (`follow-up.state`) and the client's presence marker | `shared/workspace-state.ts`, `server/workspace-state.ts`, `client/workspace-state.ts` | [workspace-state](docs/workspace-state.md) |
-| Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
+| Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `scripts/graphql-vars.mjs`, `scripts/graphql-vars.d.mts`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
 | Report an issue (shared module, Follow-up's adapter, the sheet) | `server/report-issue/index.ts`, `server/report-issue/redact.ts`, `server/report-issue/render.ts`, `server/report-issue/github.ts`, `server/report-issue/diagnostics.ts`, `server/report-issue-adapter.ts`, `server/report-send.ts`, `shared/report-send.ts`, `client/report-issue.tsx`, `scripts/fake-github.d.mts` | [report-issue](docs/report-issue.md) |
 | Moving a workspace's Follow-up state to another host (the bundle, export, import, moved; the two-daemon check) | `shared/workspace-transfer.ts`, `scripts/check-transfer.mjs` | [workspaces](docs/workspaces.md#moving-to-another-host) |
 | Releases | `changes/`, `CHANGELOG.md`, `scripts/release-notes.mjs`, `scripts/publish-npm.mjs`, `scripts/release-body.mjs`, `scripts/backfill-release-notes.mjs`, `scripts/check-release-note.mjs`, `.github/workflows/` | [releasing](docs/releasing.md) |
@@ -3937,6 +3938,52 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    and answers at once; the build runs in the background. Zero sources on: no read and no model call. Its card never
    resumes the Overseer (invariant 1). Guarded by `tests/daily-message-service.test.ts` and
    `tests/off-means-fully-off.test.ts`.
+326. **A PR sits in one section** (`a-pr-sits-in-one-section`). On the Pull requests page every PR the developer is on
+   sits in at most one built-in section, the one `sectionOf` (`shared/pr-inbox.ts`) picks from what it needs from them
+   (Needs your review, Returned to you, Ready to merge, No reviewers, Waiting on others, Waiting on the author, Drafts,
+   Merging and recently merged), and All lists each open one once. A stack sits whole in its lowest open PR's section,
+   base first, unless a colleague's PR or a returned one keeps its own. Every count (the sections column, the count
+   line, the sidebar row's Needs your review, `pr_inbox`) is that section's rows. A custom section is an alias over
+   the same rows, never a second home. Guarded by `tests/pr-inbox.test.ts`.
+327. **PR actions work without a workspace** (`pr-actions-without-a-workspace`). Every action on the page (Approve,
+   Merge, Auto-merge and its Undo, Add reviewers, Ready for review and Back to draft), from a row, the pane, the batch bar
+   or an agent's `pr_batch`, goes through one path, `follow.pr-batch`: a PR a tracked workspace owns goes through that
+   workspace's PR actions (`PrActions.prepare` and `confirm`, `requestReviewers`), any other through the page's own
+   inventory (`PrActions.inboxAct`). Each run is pinned to the head the row showed: it reads the PR fresh first and a push
+   since refuses it ("New commits on #N since you looked"), and Approve sends that head as the review's `commit_id`.
+   Merges in a stack run base first (`batchPlan`), and a PR the developer can't merge is refused up front, never
+   offered (invariant 8). Guarded by `tests/pr-inbox-server.test.ts` and `tests/pr-inbox.test.ts`.
+328. **The Pull requests page reads only when asked** (`the-pr-page-reads-only-when-asked`). Nothing reads GitHub for the
+   page before it is first opened in a worker's life, and nothing at all while its feature switch (`prs`, invariant 242)
+   is off. Open, it reads one search per GitHub account (`graphqlAs`) at most every 60 s while on screen
+   (`refetchIntervalInBackground` off, so never while hidden), and stops under GitHub's reserve (invariant 60) with the
+   time it reads again on the page. The sidebar row's count reads the worker's copy every 10 minutes, which reads GitHub
+   for it only after the page was opened. A description and its images load only when its pane opens, and only images
+   GitHub signed (`SIGNED_HOSTS`, at most 5 MB, image bytes). Guarded by `tests/pr-inbox-server.test.ts`.
+329. **A PR's threads ride its description's read** (`pr-threads-ride-the-description-read`). The pane reads a PR's
+   review threads (the first 50, 30 comments each) in the same GraphQL request as its description (`detailQuery`,
+   `server/pr-inbox.ts`): 1 point measured, the same as the description alone, so opening a PR costs what it did. The
+   read is kept per head and per the list's update time (a new comment moves it), and a write updates it in place, so
+   a reply or resolve never reads again. Past 50 threads, the next page is read only on ask (`follow.pr-detail` with
+   `after`, `pr_detail`'s `threads_after`). The list's own search is unchanged. The PR number is written into the
+   query: variables travel as strings, and GitHub refuses a string for an `Int`. Guarded by `tests/pr-threads.test.ts`.
+330. **A thread write names a thread it read** (`a-thread-write-names-a-thread-it-read`). Reply, Resolve and Unresolve
+   (`follow.pr-thread`: the pane's buttons, `pr_reply`, `pr_resolve`) act only on a thread id the PR's read returned
+   (the kept read, else read fresh, else the next pages), never on an id alone: anything else is refused with "That
+   thread isn't on #N any more", writing nothing. A resolve or unresolve that changes nothing writes nothing. The
+   developer's click runs at once; an agent's is planned first (`follow.pr-thread-plan`, which names the refusal
+   when it is read as that agent) and runs on confirm. An agent never replies or resolves where the repository's Review
+   comments setting is Fix only or Off (invariant 245); the developer's own click always runs. Guarded by
+   `tests/pr-threads.test.ts`.
+331. **A PR's files ride its description's read; a patch is read when its file opens**
+   (`pr-files-ride-the-description-read`, `pr-files-patches-read-on-open`). The pane's changed files (the first 100:
+   path, what changed, +/−) come in the description's one GraphQL request (`detailQuery`, `server/pr-inbox.ts`): 1 point
+   measured, the same as without them, so opening a PR still costs what it did. No patch rides it. A file's patch is
+   read only when that file opens (`follow.pr-patch`, `pr_patch`): the REST files page that holds it (100 files a
+   page, the list's order), once for the PR's head, so the other files on that page open without a read; a new head
+   reads again. Nothing is read for a path the PR's read didn't list. Past 100 files, the next page is read only on ask
+   (`follow.pr-detail` with `filesAfter`, `pr_detail`'s `files_after`). Guarded by `tests/pr-files.test.ts`.
+
 334. **One forge module** (`one-forge-module`, `gitlab-host-check-is-lazy`). What a repository and a PR key look like,
    and where a PR lives, is one module, `shared/forge.ts`: GitHub's `owner/name` and GitLab's `host/group/…/project`
    (a dotted host starting with a letter or digit, then a namespace at any depth), keys `<repo>#<number>` for both (GitLab's merge request iid is the
@@ -4118,6 +4165,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    brief's PRs, a chip's link, the reviewers ask) reads through shared/forge.ts's `refsIn` / `leadingRef` /
    `hasRef` / `REF_SOURCE` / `dropRepoFromRefs`, so `!49` reads as `#49` does; a second sweep fails on a `#\d` or
    `${repo}#` parse outside forge.ts.
+347. **GitLab merge requests are on the Pull requests page** (`gitlab-mrs-on-the-pr-page`). The page lists the GitLab
+   merge requests the developer is on beside GitHub's PRs (`LISTED_FORGES`, `shared/pr-inbox.ts`): authored, asked to
+   review, assigned, merged in the last day and the open ones they approved, from each GitLab host of a repository
+   Follow-up follows, in a few `glab api` list reads a host (`listMine`, `mineQueries`, `server/gitlab.ts`), never one
+   read per merge request. The reader loads on the first list, so a GitHub-only host never loads it (invariant 335); a
+   host with GitLab and no GitHub sign-in still gets the page, titled "Merge requests" (`pageNoun`). What GitLab can't
+   do here is absent, never broken (`FORGE_ACTIONS`, `forgeActs`): a GitLab row has Merge, Auto-merge and Add reviewers
+   through glab (invariant 336), no Approve, Ready for review or Back to draft (its review row's action is Open, a
+   batch's refusal says "not on GitLab yet"), and its pane shows the description from the list read (no request) with
+   no Conversation or Files. GitLab's list says nothing of pipelines, required approvals, threads or line counts, so
+   those slots are blank (`Glyph.unknown`), never a dash or "+0 −0", and nothing says them aloud. A host that fails keeps its last rows and says GitLab. Guarded by
+   `tests/pr-inbox-gitlab.test.ts` (a fake glab).
 348. **No chat in the side panel** (`no-chat-in-the-side-panel`). The workspace view in the side panel sits beside the
    agent's own chat, so its board draws no chat at all: no Chat tile (empty or not), no send box, no last messages
    (`Board`: the main agent's tile only off the panel). An agent's own page, opened from the index, is a drill-down

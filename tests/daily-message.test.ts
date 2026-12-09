@@ -141,3 +141,21 @@ test("Open a workspace is a quiet text button on the meta line; Catch up is the 
   assert.match(view, /kind="ghost" icon="Plug" title=\{zero \? "Connect Slack, Linear or your calendar" : "Connect more"\}/);
   assert.doesNotMatch(view, /to see asks and changes here/, "no zero-sources card");
 });
+
+test("the headline counts merged changes in their forge's noun: merge requests when every one is on GitLab", async () => {
+  const base = { linear: [], reviews: [], cleared: { line: null, titles: [] }, nobody: [], chatLabel: null, chatAsks: 0 };
+  const mr = (n: number) => ({ title: `Change ${n}`, number: n, repo: "gitlab.acme.dev/team/app", url: null, at: "2026-03-10T09:00:00Z" });
+  const pr = (n: number) => ({ title: `Change ${n}`, number: n, repo: "example/app", url: null, at: "2026-03-10T09:00:00Z" });
+  assert.match(messageHeadline({ ...base, merged: [mr(41), mr(42)] }), /2 MRs merged/);
+  assert.match(messageHeadline({ ...base, merged: [mr(41)] }), /1 MR merged/);
+  assert.match(messageHeadline({ ...base, merged: [pr(41), pr(42)] }), /2 PRs merged/);
+  assert.match(messageHeadline({ ...base, merged: [pr(41), mr(42)] }), /2 PRs merged/, "mixed reads GitHub's");
+  // The class: no count of changes is pluralised with a fixed "PR" (changeNoun's short/shorts).
+  const { readFile, readdir } = await import("node:fs/promises");
+  const hits: string[] = [];
+  for (const dir of ["shared", "server", "client"]) for (const f of await readdir(new URL(`../${dir}/`, import.meta.url))) {
+    if (!/\.(ts|tsx|mts|mjs)$/.test(f)) continue;
+    (await readFile(new URL(`../${dir}/${f}`, import.meta.url), "utf8")).split("\n").forEach((l, i) => { if (/plural\([^()]*, "(PR|pull request)"/.test(l)) hits.push(`${dir}/${f}:${i + 1}`); });
+  }
+  assert.deepEqual(hits, [], "a change count with a fixed noun");
+});

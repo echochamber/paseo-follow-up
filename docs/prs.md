@@ -413,6 +413,69 @@ the cold start's spawns and compares).
 - **Agents** use `merge`, `enable_merge_when_ready` and `disable_merge_when_ready`, which plan and then confirm.
 - **Interrupted sends.** A reload mid-send marks the action `uncertain`.
 
+## The Pull requests page
+
+Since 2.8 Follow-up has a page of its own for pull requests: screen `prs`, opened from its sidebar row (under
+Follow-up and Dispatch, `enable_prs_sidebar_row`), Home's header icon, ⌘K "Follow-up: Pull requests" and agents'
+`pr_inbox`. One switch turns it off (`prs`, Settings → Following → Pull requests; invariant 242): then the row, the icon
+and the ⌘K item go, ⌘K offers "Follow-up: PR stats" again and the worker reads nothing for it. It says "merge requests"
+where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
+
+- **What it lists.** Every open PR the developer authored, reviewed, is assigned or is asked to review (themselves or a team), plus
+  their PRs merged in the last 24 hours, read with one GitHub search per signed-in account (`server/pr-inbox.ts`,
+  `graphqlAs`). Not only tracked workspaces' PRs: a colleague's PR waiting on the developer's review is here too.
+- **GitLab merge requests** (invariant 347). The GitLab merge requests the developer is on are listed beside them:
+  authored, asked to review, assigned, merged in the last day, and the open ones they approved, read from each GitLab
+  host of a repository Follow-up follows with a few `glab api` list reads (`listMine`, `server/gitlab.ts`, loaded on the
+  first list). With GitLab and no GitHub sign-in the page is still offered, as "Merge requests". A GitLab row has
+  Merge, Auto-merge and Add reviewers (through glab); approving and draft or ready aren't built for GitLab yet, so those
+  buttons are absent (`FORGE_ACTIONS`). Its pane shows the description from the list, without Conversation or Files,
+  and its row leaves the checks and review slots blank (no dash) and draws no threads or line counts, which GitLab's
+  list doesn't give.
+- **Sections** (`shared/pr-inbox.ts`, invariant 326): Needs your review, Returned to you, Ready to merge, No reviewers,
+  Waiting on others, Waiting on the author, Drafts, Merging and recently merged (folded), then All and up to 6 custom
+  sections (`set_pr_sections`). Each section keeps its sort, fold and hide per host (`pr-sections.json`). The sections
+  column names each by its short name (`SECTION_NAV`), which wraps instead of being cut; a press shows only that section.
+- **Rows.** The title takes the free width and the page leaves out every column no row of a visible section fills
+  (`pageColumns`: one template for the whole page, so each column sits at the same x in every section; a section with nothing in a column leaves it blank). The columns are Reviewers, Status, Changes and Updated, then the action; a stack's place (1/3) and the review threads (2/3) are sparse, so they ride on the row's meta line after its word, as on a phone. The Status column's three glyphs are checks, review and
+  mergeable, each with its words (`statusGlyphs`) as its hover tip and in the row's accessibility label; the pane's
+  Status block says the same words (`paneFacts`), less what the pane's head says. A review decision is said once, with who (`reviewWords`: "Changes requested by Dana", "Approved by Dana and Rin", "Review required from Kai"), never again as a merge "Blocked" or on the reviewers line, which lists only the rest (`reviewersBesideWords`). A dot marks a PR updated since the developer last opened it
+  (`pr-seen.json`, `follow.pr-seen`).
+- **Actions** (invariant 327): a row's primary (Approve, Merge, Add reviewers, Auto-merge, Ready for review; Open opens
+  it on GitHub), the pane's buttons, the stack's Merge stack and the batch bar for selected rows all run
+  `follow.pr-batch`, which `pr_batch` runs too. A tracked PR goes through its workspace's PR actions; any other through
+  `PrActions.inboxAct`, pinned to the head the row showed. Auto-merge's Undo is turning it off, Ready for review's is
+  Back to draft.
+- **The pane** opens beside the list (a resizable split; on a phone, its own screen): the title, branch and changes, the
+  actions, the stack, and the description (`follow.pr-detail`). GitHub bodies mix in HTML, which the page never renders
+  as HTML: `bodyMarkdown` turns `<img>` into Markdown images and drops other tags, keeping their words. Images GitHub
+  signed load through `follow.pr-image` as data URLs (`SIGNED_HOSTS`, at most 5 MB, image bytes; `IMAGES_MAX` a
+  description); any other image is a link chip (invariant 185). Files come in a later release.
+- **Conversation** (invariants 329, 330): under the description, the PR's review threads, read in the same request as
+  the description (`detailQuery`, 1 point measured either way) and kept per head and per the list's update time.
+  Open threads come first, oldest first, each with its file and line ("· outdated" when its lines are gone), its
+  comments and Reply and Resolve; resolved ones fold under "N resolved", each with Unresolve. Past 50 threads,
+  Show more reads the next page (`follow.pr-detail` with `after`). Reply (⌘↵ sends, Esc closes the field), Resolve and
+  Unresolve run `follow.pr-thread` on a thread the read returned, never an id alone; a resolve that changes nothing
+  writes nothing. Agents read the same threads in `pr_detail` and act with `pr_reply` and `pr_resolve`, planned first
+  (`follow.pr-thread-plan`); an agent's reply or resolve is refused where the repository's Review comments setting is
+  Fix only or Off (invariant 245), while the developer's own click always runs.
+- **Files** (invariant 331): under the conversation, the PR's changed files with what changed and their +/−, read in
+  the same request as the description (`files(first: 100)`, still 1 point measured). A file opens its patch in place:
+  `follow.pr-patch` reads the REST files page that holds it (`repos/<repo>/pulls/<n>/files`, 100 a page, the list's
+  order) once for the PR's head, so every other file on that page opens without a read; nothing is read for a path
+  the read didn't list. Patches draw as lines with their numbers (`patchGutter`: on desktop two gutters, old | new, as a unified diff reads; on a phone one gutter of new numbers, a removed line showing its old number dimmed), wrapped (nothing scrolls sideways; a continuation hangs under the line's own indent, `hangingIndent`, tabs to the next 4-column stop, at most 40 columns, 16 on a phone; drawn from the line's own whitespace, so a copy gives the patch line as written; the phone app's text can't size that box, so there a line wraps from the code's edge), the first 400
+  and then "N more lines · Open on GitHub"; a file GitHub shows no patch for (binary, too large) says so. Past 100
+  files, Show more files reads the next page (`follow.pr-detail` with `filesAfter`). No line comments yet. A line
+  under the head, held at the pane's top while it scrolls, reads Description · Conversation N · Files N and jumps to
+  each. Agents read the files in `pr_detail` (`files_after` pages them) and one file's patch with `pr_patch`
+  (clipped at 20,000 characters).
+- **Stats** is the page's header switch: PR statistics ([pr-stats.md](pr-stats.md)) under the same header
+  (`?view=stats`). Every way to PR stats opens it there while the page is on, including Home's older `?view=stats`.
+- **Reads** (invariant 328): nothing before the page is first opened, every 60 s while it is on screen, never while it
+  is hidden or off. The sidebar row's count reads the worker's copy every 10 minutes (`follow.pr-inbox-badge`). Under
+  GitHub's reserve it waits and says until when.
+
 ## Reviewers
 
 - **Lists.** `shared/reviewers.ts` and `server/reviewer-config.ts` keep `reviewers.json`: per repository plus a

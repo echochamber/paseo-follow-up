@@ -191,7 +191,7 @@ import { ARCHIVED_NEEDS_YOU_NOTE, paseoShowsLive } from "./shared/reopen";
 import { ImageStore, readAttachmentImage } from "./server/image-store";
 import type { ImageRef, ImageUpload } from "./shared/images";
 import { imageSupport, trustHarnessImageProviders } from "./server/image-support";
-import { forgeOf, prOfUrl, repoOfKey, prKeyOf } from "./shared/forge";
+import { forgeOf, gitlabParts, prOfUrl, repoOfKey, prKeyOf, refOf } from "./shared/forge";
 
 /** Agent calls that only the main agent makes: one of these from a successor means the handover is in use. */
 const MAIN_WORK = new Set(["follow.sync", "follow.register-pr", "follow.obligation", "follow.done", "follow.acknowledge", "follow.exclude-stack", "follow.ask-question", "follow.record-answer", "follow.withdraw-question", "follow.needs-you"]);
@@ -659,7 +659,7 @@ export default function contribute(server: PluginServerContext) {
     const values = await inboxSettings();
     const path = join(directory, "brief.json");
     const temporary = `${path}.${randomUUID()}`;
-    await writeFile(temporary, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, enable_cards: values.enable_cards, enable_chat_questions: values.enable_chat_questions, enable_summaries: values.enable_summaries, enable_dispatch: values.enable_dispatch, enable_compass: values.enable_compass, pending: inbox.pendingPermissions(), at: Date.now() }), { mode: 0o600 });
+    await writeFile(temporary, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, enable_cards: values.enable_cards, enable_chat_questions: values.enable_chat_questions, enable_prs: values.enable_prs, enable_summaries: values.enable_summaries, enable_dispatch: values.enable_dispatch, enable_compass: values.enable_compass, pending: inbox.pendingPermissions(), at: Date.now() }), { mode: 0o600 });
     await rename(temporary, path);
   };
   let inboxError: string | null = null;
@@ -1548,6 +1548,54 @@ export default function contribute(server: PluginServerContext) {
     }
     return prStats.view(await statsRepos());
   });
+  // The Pull requests page (docs/prs.md#the-pull-requests-page). Loaded on its first ask, never at start-up, and it
+  // reads nothing until the page or its badge asks (invariant 328); its switch is asked before every read.
+  let prInboxMade: Promise<import("./server/pr-inbox").PrInbox> | null = null;
+  // The page's read marks and sections land their last write at stop (made only once the page was used).
+  const prInboxFile = { flush: async () => { await (await prInboxMade)?.flush(); } };
+  const prInbox = () => prInboxMade ??= import("./server/pr-inbox").then(({ PrInbox }) => new PrInbox({
+    dir: directory, api: githubApi(), repoApi: githubApi(), on: () => gate("prs:read"),
+    // GitHub is listed while signed in. Never waits on gh (an-ack-never-waits-on-the-disk): the last-known answer,
+    // unknown reads listable (invariant 7), and a first check starts in the background. A host with neither GitHub nor
+    // a GitLab host isn't offered the page.
+    reviewComments: repo => prWorkflow.reviewComments(repo),
+    listable: () => { githubSetup().current().catch(() => undefined); return githubSetup().off() === null; },
+    // Invariant 347: the GitLab hosts the developer works on are those of the repositories Follow-up follows (tracked
+    // PRs and workspaces). The reader loads on the first list (invariant 335), so a GitHub-only host never loads it.
+    gitlab: {
+      hosts: async () => {
+        const repos = (await store.snapshot()).workspaces.filter(w => !w.archived).flatMap(w => [w.repo ?? "", ...w.prs.map(p => p.repo)]);
+        return [...new Set(repos.filter(r => r && forgeOf(r) === "gitlab").map(r => gitlabParts(r).host))].sort();
+      },
+      list: async (host, since) => { const m = await import("./server/gitlab"); return m.listMine(m.glabApi(), host, since); },
+    },
+    workspaceOf: async key => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.prs.some(p => p.key === key))?.id ?? null,
+    // Invariant 327: a tracked PR's merge, auto-merge and reviewers go through its workspace, so its panel, Home and
+    // Needs you move with it; anything else goes through the page's own inventory, read fresh first.
+    act: async (action, chain, heads, workspace) => {
+      const target = chain.at(-1)!;
+      if (workspace && (action === "merge" || action === "auto_merge" || action === "auto_merge_off")) {
+        const plan = await actions.prepare(workspace, target.key, action === "merge" ? "merge" : action === "auto_merge" ? "enable_mwr" : "disable_mwr");
+        const blocked = [...plan.blockers, ...plan.prs.flatMap(p => p.blockers.map(b => `${refOf(p.repo, p.number)}: ${b}`))];
+        if (blocked.length) return { state: "failed" as const, result: blocked[0]! };
+        return actions.confirm(plan.id, action === "merge" && plan.prs.length > 1 ? "downstack" : "target");
+      }
+      if (workspace && action === "add_reviewers") return actions.requestReviewers(workspace, target.key);
+      return actions.inboxAct(action, chain, heads);
+    },
+  }));
+  handle(rpc.prInboxRpc, async ({ fresh, wait }) => { await requireReady(); return (await prInbox()).read({ fresh, wait }); });
+  handle(rpc.prInboxBadgeRpc, async () => { await requireReady(); return (await prInbox()).badge(); });
+  handle(rpc.prDetailRpc, async ({ key, after, filesAfter }) => { await requireReady(); const p = await prInbox(); return after ? { key, body: "", images: {}, ...await p.threadsPage(key, after) } : filesAfter ? { key, body: "", images: {}, ...await p.filesPage(key, filesAfter) } : p.detail(key); });
+  handle(rpc.prPatchRpc, async ({ key, path }) => { await requireReady(); return (await prInbox()).patch(key, path); });
+  handle(rpc.prThreadPlanRpc, async ({ key, thread, action, body }, context) => { await requireReady(); return (await prInbox()).threadPlan(key, thread, action, body, actorOf(context)); });
+  handle(rpc.prThreadRpc, async ({ key, thread, action, body }, context) => { await requireReady(); return { thread: await (await prInbox()).threadAct(key, thread, action, body, actorOf(context)) }; });
+  handle(rpc.prImageRpc, async ({ url }) => (await prInbox()).image(url));
+  handle(rpc.prSeenRpc, async ({ key, updatedAt }) => (await prInbox()).markSeen(key, updatedAt));
+  handle(rpc.prSectionsRpc, async () => (await prInbox()).sections());
+  handle(rpc.setPrSectionsRpc, async input => (await prInbox()).setSections(input));
+  handle(rpc.prBatchPlanRpc, async ({ action, keys }) => { await requireReady(); return (await prInbox()).plan(action, keys); });
+  handle(rpc.prBatchRpc, async ({ action, keys }) => { await requireReady(); return (await prInbox()).batch(action, keys); });
   handle(rpc.reviewerSettingsRpc, async () => { await requireReady(); return reviewerSettings(); });
   handle(rpc.saveReviewersRpc, async ({ repo, reviewers }) => { await requireReady(); await reviewerStore.save(repo, reviewers); return reviewerSettings(); });
   handle(rpc.reviewerSuggestionsRpc, async ({ repo }) => { const off = githubOffNow(); if (off) return { suggestions: [], error: `${githubOffText(off, "Suggesting reviewers")} Until then, type a login or org/team.` }; await requireReady(); return reviewerSuggestions.suggest(repo); });
@@ -3103,7 +3151,7 @@ export default function contribute(server: PluginServerContext) {
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.
-    await stopWorker({ files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock });
+    await stopWorker({ files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock });
   })();
   return stop;
 }

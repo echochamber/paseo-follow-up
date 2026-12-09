@@ -1,7 +1,7 @@
 // Types for shared/features.mjs (plain JS: scripts/build.mjs inlines it into the agent hook and the stdio bridge).
-export type FeatureId = "dispatch" | "compass" | "overseer" | "ranker" | "summaries" | "progress" | "wait";
+export type FeatureId = "dispatch" | "prs" | "compass" | "overseer" | "ranker" | "summaries" | "progress" | "wait";
 export type FeatureGate = { id: string; kind: "background" | "data" | "surface"; where: string; guards?: string[]; what: string };
-export type Feature = { id: FeatureId; label: string; category: "new" | "brief" | "agents"; store: "display" | "agents"; field: string;
+export type Feature = { id: FeatureId; label: string; category: "new" | "following" | "brief" | "agents"; store: "display" | "agents"; field: string;
   default: boolean | "install"; does: string; off: string; tools: string[]; gates: FeatureGate[] };
 export type FeatureState = { id: FeatureId; label: string; category: Feature["category"]; on: boolean; does: string; off: string };
 export const FEATURES: Feature[];

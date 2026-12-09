@@ -11,6 +11,7 @@ import { liveLine, prTone } from "../shared/attention";
 import { prSchema, summary } from "../shared/model";
 import { violations } from "../shared/status-invariants";
 import { clock, pr, snapshot, workspace } from "./fixtures";
+import { checkedApi } from "./support/checked-graphql";
 
 /**
  * 2026-11-12, live 2.0.1-beta.1: 13 merged PRs in three workspaces kept "Unknown" for good. Each had a complete MERGED
@@ -55,7 +56,7 @@ test("a-github-limit-never-blanks-a-known-pr: the error adds at most a quiet 'La
 
 test("a-github-limit-never-blanks-a-known-pr: the merged-is-final skip clears a stored error without a read", async () => {
   let graphql = 0;
-  const api: GithubApi = { graphql: async () => { graphql++; return { data: { repository: null } }; }, rest: async () => [] };
+  const api: GithubApi = checkedApi({ graphql: async () => { graphql++; return { data: { repository: null } }; }, rest: async () => [] });
   const github = new Github(undefined, undefined, undefined, api, () => clock);
   const merged = live();
   for (const o of [{}, { background: true }]) {

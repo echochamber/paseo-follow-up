@@ -12,6 +12,7 @@ import { viaGraphite } from "../shared/pr-actions";
 import { snapshotSchema } from "../shared/model";
 import { rm, tempDir } from "./support/store-temp-dir";
 import { clock, pr, snapshot } from "./fixtures";
+import { checkedApi } from "./support/checked-graphql";
 
 // gitlab-reads-load-on-demand (invariant 335): GitLab merge requests are read through glab into the same Snapshot as
 // GitHub's PRs, by a reader loaded only when a GitLab PR is observed. Fixtures and a fake glab only (FOLLOW_UP_GLAB_BIN).
@@ -233,7 +234,7 @@ test("approvals, merge status and discussions in GitHub's words", () => {
 
 test("Github.observe hands GitLab PRs to the GitLab reader, loaded only when one is observed", async () => {
   let graphql = 0;
-  const api: GithubApi = { async graphql() { graphql++; return { data: { repository: null } }; }, async rest() { return []; } } as unknown as GithubApi;
+  const api: GithubApi = checkedApi({ async graphql() { graphql++; return { data: { repository: null } }; }, async rest() { return []; } } as unknown as GithubApi);
   const github = new Github(undefined, undefined, undefined, api, () => clock);
   let loads = 0;
   const handed: string[][] = [];
@@ -386,7 +387,7 @@ test("gitlab-reads-are-paced-per-host: hot MRs get the pace before settled ones"
 });
 
 test("gitlab-reads-are-paced-per-host: GitLab paces share GitHub's budgets map, and GitHub's own budget is untouched", async () => {
-  const api: GithubApi = { async graphql() { return { data: { repository: null } }; }, async rest() { return []; } } as unknown as GithubApi;
+  const api: GithubApi = checkedApi({ async graphql() { return { data: { repository: null } }; }, async rest() { return []; } } as unknown as GithubApi);
   const github = new Github(undefined, undefined, undefined, api, () => clock);
   const h = pacedHost(1);
   github.gitlab = async () => new Gitlab(h.api, () => clock, (github as unknown as { budgets: Map<string, never> }).budgets);

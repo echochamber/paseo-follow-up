@@ -260,6 +260,19 @@ export class Github {
     if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).autoMerge(pr, o);
     return this.write(autoMergeArgs(pr.number, o.enable ? { ...o, method: o.method ?? "squash" } : o), pr.repo, "GitHub did not confirm the auto-merge change. Check state before trying again.");
   }
+  /** Approve a PR, pinned to the head the developer saw (`commit_id`): a push since is never approved (the Pull requests page). */
+  approve(pr: Pick<Pr, "repo" | "number">, head: string): Promise<void> {
+    return this.write(["api", "--method", "POST", `repos/${pr.repo}/pulls/${pr.number}/reviews`, "-f", "event=APPROVE", "-f", `commit_id=${head}`], pr.repo, "GitHub did not confirm the approval. Check state before trying again.");
+  }
+  /** Ready for review, or back to draft (`undo`). */
+  ready(pr: Pick<Pr, "repo" | "number">, undo = false): Promise<void> {
+    return this.write(["pr", "ready", String(pr.number), ...(undo ? ["--undo"] : [])], pr.repo, "GitHub did not confirm the draft change. Check state before trying again.");
+  }
+  /** Take review requests back (Undo of Add reviewers on the Pull requests page). */
+  removeReviewers(pr: Pick<Pr, "repo" | "number">, reviewers: string[]): Promise<void> {
+    const { users, teams } = splitReviewers(reviewers);
+    return this.write(["api", "--method", "DELETE", `repos/${pr.repo}/pulls/${pr.number}/requested_reviewers`, ...users.flatMap(login => ["-f", `reviewers[]=${login}`]), ...teams.flatMap(slug => ["-f", `team_reviewers[]=${slug}`])], pr.repo, "GitHub did not confirm removing the review request. Check state before trying again.");
+  }
   /** Point a stacked PR at a new base after its parent merged, when GitHub (or GitLab) didn't already. */
   async retarget(pr: Pick<Pr, "repo" | "number">, base: string): Promise<void> {
     if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).retarget(pr, base);
