@@ -4,6 +4,7 @@ import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { PrInbox, parsePrNode, searchQuery, signedImages, type PrInboxDeps } from "../server/pr-inbox";
 import { PrActions } from "../server/pr-actions";
 import type { Pr, Snapshot } from "../shared/model";
+import { variableErrorReply, variableErrors } from "../scripts/graphql-vars.mjs";
 
 // Invented data only.
 const NOW = Date.parse("2026-03-10T12:00:00Z");
@@ -43,7 +44,11 @@ function deps(o: Partial<PrInboxDeps> & { searches?: number[] } = {}): PrInboxDe
   const acts: unknown[][] = [];
   return {
     dir: "", now: () => NOW, on: () => true, workspaceOf: async key => key === "example/app#2141" ? "ws-1" : null,
-    repoApi: { graphql: async () => ({}) },
+    // Checked as GitHub checks it (scripts/graphql-vars.mjs): RepoApi.graphql's values arrive as strings.
+    repoApi: { graphql: async (_repo, query, variables) => {
+      const wrong = variableErrors(query, variables); if (wrong.length) return variableErrorReply(wrong);
+      return { data: { repository: { pullRequest: { body: "Backs off **exponentially**.", bodyHTML: "<p>Backs off <strong>exponentially</strong>.</p>", headRefOid: "abc1234" } } } };
+    } },
     api: { accounts: async () => ["kai-dev"], graphqlAs: async () => { o.searches?.push(1); return { data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [node(), node({ number: 2141, author: { login: "kai-dev", name: "Kai Doe" }, reviewDecision: "APPROVED", mergeStateStatus: "CLEAN", reviewRequests: { nodes: [] }, reviewThreads: { totalCount: 0, nodes: [] }, commits: { nodes: [] } })] }, merged: { nodes: [] }, requested: { nodes: [] } } }; } },
     act: async (...args) => { acts.push(args); return { state: "submitted", result: "ok" }; },
     acts, ...o,
@@ -148,4 +153,11 @@ test("pr-actions-without-a-workspace: inboxAct reads fresh, refuses a push since
   head = "def5678";
   await assert.rejects(actions.inboxAct("approve", [pr], { [pr.key]: "abc1234" }), /New commits on #2140/);
   assert.deepEqual(approvals, ["abc1234"], "nothing approved after a push");
+});
+
+test("the pane's description loads through a GitHub that checks variable types (its number is in the query, never an Int! sent as a string)", async t => {
+  const dir = await tempDir(t, "pr-inbox-");
+  const inbox = trackPersistence(dir, new PrInbox(deps({ dir })));
+  assert.equal((await inbox.detail("example/app#631")).body, "Backs off **exponentially**.");
+  await inbox.close();
 });

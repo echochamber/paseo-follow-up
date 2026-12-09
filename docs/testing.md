@@ -312,6 +312,13 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
   so a daemon never reads the real api.github.com. 2026-11-11: check-install's fake `gh` was bypassed after reads
   moved to HTTPS and the v2.0.0-rc.3 publish failed; `tests/harness-env.test.ts` fails on a script that fakes `gh` for
   a daemon without this.
+- **A fake GitHub checks variables as GitHub does.** Every GraphQL request a fake answers is first checked against
+  the operation's own declarations (`scripts/graphql-vars.mjs`: `$number: Int!` must arrive as a number, `String!` as
+  a string, a required one must be there) and refused with GitHub's `errors` reply otherwise: `scripts/fake-github.mjs`,
+  `tests/support/fake-stats-github.ts` and the Pull requests page's `repoApi` stub. `RepoApi.graphql` sends every
+  variable as a string, so a number goes into the query text (`detailQuery`); `tests/graphql-string-vars.test.ts`
+  scans `server/` for any other declaration. 2026-12-09: the page's description query sent `$number: Int!` as "631",
+  every fake answered it, and real GitHub refused it.
 - **Take a slot.** Every script that starts a Paseo daemon or a browser calls `await harness()` from
   `scripts/harness.mjs` before its heavy work, and starts daemons with `spawnDaemon`. `tests/harness.test.ts` fails
   when a script skips either. `harness()`:

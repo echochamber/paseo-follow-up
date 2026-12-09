@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { writeFile, chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
+import { variableErrorReply, variableErrors } from "./graphql-vars.mjs";
 
 /**
  * The GitHub every harness daemon talks to. Follow-up reads GitHub over in-process HTTPS (server/github-api.ts), so a
@@ -28,6 +29,10 @@ import { gzipSync } from "node:zlib";
  * single repository owns, such as the Pull requests page's search (server/pr-inbox.ts). Off by default, as before.
  */
 /**
+ * Every GraphQL request is first checked as GitHub checks it: each variable has its declared JSON type and each required
+ * one is there (scripts/graphql-vars.mjs); one that fails gets GitHub's `errors` reply, never the fixture's data.
+ */
+/**
  * `logins` (optional): the accounts `gh auth status` reports signed in (Follow-up's own-repo rule reads them); none by
  * default, as before.
  */
@@ -50,6 +55,11 @@ export async function fakeGithub({ dir, gh, owners = ["example"], handle, handle
     try {
       let raw = ""; for await (const chunk of req) raw += chunk;
       const graphql = req.method === "POST" && req.url === "/graphql";
+      // GitHub checks every variable against the operation's declarations before anything answers it (graphql-vars.mjs).
+      if (graphql) {
+        const sent = JSON.parse(raw || "{}"); const wrong = variableErrors(sent.query, sent.variables);
+        if (wrong.length) { requests.push({ method: req.method, path: req.url, repo: null, refused: wrong }); return send(200, variableErrorReply(wrong)); }
+      }
       if (handle && (!graphql || handleGraphql)) {
         const answer = await handle({ method: req.method, path: req.url.replace(/^\//, ""), body: raw ? JSON.parse(raw) : undefined, authorization: req.headers.authorization ?? null });
         if (answer) { requests.push({ method: req.method, path: req.url, repo: null }); return send(answer.status, answer.body ?? {}); }
