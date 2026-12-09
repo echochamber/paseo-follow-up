@@ -33,7 +33,9 @@ test("every shape draws every tile it has, once, at every width; the lead is fir
     const b = boardLayout({ ...s, width, phone: width === 390 });
     const drawn = b.columns.flat();
     const want = tiles(s);
-    for (const t of want) assert.equal(drawn.filter(x => x === t).length, 1, `${name} @${width}: ${t} once`);
+    // The newest card drawn whole stands for a one-card Cards tile (invariant 343: said once).
+    const whole = drawn.includes("card") && s.cards === 1;
+    for (const t of want) assert.equal(drawn.filter(x => x === t).length, t === "cards" && whole ? 0 : 1, `${name} @${width}: ${t} once`);
     assert.ok(drawn.every(t => want.includes(t) || t === "card" || t === "resources" || t === "activity"), `${name} @${width}: nothing it lacks`);
     for (const t of ["resources", "activity"] as const) assert.ok(drawn.filter(x => x === t).length <= (s[t] ? 1 : 0), `${name} @${width}: ${t} only when it has some, once`);
     assert.equal(b.columns[0]![0], s.needs ? "needs" : "agent", `${name} @${width}: the lead`);
@@ -84,4 +86,13 @@ test("one PR count for the whole view: open, with merged and closed beside it", 
   assert.equal(prTallyText(prTally({ prs: [pr("OPEN"), pr("MERGED"), pr("CLOSED")] })), "1 open, 1 merged, 1 closed");
   assert.equal(prTallyText(prTally({ prs: [pr("MERGED"), pr("MERGED")] })), "All 2 merged");
   assert.equal(prTallyText(prTally({ prs: [] })), "No PRs registered yet");
+});
+
+test("343: where the newest card shows in full (four columns), the Cards tile lists only the others, none: no tile", () => {
+  const base = { width: 2740, phone: false, needs: 2, agent: true, prs: 4, tasks: 3, agents: 2, resources: 0, activity: 0 };
+  const tiles = (cards: number) => boardLayout({ ...base, cards }).columns.flat();
+  assert.ok(tiles(1).includes("card") && !tiles(1).includes("cards"), "one card, shown whole: no Cards tile");
+  assert.ok(tiles(3).includes("card") && tiles(3).includes("cards"), "more cards: the tile lists the others");
+  const three = boardLayout({ ...base, width: 1860, cards: 1 }).columns.flat();
+  assert.ok(!three.includes("card") && three.includes("cards"), "fewer columns: no whole card, the tile lists it");
 });

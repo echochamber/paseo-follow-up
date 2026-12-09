@@ -3895,7 +3895,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      never padded with what is already on screen.
    - **A count lists what it counts.** The PR tile's rows are every open PR (`overviewPrRows`): the waits, then the
      approved ones ("approved · ready to merge"). The phone's dock has no "Cards 0": Cards, like Resources, shows once
-     there is one.
+     there is one. Where the newest card shows in full (four columns), the Cards tile lists only the
+     others, and none means no tile.
    - **A card leads with why it is there.** A PR event's card ("Merge conflict to fix on #7307") shows the named PR's
      facts (`prState`), never the newest PR's, and its chips lead with what is wrong (a failed check, a conflict).
    - **Say it once.** A page in the card never repeats its title: a brief's card carries its own kind and ask, so the

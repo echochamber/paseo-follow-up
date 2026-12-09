@@ -75,7 +75,8 @@ export function boardLayout(i: BoardInput): Board {
     ...(i.tasks ? ["tasks" as const] : []),
     ...(i.agents ? ["agents" as const] : []),
     ...(i.cards && cols === 4 ? ["card" as const] : []),
-    ...(i.cards ? ["cards" as const] : []),
+    // Where the newest card shows in full, the Cards tile lists only the others, and none means no tile.
+    ...(i.cards && (cols !== 4 || i.cards > 1) ? ["cards" as const] : []),
   ];
   const head = lead ? [lead] : [];
   const extras = cols >= 3 || head.length + base.length < SPARSE_TILES;

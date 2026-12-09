@@ -1421,6 +1421,7 @@ function Board(p: BoardProps) {
   const room = fill && areaTop > 0 ? Math.max(0, winH - areaTop - 28) : 0;
   // A new width or height starts every tile from its base again, so a smaller window never keeps a bigger one's rows.
   const fit = `${bw}x${room}`;
+  const newest = [...cards.current].sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))[0];
   const tile = (k: BoardTile): ReactNode => {
     switch (k) {
       case "needs": return <NeedsCard asks={asks} p={p} />;
@@ -1429,10 +1430,9 @@ function Board(p: BoardProps) {
       case "tasks": return <ListTile p={p} section="tasks" icon="ListChecks" fit={fit} />;
       case "agents": return <ListTile p={p} section="agents" icon="Bot" fit={fit} />;
       case "resources": return <ListTile p={p} section="resources" icon="Pin" fit={fit} />;
-      case "cards": return <ListTile p={p} section="cards" icon="LayoutList" fit={fit} />;
+      case "cards": return <ListTile p={p} section="cards" icon="LayoutList" fit={fit} skip={layout.columns.some(col => col.includes("card")) && newest ? `card:${newest.id}` : null} />;
       case "activity": return <ActivityTile p={p} rows={activity} fit={fit} />;
       case "card": {
-        const newest = [...cards.current].sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))[0];
         return newest ? <View testID="follow-up-board-card" style={tileFrame(c, compact, true)}>
           <ShownCard card={newest} workspace={w} theme={theme} compact={compact} now={now} place="large" openQuestion={id => { const it = needsYou(w, now).find(x => x.kind === "question" && x.questionId === id); if (it) onPick({ kind: "need", item: it }); }} />
         </View> : null;
@@ -1684,11 +1684,12 @@ function PrTile(p: BoardProps & { waits: ReturnType<typeof overviewWaits>; fit: 
 type ListSection = "tasks" | "agents" | "resources" | "cards";
 const TILE_HEAD: Record<ListSection, string> = { tasks: "Tasks", agents: "Agents", resources: "Resources", cards: "Cards" };
 /** Tasks, Agents, Resources or Cards: the index's own rows for the section, as many as fit, then All (its whole list). */
-function ListTile({ p, section, icon, fit: reset }: { p: BoardProps; section: ListSection; icon: string; fit: string }) {
+function ListTile({ p, section, icon, fit: reset, skip = null }: { p: BoardProps; section: ListSection; icon: string; fit: string; /** A row shown in full elsewhere on the board (the newest card). */ skip?: string | null }) {
   const { index, theme, compact, onPick } = p;
   const c = theme.colors;
-  const rows = index.rows.filter(r => r.section === section);
-  const all = index.all.filter(r => r.section === section && !r.depth);
+  const rows = index.rows.filter(r => r.section === section && r.key !== skip);
+  const all = index.all.filter(r => r.section === section && !r.depth && r.key !== skip);
+  const skipped = !!skip && index.all.some(r => r.key === skip) ? 1 : 0;
   const topRows = rows.filter(r => !r.depth);
   const sum = index.summary(section);
   const fit = useFitRows(TILE_ROWS[section], topRows.length, reset);
@@ -1698,7 +1699,7 @@ function ListTile({ p, section, icon, fit: reset }: { p: BoardProps; section: Li
   const settled = all.length - topRows.length;
   const tone = sum.tone === "danger" ? c.statusDanger : sum.tone === "warning" ? readable(c.statusWarning, c) : undefined;
   return <FitFrame testID={`follow-up-board-${section}`} theme={theme} compact={compact} fit={fit}>
-    <TileHead theme={theme} compact={compact} icon={icon} color={c.foregroundMuted} title={TILE_HEAD[section]} count={sum.count || all.length} meta={sum.state || (settled ? `${settled} ${section === "tasks" ? "done" : section === "agents" ? "closed" : "earlier"}` : null)} metaColor={tone}>
+    <TileHead theme={theme} compact={compact} icon={icon} color={c.foregroundMuted} title={TILE_HEAD[section]} count={(sum.count || all.length + skipped) - skipped} meta={sum.state || (settled ? `${settled} ${section === "tasks" ? "done" : section === "agents" ? "closed" : "earlier"}` : null)} metaColor={tone}>
       {all.length > shown.filter(r => !r.depth).length && <TileLink theme={theme} compact={compact} label="All" a11y={`All ${TILE_HEAD[section].toLowerCase()}, in the reader`} onPress={() => onPick({ kind: "list", section })} />}
     </TileHead>
     {!rows.length && <Text style={[text(c, compact).meta, { paddingVertical: 4 }]}>{section === "tasks" ? "Every task is done" : "Nothing open"}</Text>}
