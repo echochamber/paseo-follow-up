@@ -42,7 +42,7 @@ GitLab merge requests work through the GitLab CLI (`glab`, 1.132 or later recomm
 with `glab auth login --hostname <your GitLab host>`, or give the Paseo daemon `GITLAB_TOKEN` and `GITLAB_HOST` in its
 environment. A project whose remote is on gitlab.com, on the host in `GITLAB_HOST` or on a host glab is signed in to
 gets its merge requests followed like PRs: pipelines, approvals, open discussions, conflicts, repairs, Merge, When
-ready (it needs a running pipeline), Add reviewers by username, and Wait for checks. Graphite, merge queues, deploy
+ready (it needs a pipeline running on the latest commit), Add reviewers by username, and Wait for checks. Graphite, merge queues, deploy
 checks, PR statistics and reviewer suggestions aren't on GitLab yet, and each says so where its control would be.
 Setup doesn't check glab. The [README](../README.md#gitlab-merge-requests) has the details.
 

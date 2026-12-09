@@ -139,8 +139,8 @@ tracked like any PR:
 - Failed jobs, conflicts and open discussions go back to the agent that opened the merge request. A job allowed to
   fail counts as optional. Tasks due at merge come due as on GitHub.
 - Merge, When ready (merge when the pipeline succeeds), Add reviewers (by GitLab username) and retargeting a stacked
-  merge request after its parent merges all go through glab. When ready needs a running pipeline: without one GitLab
-  would merge at once, so Follow-up says so instead.
+  merge request after its parent merges all go through glab. When ready needs a pipeline running on the merge
+  request's latest commit: without one GitLab would merge at once, so Follow-up says so instead.
 - Agents in a GitLab project are told glab's commands (`glab mr create`, `glab mr update`) instead of gh's,
   `wait_for_checks` waits for the pipeline, and `register_pr` takes the merge request's URL.
 
