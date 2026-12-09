@@ -12,7 +12,8 @@ import { toolResult } from "./tool-result";
  * sources on is `set_compass`. Pure: the rules, the words and the cards; server/source-setup.ts runs them.
  */
 
-export const SETUP_TOOLS = ["sources_scan", "source_test", "source_connect", "source_sign_in"] as const;
+/** The tools whose calls draw as setup cards: the four setup tools and set_compass's Turn on (switches only). */
+export const SETUP_TOOLS = ["sources_scan", "source_test", "source_connect", "source_sign_in", "set_compass"] as const;
 export type SetupTool = typeof SETUP_TOOLS[number];
 
 /** Where claude.ai's connectors are signed in: works from any browser, so a headless host hands it over as a link. */
@@ -221,7 +222,10 @@ export type SetupCard =
   | { kind: "test"; server: string; label: string; ok: boolean; line: string }
   | { kind: "connect"; planId: string; change: Record<string, unknown>; command: string; scope: string; name: string }
   | { kind: "applied"; name: string; command: string; at: string; line: string | null }
-  | { kind: "sign-in"; server: string; label: string; url: string; paste: boolean; connector: boolean; done: boolean; line: string | null };
+  | { kind: "sign-in"; server: string; label: string; url: string; paste: boolean; connector: boolean; done: boolean; line: string | null }
+  /** Turn on: set_compass's dry run with only `inputs.on`, drawn as switches and Build today's message. */
+  | { kind: "ready"; planId: string; rows: { id: string; label: string; on: boolean }[] };
+const readyDry = z.object({ dryRun: z.literal(true), planId: z.string(), change: z.strictObject({ inputs: z.strictObject({ on: z.record(z.string(), z.boolean()) }) }) });
 
 /**
  * A setup tool call as its card: only a completed call whose result is the card's shape (running, failed or an
@@ -238,6 +242,12 @@ export function setupCard(tool: string, call: { status?: string; input?: unknown
     if (d.success && d.data.before) return { kind: "connect", planId: d.data.planId, change: d.data.change, ...d.data.before };
     const a = connectDone.safeParse(v);
     return a.success ? { kind: "applied", name: a.data.name, command: a.data.command, at: a.data.at, line: a.data.line ?? null } : null;
+  }
+  if (tool === "set_compass") {
+    const p = readyDry.safeParse(v);
+    if (!p.success) return null;
+    const rows = Object.entries(p.data.change.inputs.on).map(([id, on]) => ({ id, label: id.startsWith("mcp:") ? serverLabel(id.slice(4)) : id === "gh" ? "GitHub" : id, on }));
+    return rows.length ? { kind: "ready", planId: p.data.planId, rows } : null;
   }
   if (tool === "source_sign_in") { const p = signInOut.safeParse(v); return p.success ? { kind: "sign-in", server: p.data.server, label: p.data.label, url: p.data.url, paste: p.data.paste, connector: p.data.connector, done: !!p.data.done, line: p.data.line ?? null } : null; }
   return null;

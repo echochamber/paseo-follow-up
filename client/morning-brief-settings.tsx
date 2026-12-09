@@ -1,4 +1,5 @@
-import { FeatureBody, FeatureSwitch } from "./features";
+import { FeatureBody, FeatureSwitch, useFeatureOn } from "./features";
+import { SetupEntryCard } from "./source-setup";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { openLinkQuietly } from "./open-link";
 import { PagedRows } from "./paged-list";
@@ -21,7 +22,7 @@ import { Field } from "./field";
 
 export const briefSettingsKey = ["follow-up", "brief-settings"];
 export const briefSourcesKey = ["follow-up", "brief-sources"];
-const MODE_LABEL: Record<PlanMode, string> = { compass: "Compass", link: "A link", off: "Off" };
+const MODE_LABEL: Record<PlanMode, string> = { compass: "From a source", link: "A link", off: "Off" };
 
 /**
  * Settings → Compass (docs/compass.md#settings, one-place-for-priority-inputs): the one place for what sets the
@@ -35,10 +36,13 @@ export function MorningBriefCategory({ theme, compact }: { theme: Theme; compact
   const read = useRpc(briefSettingsRpc);
   const query = useQuery({ queryKey: briefSettingsKey, queryFn: async () => await read({}) as BriefSettingsView, refetchInterval: 15_000 });
   const sources = useSourcesView();
-  if (query.isPending) return <ActivityIndicator accessibilityLabel="Loading Compass settings" color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginVertical: 8 }} />;
-  if (query.error || !query.data) return <SettingsCard><SettingsAction label="Couldn't load Compass settings" hint={query.error ? errorText(query.error) : undefined} actionLabel="Retry" onPress={() => void query.refetch()} /></SettingsCard>;
+  const overseerOn = useFeatureOn("overseer");
+  if (query.isPending) return <ActivityIndicator accessibilityLabel="Loading Sources settings" color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginVertical: 8 }} />;
+  if (query.error || !query.data) return <SettingsCard><SettingsAction label="Couldn't load Sources settings" hint={query.error ? errorText(query.error) : undefined} actionLabel="Retry" onPress={() => void query.refetch()} /></SettingsCard>;
   // Compass's one switch leads the tab (invariant 242); everything under it is muted while it's off, and kept.
   return <>
+    {/* Setup by conversation leads the tab: the Overseer finds, tests and connects what's missing. */}
+    {overseerOn && <SetupEntryCard theme={theme} compact={compact} />}
     <FeatureSwitch id="compass" />
     <FeatureBody id="compass">
       <CompassSection theme={theme} compact={compact} after={<InputRows view={query.data} sources={sources} theme={theme} compact={compact} />} />
@@ -318,13 +322,13 @@ function PlanSection({ view, theme, compact }: { view: BriefSettingsView; theme:
   };
   const reading = !!plan.url && !plan.read && change.isSuccess;
   const card = planCard({ ...plan, mode }, Date.now(), view.clock.timeZone, reading);
-  return <SettingsSection title="This week's plan" info="AI priority ranks your work with it, and the brief shows it. A Compass source with Posts the plan brings it: the newest claude.ai artifact they share, read as soon as Compass sees it. Agents can set it too.">
+  return <SettingsSection title="This week's plan" info="AI priority ranks your work with it, and the brief shows it. A source with Posts the plan brings it: the newest claude.ai artifact they share, read as soon as Follow-up sees it. Agents can set it too.">
     {env
       ? <Text style={t.meta}>Set by the environment (FOLLOW_UP_PLAN_URL), which wins over these settings. Unset it to choose here.</Text>
       : <Segmented<PlanMode> label="Where the plan comes from" value={mode} options={PLAN_MODES.map(m => ({ value: m, label: MODE_LABEL[m] }))} onChange={choose} disabled={change.isPending} theme={theme} compact={compact} />}
     {!env && mode === "link" && <LinkField initial={plan.link ?? ""} busy={change.isPending} onUse={link => change.mutate({ link, mode: "link" })} theme={theme} compact={compact} />}
     {card && <PlanCardView card={card} busy={change.isPending} theme={theme} compact={compact} onAnother={() => setPicked("link")} onPaste={link => change.mutate({ link, mode: "link" })} />}
-    {!env && plan.unmoved.length > 0 && <Warning text={`Who posts the plan moved into Compass as a source, but chat search couldn't find ${plan.unmoved.join(", ")}. Add them to a source with Posts the plan.`} theme={theme} compact={compact} />}
+    {!env && plan.unmoved.length > 0 && <Warning text={`Who posts the plan moved into your sources, but chat search couldn't find ${plan.unmoved.join(", ")}. Add them to a source with Posts the plan.`} theme={theme} compact={compact} />}
     {!env && mode === "link" && plan.sources.length > 0 && <SettingsCard>
       <SettingsSwitch label="Replace when a newer one arrives" hint={`A plan that ${plan.sources.map(x => `“${x.label}”`).join(" or ")} shares after you pasted this one takes over.`} value={plan.replaceWhenNewer} disabled={change.isPending}
         onValueChange={value => change.mutate({ replaceWhenNewer: value })} />
@@ -407,7 +411,7 @@ function WhenSection({ view, theme, compact }: { view: BriefSettingsView; theme:
   const times = [...new Set([...SWEEP_TIMES, q.sweepAt])].sort();
   const zoneFrom = view.clock.zoneFrom === "setting" ? "set here" : view.clock.zoneFrom === "device" ? "this device's" : "the host's";
   const usual = defaultWorkdays(view.clock.timeZone);
-  return <SettingsSection title="When" info="The morning read: Compass reads its sources, the Linear queue is swept and your MCP servers are checked again, once each workday at this time. During the day Compass reads again while Follow-up is open. The brief's changes are counted from your last read.">
+  return <SettingsSection title="When" info="The morning read: your sources are read, the Linear queue is swept and your MCP servers are checked again, once each workday at this time. During the day they are read again while Follow-up is open. The brief's changes are counted from your last read.">
     <SettingsCard>
       <SettingsSelect label="Morning read at" hint={`On workdays, in ${view.clock.timeZone}.`} value={q.sweepAt} disabled={change.isPending}
         options={times.map(v => ({ value: v, label: v }))} onValueChange={sweepAt => change.mutate({ sweepAt })} />

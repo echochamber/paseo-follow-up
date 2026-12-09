@@ -26,7 +26,7 @@ const NOT_AGENT_BOUND: Record<string, string> = {
   "compass-settings.tsx|\"How to read this source\"": "a setting (the ranker's standing text, not a message)",
   "compass-settings.tsx|\"Source name\"": "a setting",
   "compass-settings.tsx|{copy.label}": "a setting's search (people, channels, docs, a file path, trackers)",
-  "compass-settings.tsx|\"How to read your Compass\"": "a setting (the ranker's standing text, not a message)",
+  "compass-settings.tsx|\"How to read your sources\"": "a setting (the ranker's standing text, not a message)",
   "compass-settings.tsx|\"Word\"": "a setting",
   "compass-settings.tsx|\"Issue key\"": "a setting",
   "why-it-matters.tsx|\"Search workspaces\"": "a search (picks the workspace a note moves to)",

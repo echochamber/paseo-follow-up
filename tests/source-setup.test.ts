@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CALLBACK_PATH, CONNECTORS_URL, checkCallback, connectCommand, connectInputSchema, countRead, explainLines, inviteShown, loginLink, scanCard, setupCard, signInButtons,
-  SETUP_TOOLS, testLine, type ScanView,
+  SETUP_TOOLS, setupToolName, testLine, type ScanView,
 } from "../shared/source-setup";
 import { foldTurn } from "../shared/turn";
 import type { BriefSource } from "../shared/brief-sources";
@@ -124,7 +124,7 @@ test("the invite: only with Follow-up data, no source ever on, never removed, an
 });
 
 test("setup tool calls render as cards in the Overseer's chat, never as raw tool steps", () => {
-  assert.deepEqual([...SETUP_TOOLS], ["sources_scan", "source_test", "source_connect", "source_sign_in"]);
+  assert.deepEqual([...SETUP_TOOLS], ["sources_scan", "source_test", "source_connect", "source_sign_in", "set_compass"]);
   const scan = { explain: explainLines(), found: [{ server: "acme-cal", label: "acme-cal", via: "Claude Code", state: "Connected", tone: "ok", tested: null }], github: "Already on: merges and reviews asked of you" };
   const items = [
     { type: "user_message", text: "Set up my sources" },
@@ -145,4 +145,20 @@ test("setup tool calls render as cards in the Overseer's chat, never as raw tool
     output: JSON.stringify({ dryRun: true, planId: "p1", tool: "source_connect", change: { name: "acme-cal", url: "https://cal.example.com/mcp" }, before: { command: "claude mcp add --transport http --scope user acme-cal https://cal.example.com/mcp", scope: "Your user settings: every project", name: "acme-cal" } }) });
   assert.equal(plan?.kind, "connect");
   assert.equal((plan as { command?: string }).command, "claude mcp add --transport http --scope user acme-cal https://cal.example.com/mcp");
+});
+
+test("setup's Turn on is set_compass's dry run of switches only: a Ready card; any other Compass change stays a step", () => {
+  const dry = (change: unknown) => ({ status: "completed", output: JSON.stringify({ dryRun: true, planId: "p2", tool: "set_compass", change }) });
+  const ready = setupCard("set_compass", dry({ inputs: { on: { "mcp:acme-issues": true, "mcp:acme-cal": true, "mcp:acme-wiki": false } } }));
+  assert.equal(ready?.kind, "ready");
+  assert.deepEqual((ready as { rows: unknown[] }).rows, [
+    { id: "mcp:acme-issues", label: "acme-issues", on: true },
+    { id: "mcp:acme-cal", label: "acme-cal", on: true },
+    { id: "mcp:acme-wiki", label: "acme-wiki", on: false },
+  ]);
+  // A source edit, a plan change or a confirmed run is no Turn on card.
+  assert.equal(setupCard("set_compass", dry({ source: { label: "Planning" } })), null);
+  assert.equal(setupCard("set_compass", dry({ inputs: { on: { gh: true } }, plan: { mode: "off" } })), null);
+  assert.equal(setupCard("set_compass", { status: "completed", output: JSON.stringify({ done: true }) }), null);
+  assert.equal(setupToolName("mcp__paseo__follow_set_compass"), "set_compass");
 });

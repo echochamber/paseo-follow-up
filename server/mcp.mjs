@@ -199,7 +199,7 @@ const overseerTools = [
 ];
 const overseerNames = new Set(overseerTools.map(t => t[0]));
 // Setup by conversation: the Overseer lists its setup actions directly (the rest stay behind find_action/run_action).
-const SETUP_ACTIONS = ["sources_scan", "source_test", "source_connect", "source_sign_in"];
+const SETUP_ACTIONS = ["sources_scan", "source_test", "source_connect", "source_sign_in", "set_compass"];
 const actionNames = new Set(actionTools.map(t => t[0]));
 const readOnlyTools = new Set(["sources_scan", "source_test", "workspace_cards", "find_action", "linear_queue", "compass", "compass_find", "why_suggested", "brief_settings", "brief_plan", "brief_chat_search", "brief_sources", "dispatch_sources", "dispatch_records", "dispatch_actions", "dispatch_settings", "catch_up_deck", "daily_brief", "daily_message", "context_requests", "queue_list", "workspace_status", "workspace_now", "list_prs", "inbox_list", "workstreams", "agent_digest", "route_candidates", "workspace_about", "link_items", "agent_settings", "display_settings", "follow_settings", "project_settings", "pr_workflow", "pr_stats", "pr_stats_settings", "reviewer_settings", "reviewer_suggestions", "onboarding_status", "onboarding_checks", "priorities", "rank_status", "usage", "overseer_status", "inbox_brief", "pr_controls", "browser_status", "send_to_paseo_status", "trust_bypass_status", "release_notes", "updates_status"]);
 const destructiveTools = new Set(["merge"]);

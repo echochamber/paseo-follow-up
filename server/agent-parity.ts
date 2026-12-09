@@ -353,7 +353,6 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   // The daily message: read it, Regenerate it (each action item's Open a workspace is dispatch).
   "follow.daily-message": { tools: ["daily_message", "daily_brief", "dispatch"] },
   "follow.regenerate-day": { tools: ["regenerate_day", "sweep_queue"] },
-  "follow.source-test": { tools: ["source_test"] },
   "follow.source-connect": { tools: ["source_connect"], note: "The connect card's Apply; an agent's confirm (a stdio command asks the developer first, invariant 310)." },
   "follow.source-sign-in": { tools: ["source_sign_in"] },
   "follow.source-setup-start": { tools: ["overseer_ask"], note: "Set up starts the Overseer and asks it to set up the developer's sources: overseer_ask with that request is the same path." },

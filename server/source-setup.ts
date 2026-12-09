@@ -43,11 +43,13 @@ const fileSchema = z.object({
   tested: z.record(z.string(), z.object({ at: z.string(), line: z.string(), ok: z.boolean() })),
   /** A fresh install's Sources switch was written off by Follow-up (once) and nobody has set it since. */
   freshOff: z.boolean().default(false),
+  /** Servers setup added, by name: the connect card reads "Added" after its Apply on every device. */
+  applied: z.record(z.string(), z.string()).default({}),
   /** When that one-time default was written (so it is written once). */
   freshOffAt: z.string().nullable().default(null),
 });
 type SetupFile = z.infer<typeof fileSchema>;
-const empty = (): SetupFile => ({ version: 1, startedAt: null, finishedAt: null, inviteRemovedAt: null, everOnAt: null, tested: {}, freshOff: false, freshOffAt: null });
+const empty = (): SetupFile => ({ version: 1, startedAt: null, finishedAt: null, inviteRemovedAt: null, everOnAt: null, tested: {}, freshOff: false, freshOffAt: null, applied: {} });
 export class SourceSetupStore extends JsonFileStore<SetupFile> {
   constructor(directory: string) { super({ path: join(directory, "source-setup.json"), schema: fileSchema as never, empty }); }
 }
@@ -186,7 +188,9 @@ export class SourceSetup {
     // The new server is on the next list.
     await this.d.reader()?.servers(true).catch(() => undefined);
     await this.d.sources.check({ list: "none" }).catch(() => undefined);
-    return { applied: true, name: shown.name, command: shown.command, at: this.iso(), line: null };
+    const at = this.iso();
+    await this.d.store.mutate(f => { f.applied[shown.name] = at; });
+    return { applied: true, name: shown.name, command: shown.command, at, line: null };
   }
 
   /**
@@ -258,10 +262,10 @@ export class SourceSetup {
   async switchSet(): Promise<void> { if (this.writingDefault) return; if ((await this.d.store.read()).freshOff) await this.d.store.mutate(f => { f.freshOff = false; }); }
   /** Whether Sources is off only because of the fresh default (turning a source on then turns it on). */
   async heldOff(): Promise<boolean> { return (await this.d.store.read()).freshOff; }
-  async state(): Promise<{ startedAt: string | null; finishedAt: string | null; active: boolean }> {
+  async state(): Promise<{ startedAt: string | null; finishedAt: string | null; active: boolean; tested: Record<string, string>; applied: Record<string, string> }> {
     const f = await this.d.store.read();
     const active = !!f.startedAt && this.now() - Date.parse(f.startedAt) < 2 * 60 * 60_000 && (!f.finishedAt || f.finishedAt < f.startedAt);
-    return { startedAt: f.startedAt, finishedAt: f.finishedAt, active };
+    return { startedAt: f.startedAt, finishedAt: f.finishedAt, active, tested: Object.fromEntries(Object.entries(f.tested).filter(([, t]) => t.ok).map(([k, t]) => [k, t.line])), applied: { ...f.applied } };
   }
 
   /** The invite as a Follow-up-owned Home row, or null. */

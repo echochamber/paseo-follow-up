@@ -11,7 +11,8 @@ import { BRIEF_NUDGE_HINT, displayPreferences } from "../shared/display";
 import { ONBOARDING_STEPS, autoSendWrites, checksSummary, type Check, type Checks, type OnboardingStep, type OnboardingView } from "../shared/onboarding";
 import { Button, IconButton, errorText, text, type Theme } from "./kit";
 import { JobRows } from "./job-rows";
-import { useFeature } from "./features";
+import { useFeature, useFeatureOn } from "./features";
+import { useStartSetup } from "./source-setup";
 import { featureById, type FeatureId } from "../shared/features.mjs";
 import { SETUP_JOBS } from "../shared/job-rows";
 import { Spinner, useReducedMotion } from "./motion";
@@ -276,7 +277,23 @@ const SETUP_FEATURES: readonly { id: FeatureId; hint: string }[] = [
 ];
 function FeatureRow({ theme, compact, id, hint, first }: { theme: Theme; compact: boolean; id: FeatureId; hint: string; first?: boolean }) {
   const f = useFeature(id);
+  // Sources off (a fresh install): its row is setup's Set up link, the same as Home's invite (setup by conversation).
+  if (id === "compass" && !f.on) return <SetupLinkRow theme={theme} compact={compact} first={first} />;
   return <SwitchRow first={first} theme={theme} compact={compact} label={featureById(id)?.label ?? id} hint={hint} value={f.on} disabled={f.busy} onChange={v => f.set(v)} />;
+}
+
+/** Sources while off: what connecting gives, and Set up, which starts setup with the Overseer. */
+function SetupLinkRow({ theme, compact, first }: { theme: Theme; compact: boolean; first?: boolean }) {
+  const c = theme.colors; const t = text(c, compact);
+  const overseerOn = useFeatureOn("overseer");
+  const { start, starting } = useStartSetup();
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: compact ? 12 : 10, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
+    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      <Text style={t.body}>Sources</Text>
+      <Text style={t.meta}>{overseerOn ? "Connect Slack, Linear or your calendar: the Overseer finds them, tests each with one read and connects what's missing. Nothing is read until you turn one on." : "Connect Slack, Linear or your calendar in Settings → Sources. Nothing is read until you turn one on."}</Text>
+    </View>
+    {overseerOn && <Button theme={theme} compact={compact} icon="Plug" title="Set up" loading={starting} onPress={() => void start()} />}
+  </View>;
 }
 
 /**

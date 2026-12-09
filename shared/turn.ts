@@ -61,6 +61,9 @@ export type TurnRow =
   | { kind: "error"; text: string };
 /** `older`: the items hold a turn before the first one drawn (the Chat section offers to read it). */
 export type Turn = { rows: TurnRow[]; empty: boolean; older?: boolean };
+/** A setup card's key from what it is about, so it keeps its state when older turns are read in above it. */
+const setupKey = (tool: SetupTool, card: SetupCard) =>
+  `setup:${tool}:${card.kind}:${"planId" in card ? card.planId : "server" in card ? card.server : "name" in card ? card.name : ""}`;
 /** How a fold reads: the last `turns` turns (1, the current one, by default); `full` keeps long text and every row. */
 export type FoldOptions = { turns?: number; full?: boolean };
 
@@ -183,7 +186,7 @@ export function foldTurn(all: readonly TurnItem[], live: boolean, opts: FoldOpti
   turn.forEach((it, i) => {
     const setup = it.type === "tool_call" && it.name ? setupToolName(it.name) : null;
     const card = setup ? setupCard(setup, { status: it.status, input: it.detail?.input, output: it.detail?.output }) : null;
-    if (setup && card) { closeRun(); reply = null; rows.push({ kind: "setup", key: `setup-${i}`, tool: setup, card }); return; }
+    if (setup && card) { closeRun(); reply = null; rows.push({ kind: "setup", key: setupKey(setup, card), tool: setup, card }); return; }
     if (isStep(it)) {
       reply = null;
       run ??= { steps: [], counts: emptyCounts(), files: { read: new Set(), edited: new Set() }, key: `run-${i}` };

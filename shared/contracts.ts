@@ -551,7 +551,7 @@ export const sourceSignInRpc = defineRpc({ name: "follow.source-sign-in", input:
 /** Set up: start the Overseer if needed (this click is the consent) and ask it to set up the developer's sources. */
 export const sourceSetupStartRpc = defineRpc({ name: "follow.source-setup-start", input: z.strictObject({ ask: z.string().trim().max(300).optional() }).default({}), output: z.object({ agentId: z.string().nullable() }) });
 /** Whether setup is running (the panel's layout) and when it last finished. */
-export const sourceSetupStateRpc = defineRpc({ name: "follow.source-setup-state", input: z.strictObject({ finish: z.boolean().optional() }).default({}), output: z.object({ startedAt: z.string().nullable(), finishedAt: z.string().nullable(), active: z.boolean() }) });
+export const sourceSetupStateRpc = defineRpc({ name: "follow.source-setup-state", input: z.strictObject({ finish: z.boolean().optional() }).default({}), output: z.object({ startedAt: z.string().nullable(), finishedAt: z.string().nullable(), active: z.boolean(), tested: z.record(z.string(), z.string()), applied: z.record(z.string(), z.string()) }) });
 export const briefChatSearchRpc = defineRpc({ name: "follow.brief-chat-search", input: z.strictObject({ kind: z.enum(["people", "channels", "docs", "file", "trackers", "calendars"]), query: z.string().trim().min(1).max(1_000) }), output: z.unknown() });
 // Compass (shared/compass.ts, server/compass.ts, docs/compass.md): the sources that set the developer's priorities.
 export const compassRpc = defineRpc({ name: "follow.compass", input: z.strictObject({ workspace: z.string().min(1).max(200).optional() }), output: z.unknown() });
