@@ -1552,6 +1552,8 @@ export const mcpSource: string = [
   "  if (type === \"array\") return schema.minItems ? [placeholder(key, schema.items ?? { type: \"string\" })] : [];",
   "  if (type === \"integer\" || type === \"number\") return schema.minimum ?? 1;",
   "  if (type === \"boolean\") return true;",
+  "  // A PR key's example is an invented key, so the taught example and a dry run's call pass the key's own check.",
+  "  if (schema === prKey) return \"example/app#42\";",
   "  if (schema.pattern === \"^Q\\\\d+$\") return \"Q1\";",
   "  if (schema.pattern === \"^[A-Z]$\") return \"A\";",
   "  return `<${key}>`;",
