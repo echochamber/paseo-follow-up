@@ -4,10 +4,10 @@ import { z } from "zod";
 import { cacheAge } from "../shared/cache-age";
 import { isGithubOff } from "../shared/github-setup";
 import { sniffImageType, MAX_IMAGE_BYTES } from "../shared/images";
-import { isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
+import { changeNoun, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
 import type { Pr } from "../shared/model";
 import {
-  BATCH_ACTIONS, EMPTY_SECTIONS, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, pageNoun, prSectionsSchema, threadRefusal, threadWhere,
+  BATCH_ACTIONS, EMPTY_SECTIONS, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, prSectionsSchema, threadRefusal, threadWhere,
   type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type ReviewThread, type ThreadAction, type ThreadPlan,
 } from "../shared/pr-inbox";
 import type { ReviewComments } from "../shared/pr-workflow";
@@ -345,7 +345,7 @@ export class PrInbox {
     if (kept && (known ? kept.head === known.headSha && kept.updatedAt === known.updatedAt : cacheAge(this.now(), kept.at) < OPEN_MS)) return kept.value;
     const reply = await this.d.repoApi.graphql(ref.repo, detailQuery(ref.number), ref.vars);
     const pr = reply?.data?.repository?.pullRequest;
-    if (!pr) throw new Error(`${pageNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
+    if (!pr) throw new Error(`${changeNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
     const threads = threadsOf(pr.reviewThreads);
     const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...threads };
     this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value });
@@ -357,7 +357,7 @@ export class PrInbox {
     const ref = this.githubRef(key);
     const reply = await this.d.repoApi.graphql(ref.repo, threadsQuery(ref.number), { ...ref.vars, after });
     const pr = reply?.data?.repository?.pullRequest;
-    if (!pr) throw new Error(`${pageNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
+    if (!pr) throw new Error(`${changeNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
     const page = threadsOf(pr.reviewThreads);
     const kept = this.details.get(key);
     if (kept) kept.value = { ...kept.value, threads: [...kept.value.threads.filter(t => !page.threads.some(n => n.id === t.id)), ...page.threads], threadsCursor: page.threadsCursor };
@@ -381,7 +381,7 @@ export class PrInbox {
       await this.threadsPage(key, d.threadsCursor);
       d = this.details.get(key)!.value; found = d.threads.find(t => t.id === id);
     }
-    if (!found) throw new Error(`That thread isn't on ${prRef(key)} any more. Read the ${pageNoun([parsePrKey(key)?.repo ?? ""]).abbr} again.`);
+    if (!found) throw new Error(`That thread isn't on ${prRef(key)} any more. Read the ${changeNoun([parsePrKey(key)?.repo ?? ""]).short} again.`);
     return found;
   }
   /** Why an agent can't take this action here, by the repository's Review comments setting; null for the developer. */
@@ -423,13 +423,13 @@ export class PrInbox {
     if (action === "reply") {
       const reply = await this.d.repoApi.graphql(repo, REPLY_MUTATION, { thread: id, body: text });
       const c = reply?.data?.addPullRequestReviewThreadReply?.comment;
-      if (!c) throw new Error(firstError(reply) ?? `${pageNoun([repo]).site} didn't take the reply.`);
+      if (!c) throw new Error(firstError(reply) ?? `${changeNoun([repo]).site} didn't take the reply.`);
       next = { ...t, comments: [...t.comments, commentOf(c)] };
     } else {
       const field = action === "resolve" ? "resolveReviewThread" : "unresolveReviewThread";
       const reply = await this.d.repoApi.graphql(repo, action === "resolve" ? RESOLVE_MUTATION : UNRESOLVE_MUTATION, { thread: id });
       const th = reply?.data?.[field]?.thread;
-      if (!th || typeof th.isResolved !== "boolean") throw new Error(firstError(reply) ?? `${pageNoun([repo]).site} didn't confirm it.`);
+      if (!th || typeof th.isResolved !== "boolean") throw new Error(firstError(reply) ?? `${changeNoun([repo]).site} didn't confirm it.`);
       next = { ...t, resolved: th.isResolved };
     }
     const kept = this.details.get(key);

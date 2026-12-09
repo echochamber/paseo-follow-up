@@ -822,7 +822,7 @@ function ThreadCard({ ctx, row, thread: t, onAct }: { ctx: RowCtx; row: Row; thr
   const [replying, setReplying] = useKept(`prs:${row.key}:${t.id}:replying`, false);
   const [words, setWords] = useKept(`prs:${row.key}:${t.id}:reply`, "");
   const [sending, setSending] = useState(false);
-  const site = ctx.inbox.noun.site;
+  const site = changeNoun([row.pr.repo]).site;
   const send = async () => {
     const body = words.trim(); if (!body || sending) return;
     setSending(true);
