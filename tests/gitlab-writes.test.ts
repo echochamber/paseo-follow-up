@@ -68,7 +68,7 @@ test("Gitlab writes run the fake glab; a refusal is certain and says GitLab's wo
   await assert.rejects(lab.requestReviewers(mr(18), ["example/backend"]), (e: unknown) => e instanceof ReviewRequestError && !e.uncertain && /no team reviewers/.test(e.message));
   // Should GitLab merge anyway, When ready says so instead of reporting auto-merge on.
   const eager = new Gitlab(glabApi(env(join(dir, "reads.log"))), Date.now, undefined, async () => JSON.stringify({ state: "merged" }));
-  await assert.rejects(eager.autoMerge(mr(20), { enable: true, head: "sha-20" }), (e: unknown) => e instanceof GithubWriteError && !e.uncertain && /merged it at once/.test(e.message));
+  assert.deepEqual(await eager.autoMerge(mr(20), { enable: true, head: "sha-20" }), { merged: true }, "GitLab merged it at once: a merge, never a failure");
   const missing = new Gitlab(glabApi(env(log)), Date.now, undefined, glabRun({ ...env(log), FOLLOW_UP_GLAB_BIN: join(dir, "no-glab") }));
   await assert.rejects(missing.merge(mr(18), { head: "x" }), /glab isn't installed/);
 });
@@ -205,14 +205,14 @@ async function gitlabActions() {
   const github = {
     observe: async (prs: Pr[], o?: unknown) => { reads.push(o); return new Map(prs.map(p => [p.key, { snapshot: p.snapshot, error: p.error }])); },
     merge: async (p: Pick<Pr, "number">, o: { method: string | null; head: string }) => { calls.push(`merge !${p.number} ${o.method} ${o.head}`); },
-    autoMerge: async (p: Pick<Pr, "number">, o: { enable: boolean }) => { calls.push(`auto ${o.enable ? "on" : "off"} !${p.number}`); },
+    autoMerge: async (p: Pick<Pr, "number">, o: { enable: boolean }): Promise<void | { merged: true }> => { calls.push(`auto ${o.enable ? "on" : "off"} !${p.number}`); },
     retarget: async (p: Pick<Pr, "number">, base: string) => { calls.push(`retarget !${p.number} ${base}`); },
     // GitHub is off on this host: a GitLab action never waits on it.
     offNow: () => "missing" as const, writeOffNow: () => "missing" as const,
   };
   const actions = new PrActions(store, github, { invalidate() {}, merge: async () => { calls.push("graphite"); } }, new BrowserBridge());
   actions.settle = async () => undefined;
-  return { store, actions, calls, reads, top, bottom, close: async () => { await actions.close(); await rm(root, { recursive: true, force: true }); } };
+  return { store, actions, github, calls, reads, top, bottom, close: async () => { await actions.close(); await rm(root, { recursive: true, force: true }); } };
 }
 
 test("Merge on a GitLab stack: bottom to top through glab, the child retargeted, no method named, GitHub off doesn't matter", async () => {
@@ -356,4 +356,100 @@ test("a GitLab stack's row in the new view spells its noun out; a GitHub stack k
   const hub = [pr({ key: "example/app#1", number: 1, stack: "s" }), pr({ key: "example/app#2", number: 2, stack: "s", parent: "example/app#1" })];
   const hubRow = stackRows(hub, () => "pending").find(r => r.kind === "stack");
   assert.equal(hubRow?.kind === "stack" ? hubRow.words : null, "2 PRs");
+});
+
+// Review fixes on the GitLab writes (#621). A fake glab or a stub runner only; every host, path and number is invented.
+const pipelineMr = (n: number, o: { pipelineSha?: string; running?: boolean } = {}) => ({ iid: n, title: `Change ${n}`, state: "opened", sha: `head${n}`, target_branch: "main", source_branch: `topic-${n}`, detailed_merge_status: "ci_still_running", user_notes_count: 0, updated_at: "2026-01-01T09:00:00Z", pipeline: null, head_pipeline: o.running === false ? null : { id: 900 + n, status: "running", sha: o.pipelineSha ?? `head${n}` } });
+const stubApi = (mrOf: (n: number) => object, reads: string[], rate?: () => { limit: number; remaining: number; resetAt: number }): GlabApi => async (_host, path) => {
+  reads.push(path);
+  const m = /merge_requests\/(\d+)(\/\w+)?/.exec(path);
+  const body: object = /pipelines\/\d+\/jobs/.test(path) ? [] : !m ? { default_branch: "main" } : m[2] === "/approvals" ? { approved: true, approvals_left: 0, approved_by: [] } : m[2] === "/discussions" ? [] : mrOf(Number(m[1]));
+  const r = rate?.(); if (r) glabRates.set(body, r);
+  return body;
+};
+const failing = (stderr: string, extra: object = {}) => async () => { throw Object.assign(new Error("exit 1"), { stderr, ...extra }); };
+
+test("gitlab-merged-at-once-is-a-merge: When ready that GitLab merged at once counts as merged, and the stack's next MR still gets When ready", async () => {
+  const f = await gitlabActions(); try {
+    const running = { checksPending: true, checksRunning: true, mergeStateStatus: "BLOCKED", mergeWhenReady: "off" as const };
+    await f.store.mutate(s => { s.workspaces[0].prs = [mr(18, { snapshot: labSnapshot({ head: "a1", headBranch: "feat-a", ...running }) }), mr(19, { parent: `${REPO}#18`, snapshot: labSnapshot({ head: "b1", headBranch: "feat-b", base: "feat-a", ...running }) })]; });
+    f.github.autoMerge = async (p, o) => { f.calls.push(`auto ${o.enable ? "on" : "off"} !${p.number}`); return p.number === 18 ? { merged: true } : undefined; };
+    const plan = await f.actions.prepare("workspace", `${REPO}#19`, "enable_mwr");
+    const reply = await f.actions.confirm(plan.id, "downstack");
+    assert.equal(reply.state, "submitted", reply.result);
+    assert.deepEqual(f.calls, ["auto on !18", "auto on !19"], "the next MR is still toggled");
+    assert.match(reply.result, /Merged !18\./); assert.match(reply.result, /Auto-merge on for !19\./);
+  } finally { await f.close(); }
+});
+
+test("gitlab-pause-spares-actions: during a rate-limit pause Merge and When ready read the last status, never 'An unread PR status'", async () => {
+  const now = Date.parse("2026-01-01T10:00:00Z"), reads: string[] = [], ran: string[] = [];
+  let limited = false;
+  const lab = new Gitlab(stubApi(n => pipelineMr(n), reads), () => now, new Map(), async args => {
+    if (limited) { limited = false; throw Object.assign(new Error("exit 1"), { stderr: "glab: 429 Too Many Requests (HTTP 429)\n" }); }
+    ran.push(args.slice(0, 3).join(" ")); return JSON.stringify({ state: "opened" });
+  });
+  const target = mr(31, { snapshot: null });
+  await lab.observe([target]);
+  limited = true;
+  await assert.rejects(lab.retarget(target, "main"), (e: unknown) => e instanceof GithubWriteError && !e.uncertain);
+  assert.ok(lab.paceOf("gitlab.acme.dev").pace!.pausedUntil > now, "the 429 paused the host");
+  const before = reads.length;
+  const seen = (await lab.observe([target], { action: true })).get(target.key)!;
+  assert.equal(seen.error, null, "no rate-limit line on an action's read");
+  assert.deepEqual(mergeBlockers({ ...target, snapshot: { ...seen.snapshot!, mergeStateStatus: "CLEAN" }, error: seen.error }), [], "the pause is never a blocker");
+  await lab.autoMerge(target, { enable: true, head: "head31" });
+  assert.equal(reads.length, before, "no read during the pause, When ready's check included");
+  assert.deepEqual(ran, ["api --method PUT"], "the write is sent");
+  assert.match((await lab.observe([target], { background: true, fresh: new Set([target.key]) })).get(target.key)!.error!, /rate-limiting/, "a Refresh still says the status is old");
+});
+
+test("gitlab-write-network-error-never-pauses: a status number inside the URL of a network error neither pauses the host nor reads as a 429", async () => {
+  const now = Date.parse("2026-01-01T10:00:00Z");
+  const stderr = 'glab: Put "https://gitlab.acme.dev/api/v4/projects/svc-429%2Fapp/merge_requests/429/merge": dial tcp 10.0.0.9:443: connect: connection reset by peer\n';
+  const lab = new Gitlab(async () => ({}), () => now, new Map(), failing(stderr));
+  await assert.rejects(lab.merge(mr(429), { head: "h" }), (e: unknown) => e instanceof GithubWriteError && e.uncertain && !/rate-limiting/.test(e.message));
+  assert.ok(!(lab.paceOf("gitlab.acme.dev").pace!.pausedUntil > now), "a network error never pauses the host");
+});
+
+test("gitlab-when-ready-needs-the-head-pipeline: a pipeline on an old head counts as none, so When ready refuses and sends no PUT", async () => {
+  let now = Date.parse("2026-01-01T10:00:00Z"), remaining = 12;
+  const reads: string[] = [], ran: string[] = [];
+  const lab = new Gitlab(stubApi(n => pipelineMr(n, { pipelineSha: "old-head" }), reads, () => ({ limit: 100, remaining, resetAt: now + 50_000 })), () => now, new Map(), async args => { ran.push(args.join(" ")); return "{}"; });
+  const target = mr(32, { snapshot: null });
+  await lab.observe([target]);
+  now += 20_000;
+  const refused = (e: unknown) => e instanceof GithubWriteError && !e.uncertain && e.message === GITLAB_NO_PIPELINE;
+  await assert.rejects(lab.autoMerge(target, { enable: true, head: "head32" }), refused, "under the reserve, from the recent read");
+  remaining = 60;
+  await assert.rejects(lab.autoMerge(target, { enable: true, head: "head32" }), refused, "from a fresh read");
+  assert.deepEqual(ran, [], "no PUT");
+  const f = await gitlabActions(); try {
+    await f.store.mutate(s => { s.workspaces[0].prs = [mr(18, { snapshot: labSnapshot({ head: "a1", checksPending: true, checksRunning: true, checksHead: "old-head", mergeStateStatus: "BLOCKED", mergeWhenReady: "off" }) })]; });
+    const plan = await f.actions.prepare("workspace", `${REPO}#18`, "enable_mwr");
+    assert.deepEqual(plan.prs[0].blockers, [GITLAB_NO_PIPELINE], "the confirm says so up front");
+  } finally { await f.close(); }
+});
+
+test("gitlab-merge-gateway-is-uncertain: a 502 or 504 on the merge PUT is uncertain, and a stack's child never retries a 429", async () => {
+  for (const status of ["502 Bad Gateway", "504 Gateway Timeout"]) {
+    const lab = new Gitlab(async () => ({}), Date.now, new Map(), failing(`glab: ${status} (HTTP ${status.slice(0, 3)})\n`));
+    await assert.rejects(lab.merge(mr(18), { head: "h" }), (e: unknown) => e instanceof GithubWriteError && e.uncertain && /did not confirm the merge/.test(e.message), status);
+  }
+  const limited = await new Gitlab(async () => ({}), Date.now, new Map(), failing("glab: 429 Too Many Requests (HTTP 429)\n")).merge(mr(19), { head: "b1" }).catch(e => e);
+  const f = await gitlabActions(); try {
+    f.github.merge = async (p, o) => { f.calls.push(`merge !${p.number} ${o.method} ${o.head}`); if (p.number === 19) throw limited; };
+    const plan = await f.actions.prepare("workspace", f.top.key, "merge");
+    const reply = await f.actions.confirm(plan.id, "downstack");
+    assert.equal(reply.state, "failed", reply.result);
+    assert.deepEqual(f.calls, ["merge !18 null a1", "retarget !19 main", "merge !19 null b1"], "one try at the child: the host is paused");
+    assert.match(reply.result, /rate-limiting/);
+  } finally { await f.close(); }
+});
+
+test("gitlab-write-error-words: 'context deadline exceeded' is uncertain; 'no such host' is certain and says GitLab wasn't reached", async () => {
+  const deadline = new Gitlab(async () => ({}), Date.now, new Map(), failing('glab: Put "https://gitlab.acme.dev/api/v4/projects/platform%2Fweb%2Fapp/merge_requests/18/merge": context deadline exceeded\n'));
+  await assert.rejects(deadline.merge(mr(18), { head: "h" }), (e: unknown) => e instanceof GithubWriteError && e.uncertain && /did not confirm the merge/.test(e.message));
+  const nohost = new Gitlab(async () => ({}), Date.now, new Map(), failing('glab: Put "https://gitlab.acme.dev/api/v4/projects/platform%2Fweb%2Fapp/merge_requests/18/merge": dial tcp: lookup gitlab.acme.dev: no such host\n'));
+  await assert.rejects(nohost.merge(mr(18), { head: "h" }), (e: unknown) => e instanceof GithubWriteError && !e.uncertain && e.message === "Couldn't reach gitlab.acme.dev (no such host), so nothing was merged. Check the host name and the network.");
 });
