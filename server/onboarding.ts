@@ -1,4 +1,5 @@
-import { readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { writeFileAtomic } from "./atomic-write";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { applyOnboarding, repairReopened, classifyGhError, holdsAutoSends, classifyInstall, ghCheck, initialOnboarding, offerVisible, onboardingFileSchema, onboardingView, providerChecks, toolsCheck,
   type Check, type Checks, type GhResult, type OnboardingAction, type OnboardingFile, type OnboardingStep, type OnboardingView, type ProviderInfo, type ProviderUse, type ToolsInput } from "../shared/onboarding";
@@ -55,9 +56,7 @@ export class OnboardingStore {
     catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; this.cached = { ...initialOnboarding("existing", this.now()), status: "done", offerDismissed: true }; return this.cached; }
   }
   private async write(file: OnboardingFile) {
-    const tmp = `${this.path}.${process.pid}.tmp`;
-    await writeFile(tmp, JSON.stringify(file, null, 2), { mode: 0o600 });
-    await rename(tmp, this.path);
+    await writeFileAtomic(this.path, JSON.stringify(file, null, 2));
     this.cached = file;
   }
   private mutate(work: (file: OnboardingFile) => OnboardingFile): Promise<OnboardingFile> {
