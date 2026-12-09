@@ -760,6 +760,22 @@ export function patchLines(patch: string): PatchLine[] {
   }
   return out;
 }
+/** One gutter cell of a patch line: its number, and whether it is drawn dimmed. */
+export type GutterCell = { text: string; dim: boolean };
+/**
+ * A patch line's gutter. "two" (desktop) is old | new, as a unified diff reads: a context line shows both, a
+ * removed line only its old number, an added line only its new one. "one" (a phone) is the new numbers, and a
+ * removed line shows its old number dimmed, so one column never reads old and new as one sequence.
+ */
+export function patchGutter(l: PatchLine, layout: "two" | "one"): GutterCell[] {
+  const cell = (n: number | null, dim = false): GutterCell => ({ text: n === null ? "" : String(n), dim });
+  if (layout === "two") return [cell(l.old), cell(l.new)];
+  return [l.kind === "del" ? cell(l.old, true) : cell(l.new)];
+}
+/** How many digits a gutter column needs for these lines (at least 1). */
+export function gutterDigits(lines: PatchLine[], side: "old" | "new"): number {
+  return Math.max(1, ...lines.map(l => String(l[side] ?? "").length));
+}
 /** The longest patch an agent reads whole (every-tool-reply-is-bounded); past it, `clipped`. */
 export const AGENT_PATCH_CHARS = 20_000;
 /** pr_detail's files: each changed file with its +/−, and how to page the rest. */
