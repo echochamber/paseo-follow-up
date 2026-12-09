@@ -430,7 +430,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   first list). With GitLab and no GitHub sign-in the page is still offered, as "Merge requests". A GitLab row has
   Merge, Auto-merge and Add reviewers (through glab); approving and draft or ready aren't built for GitLab yet, so those
   buttons are absent (`FORGE_ACTIONS`). Its pane shows the description from the list, without Conversation or Files,
-  and its row draws no checks, threads or line counts, which GitLab's list doesn't give.
+  and its row leaves the checks and review slots blank (no dash) and draws no threads or line counts, which GitLab's
+  list doesn't give.
 - **Sections** (`shared/pr-inbox.ts`, invariant 326): Needs your review, Returned to you, Ready to merge, No reviewers,
   Waiting on others, Waiting on the author, Drafts, Merging and recently merged (folded), then All and up to 6 custom
   sections (`set_pr_sections`). Each section keeps its sort, fold and hide per host (`pr-sections.json`). The sections

@@ -3999,8 +3999,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    do here is absent, never broken (`FORGE_ACTIONS`, `forgeActs`): a GitLab row has Merge, Auto-merge and Add reviewers
    through glab (invariant 336), no Approve, Ready for review or Back to draft (its review row's action is Open, a
    batch's refusal says "not on GitLab yet"), and its pane shows the description from the list read (no request) with
-   no Conversation or Files. GitLab's list says nothing of pipelines, threads or line counts, so a row draws none of
-   them rather than "+0 −0". A host that fails keeps its last rows and says GitLab. Guarded by
+   no Conversation or Files. GitLab's list says nothing of pipelines, required approvals, threads or line counts, so
+   those slots are blank (`Glyph.unknown`), never a dash or "+0 −0", and nothing says them aloud. A host that fails keeps its last rows and says GitLab. Guarded by
    `tests/pr-inbox-gitlab.test.ts` (a fake glab).
 
 ## Bugs

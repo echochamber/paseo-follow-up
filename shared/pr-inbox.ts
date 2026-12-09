@@ -439,7 +439,8 @@ export function pageColumns(sections: readonly Section[]): Column[] {
 // ---------- the status glyphs ----------
 
 /** One status glyph: `words` is its hover tip, its part of the row's accessibility label, and the pane's fact. */
-export type Glyph = { kind: string; tone: Tone; words: string; what: "checks" | "review" | "merge" };
+/** `unknown`: a slot the forge's read didn't fill (a GitLab MR's pipeline or review): drawn blank, said nowhere. */
+export type Glyph = { kind: string; tone: Tone; words: string; what: "checks" | "review" | "merge"; unknown?: true };
 /** Reviewers' first names, two and then "+N": "Dana", "Dana and Rin", "Dana, Rin +1". */
 function whoNames(names: readonly string[]): string {
   const first = names.map(n => n.replace(/^@/, "").split(" ")[0]!);
@@ -469,7 +470,8 @@ export function reviewGlyph(p: InboxPr): Glyph {
     case "approved": return { what, kind: "approved", tone: "approved", words: reviewWords(p) };
     case "changes": return { what, kind: "changes", tone: "warning", words: reviewWords(p) };
     case "required": return { what, kind: "required", tone: "muted", words: reviewWords(p) };
-    default: return { what, kind: "none", tone: "muted", words: "No review needed" };
+    // GitLab's list doesn't say whether approval is required: unknown, a blank slot, never "No review needed".
+    default: return forgeOf(p.repo) === "gitlab" ? { what, kind: "none", tone: "muted", words: "", unknown: true } : { what, kind: "none", tone: "muted", words: "No review needed" };
   }
 }
 export function checksGlyph(p: InboxPr): Glyph {
@@ -478,8 +480,8 @@ export function checksGlyph(p: InboxPr): Glyph {
     case "passed": return { what, kind: "passed", tone: "approved", words: "Checks passed" };
     case "failed": return { what, kind: "failed", tone: "danger", words: `Checks failed${c.failedNames.length ? `: ${c.failedNames.slice(0, 3).join(", ")}` : ""}` };
     case "running": return { what, kind: "running", tone: "muted", words: "Checks running" };
-    // GitLab's list says nothing of pipelines: unknown, never "No checks" (the row's dash, the pane leaves it out).
-    default: return { what, kind: "none", tone: "muted", words: forgeOf(p.repo) === "gitlab" ? "Pipeline not shown here; open it on GitLab" : "No checks" };
+    // GitLab's list says nothing of pipelines: unknown, never "No checks" (a blank slot; the pane leaves it out).
+    default: return forgeOf(p.repo) === "gitlab" ? { what, kind: "none", tone: "muted", words: "", unknown: true } : { what, kind: "none", tone: "muted", words: "No checks" };
   }
 }
 export function mergeGlyph(p: InboxPr): Glyph {
@@ -501,8 +503,7 @@ export const statusGlyphs = (p: InboxPr): Glyph[] => [checksGlyph(p), reviewGlyp
  */
 export function paneFacts(r: Row): Glyph[] {
   const head = mergeState(r).text;
-  return statusGlyphs(r.pr).filter(g => g.words !== head && !(g.what === "merge" && g.kind === "blocked" && reviewBlocks(r.pr))
-    && !(g.what === "checks" && g.kind === "none" && forgeOf(r.pr.repo) === "gitlab"));
+  return statusGlyphs(r.pr).filter(g => !g.unknown && g.words !== head && !(g.what === "merge" && g.kind === "blocked" && reviewBlocks(r.pr)));
 }
 /** The reviewers a pane lists apart from the review line: those whose state `reviewWords` doesn't already name. */
 export function reviewersBesideWords(p: InboxPr): InboxPr["reviewers"] {
@@ -515,7 +516,7 @@ export const threadsWords = (p: InboxPr) => `${p.threads.resolved} of ${p.thread
 /** The row's words for a screen reader. */
 export function rowLabel(r: Row, now: number): string {
   const p = r.pr;
-  const parts = [`${refOf(p.repo, p.number)} ${p.title}`, `by ${p.author.name}`, r.word.text || SECTION_NAMES[r.section], ...statusGlyphs(p).map(g => g.words)];
+  const parts = [`${refOf(p.repo, p.number)} ${p.title}`, `by ${p.author.name}`, r.word.text || SECTION_NAMES[r.section], ...statusGlyphs(p).filter(g => !g.unknown).map(g => g.words)];
   if (p.threads.total) parts.push(threadsWords(p));
   if (r.stack) parts.push(`${r.stack.at} of ${r.stack.of} in its stack`);
   // GitLab's list has no line counts: none is said rather than "+0 −0".
@@ -676,7 +677,7 @@ export function inboxForAgent(v: PrInboxView, now: number) {
       id: s.id, name: s.name, count: s.count,
       prs: s.rows.slice(0, AGENT_ROWS).map(r => ({
         key: r.key, url: r.pr.url, title: r.pr.title, author: r.pr.author.login, state: r.pr.state,
-        word: r.word.text || null, status: statusGlyphs(r.pr).map(g => g.words),
+        word: r.word.text || null, status: statusGlyphs(r.pr).filter(g => !g.unknown).map(g => g.words),
         ...(r.stack ? { stack: `${r.stack.at} of ${r.stack.of}` } : {}),
         ...(r.pr.threads.total ? { threads: threadsWords(r.pr) } : {}),
         ...(r.pr.workspace ? { workspace: r.pr.workspace } : {}),
