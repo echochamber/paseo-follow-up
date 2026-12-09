@@ -3876,7 +3876,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (a dotted host starting with a letter or digit, then a namespace at any depth), keys `<repo>#<number>` for both (GitLab's merge request iid is the
    number; a key splits at its last `#`), PR URLs (`/pull/N`, `/-/merge_requests/N`), GitLab's URL-encoded project id,
    remotes and the link and text patterns. A GitLab host keeps its web port end to end (`host:8443`, from an http(s)
-   remote, a URL or `GITLAB_HOST`; an ssh remote of the `GITLAB_HOST` host gets that port), so a merge request has one key. Every other module parses and builds through it (`repoSchema`,
+   remote, a URL or `GITLAB_HOST`; an ssh remote or Paseo's `remote:` key of the `GITLAB_HOST` host gets that port, an http(s) remote keeps its own), so a merge request has one key. Every other module parses and builds through it (`repoSchema`,
    `githubRepoSchema` for GitHub-only features, `parsePrKey`, `repoOfKey`, `numberOfKey`, `prRef`, `prUrl`,
    `prOfUrl`, `repoOfRemote`): no owner/name regex, no `"#"` split of a key and no hand-built PR URL anywhere else.
    GitHub keys, URLs and repositories read byte for byte as before, so nothing migrates. A project's repository

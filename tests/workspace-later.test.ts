@@ -187,3 +187,10 @@ test("a workspace Later under a newer agent flag stays, and comes back as Later 
   assert.equal(after.byKey.get("ws:workspace")?.group, "later", "signed off: the workspace's items are back in Later until their time");
   assert.equal(after.byKey.get("ws:workspace")?.wakeAt, iso(120));
 });
+
+test("a pr: snooze stores the key it validated, trimmed, so the merge wakes it", () => {
+  const now = new Date(Date.parse("2026-03-02T09:00:00Z"));
+  assert.equal(resolveUntil("pr: example/app#12", now), "pr:example/app#12");
+  assert.equal(resolveUntil("  PR:  gitlab.acme.dev/platform/app#5 ", now), "pr:gitlab.acme.dev/platform/app#5");
+  assert.equal(resolveUntil("pr:example/app#12", now), "pr:example/app#12");
+});
