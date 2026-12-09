@@ -49,7 +49,7 @@ export const hookSource: string = [
   "    id: \"compass\", label: \"Compass\", category: \"brief\", store: \"display\", field: \"enable_compass\", default: true,",
   "    does: \"What sets your priorities: Compass's sources, your Linear queue and the other inputs, read each workday and while Follow-up is open.\",",
   "    off: \"Off: nothing is read (no sources, queue sweep or inputs), no model calls, no notes, suggestions or Nobody's-on-it rows, and AI priority ranks from Paseo alone. Sources and notes are kept.\",",
-  "    tools: [\"compass_find\", \"read_compass\", \"compass_note\", \"why_suggested\", \"brief_chat_search\", \"sweep_queue\"],",
+  "    tools: [\"compass_find\", \"read_compass\", \"compass_note\", \"why_suggested\", \"brief_chat_search\"],",
   "    gates: [",
   "      { id: \"compass:read\", kind: \"background\", where: \"index.server.ts\", guards: [\"compass.tick()\", \"linearQueue.tick()\", \"briefSources.tick()\", \"compass?.read(\", \"compass!.readWithin(\", \"compass!.find(\", \"briefSources!.set(\", \"linearQueue!.open()\", \"linearQueue!.sweepNow(\"], what: \"the morning and daytime reads, the queue sweep, the inputs' daily check, Read now and the plan's read\" },",
   "      { id: \"compass:inputs\", kind: \"background\", where: \"index.server.ts\", guards: [\"briefSources!.gate(id)\"], what: \"the inputs AI priority reads (Linear, chat, calendar, mail, docs)\" },",

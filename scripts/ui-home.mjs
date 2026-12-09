@@ -95,7 +95,7 @@ export async function openHomeRow(page, title, options) {
  * ("Catch up on what needs you, one at a time"). Every script opens Catch up through `openCatchUp`, never its own pattern:
  * eight copies of the numbered pattern missed the plain button and timed out on every desktop Catch up (2026-12-07).
  */
-export const CATCH_UP_ENTRY = /^Catch up on (\d+ asks? that need you|what needs you), one at a time$/;
+export const CATCH_UP_ENTRY = /^Catch up on (\d+ asks? that need you|\d+ that needs? you|what needs you), one at a time$/;
 
 /**
  * Clicks Catch up's entry on Home and waits for Catch up's heading. Fails within `timeout` naming the step and what it

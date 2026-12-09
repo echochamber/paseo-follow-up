@@ -39,6 +39,7 @@ import type { BriefDeps } from "./client/brief";
 import { inboxSidebarView, sidebarViewHost } from "./client/sidebar-view";
 import { OVERSEER_KEY } from "./client/home-list";
 import { contributeBrief } from "./client/brief";
+import { contributeDayCard } from "./client/daily-message";
 import { clientDropRpc, clientTimeZoneRpc, setOnboardingRpc } from "./shared/contracts";
 import { setDropSender } from "./client/drop-report";
 import { createSettings } from "./client/settings-screens";
@@ -235,6 +236,8 @@ export default function contribute(host: PluginClientContext) {
     contributeRowBadges(host, store),
     contributeInboxCommands(client, inbox, openNext),
     contributeBrief(client, briefDeps),
+    // Today's message's card in the Overseer's chat: a tap opens it on Home (which marks it read).
+    contributeDayCard(client, { openOverseer: () => client.openScreen({ screenId: OVERVIEW, params: { item: OVERSEER_KEY, at: String(Date.now()) } }) }),
   ];
   // ⌘K "Follow-up: Ask the Overseer": opens Home on the Overseer with its reply box focused (1.4.0-beta.0). Listed
   // only while the Overseer is on, so it never leads to a dead end.

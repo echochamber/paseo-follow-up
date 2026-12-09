@@ -1,0 +1,236 @@
+// The daily message (docs/morning-brief.md#the-daily-message): today's page of the Overseer. One component every host
+// draws (Home's Overseer pane now, the Overseer panel in PR 3), and the chat card the worker appends to the Overseer's
+// chat once a day. The model is shared/daily-message.ts (invariant 323, the-day-is-one-message): this draws the file
+// the worker wrote, the same one `daily_message` returns.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { View } from "react-native";
+import { useRpc, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { Icon } from "@getpaseo/plugin/client/ui";
+import { dailyMessageRpc, dailyMessageSeenRpc, dispatchActionsRpc, dispatchRecordsRpc, dispatchRpc, dispatchUndoRpc, regenerateDayRpc } from "../shared/contracts";
+import { DAY_CARD_KIND, DAY_CARD_VERSION, dayCardSchema, dispatchFor, type ActionItem, type DailyMessage, type DayCard, type MessageLine, type MessageOpen } from "../shared/daily-message";
+import type { DispatchRecord } from "../shared/dispatch";
+import { errorText } from "../shared/errors";
+import { Button, IconButton, text, type Theme } from "./kit";
+import { Pressable, Text } from "./text";
+import { withAlpha } from "./theme";
+import { RichText } from "./rich-text";
+import { CatchUpButton } from "./catch-up";
+import { DayLineView } from "./daily-brief";
+import { openNew } from "./new";
+import { followDispatch } from "./dispatch-toast";
+import { openLinkQuietly } from "./open-link";
+import { useFeatureOn } from "./features";
+import { useChatCardsOn } from "./display";
+import { pushToast } from "./toast-store";
+
+type Hover = { hovered?: boolean; pressed?: boolean; focused?: boolean };
+type Nav = { openWorkspace(r: { workspaceId: string }): void } | null | undefined;
+export type DayView = { message: DailyMessage | null; running: boolean; timeZone: string; lastRegenAt: string | null };
+
+/** While a build runs the view reads again this often (Regenerate answers at once; the build takes a few seconds). */
+export const RUNNING_POLL_MS = 3000;
+
+/**
+ * Today's message: read when the host mounts and whenever `revision` (the home feed's day signal) moves; polled only
+ * while a build runs. Never a timer otherwise.
+ */
+export function useDailyMessage(revision: string): { view: DayView | null; error: string | null; regenerate: () => Promise<void>; seen: () => void } {
+  const read = useRpc(dailyMessageRpc), regen = useRpc(regenerateDayRpc), markSeen = useRpc(dailyMessageSeenRpc);
+  const [view, setView] = useState<DayView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    try { const r = await read({}); setView({ message: r.message as DailyMessage | null, running: r.running, timeZone: r.timeZone, lastRegenAt: r.lastRegenAt }); setError(null); }
+    catch (e) { setError(errorText(e)); }
+  }, [read]);
+  useEffect(() => { void load(); }, [load, revision]);
+  const running = !!view?.running;
+  useEffect(() => { if (!running) return; const t = setInterval(() => void load(), RUNNING_POLL_MS); return () => clearInterval(t); }, [running, load]);
+  const regenerate = useCallback(async () => {
+    try {
+      const r = await regen({});
+      if (r.state === "recent") pushToast("info", `Updated ${r.at ? clockOf(r.at, view?.timeZone) : "a moment ago"}. Regenerate again in a few minutes.`);
+      setView(v => v ? { ...v, running: r.state !== "recent" } : v);
+    } catch (e) { pushToast("error", errorText(e)); }
+  }, [regen, view?.timeZone]);
+  const seen = useCallback(() => { void markSeen({}).catch(() => undefined); }, [markSeen]);
+  return { view, error, regenerate, seen };
+}
+
+const clockOf = (iso: string, timeZone?: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(timeZone ? { timeZone } : {}) });
+
+/**
+ * A section header in Home's small caps (the kit's desktop `section`, Follow-up's one group-head style), on desktop and
+ * phones alike: the message is Follow-up's, so it reads like Home rather than like Paseo's sentence-case settings.
+ */
+export const sectionHead = (c: Theme["colors"]) => text(c, false).section;
+
+function Section({ theme, compact, title, count, open: initial = true, children }: { theme: Theme; compact: boolean; title: string; count?: number; open?: boolean; children: ReactNode }) {
+  const c = theme.colors;
+  const [open, setOpen] = useState(initial);
+  return <View style={{ gap: 4 }}>
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${title}${count !== undefined ? `, ${count}` : ""}`} onPress={() => setOpen(v => !v)}
+      style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 44 : 28 }}>
+      <Text accessibilityRole="header" style={sectionHead(c)}>{title}</Text>
+      {count !== undefined && <Text style={[sectionHead(c), { fontVariant: ["tabular-nums"] }]}>{String(count)}</Text>}
+      <Icon name={open ? "ChevronDown" : "ChevronRight"} size={12} color={c.foregroundMuted} />
+    </Pressable>
+    {open && children}
+  </View>;
+}
+
+function LineRow({ theme, compact, icon, iconColor, title, meta, onPress, lead }: { theme: Theme; compact: boolean; icon?: string; iconColor?: string; title: string; meta: string | null; onPress?: () => void; lead?: ReactNode }) {
+  const c = theme.colors; const t = text(c, compact);
+  return <Pressable accessibilityRole={onPress ? "button" : undefined} onPress={onPress} disabled={!onPress}
+    style={(s: Hover) => ({ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: compact ? 8 : 5, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: 6, minHeight: compact ? 44 : undefined,
+      backgroundColor: onPress && s.hovered ? c.surface1 : "transparent" })}>
+    {lead ?? <View style={{ width: 16, alignItems: "center", paddingTop: 2 }}><Icon name={icon ?? "Dot"} size={compact ? 15 : 14} color={iconColor ?? c.foregroundMuted} /></View>}
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <Text style={lead ? t.label : t.body}>{title}</Text>
+      {!!meta && <Text style={t.meta}>{meta}</Text>}
+    </View>
+    {lead && onPress ? <Icon name="ChevronRight" size={14} color={c.foregroundMuted} /> : null}
+  </Pressable>;
+}
+
+/** Open a workspace (Dispatch's first action, the same toast and Undo as the rest of Follow-up) and ⋯ (the Dispatch dialog). */
+function ActionRow({ theme, compact, a, first, navigation, onRow }: { theme: Theme; compact: boolean; a: ActionItem; first: boolean; navigation: Nav; onRow: (key: string) => void }) {
+  const c = theme.colors; const t = text(c, compact);
+  const send = useRpc(dispatchRpc), readActions = useRpc(dispatchActionsRpc), readRecords = useRpc(dispatchRecordsRpc), undo = useRpc(dispatchUndoRpc);
+  const dispatchOn = useFeatureOn("dispatch");
+  const [busy, setBusy] = useState(false);
+  const start = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const first = (await readActions({})).actions[0];
+      if (!first) { openNew({ source: a.source }); return; }
+      const out = await send({ ...dispatchFor(a), actionId: first.id }) as { record: DispatchRecord };
+      followDispatch(out.record, {
+        read: () => readRecords({}) as Promise<{ records: DispatchRecord[] }>,
+        undo: dispatchId => undo({ dispatchId }) as Promise<DispatchRecord>,
+        openWorkspace: navigation ? workspaceId => navigation.openWorkspace({ workspaceId }) : undefined,
+        retry: (r, field) => openNew({ source: r.source.key ?? r.source.url ?? r.source.title, reopen: field }),
+      });
+    // Dispatch can't start it as it is (which project?): its dialog opens on the item and asks there, so no error toast
+    // says the same thing first (the renders: "Which project? Projects: app (prj_…)" above the dialog asking it).
+    } catch { openNew({ source: a.source }); }
+    finally { setBusy(false); }
+  };
+  const buttons = a.workspace
+    ? <Button theme={theme} compact={compact} grow={compact} icon="SquareArrowOutUpRight" title={a.workspace.title} accessibilityLabel={`Open ${a.workspace.title}`} onPress={() => onRow(a.workspace!.key)} />
+    : dispatchOn ? <>
+        <Button theme={theme} compact={compact} grow={compact} icon="Plus" title={busy ? "Opening…" : "Open a workspace"} loading={busy} accessibilityLabel={`Open a workspace for ${a.title}`} onPress={() => void start()} />
+        <IconButton theme={theme} compact={compact} icon="Ellipsis" label={`More ways to start ${a.title}`} onPress={() => openNew({ source: a.source })} />
+      </> : null;
+  return <View style={{ gap: 6, paddingVertical: compact ? 12 : 10, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
+    <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+      <View style={{ width: 16, alignItems: "center", paddingTop: 2 }}><Icon name={a.kind === "chat" ? "MessageSquare" : "CircleDot"} size={14} color={c.foregroundMuted} /></View>
+      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+        <Text style={t.label}>{a.title}</Text>
+        <Text style={t.meta}>{a.who}</Text>
+        {!!a.quote && <Pressable accessibilityRole={a.url ? "link" : undefined} disabled={!a.url} onPress={() => a.url && openLinkQuietly(a.url)}
+          style={{ borderLeftWidth: 2, borderLeftColor: withAlpha(c.foregroundMuted, 0.35), paddingLeft: 8, marginTop: 4 }}>
+          <Text style={[t.meta, { color: c.foreground }]}>{`“${a.quote}”`}</Text>
+        </Pressable>}
+      </View>
+      {!compact && buttons && <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>{buttons}</View>}
+    </View>
+    {compact && buttons && <View style={{ flexDirection: "row", gap: 8, paddingLeft: 26 }}>{buttons}</View>}
+  </View>;
+}
+
+/** Where a line goes: its Home row, Dispatch on its issue, or its link. */
+const opener = (open: MessageOpen | null, onRow: (key: string) => void, dispatchOn: boolean): (() => void) | undefined =>
+  !open ? undefined : open.kind === "row" ? () => onRow(open.key) : open.kind === "issue" ? (dispatchOn ? () => openNew({ source: open.key }) : open.url ? () => openLinkQuietly(open.url!) : undefined) : () => openLinkQuietly(open.url);
+
+/** The "Updated 09:02 · Linear, Slack" footer words; no reads: where it came from instead. */
+export function readWords(m: Pick<DailyMessage, "readAt" | "sources">, timeZone: string): string {
+  return m.readAt ? `Updated ${clockOf(m.readAt, timeZone)}${m.sources.length ? ` · ${m.sources.join(", ")}` : ""}` : "From GitHub and your workspaces";
+}
+
+/**
+ * Today's message: date and what's in it, Catch up on what Needs you lists, then what to do first and what happened:
+ * Action items, Your main tasks, Since yesterday, the day; and its footer (Regenerate · when it was updated and from what). Zero sources: the card that says what connecting adds.
+ */
+export function DailyMessageView({ theme, compact, view, regenerate, navigation, onRow, onSetup, catchUp }: {
+  theme: Theme; compact: boolean; view: DayView; regenerate: () => void; navigation: Nav; onRow: (key: string) => void; onSetup?: () => void;
+  /** "Catch up on N that need you": the workspaces Needs you lists, which Your main tasks leaves out. */
+  catchUp?: { count: number; onPress: () => void } | null;
+}) {
+  const c = theme.colors; const t = text(c, compact);
+  const dispatchOn = useFeatureOn("dispatch");
+  const m = view.message;
+  if (!m) return <View style={{ gap: 8 }}>
+    <Text style={t.meta}>{view.running ? "Building today's message…" : "Today's message comes with the morning read."}</Text>
+    {!view.running && <View style={{ flexDirection: "row" }}><Button theme={theme} compact={compact} icon="RefreshCw" title="Build it now" onPress={regenerate} /></View>}
+  </View>;
+  const zero = m.actions === null;
+  return <View style={{ gap: compact ? 14 : 16 }}>
+    <View style={{ gap: 2 }}>
+      <Text style={t.meta}>{`${m.date} · ${zero ? "from GitHub and your workspaces" : readWords(m, view.timeZone).replace(/^Updated/, "updated")}`}</Text>
+      <Text accessibilityRole="header" style={t.headline}>{m.headline}</Text>
+    </View>
+    {catchUp && catchUp.count > 0 && <CatchUpButton theme={theme} compact={compact} count={catchUp.count} onPress={catchUp.onPress} rows />}
+    {!!m.actions?.length && <Section theme={theme} compact={compact} title="Action items" count={m.actions.length}>
+      <View>{m.actions.map((a, i) => <ActionRow key={a.id} theme={theme} compact={compact} a={a} first={i === 0} navigation={navigation} onRow={onRow} />)}</View>
+    </Section>}
+    {m.tasks.length > 0 && <Section theme={theme} compact={compact} title="Your main tasks" count={m.tasks.length}>
+      {m.tasks.map((k, i) => <LineRow key={k.id} theme={theme} compact={compact} title={k.title} meta={k.why || null} onPress={opener(k.open, onRow, dispatchOn)}
+        lead={<Text style={[t.meta, { width: 14, textAlign: "right", paddingTop: 1 }]}>{String(i + 1)}</Text>} />)}
+    </Section>}
+    {m.since.length > 0 && <Section theme={theme} compact={compact} title="Since yesterday" count={m.since.length}>
+      {m.since.map((l: MessageLine) => <LineRow key={l.id} theme={theme} compact={compact} icon={l.icon} iconColor={l.warn ? c.statusWarning : undefined} title={l.title} meta={l.meta} onPress={opener(l.open, onRow, dispatchOn)} />)}
+    </Section>}
+    {m.day_line && <Section theme={theme} compact={compact} title="The day" open={!compact}>
+      <DayLineView day={m.day_line} theme={theme} compact={compact} />
+      {m.day_line.meetings.length > 0 && <Text style={t.meta}>{m.day_line.meetings.map(x => `${x.title} ${x.time}`).join(" · ")}</Text>}
+    </Section>}
+    {m.errors.length > 0 && <Text style={[t.meta, { color: c.statusWarning }]}>{m.errors.join(" · ")}</Text>}
+    {zero
+      ? <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, padding: compact ? 14 : 12, gap: 8, backgroundColor: c.surface1 }}>
+          <Text style={t.body}>Connect Slack, Linear or your calendar to see asks and changes here.</Text>
+          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+            {onSetup && <Button theme={theme} compact={compact} kind="primary" icon="Plug" title="Set up" onPress={onSetup} />}
+            <Button theme={theme} compact={compact} icon="RefreshCw" title={view.running ? "Reading…" : "Regenerate"} loading={view.running} onPress={regenerate} />
+          </View>
+        </View>
+      : <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", paddingTop: 8, borderTopWidth: 1, borderTopColor: c.border }}>
+          <Button theme={theme} compact={compact} icon="RefreshCw" title={view.running ? "Reading…" : "Regenerate"} loading={view.running} onPress={regenerate} />
+          <Text style={[t.meta, { flex: 1, minWidth: 160 }]}>{readWords(m, view.timeZone)}</Text>
+          {onSetup && <Button theme={theme} compact={compact} kind="ghost" icon="Plug" title="Connect more" onPress={onSetup} />}
+        </View>}
+  </View>;
+}
+
+/** The chat card: the day's title and what's inside; a tap opens the message on Home and marks it read. */
+export function DayCardView({ card, theme, compact, onOpen }: { card: DayCard; theme: Theme; compact: boolean; onOpen: () => void }) {
+  const c = theme.colors;
+  return <Pressable accessibilityRole="link" accessibilityLabel={`${card.title}. ${card.line}. Open today's message`} onPress={onOpen}
+    style={(s: Hover) => ({ flexDirection: "row", gap: 10, alignItems: "flex-start", borderRadius: 10, borderWidth: 1, borderColor: c.border, paddingHorizontal: compact ? 14 : 12, paddingVertical: compact ? 12 : 10,
+      maxWidth: compact ? undefined : 560, width: "100%", backgroundColor: s.hovered || s.pressed ? c.surface2 : c.surface1 })}>
+    <View style={{ width: compact ? 32 : 28, height: compact ? 32 : 28, borderRadius: 7, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
+      <Icon name="CalendarDays" size={15} color={c.foregroundMuted} />
+    </View>
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <RichText plain numberOfLines={compact ? 2 : 1} style={{ flex: 1, color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, fontWeight: "600" }}>{card.title}</RichText>
+        <Icon name="ChevronRight" size={14} color={c.foregroundMuted} />
+      </View>
+      <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17, marginTop: 1 }}>{card.line}</Text>
+    </View>
+  </Pressable>;
+}
+
+
+/** Marks today's message read once, when a host shows it with its dot on. */
+export function useSeenOnShow(dot: boolean, seen: () => void) {
+  const done = useRef(false);
+  useEffect(() => { if (dot && !done.current) { done.current = true; seen(); } if (!dot) done.current = false; }, [dot, seen]);
+}
+
+export function contributeDayCard(client: PluginClientContext, deps: { openOverseer: () => void }) {
+  // Cards in chats off (off-means-fully-off): a card appended before stays in the timeline, drawn as nothing.
+  const Component = ({ item, theme, layout }: PluginTimelineItemProps<DayCard>) => useChatCardsOn()
+    ? <DayCardView card={item.data} theme={theme as Theme} compact={!!layout?.compact} onOpen={deps.openOverseer} /> : null;
+  return client.addTimelineRenderer({ kind: DAY_CARD_KIND, version: DAY_CARD_VERSION, schema: dayCardSchema, Component });
+}

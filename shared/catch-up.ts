@@ -337,6 +337,12 @@ export const MODE = {
    * counts asks, so a count on the button beside it read as a mismatch ("Catch up · 6 asks"); it says what it does.
    */
   buttonPlain: "Catch up",
+  /**
+   * Today's message's button: the deck is one card per Needs-you row, so it counts rows, never asks ("Catch up · 2
+   * asks" over two Needs-you workspaces miscounted what it covers).
+   */
+  buttonNeeds: (n: number) => `Catch up on ${n} that ${n === 1 ? "needs" : "need"} you`,
+  buttonNeedsLabel: (n: number) => `Catch up on ${n} that ${n === 1 ? "needs" : "need"} you, one at a time`,
   buttonPlainLabel: "Catch up on what needs you, one at a time",
   /** The quiet key hint in Catch up's head on desktop (P3-17): one key, S, that lists the rest. */
   keysHint: (finished: boolean) => finished ? "S keys · X leave" : "S keys",

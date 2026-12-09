@@ -216,8 +216,8 @@ The brief's "Since" block is one block for every source (design §8): "Since Fri
 the brief's own stored point (a-change-is-against-what-you-last-saw), Compass's lines (`compassSince`) come first:
 workspaces it heard about (at most 3, with the quote), what went to Needs you (named once, no second Start…), other
 suggestions (at most 2, with Dispatch's actions), then the queue's changes, then notes dropped ("Dana dropped Okta SSO"),
-"N notes aren't on any workspace" and a failed read. Home's brief row adds "1 from Dana" (`heardWords`) when Compass
-heard anything since.
+"N notes aren't on any workspace" and a failed read. The same lines lead the daily message's Since yesterday
+([morning-brief.md](morning-brief.md#the-daily-message)).
 
 ## The Overseer: a user, not the engine
 

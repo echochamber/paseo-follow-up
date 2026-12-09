@@ -16,7 +16,7 @@
     names the providers with a headless CLI fast path; any other provider runs jobs through `server/job-agent.ts`.
   - **Outside content stays on a guarded provider** (`a-job-that-reads-outside-content-can-only-read`, invariant 81).
     A job whose prompt carries words someone else wrote is marked `outside` (AI priority's `rank`, `rank-reasons` and
-    `rank-plan`, Ask's `ask-plan` and `ask-items`, `compass-extract`, and a Summary with linked issues or threads).
+    `rank-plan`, Ask's `ask-plan` and `ask-items`, the daily message's `day-asks`, `compass-extract`, and a Summary with linked issues or threads).
     `AiJobs.run` refuses it before any runner on a provider without a guard (`providerCaps(...).guard`,
     `shared/provider-support.ts`: Claude, Codex and Pi through their CLIs, OpenCode through a locked session; anything
     else, ACP agents included, can't promise a job no tools), with reason `unguarded`. The Summary leaves the linked
