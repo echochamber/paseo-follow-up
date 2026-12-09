@@ -183,21 +183,18 @@ export const FORGE_ACTIONS: Record<Forge, readonly BatchKind[]> = {
 };
 /** Whether the page can take this action on a change in `repo`. */
 export const forgeActs = (repo: string, action: BatchKind) => FORGE_ACTIONS[forgeOf(repo)].includes(action);
-/** "PRs", or "MRs" when every repository the page lists is on GitLab (pageNoun). */
-export const nounShort = (repos: readonly string[]) => pageNoun(repos).short;
 /**
  * Every word the page uses for a change and where it lives, from changeNoun over the repositories the page lists
  * (`listed`, LISTED_FORGES): once GitLab is listed, a GitLab-only setup reads "Merge requests", "MRs", "this MR" and
  * "Open on GitLab"; none or mixed reads GitHub's. A repository the page doesn't list never names the page, so a
  * GitLab-only host never sees an empty "Merge requests" page. No string on the page names a PR any other way.
  */
-export type PageNoun = ChangeNoun & { long: string; short: string; abbr: string; site: string };
+export type PageNoun = ChangeNoun;
 export function pageNoun(repos: readonly string[], listed: readonly Forge[] = LISTED_FORGES): PageNoun {
-  const n = changeNoun(repos.filter(r => listed.includes(forgeOf(r)))); const gitlab = n.one === "merge request";
-  return { ...n, long: n.Many, short: gitlab ? "MRs" : "PRs", abbr: gitlab ? "MR" : "PR", site: gitlab ? "GitLab" : "GitHub" };
+  return changeNoun(repos.filter(r => listed.includes(forgeOf(r))));
 }
 /** One PR's own abbreviation, by its forge. */
-const abbrOf = (repo: string) => forgeOf(repo) === "gitlab" ? "MR" : "PR";
+const abbrOf = (repo: string) => changeNoun([repo]).short;
 export const allGithub = (repos: readonly string[]) => repos.every(r => forgeOf(r) === "github");
 
 /** Each PR's stack: base→head chains inside the result (a PR whose base is another PR's head in the same repo). */
@@ -671,7 +668,7 @@ export const AGENT_ROWS = 25;
 export function inboxForAgent(v: PrInboxView, now: number) {
   const inbox = buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys });
   return {
-    noun: inbox.noun.long, logins: v.logins, readAt: v.at ? new Date(v.at).toISOString() : null, error: v.error,
+    noun: inbox.noun.Many, logins: v.logins, readAt: v.at ? new Date(v.at).toISOString() : null, error: v.error,
     ...(v.waitUntil ? { githubWait: `GitHub limit low · updates again at ${new Date(v.waitUntil).toISOString()}` } : {}),
     sections: inbox.sections.filter(s => s.count && s.id !== "all").map(s => ({
       id: s.id, name: s.name, count: s.count,

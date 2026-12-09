@@ -109,7 +109,7 @@ test("a GitLab-only host gets the page, titled Merge requests, with refs that re
   assert.deepEqual(v.prs.map(p => p.number).sort(), [40, 41, 42, 43]);
   assert.ok(v.logins.includes(ME));
   const page = buildInbox({ prs: v.prs, logins: v.logins, now: NOW });
-  assert.equal(page.noun.long, "Merge requests"); assert.equal(page.noun.short, "MRs");
+  assert.equal(page.noun.Many, "Merge requests"); assert.equal(page.noun.shorts, "MRs");
   assert.equal(page.rows.get(`${REPO}#41`)!.section, "review");
   assert.equal(page.rows.get(`${REPO}#42`)!.section, "ready");
   // Absent, not broken: no Approve or Ready for review on a GitLab row; Merge works as on GitHub.
@@ -132,7 +132,7 @@ test("mixed hosts read Pull requests, and a GitHub-only host never asks GitLab",
   const mixed = trackPersistence(dir, new PrInbox(deps({ dir, api: gh, gitlab: { hosts: () => [HOST], list: (host, since) => listMine(glabApi(env(file)), host, since) } })));
   const v = await mixed.read({ wait: true });
   assert.equal(v.prs.length, 5);
-  assert.equal(buildInbox({ prs: v.prs, logins: v.logins, now: NOW }).noun.long, "Pull requests");
+  assert.equal(buildInbox({ prs: v.prs, logins: v.logins, now: NOW }).noun.Many, "Pull requests");
   let listed = 0;
   const githubOnly = trackPersistence(dir, new PrInbox(deps({ dir, api: gh, gitlab: { hosts: () => [], list: async () => { listed++; return { login: null, prs: [], bodies: {} }; } } })));
   await githubOnly.read({ wait: true });

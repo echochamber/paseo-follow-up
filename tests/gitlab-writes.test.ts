@@ -518,7 +518,7 @@ const RAW_ERROR_ALLOWED: [file: RegExp, receivers: string[], line: RegExp | null
   [/^server\/pr-actions\.ts$/, ["observed"], /p\.error = observed\.error/, "copies an observation into the stored PR"],
   [/^server\/pr-actions\.ts$/, ["observed"], /allAssigned/, "the confirm read after a review request: a paused read is no confirmation"],
   [/^server\/pr-actions\.ts$/, ["o", "p"], /observed\.get\(p\.key\)/, "copies an observation into the Pull requests page's chain"],
-  [/^shared\/pr-inbox\.ts$/, ["v"], /noun: inbox\.noun\.long/, "display: the Pull requests page's read error, for agents (not a PR's)"],
+  [/^shared\/pr-inbox\.ts$/, ["v"], /noun: inbox\.noun\.Many/, "display: the Pull requests page's read error, for agents (not a PR's)"],
   [/^server\/pr-inbox\.ts$/, ["prev", "github"], /waitUntil/, "the Pull requests page's own read error, carried from one read to the next (not a PR's)"],
   [/^server\/agent-actions\.ts$/, ["p"], /error: p\.error/, "copy: the agent's PR row shows the line"],
   [/^server\/mcp\.mjs$/, ["p"], /error: p\.error/, "copy: the agent's PR row shows the line"],
