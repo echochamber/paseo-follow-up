@@ -18,7 +18,7 @@ import { LINKED_KINDS, linkedItemSchema } from "./linked";
 import { AGENT_ROLES, agentSettingsViewSchema, savedRoleSchema } from "./agent-settings";
 import { prStatsInputSchema, prStatsOutputSchema, setPrStatsInputSchema, statsRepoName, statsSettingsViewSchema, statsStatusSchema } from "./pr-stats-settings";
 import { defineRpc, type PluginSubscriptionContract } from "@getpaseo/plugin";
-import { BATCH_ACTIONS, BATCH_KEYS_MAX, prDetailSchema, prInboxViewSchema, prSectionsSchema } from "./pr-inbox";
+import { BATCH_ACTIONS, BATCH_KEYS_MAX, REPLY_MAX, THREAD_ACTIONS, prDetailSchema, prInboxViewSchema, prSectionsSchema, reviewThreadSchema, threadPlanSchema } from "./pr-inbox";
 import { CONTEXT_ANSWER_MAX, CONTEXT_TARGETS, contextRequestSchema } from "./catch-up";
 import { HISTORY_FILTERS, QUESTION_ACTIONS } from "./your-questions";
 import { ONBOARDING_ACTIONS, stepSchema, checksSchema, onboardingViewSchema } from "./onboarding";
@@ -450,7 +450,13 @@ const batchKindSchema = z.enum(BATCH_ACTIONS);
 const refusalSchema = z.object({ key: z.string(), why: z.string() });
 export const prInboxRpc = defineRpc({ name: "follow.pr-inbox", input: z.object({ fresh: z.boolean().optional(), wait: z.boolean().optional() }), output: prInboxViewSchema });
 export const prInboxBadgeRpc = defineRpc({ name: "follow.pr-inbox-badge", input: z.object({}), output: prInboxViewSchema });
-export const prDetailRpc = defineRpc({ name: "follow.pr-detail", input: z.object({ key: prKeyInput }), output: prDetailSchema });
+// The pane's read (invariant 329): the description and the first page of review threads; `after` reads only the next
+// page of threads (body and images empty). A reply, resolve or unresolve acts on one thread a read returned (invariant
+// 330); the plan is the dry run of pr_reply and pr_resolve, and the developer's click runs at once.
+export const prDetailRpc = defineRpc({ name: "follow.pr-detail", input: z.object({ key: prKeyInput, after: z.string().min(1).max(500).optional() }), output: prDetailSchema });
+const threadInput = { key: prKeyInput, thread: z.string().trim().min(1).max(200), action: z.enum(THREAD_ACTIONS), body: z.string().max(REPLY_MAX).optional() };
+export const prThreadPlanRpc = defineRpc({ name: "follow.pr-thread-plan", input: z.object(threadInput), output: threadPlanSchema });
+export const prThreadRpc = defineRpc({ name: "follow.pr-thread", input: z.object(threadInput), output: z.object({ thread: reviewThreadSchema }) });
 export const prImageRpc = defineRpc({ name: "follow.pr-image", input: z.object({ url: z.string().url().max(4000) }), output: z.object({ dataUrl: z.string() }) });
 export const prSeenRpc = defineRpc({ name: "follow.pr-seen", input: z.object({ key: prKeyInput, updatedAt: z.number() }), output: z.object({ ok: z.boolean() }) });
 export const prSectionsRpc = defineRpc({ name: "follow.pr-sections", input: z.object({}), output: prSectionsSchema });

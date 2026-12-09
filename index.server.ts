@@ -1516,6 +1516,7 @@ export default function contribute(server: PluginServerContext) {
     // A host with nothing the page lists (GitHub not signed in; GitLab isn't listed yet) isn't offered the page.
     // Never waits on gh (an-ack-never-waits-on-the-disk): the last-known answer, unknown reads listable (invariant 7),
     // and a first check starts in the background.
+    reviewComments: repo => prWorkflow.reviewComments(repo),
     listable: () => { githubSetup().current().catch(() => undefined); return githubSetup().off() === null; },
     workspaceOf: async key => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.prs.some(p => p.key === key))?.id ?? null,
     // Invariant 327: a tracked PR's merge, auto-merge and reviewers go through its workspace, so its panel, Home and
@@ -1534,7 +1535,9 @@ export default function contribute(server: PluginServerContext) {
   }));
   handle(rpc.prInboxRpc, async ({ fresh, wait }) => { await requireReady(); return (await prInbox()).read({ fresh, wait }); });
   handle(rpc.prInboxBadgeRpc, async () => { await requireReady(); return (await prInbox()).badge(); });
-  handle(rpc.prDetailRpc, async ({ key }) => { await requireReady(); return (await prInbox()).detail(key); });
+  handle(rpc.prDetailRpc, async ({ key, after }) => { await requireReady(); const p = await prInbox(); return after ? { key, body: "", images: {}, ...await p.threadsPage(key, after) } : p.detail(key); });
+  handle(rpc.prThreadPlanRpc, async ({ key, thread, action, body }, context) => { await requireReady(); return (await prInbox()).threadPlan(key, thread, action, body, actorOf(context)); });
+  handle(rpc.prThreadRpc, async ({ key, thread, action, body }, context) => { await requireReady(); return { thread: await (await prInbox()).threadAct(key, thread, action, body, actorOf(context)) }; });
   handle(rpc.prImageRpc, async ({ url }) => (await prInbox()).image(url));
   handle(rpc.prSeenRpc, async ({ key, updatedAt }) => (await prInbox()).markSeen(key, updatedAt));
   handle(rpc.prSectionsRpc, async () => (await prInbox()).sections());

@@ -38,6 +38,7 @@ const NOT_AGENT_BOUND: Record<string, string> = {
   "pr-stats-settings.tsx|{teamKind === \"people\" ? \"Team logins\" : \"GitHub team, org/slug\"}": "a setting",
   "pr-stats-settings.tsx|\"Hidden from stats, logins\"": "a setting",
   "rename.tsx|\"New name\"": "a workspace title",
+  "prs.tsx|{`Reply on ${threadWhere(t)}`}": "a reply on a review thread: it goes to GitHub as the developer, never to an agent",
   "your-questions.tsx|\"Search questions and answers\"": "a search over Your questions' history",
   "report-issue.tsx|\"Describe it\"": "Report an issue files a redacted report (GitHub or an agent): pasted images would skip its Redactor and screenshot consent (invariant 11)",
   "reviewers.tsx|{repo ? `Add a reviewer for ${repo}": "reviewer names",

@@ -7,9 +7,11 @@ import { sniffImageType, MAX_IMAGE_BYTES } from "../shared/images";
 import { isGithubRepo, parsePrKey, prKeyOf } from "../shared/forge";
 import type { Pr } from "../shared/model";
 import {
-  BATCH_ACTIONS, EMPTY_SECTIONS, batchPlan, buildInbox, prSectionsSchema,
-  type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail,
+  BATCH_ACTIONS, EMPTY_SECTIONS, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, pageNoun, prSectionsSchema, threadRefusal, threadWhere,
+  type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type ReviewThread, type ThreadAction, type ThreadPlan,
 } from "../shared/pr-inbox";
+import type { ReviewComments } from "../shared/pr-workflow";
+import type { Actor } from "../shared/actor";
 import { WriteBehind } from "./write-behind";
 import type { InboxAction } from "./pr-actions";
 
@@ -52,10 +54,12 @@ const PR_FIELDS = `
 const KEY_FIELDS = "nodes { ... on PullRequest { number repository { nameWithOwner } } }";
 
 /**
- * A PR's description. The number is written into the query, never a variable: `RepoApi.graphql` sends every variable
+ * A PR's description, its rendered HTML (signed image links) and the first page of review threads, in one request
+ * (invariant 329). The number is written into the query, never a variable: `RepoApi.graphql` sends every variable
  * as a string (`gh api -f`, and the REST client the same values), and GitHub refuses "631" for an `Int!`.
  */
-export const detailQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { body bodyHTML headRefOid } } }`;
+export const detailQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { body bodyHTML headRefOid
+  reviewThreads(first: ${THREADS_PAGE}) { ${THREAD_FIELDS} } } } }`;
 
 /** The one request: open PRs, merged ones since `since`, the review-requested keys and each custom section's keys. */
 export function searchQuery(customs: readonly { id: string; filter: string }[]): string {
@@ -157,6 +161,11 @@ export type PrInboxDeps = {
   /** Runs one action on a chain (base first): the workspace's own path for a tracked PR, else PrActions.inboxAct. */
   act: (action: InboxAction, chain: Pr[], heads: Record<string, string>, workspace: string | null) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
   fetchImage?: typeof fetch;
+  /**
+   * What agents do with a repository's review comments (Settings → Following → Shipping PRs, invariant 245): an
+   * agent's reply or resolve runs only under "reply" (Fix and reply). The developer's own click always runs.
+   */
+  reviewComments?: (repo: string) => ReviewComments;
   /** Whether the host has somewhere the page lists from (GitHub signed in). False reads nothing and isn't offered. */
   listable?: () => boolean | Promise<boolean>;
 };
@@ -167,7 +176,8 @@ export class PrInbox {
   /** Whether the page was opened since start-up: only then does the badge read on its own (invariant 328). */
   private opened = false;
   private outcomes = new Map<string, Outcome>();
-  private details = new Map<string, { head: string; value: PrDetail }>();
+  /** The pane's reads, kept per head and per the list's update time (a new comment moves it), and updated by a write. */
+  private details = new Map<string, { head: string; updatedAt: number; at: number; value: PrDetail }>();
   private seenStore: WriteBehind<Record<string, number>> | null = null;
   private seenValue: Record<string, number> | null = null;
   private sectionsValue: PrSections | null = null;
@@ -322,21 +332,110 @@ export class PrInbox {
     return { results, refused: plan.refused };
   }
 
-  /** The pane's description: the body as markdown, with the signed URL of each image GitHub signed (bodyHTML). Kept per head. */
+  /**
+   * The pane's read: the body as markdown, the signed URL of each image GitHub signed (bodyHTML) and the first page of
+   * review threads, in one request (invariant 329: 1 point measured, the same as the description alone). Kept per
+   * head and per the list's update time, so a new comment reads again and an unchanged PR doesn't.
+   */
   async detail(key: string): Promise<PrDetail> {
-    const ref = parsePrKey(key);
-    if (!ref || !isGithubRepo(ref.repo)) throw new Error("Only GitHub pull requests have a description here.");
+    const ref = this.githubRef(key);
     const known = this.cache?.prs.find(p => p.repo === ref.repo && p.number === ref.number);
     const kept = this.details.get(key);
-    if (kept && known && kept.head === known.headSha) return kept.value;
-    const [owner, name] = ref.repo.split("/");
-    const reply = await this.d.repoApi.graphql(ref.repo, detailQuery(ref.number), { owner: owner!, name: name! });
+    // A PR the list doesn't show (opened by its link) keeps its read for the page's own cadence.
+    if (kept && (known ? kept.head === known.headSha && kept.updatedAt === known.updatedAt : cacheAge(this.now(), kept.at) < OPEN_MS)) return kept.value;
+    const reply = await this.d.repoApi.graphql(ref.repo, detailQuery(ref.number), ref.vars);
     const pr = reply?.data?.repository?.pullRequest;
-    if (!pr) throw new Error("GitHub didn't return this pull request.");
-    const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")) };
-    this.details.set(key, { head: String(pr.headRefOid ?? ""), value });
+    if (!pr) throw new Error(`${pageNoun([ref.repo]).site} didn't return #${ref.number}.`);
+    const threads = threadsOf(pr.reviewThreads);
+    const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...threads };
+    this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value });
     if (this.details.size > 50) this.details.delete(this.details.keys().next().value!);
     return value;
+  }
+  /** The next page of a PR's review threads, on ask only (the pane's "Show more", pr_detail's threads_after). */
+  async threadsPage(key: string, after: string): Promise<Pick<PrDetail, "threads" | "threadsTotal" | "threadsCursor">> {
+    const ref = this.githubRef(key);
+    const reply = await this.d.repoApi.graphql(ref.repo, threadsQuery(ref.number), { ...ref.vars, after });
+    const pr = reply?.data?.repository?.pullRequest;
+    if (!pr) throw new Error(`${pageNoun([ref.repo]).site} didn't return #${ref.number}.`);
+    const page = threadsOf(pr.reviewThreads);
+    const kept = this.details.get(key);
+    if (kept) kept.value = { ...kept.value, threads: [...kept.value.threads.filter(t => !page.threads.some(n => n.id === t.id)), ...page.threads], threadsCursor: page.threadsCursor };
+    return page;
+  }
+  private githubRef(key: string) {
+    const ref = parsePrKey(key);
+    if (!ref || !isGithubRepo(ref.repo)) throw new Error("Only GitHub pull requests have a description here.");
+    const [owner, name] = ref.repo.split("/");
+    return { ...ref, vars: { owner: owner!, name: name! } };
+  }
+
+  /**
+   * A thread of this PR that the pane's read returned (invariant 330, `a-thread-write-names-a-thread-it-read`): the
+   * kept read, else the first page read fresh, else the next pages GitHub has. Never a guess from an id alone.
+   */
+  private async threadOf(key: string, id: string): Promise<ReviewThread> {
+    let d = this.details.get(key)?.value ?? await this.detail(key);
+    let found = d.threads.find(t => t.id === id);
+    for (let pages = 0; !found && d.threadsCursor && pages < 10; pages++) {
+      await this.threadsPage(key, d.threadsCursor);
+      d = this.details.get(key)!.value; found = d.threads.find(t => t.id === id);
+    }
+    if (!found) throw new Error(`That thread isn't on #${parsePrKey(key)?.number ?? key} any more. Read the ${pageNoun([parsePrKey(key)?.repo ?? ""]).abbr} again.`);
+    return found;
+  }
+  /** Why an agent can't take this action here, by the repository's Review comments setting; null for the developer. */
+  private agentBlocked(key: string, actor: Actor): string | null {
+    if (actor.kind !== "agent") return null;
+    const repo = parsePrKey(key)?.repo ?? "";
+    const mode = this.d.reviewComments?.(repo) ?? "reply";
+    return mode === "reply" ? null
+      : `Review comments for ${repo} are left to people (Settings → Following → Shipping PRs → Review comments: ${mode === "fix" ? "Fix only" : "Off"}), so an agent doesn't reply or resolve there.`;
+  }
+  /** What a thread action would do: the thread as read, the change and any refusal (the dry run; writes nothing). */
+  async threadPlan(key: string, id: string, action: ThreadAction, body: string | undefined, actor: Actor): Promise<ThreadPlan> {
+    const t = await this.threadOf(key, id);
+    const last = t.comments.at(-1);
+    return {
+      key, thread: id, where: threadWhere(t), action, resolved: t.resolved,
+      last: last ? { author: last.author, text: last.body.length > 280 ? `${last.body.slice(0, 280)}…` : last.body } : null,
+      ...(action === "reply" ? { body: body ?? "" } : {}),
+      refused: this.agentBlocked(key, actor) ?? threadRefusal(t, action) ?? (action === "reply" && !body?.trim() ? "Write a reply first." : null),
+    };
+  }
+  /**
+   * Replies to, resolves or unresolves one thread (the pane's buttons, and pr_reply / pr_resolve once confirmed). A
+   * resolve that changes nothing writes nothing. The kept read takes the result, so the pane redraws without a read,
+   * and the list reads again on its next ask (the row's threads column).
+   */
+  async threadAct(key: string, id: string, action: ThreadAction, body: string | undefined, actor: Actor): Promise<ReviewThread> {
+    const blocked = this.agentBlocked(key, actor);
+    if (blocked) throw new Error(blocked);
+    const text = (body ?? "").trim();
+    if (action === "reply" && !text) throw new Error("Write a reply first.");
+    if (text.length > REPLY_MAX) throw new Error(`A reply here is at most ${REPLY_MAX} characters.`);
+    const t = await this.threadOf(key, id);
+    const why = threadRefusal(t, action);
+    if (why) throw new Error(why);
+    if ((action === "resolve" && t.resolved) || (action === "unresolve" && !t.resolved)) return t;
+    const repo = parsePrKey(key)!.repo;
+    let next: ReviewThread;
+    if (action === "reply") {
+      const reply = await this.d.repoApi.graphql(repo, REPLY_MUTATION, { thread: id, body: text });
+      const c = reply?.data?.addPullRequestReviewThreadReply?.comment;
+      if (!c) throw new Error(firstError(reply) ?? `${pageNoun([repo]).site} didn't take the reply.`);
+      next = { ...t, comments: [...t.comments, commentOf(c)] };
+    } else {
+      const field = action === "resolve" ? "resolveReviewThread" : "unresolveReviewThread";
+      const reply = await this.d.repoApi.graphql(repo, action === "resolve" ? RESOLVE_MUTATION : UNRESOLVE_MUTATION, { thread: id });
+      const th = reply?.data?.[field]?.thread;
+      if (!th || typeof th.isResolved !== "boolean") throw new Error(firstError(reply) ?? `${pageNoun([repo]).site} didn't confirm it.`);
+      next = { ...t, resolved: th.isResolved };
+    }
+    const kept = this.details.get(key);
+    if (kept) kept.value = { ...kept.value, threads: kept.value.threads.map(x => x.id === id ? next : x) };
+    if (this.cache) this.cache = { ...this.cache, at: 0 };
+    return next;
   }
 
   /** One signed description image as a data: URL: only GitHub's signed hosts, only image bytes, at most 5 MB. Nothing is stored. */
@@ -355,6 +454,33 @@ export class PrInbox {
   async close() { await this.flush().catch(() => undefined); }
 }
 
+
+const THREAD_FIELDS = `totalCount pageInfo { hasNextPage endCursor } nodes { id isResolved isOutdated path line viewerCanReply viewerCanResolve viewerCanUnresolve
+      comments(first: ${THREAD_COMMENTS}) { totalCount nodes { id body createdAt url author { login ... on User { name } } } } }`;
+const threadsQuery = (number: number) => `query($owner: String!, $name: String!, $after: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) {
+  reviewThreads(first: ${THREADS_PAGE}, after: $after) { ${THREAD_FIELDS} } } } }`;
+const COMMENT_FIELDS = "id body createdAt url author { login ... on User { name } }";
+const REPLY_MUTATION = `mutation($thread: ID!, $body: String!) { addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $thread, body: $body }) { comment { ${COMMENT_FIELDS} } } }`;
+const RESOLVE_MUTATION = "mutation($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
+const UNRESOLVE_MUTATION = "mutation($thread: ID!) { unresolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
+
+const firstError = (reply: Node): string | null => { const m = reply?.errors?.[0]?.message; return typeof m === "string" && m ? m : null; };
+function commentOf(c: Node): ReviewThread["comments"][number] {
+  const login = c.author?.login ?? "ghost";
+  return { id: String(c.id ?? ""), author: login, ...(c.author?.name ? { name: String(c.author.name) } : {}), body: String(c.body ?? ""), at: ms(c.createdAt), url: String(c.url ?? "") };
+}
+/** One page of review threads as the pane's. */
+export function threadsOf(conn: Node | undefined): Pick<PrDetail, "threads" | "threadsTotal" | "threadsCursor"> {
+  const threads: ReviewThread[] = (conn?.nodes ?? []).filter((n: Node) => n && typeof n.id === "string").map((n: Node) => {
+    const comments = (n.comments?.nodes ?? []).map(commentOf);
+    return {
+      id: n.id, path: String(n.path ?? ""), line: typeof n.line === "number" ? n.line : null, resolved: !!n.isResolved, outdated: !!n.isOutdated,
+      canReply: !!n.viewerCanReply, canResolve: !!n.viewerCanResolve, canUnresolve: !!n.viewerCanUnresolve,
+      comments, more: Math.max(0, (Number(n.comments?.totalCount) || comments.length) - comments.length),
+    };
+  });
+  return { threads, threadsTotal: Number(conn?.totalCount) || threads.length, threadsCursor: conn?.pageInfo?.hasNextPage ? String(conn.pageInfo.endCursor ?? "") || null : null };
+}
 
 /** A page PR as the Pr record PrActions reads fresh (observe fills its snapshot). */
 export function asPr(key: string, parent: string | null): Pr {

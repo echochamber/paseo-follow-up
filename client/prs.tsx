@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { markPrsShown, notePrsNoun, PRS_KEY } from "./prs-entry";
 import { useFeatureOn } from "./features";
 import { Pressable, Text } from "./text";
-import { Button, errorText, IconButton, Switch, bottomInset, text, focusRing, useNow, type Theme } from "./kit";
+import { Button, errorText, IconButton, SubmitScope, Switch, bottomInset, text, focusRing, useNow, type Theme } from "./kit";
 import { isLight, mergedColor, withAlpha, type Colors } from "./theme";
 import { ResizableSplit } from "./split";
 import { RichText } from "./rich-text";
@@ -14,9 +14,12 @@ import { useOpenLink } from "./open-link";
 import { PagedRows } from "./paged-list";
 import { useHoverWithin } from "./hover-within";
 import { numberOfKey, refOf, prRef } from "../shared/forge";
-import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prSeenRpc, setPrSectionsRpc } from "../shared/contracts";
+import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prSeenRpc, prThreadRpc, setPrSectionsRpc } from "../shared/contracts";
+import { Field } from "./field";
+import { useKept } from "./kept";
 import {
-  ago, age, batchOf, bodyMarkdown, buildInbox, countLine, initials, mergeState, outcomeWord, pageColumns, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine, reviewersBesideWords,
+  ago, age, batchOf, bodyMarkdown, buildInbox, conversation, conversationCount, countLine, initials, mergeState, outcomeWord, pageColumns, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine,
+  reviewersBesideWords, threadRefusal, threadWhere, type ReviewThread, type ThreadAction,
   rowLabel, SORT_KEYS, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrDetail, type PrInboxView, type PrSections, type Reviewer, type Row, type Section, type SectionPref, type Tone,
 } from "../shared/pr-inbox";
@@ -674,9 +677,10 @@ function BatchBar({ ctx, onClear }: { ctx: RowCtx; onClear: () => void }) {
  * (server/pr-inbox.ts `signedImages`), so each image the body names loads through follow.pr-image as a data URL and
  * the body draws it in place. An image that doesn't load stays a link chip (invariant 185).
  */
-function useDescription(row: Row): { body: string | null; loading: boolean; error: unknown } {
+function useDescription(row: Row): { body: string | null; loading: boolean; error: unknown; detail: PrDetail | undefined; queryKey: readonly unknown[] } {
   const read = useRpc(prDetailRpc); const image = useRpc(prImageRpc);
-  const detail = useQuery({ queryKey: ["follow-up", "pr-detail", row.key, row.pr.headSha, row.pr.updatedAt], queryFn: () => read({ key: row.key }), staleTime: 5 * 60_000 });
+  const queryKey = ["follow-up", "pr-detail", row.key, row.pr.headSha, row.pr.updatedAt] as const;
+  const detail = useQuery({ queryKey, queryFn: () => read({ key: row.key }), staleTime: 5 * 60_000 });
   const images = useQuery({
     queryKey: ["follow-up", "pr-images", row.key, detail.data ? Object.values(detail.data.images).join("|") : ""],
     enabled: !!detail.data && Object.keys(detail.data.images).length > 0, staleTime: 30 * 60_000,
@@ -692,7 +696,7 @@ function useDescription(row: Row): { body: string | null; loading: boolean; erro
     for (const [src, data] of Object.entries(images.data ?? {})) b = b.split(src).join(data);
     return b;
   }, [detail.data, images.data]);
-  return { body, loading: detail.isPending, error: detail.error };
+  return { body, loading: detail.isPending, error: detail.error, detail: detail.data, queryKey };
 }
 
 function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: RowCtx; row: Row; width: number; phone?: boolean; onSwitch: (key: string) => void; onClose?: () => void }) {
@@ -732,6 +736,7 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
         : description.error ? <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
         : <Text style={[t.body, { color: c.foregroundMuted }]}>No description.</Text>}
     </Block>
+    {description.detail && <Conversation ctx={ctx} row={row} detail={description.detail} queryKey={description.queryKey} />}
   </View>;
   const body = <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: phone ? 24 : 48 }}>
     {head}
@@ -747,6 +752,119 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
     {body}
     <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingHorizontal: 16, paddingTop: 10, backgroundColor: c.surface0, ...bottomInset(true) }}>
       <ActionsRow ctx={{ ...ctx, compact: true }} row={row} state={state} dock />
+    </View>
+  </View>;
+}
+
+// ---------- the pane's conversation (invariants 329, 330) ----------
+
+const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
+
+/**
+ * The PR's review threads, from the pane's one read (invariant 329): open ones first, oldest first, each with Reply and
+ * Resolve; resolved ones fold. A write updates the read in place (no read again), and the list reads again for its
+ * threads column. Resolve and Unresolve move the thread at once and move it back with a toast if GitHub refuses.
+ */
+function Conversation({ ctx, row, detail, queryKey }: { ctx: RowCtx; row: Row; detail: PrDetail; queryKey: readonly unknown[] }) {
+  const { theme, compact } = ctx; const c = theme.colors;
+  const queryClient = useQueryClient(); const toast = useToast();
+  const write = useRpc(prThreadRpc); const read = useRpc(prDetailRpc);
+  const [showResolved, setShowResolved] = useKept(`prs:${row.key}:resolved-open`, false);
+  const [paging, setPaging] = useState(false);
+  const { open, resolved } = conversation(detail.threads);
+  const put = (thread: ReviewThread) => queryClient.setQueryData<PrDetail>(queryKey, d => d ? { ...d, threads: d.threads.map(x => x.id === thread.id ? thread : x) } : d);
+  const act = async (t: ReviewThread, action: ThreadAction, body?: string): Promise<boolean> => {
+    // Resolve and Unresolve read as done at once; a refusal puts the thread back.
+    if (action !== "reply") put({ ...t, resolved: action === "resolve" });
+    try {
+      const out = await write({ key: row.key, thread: t.id, action, ...(body !== undefined ? { body } : {}) });
+      put(out.thread);
+      void queryClient.invalidateQueries({ queryKey: PRS_KEY });
+      return true;
+    } catch (error) {
+      put(t);
+      toast.error(`${action === "reply" ? "Reply not sent" : action === "resolve" ? "Not resolved" : "Not unresolved"}: ${errorText(error)}`);
+      return false;
+    }
+  };
+  const more = async () => {
+    if (!detail.threadsCursor) return;
+    setPaging(true);
+    try {
+      const page = await read({ key: row.key, after: detail.threadsCursor });
+      queryClient.setQueryData<PrDetail>(queryKey, d => d ? { ...d, threads: [...d.threads.filter(x => !page.threads.some(n => n.id === x.id)), ...page.threads], threadsCursor: page.threadsCursor } : d);
+    } catch (error) { toast.error(`Couldn't read more threads: ${errorText(error)}`); }
+    finally { setPaging(false); }
+  };
+  if (!detail.threads.length) return null;
+  return <View accessibilityLabel="Conversation" testID="follow-up-pr-conversation" style={{ gap: 8 }}>
+    <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+      <Text accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>Conversation</Text>
+      <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{conversationCount(detail.threads, detail.threadsTotal)}</Text>
+    </View>
+    {open.map(t => <ThreadCard key={t.id} ctx={ctx} row={row} thread={t} onAct={act} />)}
+    {resolved.length > 0 && <Pressable accessibilityRole="button" aria-expanded={showResolved} accessibilityLabel={`${resolved.length} resolved ${resolved.length === 1 ? "thread" : "threads"}, ${showResolved ? "shown" : "folded"}`} onPress={() => setShowResolved(v => !v)}
+      style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: compact ? 44 : 28, paddingHorizontal: 4, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
+      <Icon name={showResolved ? "ChevronDown" : "ChevronRight"} size={13} color={c.foregroundMuted} />
+      <Icon name="CircleCheck" size={13} color={c.foregroundMuted} />
+      <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>{`${resolved.length} resolved`}</Text>
+    </Pressable>}
+    {showResolved && resolved.map(t => <ThreadCard key={t.id} ctx={ctx} row={row} thread={t} onAct={act} />)}
+    {detail.threadsCursor && <View style={{ alignSelf: "flex-start" }}>
+      <Button theme={theme} compact={compact} kind="ghost" icon="ChevronsDown" title={paging ? "Reading…" : `Show more · ${detail.threadsTotal - detail.threads.length}`} disabled={paging} onPress={() => void more()} />
+    </View>}
+  </View>;
+}
+
+function ThreadCard({ ctx, row, thread: t, onAct }: { ctx: RowCtx; row: Row; thread: ReviewThread; onAct: (t: ReviewThread, action: ThreadAction, body?: string) => Promise<boolean> }) {
+  const { theme, compact, now } = ctx; const c = theme.colors; const tx = text(c, compact);
+  // The reply field and its words survive a view rebuild (invariant 184).
+  const [replying, setReplying] = useKept(`prs:${row.key}:${t.id}:replying`, false);
+  const [words, setWords] = useKept(`prs:${row.key}:${t.id}:reply`, "");
+  const [sending, setSending] = useState(false);
+  const site = ctx.inbox.noun.site;
+  const send = async () => {
+    const body = words.trim(); if (!body || sending) return;
+    setSending(true);
+    const ok = await onAct(t, "reply", body);
+    setSending(false);
+    if (ok) { setWords(""); setReplying(false); }
+  };
+  const replyWhy = threadRefusal(t, "reply");
+  const flip: ThreadAction = t.resolved ? "unresolve" : "resolve";
+  const flipWhy = threadRefusal(t, flip);
+  const first = t.comments[0];
+  return <View accessibilityLabel={`Thread on ${threadWhere(t)}${t.resolved ? ", resolved" : ""}`} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden", opacity: t.resolved ? 0.85 : 1 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: c.surface1, borderBottomWidth: 1, borderBottomColor: c.border }}>
+      <Icon name="FileCode" size={13} color={c.foregroundMuted} />
+      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, fontFamily: MONO }}>{threadWhere(t)}</Text>
+      {t.resolved && <Text style={{ color: c.statusSuccess, fontSize: 12, fontWeight: "600" }}>Resolved</Text>}
+    </View>
+    <View style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 12 }}>
+      {t.comments.map((m, i) => <View key={m.id} style={{ flexDirection: "row", gap: 8 }}>
+        <Disc theme={theme} name={m.name ?? m.author} size={20} />
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 13, fontWeight: "600" }}>{m.name ?? m.author}<Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` · ${ago(now - m.at)}`}</Text></Text>
+          <RichText markdown={c} style={tx.body}>{bodyMarkdown(m.body)}</RichText>
+          {i === 0 && t.more > 0 && <Pressable accessibilityRole="link" onPress={() => ctx.openLink(first!.url || row.pr.url)} style={{ alignSelf: "flex-start", minHeight: compact ? 44 : 24, justifyContent: "center" }}>
+            <Text style={{ color: c.foregroundMuted, fontSize: 12, textDecorationLine: "underline" }}>{`${t.more} more on ${site}`}</Text>
+          </Pressable>}
+        </View>
+      </View>)}
+      {replying && <SubmitScope enabled={!!words.trim() && !sending} onSubmit={() => void send()} compact={compact} style={{ gap: 8 }}>
+        <Field multiline autoFocus value={words} onChangeText={setWords} placeholder={["Reply…"]} accessibilityLabel={`Reply on ${threadWhere(t)}`} editable={!sending}
+          onKeyPress={e => { if (e.nativeEvent.key === "Escape") setReplying(false); }}
+          style={{ minHeight: compact ? 88 : 72, borderWidth: 1, borderColor: c.border, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8, color: c.foreground, backgroundColor: c.surface0, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, textAlignVertical: "top" }} />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Button theme={theme} compact={compact} kind="primary" icon="Send" title={sending ? "Sending…" : "Reply"} shortcut disabled={!words.trim() || sending} onPress={() => void send()} />
+          <Button theme={theme} compact={compact} kind="ghost" title="Cancel" disabled={sending} onPress={() => setReplying(false)} />
+        </View>
+      </SubmitScope>}
+      {!replying && <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        {!replyWhy && <Button theme={theme} compact={compact} kind="secondary" icon="Reply" title={words.trim() ? "Reply · draft" : "Reply"} onPress={() => setReplying(true)} />}
+        {!flipWhy && <Button theme={theme} compact={compact} kind="ghost" icon={t.resolved ? "RotateCcw" : "Check"} title={t.resolved ? "Unresolve" : "Resolve"} onPress={() => void onAct(t, flip)} />}
+        {replyWhy && flipWhy && <Text style={tx.meta}>{replyWhy}</Text>}
+      </View>}
     </View>
   </View>;
 }

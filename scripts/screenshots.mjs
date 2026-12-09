@@ -11575,13 +11575,53 @@ function prsDetailReply(number) {
     ? `Webhook deliveries that fail now retry with backoff: 1 min, 5 min, then every 30 min for a day.\n\n## What changes\n\n- A failed delivery goes to the retry queue instead of the dead-letter table.\n- The delivery log shows each attempt and its status.\n- \`WEBHOOK_RETRY_MAX\` caps the attempts (default 12).\n\n![Delivery log with retries](https://github.com/user-attachments/assets/${id})\n\n## Testing\n\nRan the suite and replayed 40 failed deliveries from staging.`
     : `A short change. See the commits for details.`;
   const html = number === 2210 ? `<p>…</p><img src="https://private-user-images.githubusercontent.com/1/${id}.png?jwt=fixture-signed" alt="Delivery log with retries">` : "<p>A short change.</p>";
-  return { data: { repository: { pullRequest: { body, bodyHTML: html, headRefOid: `7d1e${number}a` } } } };
+  return { data: { repository: { pullRequest: { body, bodyHTML: html, headRefOid: `7d1e${number}a`, reviewThreads: prsThreads(number) } } } };
+}
+/**
+ * prs only: the pane's review threads (invariant 329), kept in memory so a reply or resolve from a shot shows in the
+ * next read. #2201 (kai-dev's own, returned with changes) has two open threads from Dana and one resolved.
+ */
+const PRS_THREADS = new Map();
+function prsThreadList(number) {
+  if (!PRS_THREADS.has(number)) {
+    const iso = hoursAgo => new Date(BASE + VIEW - hoursAgo * 3600_000).toISOString();
+    const c = (id, login, name, body, h) => ({ id, body, createdAt: iso(h), url: `https://github.com/example/app/pull/${number}#discussion_${id}`, author: { login, name } });
+    const t = (id, o) => ({ id, isResolved: false, isOutdated: false, line: null, viewerCanReply: true, viewerCanResolve: true, viewerCanUnresolve: true, ...o });
+    PRS_THREADS.set(number, number !== 2201 ? [] : [
+      t("PRRT_a1", { path: "src/audit/writer.ts", line: 58, comments: [
+        c("c11", "dana-l", "Dana Lee", "If the queue is full this drops the entry silently. Can we count drops and log once a minute?", 4.2),
+        c("c12", "kai-dev", "Kai Doe", "Yes. I'll add a `dropped` counter and log it from the flush loop.", 3.8),
+      ] }),
+      t("PRRT_a2", { path: "src/audit/queue.ts", line: 112, comments: [
+        c("c21", "dana-l", "Dana Lee", "Nit: `flushEvery` reads like a count. `flushIntervalMs`?", 4.1),
+      ] }),
+      t("PRRT_a3", { path: "src/routes/admin.ts", isResolved: true, isOutdated: true, comments: [
+        c("c31", "dana-l", "Dana Lee", "This import isn't used any more.", 5),
+        c("c32", "kai-dev", "Kai Doe", "Removed.", 4.6),
+      ] }),
+    ]);
+  }
+  return PRS_THREADS.get(number);
+}
+const prsThreads = number => { const nodes = prsThreadList(number); return { totalCount: nodes.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: nodes.map(n => ({ ...n, comments: { totalCount: n.comments.length, nodes: n.comments } })) }; };
+function prsThreadWrite(query, variables) {
+  const thread = [...PRS_THREADS.values()].flat().find(t => t.id === variables?.thread);
+  if (!thread) return { data: null, errors: [{ message: "Could not resolve to a node with the global id." }] };
+  if (/addPullRequestReviewThreadReply/.test(query)) {
+    const comment = { id: `c${Date.now()}`, body: variables.body, createdAt: new Date(BASE + VIEW).toISOString(), url: "https://github.com/example/app/pull/2201", author: { login: "kai-dev", name: "Kai Doe" } };
+    thread.comments.push(comment);
+    return { data: { addPullRequestReviewThreadReply: { comment } } };
+  }
+  thread.isResolved = !/unresolveReviewThread/.test(query);
+  return { data: { [thread.isResolved ? "resolveReviewThread" : "unresolveReviewThread"]: { thread: { id: thread.id, isResolved: thread.isResolved } } } };
 }
 /** The fake GitHub's handle for prs: the page's search and its descriptions; everything else falls through to the fixture gh. */
 function prsHandle({ path, body }) {
   if (path !== "graphql" || typeof body?.query !== "string") return undefined;
   if (/\bopen: search\(/.test(body.query)) return { status: 200, body: prsSearchReply() };
   if (/\bbodyHTML\b/.test(body.query)) return { status: 200, body: prsDetailReply(Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1])) };
+  if (/\bmutation\b/.test(body.query) && /ReviewThread/.test(body.query)) return { status: 200, body: prsThreadWrite(body.query, body.variables) };
+  // The number is written into the query (server/pr-inbox.ts detailQuery).
   return undefined;
 }
 /**
@@ -11642,6 +11682,30 @@ async function prsShots({ shoot, call }) {
       await visible(page.getByLabel("Stack")).waitFor({ timeout: 60_000 });
       await page.waitForTimeout(800);
       await check(page, `prs-stack-${size}-${theme}`);
+    });
+    // The pane's conversation (invariants 329, 330): #2201's open threads with Reply and Resolve, the resolved one folded.
+    const threadsOpen = async page => {
+      if (phone) await open(page, vp, { item: "example/app#2201" }, "A short change. See the commits for details.");
+      else {
+        await open(page, vp, {}, "Move the audit log writes off the request path");
+        await visible(page.getByRole("button", { name: /Move the audit log writes off the request path/ })).click();
+      }
+      const convo = visible(page.getByTestId("follow-up-pr-conversation"));
+      await convo.waitFor({ timeout: 60_000 });
+      await convo.evaluate(el => el.scrollIntoView({ block: "start" }));
+      await page.waitForTimeout(600);
+    };
+    await shoot(`prs-threads-${size}-${theme}`, vp, theme, async page => { await threadsOpen(page); await check(page, `prs-threads-${size}-${theme}`); });
+    // Reply open on the first thread with words typed, and the resolved thread unfolded.
+    await shoot(`prs-reply-${size}-${theme}`, vp, theme, async page => {
+      await threadsOpen(page);
+      await visible(page.getByRole("button", { name: /^1 resolved thread/ })).click();
+      await visible(page.getByRole("button", { name: "Reply", exact: true })).click();
+      const field = visible(page.getByLabel("Reply on src/audit/writer.ts:58"));
+      await field.fill("Added the counter in the last push, and the flush loop logs it once a minute.");
+      await field.evaluate(el => el.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(500);
+      await check(page, `prs-reply-${size}-${theme}`);
     });
     await shoot(`prs-select-${size}-${theme}`, vp, theme, async page => {
       await open(page, vp, {}, "Retry failed webhook deliveries with backoff");

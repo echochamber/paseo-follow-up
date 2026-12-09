@@ -113,8 +113,41 @@ export const prInboxViewSchema = z.object({
 export type PrInboxView = z.infer<typeof prInboxViewSchema>;
 /** Whether the page is offered for a read: only a host with nothing to list says no (unknown is listable). */
 export const pageOffered = (v: Pick<PrInboxView, "listable"> | null | undefined) => v?.listable !== false;
-export const prDetailSchema = z.object({ key: z.string(), body: z.string(), images: z.record(z.string(), z.string()) });
+/** One comment on a review thread. `author` is the login, `name` the display name when GitHub gives one. */
+export const threadCommentSchema = z.object({ id: z.string(), author: z.string(), name: z.string().optional(), body: z.string(), at: z.number(), url: z.string() });
+/**
+ * One review thread as the pane draws it and an agent reads it (pr_detail). `line` is null for a thread on a file or
+ * on lines the PR no longer has (`outdated`). `more` counts comments past the ones read (THREAD_COMMENTS).
+ */
+export const reviewThreadSchema = z.object({
+  id: z.string(), path: z.string(), line: z.number().nullable(), resolved: z.boolean(), outdated: z.boolean(),
+  canReply: z.boolean(), canResolve: z.boolean(), canUnresolve: z.boolean(),
+  comments: z.array(threadCommentSchema), more: z.number(),
+});
+export type ReviewThread = z.infer<typeof reviewThreadSchema>;
+export type ThreadComment = z.infer<typeof threadCommentSchema>;
+/**
+ * The pane's read (invariant 329, `pr-threads-ride-the-description-read`): the description, its signed images and the
+ * first THREADS_PAGE review threads, in one request. `threadsCursor` pages the rest on ask.
+ */
+export const prDetailSchema = z.object({
+  key: z.string(), body: z.string(), images: z.record(z.string(), z.string()),
+  threads: z.array(reviewThreadSchema).default([]), threadsTotal: z.number().default(0), threadsCursor: z.string().nullable().default(null),
+});
 export type PrDetail = z.infer<typeof prDetailSchema>;
+/** Threads per read, and comments per thread (GitHub's own page sizes; the rest is a count). */
+export const THREADS_PAGE = 50;
+export const THREAD_COMMENTS = 30;
+/** A reply's longest body (GitHub takes 65536; a reply here is a few lines). */
+export const REPLY_MAX = 10_000;
+export const THREAD_ACTIONS = ["reply", "resolve", "unresolve"] as const;
+export type ThreadAction = typeof THREAD_ACTIONS[number];
+/** What a thread action would do (`follow.pr-thread-plan`, pr_reply's and pr_resolve's dry run). */
+export const threadPlanSchema = z.object({
+  key: z.string(), thread: z.string(), where: z.string(), action: z.enum(THREAD_ACTIONS), resolved: z.boolean(),
+  last: z.object({ author: z.string(), text: z.string() }).nullable(), body: z.string().optional(), refused: z.string().nullable(),
+});
+export type ThreadPlan = z.infer<typeof threadPlanSchema>;
 
 /** What an action on a row is doing or did (drawn on the row; rows keep their place: keepInPlace). */
 export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string };
@@ -641,4 +674,53 @@ export function bodyMarkdown(body: string): string {
     .replace(/<\/?(?:details|summary|p|div|span|sub|sup|picture|source|kbd|b|strong|i|em|code|a|h[1-6]|ul|ol|li|table|thead|tbody|tr|td|th)\b[^>]*>/gi, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+// ---------- the pane's conversation (review threads) ----------
+
+/** Where a thread sits: "src/app.ts:42", or "src/app.ts · outdated" when its lines are gone. */
+export function threadWhere(t: Pick<ReviewThread, "path" | "line" | "outdated">): string {
+  if (t.line !== null && !t.outdated) return `${t.path}:${t.line}`;
+  return t.outdated ? `${t.path} · outdated` : t.path;
+}
+const startedAt = (t: ReviewThread) => t.comments[0]?.at ?? 0;
+/** The pane's order: open threads first, oldest first, then the resolved ones (folded on screen). */
+export function conversation(threads: readonly ReviewThread[]): { open: ReviewThread[]; resolved: ReviewThread[] } {
+  const by = (a: ReviewThread, b: ReviewThread) => startedAt(a) - startedAt(b);
+  return { open: threads.filter(t => !t.resolved).sort(by), resolved: threads.filter(t => t.resolved).sort(by) };
+}
+/** Why GitHub would refuse this action on this thread, in plain words; null when it can run (a no-op resolve included). */
+export function threadRefusal(t: ReviewThread, action: ThreadAction): string | null {
+  if (action === "reply") return t.canReply ? null : "You can't reply on this thread.";
+  if (action === "resolve") return t.resolved || t.canResolve ? null : "Only someone with write access can resolve this thread.";
+  return !t.resolved || t.canUnresolve ? null : "Only someone with write access can unresolve this thread.";
+}
+/** "2 open · 5 resolved", the Conversation block's count. */
+export function conversationCount(threads: readonly ReviewThread[], total: number): string {
+  const open = threads.filter(t => !t.resolved).length;
+  const resolved = threads.length - open;
+  const parts = [open ? `${open} open` : "", resolved ? `${resolved} resolved` : "", total > threads.length ? `${total - threads.length} more` : ""].filter(Boolean);
+  return parts.join(" · ") || "No comments";
+}
+
+/** Comments an agent reads per open thread, and the longest comment it reads whole (every-tool-reply-is-bounded). */
+export const AGENT_THREAD_COMMENTS = 10;
+export const AGENT_COMMENT_CHARS = 1500;
+const clip = (s: string, n: number) => s.length > n ? `${s.slice(0, n)}…` : s;
+/** pr_detail's threads: each open one with its newest comments (thread ids for pr_reply / pr_resolve), each resolved one a line. */
+export function threadsForAgent(d: PrDetail) {
+  const c = conversation(d.threads);
+  return {
+    open: c.open.map(t => {
+      const shown = t.comments.slice(-AGENT_THREAD_COMMENTS);
+      const earlier = t.comments.length - shown.length + t.more;
+      return {
+        id: t.id, where: threadWhere(t), canReply: t.canReply, canResolve: t.canResolve,
+        comments: shown.map(x => ({ author: x.author, at: new Date(x.at).toISOString(), body: clip(x.body, AGENT_COMMENT_CHARS) })),
+        ...(earlier ? { earlier } : {}),
+      };
+    }),
+    resolved: c.resolved.map(t => ({ id: t.id, where: threadWhere(t), comments: t.comments.length + t.more })),
+    ...(d.threadsCursor ? { more: d.threadsTotal - d.threads.length, threadsAfter: d.threadsCursor } : {}),
+  };
 }
