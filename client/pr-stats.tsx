@@ -38,7 +38,11 @@ const useFeed: typeof PluginClient.useSubscription = typeof (PluginClient as { u
   ? PluginClient.useSubscription : (() => ({ status: "closed" as const })) as never;
 export const prStatsKey = (repo: string | null, period: string, person: string | null) => ["follow-up", "pr-stats", repo, period, person];
 
-export function StatsPage({ theme, compact, params, deps }: { theme: Theme; compact: boolean; params: StatsParams; deps: StatsDeps }) {
+/**
+ * `embedded`: drawn under the Pull requests page's header (its Stats switch), which already names the page and holds
+ * Settings, so the page's own Home link, title and gear are left out; Read GitHub now and a person's name stay.
+ */
+export function StatsPage({ theme, compact, params, deps, embedded = false }: { theme: Theme; compact: boolean; params: StatsParams; deps: StatsDeps; embedded?: boolean }) {
   const c = theme.colors; const t = text(c, compact); const sp = space(compact);
   const read = useRpc(prStatsRpc); const cache = useQueryClient();
   const [repo, setRepo] = useState<string | null>(params.repo ?? null);
@@ -67,15 +71,18 @@ export function StatsPage({ theme, compact, params, deps }: { theme: Theme; comp
   };
   const openPerson = (login: string) => compact ? deps.openStats({ repo: shown ?? undefined, period, person: login, sort }) : setSheet(login);
 
-  const header = <View style={{ gap: 6 }}>
-    {!compact && <Button theme={theme} kind="ghost" icon="House" title="Home" onPress={deps.onHome} />}
+  const titled = !embedded || !!person;
+  const refreshButton = out?.model ? <IconButton theme={theme} compact={compact} icon="RefreshCw" label="Read GitHub now" tooltip spinning={refreshing} disabled={refreshing} onPress={() => void refresh()} /> : null;
+  // Embedded with no person open, the page's header row is gone: Read GitHub now rides at the end of the picker row.
+  const header = embedded && !person ? null : <View style={{ gap: 6 }}>
+    {!compact && !embedded && <Button theme={theme} kind="ghost" icon="House" title="Home" onPress={deps.onHome} />}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text accessibilityRole="header" numberOfLines={1} style={t.headline}>{person ? person : "PR stats"}</Text>
+        {titled && <Text accessibilityRole="header" numberOfLines={1} style={t.headline}>{person ? person : "PR stats"}</Text>}
         {person && out?.repo && <Text style={t.meta}>{`${out.repo} · ${PERIOD_LABELS[period]}`}</Text>}
       </View>
-      {out?.model && <IconButton theme={theme} compact={compact} icon="RefreshCw" label="Read GitHub now" tooltip spinning={refreshing} disabled={refreshing} onPress={() => void refresh()} />}
-      <IconButton theme={theme} compact={compact} icon="Settings" label="PR statistics settings" tooltip onPress={deps.openSettings} />
+      {refreshButton}
+      {!embedded && <IconButton theme={theme} compact={compact} icon="Settings" label="PR statistics settings" tooltip onPress={deps.openSettings} />}
     </View>
   </View>;
 
@@ -89,11 +96,11 @@ export function StatsPage({ theme, compact, params, deps }: { theme: Theme; comp
     if (out.empty || !out.model) return <NotOnYet theme={theme} compact={compact} />;
     if (person) return <PersonView theme={theme} compact={compact} out={out} login={person} />;
     return <Leaderboard theme={theme} compact={compact} out={out} now={now} period={period} sort={sort} onSort={setSort}
-      onPeriod={setPeriod} onRepo={setRepo} onPerson={openPerson} onSettings={deps.openSettings} />;
+      onPeriod={setPeriod} onRepo={setRepo} onPerson={openPerson} onSettings={deps.openSettings} trailing={embedded ? refreshButton : undefined} />;
   })();
 
   return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? sp.gutter : 28, paddingBottom: 48, gap: 14, maxWidth: 1120, width: "100%", alignSelf: "center" }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? sp.gutter : 28, ...(embedded ? { paddingTop: compact ? 0 : 4 } : {}), paddingBottom: 48, gap: 14, maxWidth: 1120, width: "100%", alignSelf: "center" }}>
       {header}
       {body}
     </ScrollView>
@@ -110,8 +117,9 @@ function NotOnYet({ theme, compact }: { theme: Theme; compact: boolean }) {
   </View>;
 }
 
-export function Leaderboard({ theme, compact, out, now, period, sort, onSort, onPeriod, onRepo, onPerson, onSettings }: {
+export function Leaderboard({ theme, compact, out, now, period, sort, onSort, onPeriod, onRepo, onPerson, onSettings, trailing }: {
   theme: Theme; compact: boolean; out: PrStatsOutput; now: number; period: Period; sort: SortKey;
+  /** Drawn at the end of the picker row (the embedded page's Read GitHub now). */ trailing?: ReactNode;
   onSort: (k: SortKey) => void; onPeriod: (p: Period) => void; onRepo: (r: string) => void; onPerson: (login: string) => void; onSettings?: () => void;
 }) {
   const c = theme.colors; const t = text(c, compact);
@@ -124,8 +132,11 @@ export function Leaderboard({ theme, compact, out, now, period, sort, onSort, on
   const toneColor = sync?.tone === "danger" ? c.statusDanger : sync?.tone === "warning" ? c.statusWarning : c.foregroundMuted;
   return <View style={{ gap: 14 }}>
     <View style={{ flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center", gap: 10, flexWrap: "wrap" }}>
-      <RepoPicker theme={theme} compact={compact} out={out} onRepo={onRepo} />
+      {compact && trailing
+        ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><View style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}><RepoPicker theme={theme} compact={compact} out={out} onRepo={onRepo} /></View>{trailing}</View>
+        : <RepoPicker theme={theme} compact={compact} out={out} onRepo={onRepo} />}
       <Segmented theme={theme} compact={compact} label="Period" value={period} options={PERIODS.map(p => ({ value: p, text: PERIOD_LABELS[p] }))} onChange={onPeriod} />
+      {!compact && trailing && <><View style={{ flex: 1 }} />{trailing}</>}
     </View>
     <View style={{ gap: 4 }}>
       <Text style={t.meta}>{`${rangeWords(out)} · ${out.clock === "working" ? "working hours" : "calendar time"} · ${out.timeZone}`}</Text>

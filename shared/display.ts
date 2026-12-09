@@ -121,6 +121,10 @@ export const displayPreferences = defineSettings({
     // records are kept. Set through follow.set-feature / set_feature (set_display takes them too).
     enable_dispatch: z.boolean().default(true),
     enable_compass: z.boolean().default(true),
+    // 2.8 (docs/prs.md#where-it-lives): the Pull requests page is a feature with one switch (shared/features.mjs `prs`),
+    // and its sidebar row has its own, like Dispatch's (enable_new_sidebar_row). Both default on.
+    enable_prs: z.boolean().default(true),
+    enable_prs_sidebar_row: z.boolean().default(true),
     // 2.x (invariant 135): what opening a workspace from Follow-up's sidebar list (and Home's Open) shows: its
     // workspace view as a tab in the main area ("view", the default when absent) or its main agent's chat ("chat").
     open_workspace_on: z.enum(OPEN_WORKSPACE_ON).optional(),

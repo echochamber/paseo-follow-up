@@ -16,6 +16,7 @@ import type { Budget } from "../shared/poll";
 import { FakeStatsGithub } from "./support/fake-stats-github";
 import { rm, testStore, trackPersistence, tempDir } from "./support/store-temp-dir";
 import { clock, workspace } from "./fixtures";
+import { checkedApi } from "./support/checked-graphql";
 
 /**
  * Invariant 106, `a-read-the-developer-starts-never-waits-on-the-governor` (AGENTS.md). The governor holds background
@@ -30,12 +31,12 @@ async function statsService(o: { allows?: boolean; remaining?: number } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "fu-dev-reads-"));
   const fake = new FakeStatsGithub(() => now);
   const calls: string[] = [];
-  const api = { graphql: async (repo: string, query: string, vars: Record<string, string>) => {
+  const api = checkedApi({ graphql: async (repo: string, query: string, vars: Record<string, string>) => {
     if (query.includes("search(")) { calls.push("search"); return { data: { rateLimit: { cost: 1, remaining: 4000, resetAt: new Date(now + 3_600_000).toISOString(), limit: 5000 }, repository: repo === fake.repo ? { id: "R1" } : null, search: { issueCount: repo === fake.repo ? fake.inWindow(90).length : 0 } } }; }
     if (query.includes("organization(")) { calls.push("team"); return { data: { organization: null } }; }
     calls.push("page");
     return fake.graphql(repo, query, vars);
-  }, rest: fake.rest.bind(fake) };
+  }, rest: fake.rest.bind(fake) });
   const budgets = new Map<string, Budget>();
   if (o.remaining !== undefined) budgets.set("example", { remaining: o.remaining, resetAt: now + 30 * 60_000, limit: 5000 });
   const stats = trackPersistence(directory, new PrStats({ directory, api, clientTimeZone: () => "UTC", now: () => now, log: () => undefined,
@@ -86,7 +87,7 @@ async function gateWorld(o: { allows?: boolean; remaining?: number } = {}) {
   const now = clock;
   const directory = await mkdtemp(join(tmpdir(), "fu-dev-gate-"));
   const fake = new FakeStatsGithub(() => now);
-  const github = new Github(undefined, undefined, undefined, { graphql: async () => ({}), rest: async () => [] } satisfies GithubApi, () => now);
+  const github = new Github(undefined, undefined, undefined, checkedApi({ graphql: async () => ({}), rest: async () => [] }) satisfies GithubApi, () => now);
   if (o.remaining !== undefined) github.noteRateLimit("example", { remaining: o.remaining, resetAt: new Date(now + 30 * 60_000).toISOString(), limit: 5000 });
   const gate = new StatsGate({ budget: owner => github.budget(owner), noteRateLimit: (owner, rate) => github.noteRateLimit(owner, rate), noteLimited: (owner, at) => github.noteLimited(owner, at), allowsBackground: () => o.allows ?? true, now: () => now });
   const store = trackPersistence(directory, new StatsStore(directory, { now: () => now, log: () => undefined }));

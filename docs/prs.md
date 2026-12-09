@@ -413,6 +413,42 @@ the cold start's spawns and compares).
 - **Agents** use `merge`, `enable_merge_when_ready` and `disable_merge_when_ready`, which plan and then confirm.
 - **Interrupted sends.** A reload mid-send marks the action `uncertain`.
 
+## The Pull requests page
+
+Since 2.8 Follow-up has a page of its own for pull requests: screen `prs`, opened from its sidebar row (under
+Follow-up and Dispatch, `enable_prs_sidebar_row`), Home's header icon, ⌘K "Follow-up: Pull requests" and agents'
+`pr_inbox`. One switch turns it off (`prs`, Settings → Following → Pull requests; invariant 242): then the row, the icon
+and the ⌘K item go, ⌘K offers "Follow-up: PR stats" again and the worker reads nothing for it. It says "merge requests"
+where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
+
+- **What it lists.** Every open PR the developer authored, reviewed, is assigned or is asked to review (themselves or a team), plus
+  their PRs merged in the last 24 hours, read with one GitHub search per signed-in account (`server/pr-inbox.ts`,
+  `graphqlAs`). Not only tracked workspaces' PRs: a colleague's PR waiting on the developer's review is here too.
+- **Sections** (`shared/pr-inbox.ts`, invariant 326): Needs your review, Returned to you, Ready to merge, No reviewers,
+  Waiting on others, Waiting on the author, Drafts, Merging and recently merged (folded), then All and up to 6 custom
+  sections (`set_pr_sections`). Each section keeps its sort, fold and hide per host (`pr-sections.json`). The sections
+  column names each by its short name (`SECTION_NAV`), which wraps instead of being cut; a press shows only that section.
+- **Rows.** The title takes the free width and the page leaves out every column no row of a visible section fills
+  (`pageColumns`: one template for the whole page, so each column sits at the same x in every section; a section with nothing in a column leaves it blank). The columns are Reviewers, Status, Changes and Updated, then the action; a stack's place (1/3) and the review threads (2/3) are sparse, so they ride on the row's meta line after its word, as on a phone. The Status column's three glyphs are checks, review and
+  mergeable, each with its words (`statusGlyphs`) as its hover tip and in the row's accessibility label; the pane's
+  Status block says the same words (`paneFacts`), less what the pane's head says. A review decision is said once, with who (`reviewWords`: "Changes requested by Dana", "Approved by Dana and Rin", "Review required from Kai"), never again as a merge "Blocked" or on the reviewers line, which lists only the rest (`reviewersBesideWords`). A dot marks a PR updated since the developer last opened it
+  (`pr-seen.json`, `follow.pr-seen`).
+- **Actions** (invariant 327): a row's primary (Approve, Merge, Add reviewers, Auto-merge, Ready for review; Open opens
+  it on GitHub), the pane's buttons, the stack's Merge stack and the batch bar for selected rows all run
+  `follow.pr-batch`, which `pr_batch` runs too. A tracked PR goes through its workspace's PR actions; any other through
+  `PrActions.inboxAct`, pinned to the head the row showed. Auto-merge's Undo is turning it off, Ready for review's is
+  Back to draft.
+- **The pane** opens beside the list (a resizable split; on a phone, its own screen): the title, branch and changes, the
+  actions, the stack, and the description (`follow.pr-detail`). GitHub bodies mix in HTML, which the page never renders
+  as HTML: `bodyMarkdown` turns `<img>` into Markdown images and drops other tags, keeping their words. Images GitHub
+  signed load through `follow.pr-image` as data URLs (`SIGNED_HOSTS`, at most 5 MB, image bytes; `IMAGES_MAX` a
+  description); any other image is a link chip (invariant 185). Comments and files come in later releases.
+- **Stats** is the page's header switch: PR statistics ([pr-stats.md](pr-stats.md)) under the same header
+  (`?view=stats`). Every way to PR stats opens it there while the page is on, including Home's older `?view=stats`.
+- **Reads** (invariant 328): nothing before the page is first opened, every 60 s while it is on screen, never while it
+  is hidden or off. The sidebar row's count reads the worker's copy every 10 minutes (`follow.pr-inbox-badge`). Under
+  GitHub's reserve it waits and says until when.
+
 ## Reviewers
 
 - **Lists.** `shared/reviewers.ts` and `server/reviewer-config.ts` keep `reviewers.json`: per repository plus a

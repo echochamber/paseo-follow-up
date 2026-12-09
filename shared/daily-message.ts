@@ -6,7 +6,7 @@
 // Its title is the date and what's in it ("Tue, Dec 8 · 2 asks from Slack, ACME-311 raised to Urgent"), built in code,
 // never a concept name: no "Morning brief", no "daily message" on screen.
 import { z } from "zod";
-import { prKeyOf, prUrl, refOf } from "./forge";
+import { changeNoun, prKeyOf, prUrl, refOf } from "./forge";
 import { dayLine, type BriefMeetingInput, type DayLine } from "./daily-brief";
 import { zoned } from "./linear-queue";
 import type { SinceLine } from "./brief-since";
@@ -182,7 +182,7 @@ export function messageHeadline(input: Pick<MessageInput, "linear" | "merged" | 
   if (raised) parts.push(`${raised.key} raised to ${PRIORITY[raised.raisedTo!]}`);
   else { const warn = input.linear.find(l => l.warn); if (warn) parts.push(warn.head); }
   if (input.reviews.length) parts.push(input.reviews.length === 1 ? "a review asked of you" : `${input.reviews.length} reviews asked of you`);
-  if (input.merged.length) parts.push(`${plural(input.merged.length, "PR")} merged`);
+  if (input.merged.length) { const noun = changeNoun(input.merged.map(p => p.repo)); parts.push(`${plural(input.merged.length, noun.short, noun.shorts)} merged`); }
   if (!parts.length && input.linear.length) parts.push(`${plural(input.linear.length, "change")} in your Linear queue`);
   if (!parts.length && input.cleared.line) parts.push(input.cleared.line);
   if (!parts.length) return "Nothing new since yesterday";
