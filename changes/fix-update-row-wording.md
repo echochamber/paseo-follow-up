@@ -1,1 +1,0 @@
-- An update from an agent that didn't say what it needs now shows the agent's last line instead of "No ask stated", and the chat says it in plain words.

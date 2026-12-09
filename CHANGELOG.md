@@ -2,6 +2,42 @@
 
 What changed in each version of Follow-up, newest first. Follow-up shows "What's new" after an update that brings new release notes: the curated part of each stable release since you last looked (betas install quietly; Settings → General can turn it off), and every version's notes from Home's version line.
 
+## 2.7.3 (2026-12-09)
+
+<!-- DRAFT: curate this section (group by what a user gets, lead with what matters), then delete this line -->
+
+- The status pill under a finished turn now shows the same time as the card above it, instead of when the agent was first flagged.
+- Running two Paseo daemons under one user account no longer breaks Follow-up's agent hooks: each daemon keeps its own, and stopping one leaves the other's in place.
+- With two Paseo hosts open in one window, an answer you send on one host is no longer lost if the page reloads before it is confirmed, and display choices made on one host no longer undo the other's.
+- Fixed: a message that waits for your Send now has its Send button everywhere it shows, including on its row and its page in the new workspace view.
+- The Agents tab keeps a main agent's subagents in view when it goes idle. Before, the "N subagents" row vanished until its next turn.
+- An agent's card in a workspace no longer disappears when Paseo answers a refresh in an unexpected way.
+- An update from an agent that didn't say what it needs now shows the agent's last line instead of "No ask stated", and the chat says it in plain words.
+- Fixed: a main agent busy with its own work (its cards, tasks, checks it waits on, messages from other agents) now counts as in use, so its repairs go out on their own instead of waiting for your Send.
+- Changed: an answer to your question, an agent's update and a notice that only informs now have one Read everywhere, and a click takes it off the list at once. If Follow-up can't save it, it comes back with a note saying why.
+
+<details><summary>Full changelog since 2.7.2</summary>
+
+### Questions and answers
+
+- Changed: an answer to your question, an agent's update and a notice that only informs now have one Read everywhere, and a click takes it off the list at once. If Follow-up can't save it, it comes back with a note saying why.
+
+### Agents and tools
+
+- The Agents tab keeps a main agent's subagents in view when it goes idle. Before, the "N subagents" row vanished until its next turn.
+
+### Fixes
+
+- The status pill under a finished turn now shows the same time as the card above it, instead of when the agent was first flagged.
+- Running two Paseo daemons under one user account no longer breaks Follow-up's agent hooks: each daemon keeps its own, and stopping one leaves the other's in place.
+- With two Paseo hosts open in one window, an answer you send on one host is no longer lost if the page reloads before it is confirmed, and display choices made on one host no longer undo the other's.
+- Fixed: a message that waits for your Send now has its Send button everywhere it shows, including on its row and its page in the new workspace view.
+- An agent's card in a workspace no longer disappears when Paseo answers a refresh in an unexpected way.
+- An update from an agent that didn't say what it needs now shows the agent's last line instead of "No ask stated", and the chat says it in plain words.
+- Fixed: a main agent busy with its own work (its cards, tasks, checks it waits on, messages from other agents) now counts as in use, so its repairs go out on their own instead of waiting for your Send.
+
+</details>
+
 ## 2.7.2 (2026-12-08)
 
 Fixes for 2.7.1.
