@@ -1,1 +1,0 @@
-- On a phone, Home rows now show the same labels as on desktop, such as Conflict and Approved, next to the pull request.

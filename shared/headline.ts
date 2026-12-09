@@ -5,6 +5,7 @@ import type { NeedItem } from "./attention";
 import { FINISH_ASK, FINISH_WORD } from "./status";
 import { briefAsks, briefCardShown, NO_ASK_LINE, OFFLINE_FINISH, reviewersBriefPr, type BriefKind } from "./brief";
 import { age, displayReason, reasonRank, type InboxRow, type Reason, type ReasonEntry } from "./inbox";
+import { refOf, prRef, REF_SOURCE, refsIn, parsePrKey } from "./forge";
 
 /**
  * One precedence for "what does this agent need from you", shared by the composer pill, the brief card's
@@ -151,13 +152,13 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
   // whom Follow-up suggests, else the PR's title (a-headline-says-only-what-is-new).
   if (key === "reviewers") {
     const label = `${HEADLINE_WORD.reviewers} ${top.detail}`.trim();
-    const item = items.find((i): i is Extract<NeedItem, { kind: "reviewers" }> => i.kind === "reviewers" && `#${i.number}` === top.detail);
+    const item = items.find((i): i is Extract<NeedItem, { kind: "reviewers" }> => i.kind === "reviewers" && `${prRef(i.prKey)}` === top.detail);
     // Without the workspace's items (the inbox list), Follow-up's own reviewers brief names whom it suggests.
     // An agent's own ask in other words stays its ask.
     const asks = !!brief && briefAsks(brief, row);
-    const named = asks ? /^Add reviewers to #\d+: (.+)$/i.exec(brief!.ask)?.[1] : undefined;
+    const named = asks ? new RegExp(`^Add reviewers to ${REF_SOURCE}: (.+)$`, "i").exec(brief!.ask)?.[1] : undefined;
     const line = item ? reviewersLine(item) : named ? `Suggested: ${named.split(" and ").join(", ")}`
-      : asks && !/^(Add reviewers to )?#\d+\b/i.test(brief!.ask) ? brief!.ask : top.title || "No reviewers yet";
+      : asks && !new RegExp(`^(?:Add reviewers to )?${REF_SOURCE}`, "i").test(brief!.ask) ? brief!.ask : top.title || "No reviewers yet";
     return { key, label, line, source: "flag" };
   }
   // say-it-once: a PR-state flag's detail ("#240 merged") is the PR chip's text, so the line names the PR by its title.
@@ -197,7 +198,7 @@ export function repeatsRow(line: string, shown: { word?: string | null; label?: 
     const words = norm(text).trim().split(" ").filter(w => !/^\d+[smhdw]$/.test(w)).join(" ");
     if (words && said.includes(` ${words} `)) return `repeats "${words}"`;
   }
-  const refs = new Set([shown.label, shown.chip, shown.title].flatMap(x => x?.match(/#\d+/g) ?? []));
+  const refs = new Set([shown.label, shown.chip, shown.title].flatMap(x => refsIn(x).map(r => r.ref)));
   for (const ref of refs) if (new RegExp(`${ref}(?!\\d)`).test(line)) return `repeats ${ref}`;
   return null;
 }
@@ -210,7 +211,7 @@ const reviewersLine = (i: Extract<NeedItem, { kind: "reviewers" }>) => i.suggest
  * shows (sayNew).
  */
 function flagFact(key: HeadlineKey, fact: string): string {
-  if (key === "flagged") { const m = /^(#\d+) (.+)$/.exec(fact); if (m) return `${m[1]} failing: ${m[2]}`; }
+  if (key === "flagged") { const m = new RegExp(`^(${REF_SOURCE}) (.+)$`).exec(fact); if (m) return `${m[1]} failing: ${m[2]}`; }
   if (key === "review") return fact.replace(/\breview (threads?)\b/i, "$1");
   return fact;
 }
@@ -221,7 +222,7 @@ function flagFact(key: HeadlineKey, fact: string): string {
  * A ref the row doesn't show stays: it's how the line says which PR.
  */
 export function sayNew(line: string, shown: { label?: string | null; chip?: string | null }): string {
-  const refs = new Set([shown.label, shown.chip].flatMap(x => x?.match(/#\d+/g) ?? []));
+  const refs = new Set([shown.label, shown.chip].flatMap(x => refsIn(x).map(r => r.ref)));
   let out = line;
   for (const ref of refs) out = out.replace(new RegExp(`(?:\\s+(?:on|to|for|in|of))?\\s*${ref}(?!\\d):?`, "gi"), " ");
   out = out.replace(/\s+/g, " ").trim().replace(/^[,:·-]\s*/, "");
@@ -237,9 +238,10 @@ const PERSON_WHAT: Record<string, string> = { conflict: "the conflicts on", chec
  */
 function personLine(top: Extract<NeedItem, { kind: "person" }>): string {
   const kind = top.taskKey.slice(0, top.taskKey.indexOf(":"));
-  const number = /#(\d+)$/.exec(top.taskKey)?.[1];
+  const target = top.taskKey.slice(top.taskKey.indexOf(":") + 1);
+  const ref = parsePrKey(target) ? prRef(target) : null;
   const what = PERSON_WHAT[kind];
-  if (what && number) return top.part ? `Part of ${what} #${number}` : `${what[0].toUpperCase()}${what.slice(1)} #${number}`;
+  if (what && ref) return top.part ? `Part of ${what} ${ref}` : `${what[0].toUpperCase()}${what.slice(1)} ${ref}`;
   return top.title.replace(/:? waits on (a person|its reviewer)(, not the agent)?$/, "");
 }
 
@@ -274,8 +276,8 @@ export function workspaceHeadline(items: NeedItem[]): Headline | null {
     case "finish": return { key: "finish", label: FINISH_WORD, line: FINISH_ASK[0].toUpperCase() + FINISH_ASK.slice(1), source: "workspace" };
     case "send": return { key: "repairs", label: sendButton(top.what), line: top.title, source: "workspace" };
     // a-headline-says-only-what-is-new: the label names the PR, so the line is the PR's title or whom to ask.
-    case "merge": return { key: "merge", label: `Merge #${top.number}`, line: top.detail || top.title, source: "workspace" };
-    case "reviewers": return { key: "reviewers", label: `Add reviewers #${top.number}`, line: reviewersLine(top), source: "workspace" };
+    case "merge": return { key: "merge", label: `Merge ${prRef(top.prKey)}`, line: top.detail || top.title, source: "workspace" };
+    case "reviewers": return { key: "reviewers", label: `Add reviewers ${prRef(top.prKey)}`, line: reviewersLine(top), source: "workspace" };
   }
 }
 
@@ -301,7 +303,7 @@ export function echoedItems(items: readonly NeedItem[], headline: Pick<Headline,
   const brief = row?.brief?.state === "open" ? row.brief : null;
   const briefPr = brief ? reviewersBriefPr(brief) : null;
   const names = (i: Extract<NeedItem, { kind: "reviewers" }>) => briefPr ? briefPr === i.prKey
-    : new RegExp(`#${i.number}(?!\\d)`).test(`${headline.label} ${headline.line}`);
+    : new RegExp(`${prRef(i.prKey)}(?!\\d)`).test(`${headline.label} ${headline.line}`);
   return new Set(items.filter(i => (!!said && n(i.title) === said) || (headline.key === "reviewers" && i.kind === "reviewers" && names(i))).map(i => i.key));
 }
 

@@ -21,6 +21,7 @@ import { ANSWER_TIER, type ContextRequest } from "./catch-up";
 import { questionLine, questionsByWorkspace } from "./your-questions";
 import { chipsSig, rowChips, type RowChips } from "./row-chips";
 import { prLink } from "./presentation";
+import { refOf, changeNoun, leadingRef } from "./forge";
 
 /**
  * Home (design §3): every workstream in one list, grouped by what it needs from the developer. Pure, so the
@@ -203,8 +204,9 @@ function prChecks(s: Pr["snapshot"]): ChipChecks | null {
  * is ambiguous: "✗ 4" counts PRs on a chip for many open PRs and checks on a chip for one.
  */
 export function prChipSpoken(pr: PrChip): string {
-  const [, number, more] = /^(#\d+)(?:\+(\d+))?$/.exec(pr.label) ?? [, pr.label, undefined];
-  const name = `Pull request ${number}${more ? ` and ${more} more` : ""}`;
+  const [, number, more] = /^([#!]\d+)(?:\+(\d+))?$/.exec(pr.label) ?? [, pr.label, undefined];
+  // forge-refs: "!41" is a GitLab merge request.
+  const name = `${number?.startsWith("!") ? "Merge request" : "Pull request"} ${number}${more ? ` and ${more} more` : ""}`;
   return pr.checks ? `${name}, ${pr.checks.spoken ?? pr.checks.text}` : name;
 }
 /** How bad an open PR's checks are, worst first: failing, open threads, unknown, running, draft, clear. */
@@ -232,18 +234,18 @@ export function prChip(w: Workspace | undefined): PrChip | null {
   const more = (open.length || ordered.length) - 1;
   if (open.length <= 1) {
     const pr: Pr = open[0] ?? ordered.at(-1)!;
-    return { label: `#${pr.number}${more > 0 ? `+${more}` : ""}`, tone: prTone(pr), checks: prChecks(pr.snapshot), url: pr.snapshot?.url ?? null };
+    return { label: `${refOf(pr.repo, pr.number)}${more > 0 ? `+${more}` : ""}`, tone: prTone(pr), checks: prChecks(pr.snapshot), url: pr.snapshot?.url ?? null };
   }
   const ranks = open.map(p => chipRank(p.snapshot));
   const worst = Math.min(...ranks);
   const at = open.filter((_, i) => ranks[i] === worst);
   const pr = worst < 5 ? at[0]! : open[0]!;
   const sum = (f: (s: NonNullable<Pr["snapshot"]>) => number) => at.reduce((n, p) => n + f(p.snapshot!), 0);
-  const checks: ChipChecks | null = worst === 0 ? { text: `✗ ${at.length}`, tone: "danger", spoken: `${plural(at.length, "PR")} with failed checks` }
+  const checks: ChipChecks | null = worst === 0 ? { text: `✗ ${at.length}`, tone: "danger", spoken: `${plural(at.length, changeNoun(at.map(p => p.repo)).short)} with failed checks` }
     : worst === 1 ? { text: plural(sum(s => s.threads?.length ?? 0), "thread"), tone: "warning" }
     : worst === 2 ? null
     : prChecks(pr.snapshot);
-  return { label: `#${pr.number}${more > 0 ? `+${more}` : ""}`, tone: prTone(pr), checks, url: pr.snapshot?.url ?? null };
+  return { label: `${refOf(pr.repo, pr.number)}${more > 0 ? `+${more}` : ""}`, tone: prTone(pr), checks, url: pr.snapshot?.url ?? null };
 }
 
 /**
@@ -256,12 +258,33 @@ export function prChip(w: Workspace | undefined): PrChip | null {
 const CHIP_CHAR_PX = 5.1;
 export function railKeeps(s: Pick<Workstream, "badges" | "pr">): number {
   const first = railChips(s)[0];
-  if (!first) return 0;
-  const px = first.kind === "badge" ? 12 + first.badge.text.length * CHIP_CHAR_PX
-    : 2 + 12 + 11 + 4 + first.pr.label.length * CHIP_CHAR_PX + (first.pr.checks ? 4 + first.pr.checks.text.length * CHIP_CHAR_PX : 0);
+  return first ? chipPx(first) : 0;
+}
+/** One chip's drawn width at 11 px, whole. */
+function chipPx(c: RailChip): number {
+  const px = c.kind === "badge" ? 12 + c.badge.text.length * CHIP_CHAR_PX
+    : 2 + 12 + 11 + 4 + prLabelText(c.pr.label).length * CHIP_CHAR_PX + (c.pr.checks ? 4 + c.pr.checks.text.length * CHIP_CHAR_PX : 0);
   // +8: the rail starts at this width, and a few pixels short clipped the chip's last mark ("#142+1 ✗…", r7 1280). Whole:
   // the first chip takes its width from the line (down to LINE_FLOOR), or drops into "+N", never cut.
   return Math.ceil(px) + 8;
+}
+/** A chip in a red state: a danger badge (Conflict, Budget reached) or a PR chip whose checks failed. */
+export const urgentChip = (c: RailChip): boolean => c.kind === "badge" ? c.badge.tone === "danger" : c.pr.checks?.tone === "danger";
+/**
+ * a-red-chip-never-folds (invariant 344): the width the rail holds whatever the line wants: every red chip whole (they
+ * lead `railChips`), with the rail's 10 px gaps between them. 0 for a row without one. The row's reserves leave it
+ * (`rowReserve`, `titleRoom`), so the line gives up its text before a red chip drops into "+N". 2026-12-08 renders at
+ * 1440: a finished row with a 37-character line drew its Conflict and its PR as "+2" while the line kept 33 characters.
+ */
+/**
+ * The rail's hold as CSS: `holds` while the row has `reserve` (the title's floor, the word, the mark, "+N", the
+ * gaps; never the line's) beside it, less below. The time column outranks a red chip (invariant 34): a row too narrow
+ * for both folds it into "+N". 2026-12-09 rowchips at list 320: a fixed floor pushed a "+2" onto its time.
+ */
+export const holdsCss = (holds: number, reserve: number): string => `min(${holds}px, max(0px, 100% - ${reserve}px))`;
+export function railHolds(s: Pick<Workstream, "badges" | "pr">): number {
+  const red = railChips(s).filter(urgentChip);
+  return red.length ? red.reduce((n, c) => n + chipPx(c), 0) + 10 * (red.length - 1) : 0;
 }
 
 /**
@@ -286,8 +309,8 @@ export const titleFloor = (title: string): number => Math.min(TITLE_KEEPS, Math.
  * at "+N", Send now, the gaps. The line's floor is LINE_FLOOR only while the row has that much beside it; below, it
  * gives way before the title's floor does, so in a 400 px list the line shortens instead of drawing over the time.
  */
-export function rowReserve(r: { title: string; word: string | null; mark: string | null; rail: boolean; sendNow: boolean; read: boolean }): number {
-  return 10 + titleFloor(r.title) + (r.word ? r.word.length * 7 : 0) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0) + 10;
+export function rowReserve(r: { title: string; word: string | null; mark: string | null; rail: boolean; sendNow: boolean; read: boolean; holds?: number }): number {
+  return 10 + titleFloor(r.title) + (r.word ? r.word.length * 7 : 0) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.holds ?? 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0) + 10;
 }
 /**
  * An update's Read pill on a wide row (client/home-list.tsx `ReadPill`): about 59 px drawn, its 8 px margin and the
@@ -296,8 +319,8 @@ export function rowReserve(r: { title: string; word: string | null; mark: string
  */
 export const READ_PX = 80;
 /** What a wide row's title leaves for the rest of its line (`titleMaxCss`): the word, the line's floor, the mark, "+N", Send now, Read, the gaps. */
-export function titleRoom(r: { word: string | null; line: string; mark: string | null; rail: boolean; sendNow: boolean; read: boolean }): number {
-  return 10 + (r.word ? r.word.length * 7 + 10 : 0) + lineFloor(r.line) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0);
+export function titleRoom(r: { word: string | null; line: string; mark: string | null; rail: boolean; sendNow: boolean; read: boolean; holds?: number }): number {
+  return 10 + (r.word ? r.word.length * 7 + 10 : 0) + lineFloor(r.line) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.holds ?? 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0);
 }
 /**
  * A wide row's running mark ("· ◌ 2 running") keeps its whole width while the row has `reserve` (the title's floor,
@@ -328,6 +351,15 @@ export function hiddenChips(boxes: readonly ({ x: number; y: number; width: numb
   if (width === null) return out;
   boxes.forEach((b, i) => { if (b && (b.y > 0.5 || b.x < -0.5 || b.x + b.width > width + 0.5)) out.add(i); });
   return out;
+}
+
+/**
+ * The chips' boxes against their rail's, from live client rects (the web's `getBoundingClientRect`). A chip's onLayout
+ * fires only when its size changes, so a chip pushed out of a narrow rail kept its old x once the rail widened and
+ * stayed in "+N" beside free room (2026-12-09 rowchips: "#188 ✗ 1" folded beside ~100 px). Null: not mounted.
+ */
+export function boxesWithin(wrap: { left: number; top: number; width: number }, chips: readonly ({ left: number; top: number; width: number } | null)[]): ({ x: number; y: number; width: number } | null)[] {
+  return chips.map(b => b ? { x: b.left - wrap.left, y: b.top - wrap.top, width: b.width } : null);
 }
 
 /** One trailing chip on a desktop row: a semantic badge or the PR chip. */
@@ -401,7 +433,7 @@ function sigOf(s: Omit<Workstream, "sig">): string {
 const sendNowOf = (s: Sending) => s.state === "queued" && s.canSendNow ? { batchId: s.batchId, count: s.count, what: s.what } : null;
 /** Where a review row's Open #N goes: the row's PR through prLink (Graphite or GitHub), like every row that names a PR. */
 function chipPrUrl(w: Workspace | undefined, pr: PrChip): string | null {
-  const n = Number(/^#(\d+)/.exec(pr.label)?.[1]);
+  const n = Number(leadingRef(pr.label)?.number);
   const found = w?.prs.find(p => p.number === n);
   return found ? prLink(found).url : pr.url;
 }

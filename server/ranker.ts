@@ -24,6 +24,7 @@ import { clockFor, BRIEF_SETTINGS_DEFAULT, priorityName, zoned, type Clock, type
 
 import { ghAccounts, githubApi, type AccountReads } from "./github-api";
 import { isGithubOff } from "../shared/github-setup";
+import { prKeyOf } from "../shared/forge";
 const exec = promisify(execFile);
 
 /** The inputs' fingerprint: equal means the model would see the same material. */
@@ -197,7 +198,7 @@ export function liveRankSources(jobs: AiJobs, opts: { run?: Run; tools?: SourceD
       const seen = new Set<string>(); const out: RankReview[] = []; let read = 0; let failed = 0;
       for (const user of accounts) {
         try {
-          for (const r of await search(user)) { const k = `${r.repo}#${r.number}`; if (!seen.has(k)) { seen.add(k); out.push(r); } }
+          for (const r of await search(user)) { const k = prKeyOf(r.repo, r.number); if (!seen.has(k)) { seen.add(k); out.push(r); } }
           read++;
         } catch { failed++; /* the others still count */ }
       }

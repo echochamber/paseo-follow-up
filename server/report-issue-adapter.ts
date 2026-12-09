@@ -8,6 +8,8 @@ import type { UpdatesView } from "../shared/updates";
 import { agentView } from "../shared/history";
 import { finishedAgent } from "../shared/finished";
 import { PAGE, TOOL_BUDGET } from "../shared/paged";
+import { httpStatusOf } from "./http-status";
+import { fullRefOf } from "../shared/forge";
 
 /**
  * Follow-up's adapter for the shared Report-an-issue module (server/report-issue/): its repository, its tool name,
@@ -117,8 +119,8 @@ const count = <T>(list: readonly T[], key: (x: T) => string) => {
   return [...m].map(([k, n]) => `${n} ${k}`).join(", ") || "none";
 };
 const age = (iso: string | undefined, now: number) => { const t = iso ? Date.parse(iso) : NaN; return Number.isFinite(t) ? `${ago(Math.max(0, now - t))} ago` : "unknown"; };
-/** An error's code, never its words: "RATE_LIMIT", "HTTP 502", else "error". */
-const errorCode = (e: string) => /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/.exec(e)?.[0] ?? /\bHTTP \d{3}\b|\b[45]\d\d\b/.exec(e)?.[0] ?? "error";
+/** An error's code, never its words: "RATE_LIMIT", "HTTP 502" (read the one way GitLab's reader does, server/http-status.ts), else "error". */
+const errorCode = (e: string) => { const status = httpStatusOf(e); return /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/.exec(e)?.[0] ?? (status ? `HTTP ${status}` : "error"); };
 
 /**
  * A report about one workspace (subject-is-structural-only, invariant 154). `local` is Follow-up's view of it for the
@@ -164,7 +166,7 @@ function workspaceLocal(w: Workspace, agents: ReportAgent[], logs: string[], now
     ...head,
     prs: v.prs.map(p => {
       const g = p as typeof p & { glance?: true; snapshot: (typeof p.snapshot & { failedChecksCount?: number }) | null };
-      return { pr: `${p.repo}#${p.number}`, title: p.snapshot?.title ?? null, state: p.snapshot?.state ?? "unknown", draft: p.snapshot?.draft ?? null,
+      return { pr: fullRefOf(p.repo, p.number), title: p.snapshot?.title ?? null, state: p.snapshot?.state ?? "unknown", draft: p.snapshot?.draft ?? null,
         checks: !p.snapshot ? "unknown" : g.glance ? (g.snapshot?.failedChecksCount ? "failed" : "not read here") : checksState(p.snapshot),
         conflict: p.snapshot?.conflict ?? null, review: p.snapshot?.reviewDecision ?? null, error: p.error, observed: age(p.snapshot?.observedAt, now) };
     }),
