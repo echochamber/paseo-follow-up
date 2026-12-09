@@ -15,11 +15,24 @@ export class OnboardingStore {
   constructor(readonly directory: string, private now = () => new Date()) {}
   private get path() { return join(this.directory, "onboarding.json"); }
 
+  private initing: Promise<OnboardingFile> | null = null;
   /**
    * Call once at worker start, before anything writes state.json: decides fresh or existing from what is on disk.
-   * Returns the file (created or as saved).
+   * Returns the file (created or as saved). Callers that ask at once share one decision (one-init-for-concurrent-
+   * callers): the worker's start asks from several places, and separate inits wrote one temp file, so all but one
+   * rejected (a fresh install's Sources default then read the kind as unknown), and a late one could read the data
+   * the worker had just written as an existing install. A failed first look is tried again by the next caller.
    */
   async init(present?: string[]): Promise<OnboardingFile> {
+    if (!this.initing) {
+      const first = this.firstLook(present);
+      this.initing = first;
+      first.catch(() => { if (this.initing === first) this.initing = null; });
+    }
+    const decided = await this.initing;
+    return (await this.load()) ?? decided;
+  }
+  private async firstLook(present?: string[]): Promise<OnboardingFile> {
     const saved = await this.load();
     if (saved) {
       // setup-never-shows-twice: a settled setup put back to its welcome page before reopens were recorded goes back

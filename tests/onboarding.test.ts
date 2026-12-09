@@ -13,6 +13,17 @@ const at = (iso: string) => () => new Date(iso);
 
 // ---------- first-run detection ----------
 
+test("first run: callers that ask at once share one decision (one-init-for-concurrent-callers)", async t => {
+  // 2026-12-09 (the overseer-panel render): the worker's start asks for the install kind from several places at once
+  // (ready, the Sources default, updates, the ranker). Each init wrote the same temp file and renamed it, so all but
+  // one rejected, and a fresh install's Sources default read the kind as unknown and never ran.
+  const dir = await tmp(t);
+  const store = new OnboardingStore(dir, at("2026-11-09T10:00:00Z"));
+  const all = await Promise.all(Array.from({ length: 6 }, () => store.init()));
+  assert.deepEqual(all.map(f => f.install), Array(6).fill("fresh"));
+  assert.equal(onboardingFileSchema.parse(JSON.parse(await readFile(join(dir, "onboarding.json"), "utf8"))).install, "fresh");
+});
+
 test("first run: an empty data folder is a fresh install and Home shows the flow", async t => {
   const dir = await tmp(t);
   // What the worker has written before ready runs: the tools instance and hook-state. Neither means "used before".

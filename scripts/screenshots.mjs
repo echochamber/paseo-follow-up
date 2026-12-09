@@ -13611,6 +13611,12 @@ async function overseerPanelShots({ shoot, call, home }) {
   if (!["started", "running"].includes(r.state)) throw new Error(`regenerate-day answered ${r.state}`);
   let zero = null;
   await until("the day's first message", async () => { const d = await call("follow.daily-message", {}); zero = d.message; return !d.running && !!zero; }, { tries: 240, every: 250 });
+  // The full message reads Linear, so Sources (`compass`) is on, as on a host with a source connected: the panel's
+  // "Your Linear queue" link draws only then (compass:since). This home is a fresh install, whose worker start turns
+  // Sources off once (server/source-setup.ts freshDefault, not awaited): wait for that write, then turn it on, or the
+  // footer depends on which lands last (2026-12-09: it failed 5 of 5 on main with the default written).
+  await until("the fresh install's Sources default", async () => !!JSON.parse(await fs.readFile(join(home, "plugin-data", "follow-up", "source-setup.json"), "utf8").catch(() => "{}")).freshOffAt, { tries: 120, every: 250 });
+  await call("follow.set-feature", { id: "compass", on: true });
   const full = await seedFullDay({ call, home, now: Date.parse(zero.createdAt) + 60_000 });
   const reply = page => page.getByText(/^Two workspaces wait on you/);
   const check = async (page, name) => {
