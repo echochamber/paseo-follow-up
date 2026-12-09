@@ -161,6 +161,20 @@ export function mergeBlockers(pr: Pr): string[] {
   return blockers;
 }
 
+/**
+ * Why a merge confirm was refused after the fresh readiness check: the blockers that check found and the confirmed plan
+ * didn't have (all of them if none is new), in the merge sheet's words, each PR's as "#n: …" like its row.
+ */
+export function readinessChanged(before: Pick<ActionPlan, "blockers" | "prs">, after: Pick<ActionPlan, "blockers" | "prs">): string {
+  const had = (key: string) => new Set(before.prs.find(p => p.key === key)?.blockers ?? []);
+  const named = (only: boolean) => [
+    ...after.prs.flatMap(p => { const old = had(p.key); const list = p.blockers.filter(b => !only || !old.has(b)); return list.length ? [`#${p.number}: ${list.join(" · ")}`] : []; }),
+    ...after.blockers.filter(b => !only || !before.blockers.includes(b)),
+  ];
+  const changes = named(true).length ? named(true) : named(false);
+  return `Merge readiness changed${changes.length ? `: ${changes.map(c => c.replace(/\.$/, "")).join("; ")}` : ""}. Refresh the confirmation.`;
+}
+
 /** Reviewer requests on other PRs do not own this PR's action slot. */
 export function prActionBlocks(action: Pick<Workspace["prActions"][number], "state" | "kind" | "prs">, keys: readonly string[]): boolean {
   return ["sending", "uncertain"].includes(action.state) &&
