@@ -39,8 +39,64 @@ A project's repository (`gitProjectRepo`, `server/daemon.ts`) comes from Paseo's
 gitlab.com, the host in `GITLAB_HOST`, or one `glab auth status --hostname <host>` knows (`server/gitlab-hosts.ts`,
 `gitlab-host-check-is-lazy`): asked once per host after the worker's first tick (a no is asked again after an hour),
 never for github.com and never during the cold start; until then the project has no repository, as before.
-`FOLLOW_UP_GLAB_BIN` points the check at another glab (tests use a fake). Reading and acting on GitLab merge requests
-comes in later steps.
+`FOLLOW_UP_GLAB_BIN` points the check at another glab (tests use a fake).
+
+### Reading GitLab merge requests
+
+`Github.observe` is the one funnel every PR read goes through (the engine's ticks, Refresh, Done, PR actions). It hands
+GitLab PRs to `server/gitlab.ts` (invariant 335, `gitlab-reads-load-on-demand`), which it imports with a dynamic
+`import()` the first time one is observed, so a host with only GitHub PRs never loads it. GitHub's off state, budget,
+Graphite and the deploy check don't apply to them; a workspace whose PRs are all on GitLab never says "GitHub off".
+
+The reader runs `glab api --hostname <host> <path>` (an argument array, never a shell; auth is glab's own per host,
+`glab auth login` or `GITLAB_TOKEN` with `GITLAB_HOST`; paths from `gitlabMrApi`/`gitlabProjectApi` in
+`shared/forge.ts`; a host with a port goes in `GITLAB_HOST`, since glab refuses it in `--hostname`; glab's own update
+check is off, `GLAB_CHECK_UPDATE=false`, and so is its usage telemetry, `GLAB_SEND_TELEMETRY=false` (otherwise every call
+also POSTs an event to the host's `/usage_data/track_event`), and it runs outside any git directory; its own paging, since `--paginate`
+prints each page as its own array) and fills the same Snapshot GitHub's reader does, with `prWorkflow: "gitlab"`:
+
+| Snapshot | GitLab |
+| --- | --- |
+| `state`, `head`, `base`, `headBranch`, `draft` | `state` (opened and locked are OPEN), `sha`, `target_branch`, `source_branch`, `draft` |
+| `trunk` | the project's `default_branch`, cached an hour |
+| `conflict`, `mergeStateStatus` | `has_conflicts`; `detailed_merge_status` in GitHub's words (mergeable CLEAN, need_rebase BEHIND, conflict DIRTY, checking UNKNOWN, any other block BLOCKED) |
+| `reviewDecision` | `/approvals`: APPROVED, REVIEW_REQUIRED while approvals are left, CHANGES_REQUESTED from `requested_changes` |
+| `threads` | `/discussions` that are resolvable and not resolved, every page |
+| `failedChecks`, `otherFailedChecks`, `checksPending`, `checksRunning`, `checksSeen`, `checksHead` | the head pipeline's jobs: every failed or canceled job counts, an `allow_failure` one as optional; manual and skipped jobs are nothing reported; a pipeline on another commit is nothing reported on the head yet |
+| `mergeWhenReady` | `merge_when_pipeline_succeeds` / `auto_merge_enabled` |
+
+It backs off like GitHub's reader (`dueForRead`, merged and closed MRs aren't read again). A due MR, hot or not,
+costs the MR and its approvals (`gitlab-hot-reads-cost-two-calls`): two calls a tick when nothing else changed, not
+five. Approvals are read every time because gitlab.com moves no MR field on an approval (checked live; nor on a
+resolved thread). The head pipeline's jobs are read again only while the pipeline runs or when it moved
+(`pipelinePrint`: head, id, status). Discussions are read again while the last read had an unresolved one (only then can
+a resolve change anything), when what tells of a new one moved (`notesPrint`: user_notes_count, updated_at, head, merge
+status, state, target), on Refresh (a fresh read), or when the last full read is `FULL_READ_MS` (10 min) old. So an
+approval or a resolve shows at the next tick. A Refresh costs three calls an MR (the MR, approvals, discussions; a
+finished pipeline's jobs and the project's default branch stand), and a Refresh within `REFRESH_REUSE_MS` (30 s) of an
+MR's last read reuses that read (`gitlab-refresh-reuses-a-recent-read`), so pressing it again and again can't spend the
+host's pace or get a write rate-limited. An action's own reads always read.
+A failed read keeps what is known; a 404 says the merge request is
+unavailable; no glab says so. A rate limit (HTTP 429, `gitlab-rate-limit-pauses-the-host`) pauses reads on that host,
+like GitHub's out-of-budget: each MR keeps its last snapshot with a plain line, "GitLab is rate-limiting requests; status as of HH:MM UTC" (a
+Refresh during the pause answers at once with it and makes no call; the line isn't a failed read, so it never makes an
+MR hot or forces a full read afterwards), one never read
+says when reads resume, and nothing on that host is read, even fresh, until the pause ends. glab 1.132.0 prints only `glab: HTTP 429` (no Retry-After), so the pause is one minute,
+doubling while 429s repeat, up to 15; a successful read starts over. When GitLab's 429 carries RateLimit headers, glab
+prints `rate limited by <name>, retry after Ns`, and the pause is at least that long.
+
+GitLab has no budget to read, and self-hosted limits vary widely, so Follow-up paces each GitLab host itself
+(`gitlab-reads-are-paced-per-host`, `Pace` in `shared/poll.ts`), in the same budgets map as GitHub's accounts (keyed
+per forge host, `paceKey`). A host starts at `PACE_START` (60) calls a minute, spent a tick (15 s) at a time; calls
+spent past a window come off the next. A 429 halves it (down to `PACE_MIN`) and starts the pause above; after
+`PACE_QUIET_MS` (3 min) with no 429 in which the pace held a read back, it grows by a quarter (up to `PACE_MAX`). The
+developer's Refresh, foreground reads (agent tools, actions) and writes never wait on it and go first; they still
+count. Background reads go to hot MRs (never read, moving, busy or watched) before settled ones, longest unread first,
+while the window has the MR's likely cost left; an MR held back keeps its last snapshot, so its age shows as GitHub's
+does, and one never read says its first read is coming. There is no setting. `wait_for_checks` follows GitLab merge requests from these reads. Merge, merge when
+ready, retargeting and reviewers aren't on GitLab yet: the PR sheet links the merge request on GitLab (never Graphite,
+`viaGraphite`) and those actions answer "isn't on GitLab yet". Tests use `tests/fixtures/fake-glab.mjs` with
+`tests/fixtures/glab/` (`tests/gitlab.test.ts`).
 
 ## Without GitHub (optional integration)
 

@@ -13,12 +13,16 @@ import { BrowserBridge } from "./browser-bridge";
 import { allAssigned, configuredReviewers, noReviewers, reviewerLabel, sameLogin, withoutAuthor, type ReviewerEntry } from "../shared/reviewers";
 import { chooseMethod, GithubWriteError, ReviewRequestError } from "./github";
 import { errorText, plainError } from "../shared/errors";
+import { forgeOf, repoOfKey } from "../shared/forge";
 
 function active(w: Workspace) {
   if (!w.enable_tracking || w.archived) throw new Error("This workspace is not actively tracked.");
 }
 function identity(prs: Pr[]) { return JSON.stringify(prs.map(p => [p.key, p.parent, p.snapshot?.head, p.snapshot?.base, p.snapshot?.trunk])); }
 /** The service that ships these PRs, for messages. */
+/** Follow-up reads GitLab merge requests; acting on them from Follow-up comes later (open the MR on GitLab meanwhile). */
+const NOT_ON_GITLAB_YET = "from Follow-up isn't on GitLab yet. Open the merge request on GitLab.";
+const NOT_ON_GITLAB = "Merge and merge when ready from Follow-up aren't on GitLab yet.";
 const via = (prs: Pr[]) => prs.some(p => isGithubFlow(p.snapshot)) ? "GitHub" : "Graphite";
 const AUTO_MERGE_OFF = "Auto-merge is off in this repository's settings. Turn on Allow auto-merge in the repository's GitHub settings to use When ready.";
 function wire(prs: Pr[]) { return prs.map(p => ({ number: p.number, head: p.snapshot!.head, trunk: p.snapshot!.trunk })); }
@@ -59,6 +63,7 @@ export class PrActions {
     const w = findWorkspace(await this.store.snapshot(), workspaceId); active(w);
     const p = w.prs.find(p => p.key === key);
     if (!p) throw new Error("This PR is outside the workspace's inventory.");
+    if (forgeOf(p.repo) === "gitlab") return { browser: { ready: false, reason: NOT_ON_GITLAB }, pr: null, error: null };
     if (isGithubFlow(p.snapshot)) {
       // GitHub mode: auto-merge is read with the PR itself; no browser companion is involved.
       const s = p.snapshot!;
@@ -84,6 +89,7 @@ export class PrActions {
     if (off) throw new GithubOffError(off, what);
   }
   async prepare(workspaceId: string, key: string, kind: PrActionKind): Promise<ActionPlan> {
+    if (forgeOf(repoOfKey(key)) === "gitlab") throw new Error(`${kind === "merge" ? "Merging" : "Merge when ready"} ${NOT_ON_GITLAB_YET}`);
     await this.needGithub(kind === "merge" ? "Merging" : "Merge when ready", false);
     const w = await this.fresh(workspaceId);
     const prs = downstack(w.prs, key);
@@ -130,6 +136,7 @@ export class PrActions {
     return work;
   }
   private async executeReviewers(workspaceId: string, key: string, logins?: string[]) {
+    if (forgeOf(repoOfKey(key)) === "gitlab") throw new Error(`Adding reviewers ${NOT_ON_GITLAB_YET}`);
     await this.needGithub("Adding reviewers", true);
     const w = await this.fresh(workspaceId);
     const pr = w.prs.find(p => p.key === key);
