@@ -379,7 +379,7 @@ export function planCard(v: Pick<PlanView, "mode" | "url" | "source" | "found" |
   if (v.mode === "off") return { tone: "quiet", title: "No plan", line: "The brief and AI priority read no weekly plan." };
   if (v.mode === "link") {
     if (!v.url) return null;
-    if (v.source === "found") return { tone: "ok", title, line: `A newer one from ${from(v.found) || "Compass"}${when(v.found?.postedAt ?? null) ? `, ${when(v.found!.postedAt)}` : ""} · ${readLine}`, url: v.url, actions: ["open", "another"] };
+    if (v.source === "found") return { tone: "ok", title, line: `A newer one from ${from(v.found) || "your sources"}${when(v.found?.postedAt ?? null) ? `, ${when(v.found!.postedAt)}` : ""} · ${readLine}`, url: v.url, actions: ["open", "another"] };
     const rest = v.replaceWhenNewer && v.sources.length ? ` · replaced by a newer one from ${names(v)}` : "";
     return { tone: "ok", title, line: `Pasted ${when(v.linkAt) ?? ""} · ${readLine}${rest}`.replace("Pasted  ·", "Pasted ·"), url: v.url, actions: ["open"] };
   }
@@ -387,9 +387,9 @@ export function planCard(v: Pick<PlanView, "mode" | "url" | "source" | "found" |
   if (!v.sources.length) return { tone: "quiet", title: "No source posts the plan", line: "Give a source the role Posts the plan, like your product lead's DM. The newest claude.ai artifact they share becomes this week's plan." };
   const kept = v.found ?? v.previous;
   if (!v.found && v.previous) return { tone: "warn", title: "No plan this week yet", line: `Nothing new from ${names(v)} links an artifact. The brief uses last week's until one shows up.`, paste: true, inUse: { line: `In use: last week's, posted ${when(v.previous.postedAt) ?? "earlier"}`, url: v.previous.url } };
-  if (!kept || !v.url) return { tone: "quiet", title: "Waiting for a plan", line: `The newest claude.ai artifact ${names(v)} shares becomes this week's plan, as Compass reads it.` };
+  if (!kept || !v.url) return { tone: "quiet", title: "Waiting for a plan", line: `The newest claude.ai artifact ${names(v)} shares becomes this week's plan.` };
   const where = from(v.found);
-  return { tone: "ok", title, line: `${where ? `From ${where}` : "From Compass"}${when(v.found!.postedAt) ? `, ${when(v.found!.postedAt)}` : ""} · ${readLine}`, url: v.url, actions: ["open", "another"] };
+  return { tone: "ok", title, line: `${where ? `From ${where}` : "From your sources"}${when(v.found!.postedAt) ? `, ${when(v.found!.postedAt)}` : ""} · ${readLine}`, url: v.url, actions: ["open", "another"] };
 }
 
 /**
@@ -399,7 +399,7 @@ export function planCard(v: Pick<PlanView, "mode" | "url" | "source" | "found" |
 export function briefSummary(v: BriefSettingsView, now = Date.now(), sources?: { tone: "muted" | "warn"; text: string }): string {
   const card = planCard(v.plan, now, v.clock.timeZone);
   const plan = v.plan.source === "env" ? "plan set by the environment" : v.plan.mode === "off" ? "no plan"
-    : v.plan.mode === "link" ? (v.plan.source === "found" ? "a newer plan from Compass" : "plan from a link")
+    : v.plan.mode === "link" ? (v.plan.source === "found" ? "a newer plan from your sources" : "plan from a link")
     : !card || card.tone === "quiet" ? (card?.title.startsWith("No source") ? "no source posts the plan" : "waiting for the plan")
     : card.tone === "ok" ? "this week's plan is in" : "using last week's plan";
   // A source that failed or needs a sign-in leads the line (the source list says which).

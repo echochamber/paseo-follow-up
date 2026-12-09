@@ -448,8 +448,7 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
     {full && <ReferencesLine workspace={full} theme={theme} compact={compact} />}
     {/* One muted line of pinned context (docs/compass.md): the note's own words, never a second reason. */}
     {compassLine && <View style={{ flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 }}>
-      <Icon name="Compass" size={12} color={c.foregroundMuted} />
-      <Text numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0, color: c.foregroundMuted }]}>{`Compass · ${compassLine}`}</Text>
+      <Text numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0, color: c.foregroundMuted, fontStyle: "italic" }]}>{compassLine}</Text>
     </View>}
   </View>;
 

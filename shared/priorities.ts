@@ -7,7 +7,7 @@ import { z } from "zod";
  */
 export const PRIORITY_SOURCES = ["linear", "slack", "planning", "github", "paseo", "calendar", "mail", "compass", "other"] as const;
 export type PrioritySourceKind = typeof PRIORITY_SOURCES[number];
-export const PRIORITY_SOURCE_LABEL: Record<PrioritySourceKind, string> = { linear: "Linear", slack: "Slack", planning: "Planning", github: "GitHub", paseo: "Paseo", calendar: "Calendar", mail: "Mail", compass: "Compass", other: "Other source" };
+export const PRIORITY_SOURCE_LABEL: Record<PrioritySourceKind, string> = { linear: "Linear", slack: "Slack", planning: "Planning", github: "GitHub", paseo: "Paseo", calendar: "Calendar", mail: "Mail", compass: "Your sources", other: "Other source" };
 
 export const prioritySourceSchema = z.strictObject({
   kind: z.enum(PRIORITY_SOURCES),

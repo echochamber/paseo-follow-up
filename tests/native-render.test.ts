@@ -389,6 +389,13 @@ test("today's message on a phone renders under the phone's rules: the full messa
     if (name === "full") assert.ok(labels.some(l => l.startsWith("Action items")), "Action items is drawn");
     else assert.ok(!labels.some(l => l.startsWith("Action items")), "zero sources: no Action items");
   }
+  // The zero footer's Connect button: there while no invite row shows (onSetup), gone while one does (the panel passes none).
+  for (const [state, onSetup] of [["no invite", () => {}], ["invite showing", undefined]] as const) for (const compact of [true, false]) {
+    const out = await render(createElement(DailyMessageView, { theme, compact, view: { message: zero, running: false, timeZone: "UTC", lastRegenAt: null }, regenerate: () => {}, navigation: null, onRow: () => {}, onSetup }));
+    const texts = out.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.children === "string").map(n => n.props.children as string);
+    assert.equal(texts.includes("Connect Slack, Linear or your calendar"), state === "no invite", `${state} on ${compact ? "phones" : "desktop"}`);
+    assert.ok(texts.includes("Regenerate"), "Regenerate stays");
+  }
   const card = await render(createElement(DayCardView, { card: dayCard(full, "UTC"), theme, compact: true, onOpen: () => {} }));
   assert.equal(card.error, null, `the chat card crashed on a phone: ${(card.error as Error)?.message}`);
 });

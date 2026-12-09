@@ -17,7 +17,7 @@ export const SETTINGS_CATEGORIES = [
   { id: "display", title: "Chats & display", icon: "Inbox", blurb: "What it adds to chats, where it shows" },
   // Was Morning brief: the one place for what sets the developer's priorities (one-place-for-priority-inputs). The id
   // stays, so saved links and screen ids land here.
-  { id: "brief", title: "Compass", icon: "Compass", blurb: "What sets your priorities, this week's plan" },
+  { id: "brief", title: "Sources", icon: "Compass", blurb: "The tools your day is read from, what sets your priorities, this week's plan" },
 ] as const;
 export type SettingsCategory = typeof SETTINGS_CATEGORIES[number]["id"];
 export const DEFAULT_CATEGORY: SettingsCategory = "general";

@@ -5,6 +5,7 @@ import { queueViewSchema } from "./queue";
 import { QUESTION_REF } from "./outside-run";
 import type { Turn } from "./turn";
 import { briefPlanInputSchema, compassSetSchema, planChangeSchema, queueChangeSchema } from "./morning-brief";
+import { connectInputSchema } from "./source-setup";
 import { sourcesChangeSchema } from "./brief-sources";
 import { noteActionSchema } from "./compass";
 import { projectSchema } from "./settings";
@@ -540,6 +541,21 @@ export const setBriefPlanRpc = defineRpc({ name: "follow.set-brief-plan", input:
 // sends it on open).
 export const briefSourcesRpc = defineRpc({ name: "follow.brief-sources", input: z.strictObject({ check: z.boolean().optional() }), output: z.unknown() });
 export const setBriefSourcesRpc = defineRpc({ name: "follow.set-brief-sources", input: sourcesChangeSchema, output: z.unknown() });
+// Setup by conversation (shared/source-setup.ts, server/source-setup.ts): the Overseer's setup tools and its cards.
+/** What connecting gives you and what the agent CLIs list, with health: no turn, no read. */
+export const sourcesScanRpc = defineRpc({ name: "follow.sources-scan", input: z.strictObject({}), output: z.unknown() });
+/** One read of one server, shown as a count (its listing turn first if none looked at it). */
+export const sourceTestRpc = defineRpc({ name: "follow.source-test", input: z.strictObject({ server: z.string().trim().min(1).max(200) }), output: z.unknown() });
+/** The connect dry run: the exact `claude mcp add` command and its scope. Runs nothing. */
+export const sourceConnectPlanRpc = defineRpc({ name: "follow.source-connect-plan", input: connectInputSchema, output: z.unknown() });
+/** Connect (invariant 340): the developer's Apply, or an agent's confirmed source_connect. */
+export const sourceConnectRpc = defineRpc({ name: "follow.source-connect", input: connectInputSchema, output: z.unknown() });
+/** A sign-in link; with `callback`, finish a CLI login with the pasted address (invariant 341). */
+export const sourceSignInRpc = defineRpc({ name: "follow.source-sign-in", input: z.strictObject({ server: z.string().trim().min(1).max(200), callback: z.string().max(4000).optional() }), output: z.unknown() });
+/** Set up: start the Overseer if needed (this click is the consent) and ask it to set up the developer's sources. */
+export const sourceSetupStartRpc = defineRpc({ name: "follow.source-setup-start", input: z.strictObject({ ask: z.string().trim().max(300).optional() }).default({}), output: z.object({ agentId: z.string().nullable() }) });
+/** Whether setup is running (the panel's layout) and when it last finished. */
+export const sourceSetupStateRpc = defineRpc({ name: "follow.source-setup-state", input: z.strictObject({ finish: z.boolean().optional() }).default({}), output: z.object({ startedAt: z.string().nullable(), finishedAt: z.string().nullable(), active: z.boolean(), tested: z.record(z.string(), z.string()), applied: z.record(z.string(), z.string()) }) });
 export const briefChatSearchRpc = defineRpc({ name: "follow.brief-chat-search", input: z.strictObject({ kind: z.enum(["people", "channels", "docs", "file", "trackers", "calendars"]), query: z.string().trim().min(1).max(1_000) }), output: z.unknown() });
 // Compass (shared/compass.ts, server/compass.ts, docs/compass.md): the sources that set the developer's priorities.
 export const compassRpc = defineRpc({ name: "follow.compass", input: z.strictObject({ workspace: z.string().min(1).max(200).optional() }), output: z.unknown() });

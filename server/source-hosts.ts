@@ -147,6 +147,13 @@ export class AgentReader {
     return servers.flatMap(s => now.servers[s.name]?.tools ?? []);
   }
 
+  /** One listing turn for these servers now (setup's test of a server no turn has looked at): an explicit action. */
+  async listServers(names: string[], trigger: UsageTrigger): Promise<void> {
+    const file = await this.d.store.read();
+    const due = names.filter(n => !file.servers[n]);
+    if (due.length) await this.list(due, trigger);
+  }
+
   private async list(names: string[], trigger: UsageTrigger): Promise<void> {
     for (let i = 0; i < names.length; i += LIST_BATCH) {
       const batch = names.slice(i, i + LIST_BATCH);

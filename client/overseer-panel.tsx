@@ -6,6 +6,7 @@
 //
 // Invariant 339 the-panel-says-each-thing-once: no Needs-you row here (Needs you is beside it; the message's Catch up
 // covers it), and no workspace twice (shared/overseer-panel.ts whatsMoving).
+import { isInvite } from "../shared/source-setup";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import { useRpc, type PluginScreenProps } from "@getpaseo/plugin/client";
@@ -30,6 +31,7 @@ import { useFeatureOn } from "./features";
 import { DailyMessageView, LineRow, Section, sectionHead, useDailyMessage, useSeenOnShow, type DayView } from "./daily-message";
 import type { OverseerRowState } from "./home-list";
 import { ReplyBox, useAgentLive, type HomeDeps } from "./home";
+import { SETUP_CARD_ID, SetupProvider, useSetupState, useStartSetup } from "./source-setup";
 
 type Nav = PluginScreenProps["navigation"];
 
@@ -66,6 +68,8 @@ export function OverseerPanel(props: OverseerPanelProps) {
 
   // Today's message: read when its row signal moves, marked read once seen with its dot on (host-scoped).
   const day = useSyncExternalStore(extras.subscribe, extras.day, extras.day);
+  // While the sources invite shows in Needs you, it is the one call to action: the message's footer drops its Connect button.
+  const inviteShows = useSyncExternalStore(extras.subscribe, () => !!extras.alerts?.().some(isInvite), () => false);
   const { view, regenerate } = useDailyMessage(day?.key ?? "");
   useSeenOnShow(!!day?.dot && !!view, useCallback(() => void extras.seenDay(), [extras]), opened, width > 0);
   // Showing a message that read Linear is the developer's read of the queue (a-change-is-against-what-you-last-saw):
@@ -99,6 +103,31 @@ export function OverseerPanel(props: OverseerPanelProps) {
     try { await extras.startOverseer(); toast.show("The Overseer is ready", { variant: "success" }); } catch (e) { toast.error(errorText(e)); } finally { setStarting(false); }
   };
 
+  // Setup by conversation: while it runs the conversation leads (wider beside the message, first when stacked).
+  const setupState = useSetupState(!!o);
+  const setup = !!o && !!setupState?.active;
+  const { start: startSetup } = useStartSetup(() => undefined);
+  const sendToOverseer = useCallback(async (words: string) => { if (!agent.handle) throw new Error("The Overseer isn't running."); await agent.handle.send(words); inbox.refresh(); }, [agent.handle, inbox]);
+
+  // Setup's newest card is its next step: each new one scrolls the conversation to it (its last button stays in view).
+  const convoScroll = useRef<unknown>(null);
+  const setupRows = shown?.rows.filter(r => r.kind === "setup").length ?? 0;
+  useEffect(() => {
+    if (!setup || !setupRows) return;
+    // Twice: once the rows are drawn, and again after the cards' own reads (tested lines, Added) settle their height.
+    const end = () => {
+      // Web: the newest card's bottom edge to the bottom of whatever scrolls it (the pane, or the page around it).
+      const doc = (globalThis as { document?: { querySelectorAll(q: string): ArrayLike<{ scrollIntoView(o: object): void }> } }).document;
+      const cards = doc?.querySelectorAll(`[data-testid="${SETUP_CARD_ID}"]`);
+      if (cards?.length) { cards[cards.length - 1].scrollIntoView({ block: "end", behavior: "auto" }); return; }
+      const v = convoScroll.current as { scrollToEnd?(o: { animated: boolean }): void; getScrollableNode?(): { scrollTop: number; scrollHeight: number } | null } | null;
+      const node = v?.getScrollableNode?.();
+      if (node) node.scrollTop = node.scrollHeight; else v?.scrollToEnd?.({ animated: false });
+    };
+    const timers = [setTimeout(end, 150), setTimeout(end, 900)];
+    return () => timers.forEach(clearTimeout);
+  }, [setup, setupRows]);
+
   const openFull = agentId && navigation ? () => navigation.openAgent({ agentId }) : null;
   const restartRow = agentId && restartWith ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: compact ? "nowrap" : "wrap" }}>
     <Text numberOfLines={2} style={[t.meta, { flex: 1, minWidth: compact ? 0 : 180 }]}>{compact ? `Settings say ${short(restartWith)}` : `Running ${agentModel ?? "its first model"} · Settings say ${restartWith}`}</Text>
@@ -119,7 +148,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
     {restartRow}
   </View>;
 
-  const message = view ? <DailyMessageView theme={theme} compact={compact} view={view} regenerate={() => void regenerate()} navigation={navigation} onRow={onRow} onSetup={() => deps.openSettings("brief")} catchUp={catchUp} openQueue={compassOn ? deps.openQueue : undefined} /> : null;
+  const message = view ? <DailyMessageView theme={theme} compact={compact} view={view} regenerate={() => void regenerate()} navigation={navigation} onRow={onRow} onSetup={inviteShows ? undefined : o ? () => void startSetup() : () => deps.openSettings("brief")} catchUp={catchUp} openQueue={compassOn ? deps.openQueue : undefined} /> : null;
   const moving = <MovingSection theme={theme} compact={compact} model={model} view={view} onRow={onRow} />;
 
   const started = !!o && o.state !== "start";
@@ -139,12 +168,12 @@ export function OverseerPanel(props: OverseerPanelProps) {
       : !shown ? <Spinner color={c.foregroundMuted} size={12} label="Reading the conversation" />
       : shown.empty ? <Text style={t.meta}>Nothing yet. Ask it what needs you, or give it a task for one of your agents.</Text>
       // An ask just sent from the omnibox shows as the last "You" row until the conversation has it.
-      : <TurnView turn={shown} theme={theme} compact={compact} full />}
+      : <SetupProvider theme={theme} send={sendToOverseer}><TurnView turn={shown} theme={theme} compact={compact} full /></SetupProvider>}
     {(o?.state === "running" || echo) && !turn.running && <Spinner color={c.foregroundMuted} size={12} label="The Overseer is working" />}
     {/* Its open ask, after the conversation that led to it. Only something the developer can act on; never "No ask stated". */}
     {b && agentId && (b.kind === "decision" && b.decisions.some(d => d.options.length) || b.kind === "action") ? <BriefCard {...({ embedded: true, item: { data: b }, theme, layout: { compact }, agentId, deps: deps.briefDeps } as unknown as Parameters<typeof BriefCard>[0])} /> : null}
   </View>;
-  const convoTitle = !o ? null : <Text accessibilityRole="header" style={sectionHead(c)}>Conversation</Text>;
+  const convoTitle = !o ? null : <Text accessibilityRole="header" style={sectionHead(c)}>{setup ? "Setting up your sources" : "Conversation"}</Text>;
   // The reply box, drawn as DockedPane's dock (a-focused-field-and-its-send-stay-in-view).
   const reply = started && agentId ? <ReplyBox theme={theme} compact={compact} agentName="the Overseer" placeholder="Ask, or give a task" hint={null} focus={focus} target={{ kind: "overseer" }}
     onSend={async (words, images) => { await agent.handle!.send(words, images?.length ? { images } : undefined); inbox.refresh(); }} /> : null;
@@ -154,8 +183,8 @@ export function OverseerPanel(props: OverseerPanelProps) {
     {header}
     <View style={{ flex: 1, flexDirection: "row", minHeight: 0 }}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: pad, gap: 24, maxWidth: 760, paddingBottom: 32 }}>{message}{moving}</ScrollView>
-      {o && <View style={{ width: Math.min(560, Math.round(width * 0.42)), borderLeftWidth: 1, borderLeftColor: c.border }}>
-        <DockedPane compact={false} style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 12, paddingBottom: 24 }}
+      {o && <View style={{ width: setup ? Math.round(width * 0.56) : Math.min(560, Math.round(width * 0.42)), borderLeftWidth: 1, borderLeftColor: c.border }}>
+        <DockedPane compact={false} scrollRef={convoScroll} style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 12, paddingBottom: 24 }}
           dock={({ typingInContent }) => reply && !typingInContent && <View style={[{ borderTopWidth: 1, borderTopColor: c.border }, bottomInset(compact)]}>{reply}</View>}>
           {convoTitle}{conversation}
         </DockedPane>
@@ -163,11 +192,17 @@ export function OverseerPanel(props: OverseerPanelProps) {
     </View>
   </View>;
   return <View testID="follow-up-overseer-panel" onLayout={onLayout} style={{ flex: 1, backgroundColor: c.surface0 }}>
-    <DockedPane compact={compact} header={header} style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 24, paddingBottom: 32 }}
+    <DockedPane compact={compact} header={header} scrollRef={setup ? convoScroll : undefined} style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 24, paddingBottom: 32 }}
       dock={({ typingInContent }) => reply && !typingInContent && <View style={[{ borderTopWidth: 1, borderTopColor: c.border }, bottomInset(compact)]}>{reply}</View>}>
-      {message}
-      {moving}
-      {o && <View style={{ gap: 12, borderTopWidth: message ? 1 : 0, borderTopColor: c.border, paddingTop: message ? 16 : 0 }}>{convoTitle}{conversation}</View>}
+      {setup ? <>
+        {/* Setup stacked: the conversation first, today's message folded under it. */}
+        <View style={{ gap: 12 }}>{convoTitle}{conversation}</View>
+        {message && <Section theme={theme} compact={compact} title="Today so far" open={false}>{message}</Section>}
+      </> : <>
+        {message}
+        {moving}
+        {o && <View style={{ gap: 12, borderTopWidth: message ? 1 : 0, borderTopColor: c.border, paddingTop: message ? 16 : 0 }}>{convoTitle}{conversation}</View>}
+      </>}
     </DockedPane>
   </View>;
 }

@@ -120,11 +120,11 @@ test("each action item's meta line says the rule that picked it", () => {
   const [urgent] = nobodyNeeds([raise(1)], []), [high] = nobodyNeeds([raise(2)], []), [compass] = nobodyNeeds([], [urgentAsk]);
   assert.equal(issueWhy(urgent!), "Linear · raised to Urgent · assigned to you, no workspace on it");
   assert.equal(issueWhy(high!), "Linear · raised to High · assigned to you, no workspace on it");
-  assert.equal(issueWhy(compass!), "Compass · Dana: renewal call Thu · no workspace on it");
+  assert.equal(issueWhy(compass!), "Dana: renewal call Thu · no workspace on it");
   assert.equal(askWhy("Dana", "DM"), "Dana asked you in DM");
   assert.equal(askWhy(null, "#payments", "Slack"), "Slack · Asked of you in #payments");
   const m = buildDailyMessage(base({ asks: validAsks([cand("c1", "can you take the retry bug before Thu?")], { asks: [{ id: "c1", title: "Take the retry bug", quote: "take the retry bug" }] }), nobody: nobodyNeeds([raise(1)], [urgentAsk]) }));
-  assert.deepEqual(m.actions!.map(a => a.who), ["Slack · Dana asked you in DM", "Linear · raised to Urgent · assigned to you, no workspace on it", "Compass · Dana: renewal call Thu · no workspace on it"]);
+  assert.deepEqual(m.actions!.map(a => a.who), ["Slack · Dana asked you in DM", "Linear · raised to Urgent · assigned to you, no workspace on it", "Dana: renewal call Thu · no workspace on it"]);
 });
 
 // Open a workspace is a quiet text button beside the meta line, on desktop and phone alike (no hover-only control:
@@ -136,6 +136,8 @@ test("Open a workspace is a quiet text button on the meta line; Catch up is the 
   assert.match(row, /kind="ghost" icon="SquareArrowOutUpRight"/, "the workspace already on it too");
   assert.match(row, /<Text style=\{\[t\.meta, \{ flexShrink: 1 \}\]\}>\{a\.who\}<\/Text>\s*\{buttons &&/, "the buttons sit beside the meta line");
   assert.doesNotMatch(row, /hovered|onHoverIn|under &&/, "always shown, one layout");
-  // The zero-sources card's Set up is its own state, with no action items beside it.
-  assert.deepEqual([...view.matchAll(/kind="primary"[^/]*title="([^"]+)"/g)].map(x => x[1]), ["Set up"], "no other filled button in the message");
+  // No sources: a ghost button in the footer, no card and no filled Set up (the Needs-you invite is the one call to action).
+  assert.deepEqual([...view.matchAll(/kind="primary"/g)], [], "no filled button in the message; Catch up is the panel's only one");
+  assert.match(view, /kind="ghost" icon="Plug" title=\{zero \? "Connect Slack, Linear or your calendar" : "Connect more"\}/);
+  assert.doesNotMatch(view, /to see asks and changes here/, "no zero-sources card");
 });

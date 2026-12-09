@@ -207,6 +207,7 @@ test("pr-scale: prRefs and browserBatches", () => {
  * until someone decides which it is (invariant pr-scale-lists-batch-not-throw).
  */
 const FIXED_CAPS: Record<string, string> = {
+  "shared/source-setup.ts:args:20": "a server's command-line arguments in setup's connect plan (one `claude mcp add`), never grows with a workspace",
   "shared/contracts.ts:seen:50": "report outcomes the sheet just toasted; reports.json keeps at most 50 reports, never grows with a workspace",
   "shared/model.ts:alerts:ALERT_SOURCES_MAX * ALERT_ITEMS_MAX": "what other plugins send about one workspace (follow.attention-set): at most 20 items per plugin and 32 plugins, never grows with a workspace",
   "server/alerts.ts:dismissed:200": "Home-level rows the developer removed, pruned to the live ones on every tick; at most 32 plugins times 20 items, never grows with a workspace",
