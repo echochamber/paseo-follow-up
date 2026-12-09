@@ -1,3 +1,4 @@
+import { closedTaskReason } from "../shared/finished";
 import { realPrError } from "../shared/pr-error";
 import { followUpObligations } from "../shared/follow-up";
 import { taskSchedule } from "../shared/task-trigger";
@@ -628,7 +629,7 @@ export class Engine {
   attachQueue(queue: MessageQueue): void {
     this.queue = queue;
     queue.register("answer", { resolve: item => this.resolveAnswer(item), project: item => this.projectAnswer(item) });
-    queue.register("repair", { resolve: item => this.resolveRepair(item), project: item => this.projectRepair(item), companions: (key, target) => this.rideAlong(key, target) });
+    queue.register("repair", { resolve: item => this.resolveRepair(item), project: item => this.projectRepair(item), companions: (key, target) => this.rideAlong(key, target), beforeResend: item => this.repairTasksClosed(item) });
     queue.register("recovery", { resolve: item => this.resolveRecovery(item), project: item => this.projectRepair(item) });
   }
   private answerItem(workspaceId: string, q: Question, now = false): NewQueueItem {
@@ -750,6 +751,7 @@ export class Engine {
     if (w.goneAgent?.agentId === w.mainAgentId) return { cancel: GONE_REASON };
     if (w.batches.some(o => o.id !== b.id && !isRecovery(o) && holdsQueue(o))) return { defer: "waits for the last message to finish" };
     if (needsPrObservations(w, b) && w.prs.some(p => realPrError(p.error) || !p.snapshot?.complete)) return { defer: "waits until GitHub answers, so the message isn't based on stale PRs" };
+    for (const t of b.tasks) if (t.kind === "obligation") { const closed = closedTaskReason(w, t.target); if (closed) return { cancel: closed }; }
     const eligible = tasksFor(w, this.now(), this.wording);
     if (b.tasks.some(t => t.kind === "obligation" && !eligible.some(e => e.key === t.key && e.fingerprint === t.fingerprint))) return { cancel: "Task dependencies changed or deployment evidence expired. Review the updated message." };
     let runtime: Runtime;
@@ -769,8 +771,20 @@ export class Engine {
     if (item.ref.automatic && (!fresh.enable_auto_sends || this.autoSendsHeld())) return { cancel: "Auto-send was turned off." };
     // An Auto-sent repair whose conditions cleared down to the Done check never goes out as one (done-check-waits-on-you).
     if (item.ref.automatic && completionCheck(freshBatch)) return { cancel: "The Done check waits for Ask to finish." };
+    // The task list after the last wait decides what goes (invariant 349): a task closed meanwhile never reaches the agent.
+    for (const t of freshBatch.tasks) if (t.kind === "obligation") { const closed = closedTaskReason(fresh, t.target); if (closed) return { cancel: closed }; }
+    const freshEligible = tasksFor(fresh, this.now(), this.wording);
+    if (freshBatch.tasks.some(t => t.kind === "obligation" && !freshEligible.some(e => e.key === t.key && e.fingerprint === t.fingerprint))) return { cancel: "Task dependencies changed or deployment evidence expired. Review the updated message." };
     item.text = batchPrompt(fresh, freshBatch);
     return { target: { workspaceId: w.id, recipients: [w.mainAgentId] } };
+  }
+  /** Invariant 349 on a resend: a repair whose send was confirmed absent goes again only while its tasks are open. */
+  private async repairTasksClosed(item: QueueItem): Promise<string | null> {
+    const w = (await this.store.snapshot()).workspaces.find(w => w.id === item.ref.workspaceId);
+    const b = w?.batches.find(b => b.id === item.ref.batchId);
+    if (!w || !b) return null;
+    for (const t of b.tasks) if (t.kind === "obligation") { const closed = closedTaskReason(w, t.target); if (closed) return closed; }
+    return null;
   }
   /** A recovery batch's agent is made when it goes out (a Paseo call), never in the reply. */
   private async resolveRecovery(item: QueueItem): Promise<Resolution> {

@@ -29,12 +29,13 @@ test("agent tools hand the acting agent to every RPC they run, read or write", a
     ["answer_question", { workspaceId: "w1", questionId: "Q1", choice: "A" }],
     ["set_workspace_spec", { workspaceId: "w1", action: "set", url: "https://example.com/spec" }],
     ["set_linked_items", { workspaceId: "w1", action: "add", ref: "https://linear.app/acme/issue/ACME-9" }],
+    ["waive_task", { workspaceId: "w1", obligationId: "t1", expectedRevision: 0, reason: "Covered by the new importer." }],
   ];
   for (const [tool, args] of runs) {
     const plan = await actions.run("helper-1", tool as never, args) as { planId: string };
     await actions.run("helper-1", tool as never, { ...args, confirm: true, planId: plan.planId });
   }
-  const writes = calls.filter(c => ["follow.brief-action", "follow.inbox-act", "follow.answer-question", "follow.workspace-spec", "follow.set-linked-items"].includes(c.method));
+  const writes = calls.filter(c => ["follow.brief-action", "follow.inbox-act", "follow.answer-question", "follow.workspace-spec", "follow.set-linked-items", "follow.waive-task"].includes(c.method));
   assert.equal(writes.length, runs.length, "every write ran");
   for (const c of writes) assert.deepEqual(c.actor, AGENT, `${c.method} ran without the acting agent`);
 });
