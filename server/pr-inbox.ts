@@ -4,7 +4,7 @@ import { z } from "zod";
 import { cacheAge } from "../shared/cache-age";
 import { isGithubOff } from "../shared/github-setup";
 import { sniffImageType, MAX_IMAGE_BYTES } from "../shared/images";
-import { isGithubRepo, parsePrKey, prKeyOf } from "../shared/forge";
+import { isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
 import type { Pr } from "../shared/model";
 import {
   BATCH_ACTIONS, EMPTY_SECTIONS, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, pageNoun, prSectionsSchema, threadRefusal, threadWhere,
@@ -345,7 +345,7 @@ export class PrInbox {
     if (kept && (known ? kept.head === known.headSha && kept.updatedAt === known.updatedAt : cacheAge(this.now(), kept.at) < OPEN_MS)) return kept.value;
     const reply = await this.d.repoApi.graphql(ref.repo, detailQuery(ref.number), ref.vars);
     const pr = reply?.data?.repository?.pullRequest;
-    if (!pr) throw new Error(`${pageNoun([ref.repo]).site} didn't return #${ref.number}.`);
+    if (!pr) throw new Error(`${pageNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
     const threads = threadsOf(pr.reviewThreads);
     const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...threads };
     this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value });
@@ -357,7 +357,7 @@ export class PrInbox {
     const ref = this.githubRef(key);
     const reply = await this.d.repoApi.graphql(ref.repo, threadsQuery(ref.number), { ...ref.vars, after });
     const pr = reply?.data?.repository?.pullRequest;
-    if (!pr) throw new Error(`${pageNoun([ref.repo]).site} didn't return #${ref.number}.`);
+    if (!pr) throw new Error(`${pageNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
     const page = threadsOf(pr.reviewThreads);
     const kept = this.details.get(key);
     if (kept) kept.value = { ...kept.value, threads: [...kept.value.threads.filter(t => !page.threads.some(n => n.id === t.id)), ...page.threads], threadsCursor: page.threadsCursor };
@@ -381,7 +381,7 @@ export class PrInbox {
       await this.threadsPage(key, d.threadsCursor);
       d = this.details.get(key)!.value; found = d.threads.find(t => t.id === id);
     }
-    if (!found) throw new Error(`That thread isn't on #${parsePrKey(key)?.number ?? key} any more. Read the ${pageNoun([parsePrKey(key)?.repo ?? ""]).abbr} again.`);
+    if (!found) throw new Error(`That thread isn't on ${prRef(key)} any more. Read the ${pageNoun([parsePrKey(key)?.repo ?? ""]).abbr} again.`);
     return found;
   }
   /** Why an agent can't take this action here, by the repository's Review comments setting; null for the developer. */
