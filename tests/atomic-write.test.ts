@@ -32,7 +32,7 @@ test("a store's concurrent writes (updates.json) both land without ENOENT", asyn
   const dir = await mkdtemp(join(tmpdir(), "follow-atomic-"));
   try {
     const store = new UpdatesStore(dir);
-    const results = await Promise.allSettled([store.write({ mode: "auto", dismissed: ["x".repeat(500_000)] }), store.write({ mode: "manual", dismissed: ["y".repeat(500_000)] })]);
+    const results = await Promise.allSettled([store.write({ mode: "auto", dismissed: ["x".repeat(500_000)] }), store.write({ mode: "notify", dismissed: ["y".repeat(500_000)] })]);
     assert.deepEqual(results.filter(r => r.status === "rejected").map(r => String((r as PromiseRejectedResult).reason)), []);
     const saved = JSON.parse(await readFile(join(dir, "updates.json"), "utf8"));
     assert.ok(saved.mode === "auto" ? saved.dismissed[0][0] === "x" : saved.dismissed[0][0] === "y", "one write, whole");
