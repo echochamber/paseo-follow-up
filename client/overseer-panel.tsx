@@ -106,8 +106,14 @@ export function OverseerPanel(props: OverseerPanelProps) {
   const setupRows = shown?.rows.filter(r => r.kind === "setup").length ?? 0;
   useEffect(() => {
     if (!setup || !setupRows) return;
-    const t = setTimeout(() => (convoScroll.current as { scrollToEnd?(o: { animated: boolean }): void } | null)?.scrollToEnd?.({ animated: true }), 120);
-    return () => clearTimeout(t);
+    // Twice: once the rows are drawn, and again after the cards' own reads (tested lines, Added) settle their height.
+    const end = () => {
+      const v = convoScroll.current as { scrollToEnd?(o: { animated: boolean }): void; getScrollableNode?(): { scrollTop: number; scrollHeight: number } | null } | null;
+      const node = v?.getScrollableNode?.();
+      if (node) node.scrollTop = node.scrollHeight; else v?.scrollToEnd?.({ animated: false });
+    };
+    const timers = [setTimeout(end, 150), setTimeout(end, 900)];
+    return () => timers.forEach(clearTimeout);
   }, [setup, setupRows]);
 
   const openFull = agentId && navigation ? () => navigation.openAgent({ agentId }) : null;

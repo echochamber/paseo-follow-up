@@ -13011,7 +13011,7 @@ async function overseerSetupShots({ shoot, call, home }) {
     else { await openHome(page); }
     await visible(panel(page).getByText("Setting up your sources", { exact: true })).waitFor({ timeout: 60_000 });
     await visible(panel(page).getByText("Ready: what your day reads", { exact: true })).waitFor({ timeout: 60_000 });
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(1600);
   };
   const at = async (page, words) => { const el = visible(panel(page).getByText(words, { exact: true })); await el.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); };
   for (const theme of ["light", "dark"]) {

@@ -103,7 +103,7 @@ export function SetupCardView({ card, c, compact }: { card: SetupCard; c: Colors
       <Frame c={c} compact={compact} icon="Search" title="What I found on this machine">
         {card.found.length ? card.found.map(f => <Line key={f.server} c={c} compact={compact} name={f.label} via={f.via} detail={f.tested ?? f.kind ?? null} state={f.state} tone={f.tone} />)
           : <Text style={t.meta}>No servers yet. Tell me which tools you use and I'll connect them.</Text>}
-        {!!card.github && <Line c={c} compact={compact} name="GitHub" state={card.github.replace(/^Already on: /, "Already on")} detail={card.github.replace(/^Already on: /, "")} tone="ok" />}
+        {!!card.github && (() => { const [state, ...rest] = card.github.split(": "); return <Line c={c} compact={compact} name="GitHub" state={rest.length ? state : ""} detail={rest.length ? rest.join(": ") : card.github} tone={/^Already on/.test(card.github) ? "ok" : "off"} />; })()}
       </Frame>
     </View>;
     case "test": return <Frame c={c} compact={compact} icon="FlaskConical" title={`Tested ${card.label} with one read`}>

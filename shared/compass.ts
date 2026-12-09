@@ -337,7 +337,7 @@ export function defaultLabel(who: Who, places: readonly Place[]): string {
  */
 export { guardedProvider };
 export const unguardedWhy = (providerLabel: string) =>
-  `Compass is paused on ${providerLabel}. It reads other people's messages, so it runs only where Follow-up can keep the agent read-only. Pick ${GUARDED_PHRASE} for Summaries in Settings → Agents.`;
+  `Reading your sources is paused on ${providerLabel}. It reads other people's messages, so it runs only where Follow-up can keep the agent read-only. Pick ${GUARDED_PHRASE} for Summaries in Settings → Agents.`;
 
 // ---------- notes ----------
 
