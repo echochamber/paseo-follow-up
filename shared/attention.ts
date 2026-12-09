@@ -23,7 +23,7 @@ import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
 import { flagFate, sectionOf, type InboxRow } from "./inbox";
 import { alertLive, alertNeedKey, alertOrder, type Alert } from "./alerts";
 import { fixHandled, shownTone } from "./overview-waits";
-import { numberOfKey, refOf, prRef, changeNoun } from "./forge";
+import { numberOfKey, refOf, prRef, changeNoun, refsIn, hasRef, dropRepoFromRefs } from "./forge";
 
 /** One colour language for the stack bar, rail nodes and overview bars. */
 export type PrTone = "merged" | "approved" | "danger" | "warning" | "pending" | "draft" | "closed" | "unknown";
@@ -685,7 +685,7 @@ export function liveLine(w: Workspace, now = Date.now()): { icon: LiveIcon; text
  */
 export function titleSaysTrigger(title: string, trigger: string): boolean {
   const t = title.toLowerCase(); const l = trigger.toLowerCase();
-  if ((l.match(/#\d+/g) ?? []).some(ref => new RegExp(`${ref}(?!\\d)`).test(t))) return true;
+  if (refsIn(l).some(r => hasRef(t, r.ref))) return true;
   return (/\bdeploys?\b/.test(l) && /\bdeploy/.test(t)) || (/\bmerges?\b/.test(l) && /\bmerg/.test(t));
 }
 
@@ -723,5 +723,5 @@ export function shortRefs(text: string, w: Pick<Workspace, "prs">): string {
   const repos = new Set(w.prs.map(p => p.repo));
   if (repos.size !== 1) return text;
   const [repo] = repos;
-  return text.split(`${repo}#`).join("#");
+  return dropRepoFromRefs(text, repo);
 }

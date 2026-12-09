@@ -3930,7 +3930,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    counted is on GitLab ("Merge 2 MRs", "0 of 2 MRs merged"), else "PR". A bare `!49` in text links a tracked GitLab
    MR and a bare `#49` a tracked GitHub PR (shared/links.ts). Agent-facing tool text may keep "PR" but carries the
    right reference. Guarded by `tests/forge.test.ts`'s sweep: no display string builds `#${…}` outside
-   shared/forge.ts.
+   shared/forge.ts. The other direction too (`forge-refs-readers`): what reads a ref back out of text (a task row's
+   key shortened, a one-repo workspace's refs, a trigger the title already names, the line beside a chip, a repair
+   brief's PRs, a chip's link, the reviewers ask) reads through shared/forge.ts's `refsIn` / `leadingRef` /
+   `hasRef` / `REF_SOURCE` / `dropRepoFromRefs`, so `!49` reads as `#49` does; a second sweep fails on a `#\d` or
+   `${repo}#` parse outside forge.ts.
 
 ## Bugs
 

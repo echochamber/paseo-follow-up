@@ -47,7 +47,7 @@ import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
 import { questionText } from "./questions";
 import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout, questionColumns, MEASURE_PX, PANE_PX, WIDE_MIN, WIDE_READERS } from "./question-layout";
-import { refOf, prRef } from "./forge";
+import { refOf, prRef, refsIn } from "./forge";
 export { reopenViolations } from "./reopen";
 
 /**
@@ -1274,7 +1274,7 @@ export function factFlagViolations(rows: Pick<InboxRow, "agentId" | "needs">[], 
     // a-pr-flag-fires-once-per-transition (2026-11-13): a merge flag raised long after the merge is an old transition
     // re-fired ("#92 merged" two days later, evicted from a 200-key ring), never news.
     for (const end of row.needs?.reasons.filter(r => r.reason === "pr_merged") ?? []) {
-      const n = Number(/#(\d+)/.exec(end.detail)?.[1]);
+      const n = Number(refsIn(end.detail)[0]?.number);
       const mergedAt = workspaces.flatMap(w => w.prs).find(p => p.number === n && p.snapshot?.state === "MERGED" && p.snapshot.mergedAt)?.snapshot?.mergedAt;
       if (mergedAt && Date.parse(end.at) - Date.parse(mergedAt) > REFIRE_MS) out.push({ id: "a-pr-flag-fires-once-per-transition", detail: `${row.agentId} flags "${end.detail}" at ${end.at}, the PR merged at ${mergedAt}` });
     }

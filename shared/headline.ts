@@ -5,7 +5,7 @@ import type { NeedItem } from "./attention";
 import { FINISH_ASK, FINISH_WORD } from "./status";
 import { briefAsks, briefCardShown, reviewersBriefPr, type BriefKind } from "./brief";
 import { age, displayReason, reasonRank, type InboxRow, type Reason, type ReasonEntry } from "./inbox";
-import { refOf, prRef } from "./forge";
+import { refOf, prRef, REF_SOURCE, refsIn, parsePrKey } from "./forge";
 
 /**
  * One precedence for "what does this agent need from you", shared by the composer pill, the brief card's
@@ -146,9 +146,9 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
     // Without the workspace's items (the inbox list), Follow-up's own reviewers brief names whom it suggests.
     // An agent's own ask in other words stays its ask.
     const asks = !!brief && briefAsks(brief, row);
-    const named = asks ? /^Add reviewers to #\d+: (.+)$/i.exec(brief!.ask)?.[1] : undefined;
+    const named = asks ? new RegExp(`^Add reviewers to ${REF_SOURCE}: (.+)$`, "i").exec(brief!.ask)?.[1] : undefined;
     const line = item ? reviewersLine(item) : named ? `Suggested: ${named.split(" and ").join(", ")}`
-      : asks && !/^(Add reviewers to )?#\d+\b/i.test(brief!.ask) ? brief!.ask : top.title || "No reviewers yet";
+      : asks && !new RegExp(`^(?:Add reviewers to )?${REF_SOURCE}`, "i").test(brief!.ask) ? brief!.ask : top.title || "No reviewers yet";
     return { key, label, line, source: "flag" };
   }
   // say-it-once: a PR-state flag's detail ("#240 merged") is the PR chip's text, so the line names the PR by its title.
@@ -186,7 +186,7 @@ export function repeatsRow(line: string, shown: { word?: string | null; label?: 
     const words = norm(text).trim().split(" ").filter(w => !/^\d+[smhdw]$/.test(w)).join(" ");
     if (words && said.includes(` ${words} `)) return `repeats "${words}"`;
   }
-  const refs = new Set([shown.label, shown.chip, shown.title].flatMap(x => x?.match(/#\d+/g) ?? []));
+  const refs = new Set([shown.label, shown.chip, shown.title].flatMap(x => refsIn(x).map(r => r.ref)));
   for (const ref of refs) if (new RegExp(`${ref}(?!\\d)`).test(line)) return `repeats ${ref}`;
   return null;
 }
@@ -199,7 +199,7 @@ const reviewersLine = (i: Extract<NeedItem, { kind: "reviewers" }>) => i.suggest
  * shows (sayNew).
  */
 function flagFact(key: HeadlineKey, fact: string): string {
-  if (key === "flagged") { const m = /^(#\d+) (.+)$/.exec(fact); if (m) return `${m[1]} failing: ${m[2]}`; }
+  if (key === "flagged") { const m = new RegExp(`^(${REF_SOURCE}) (.+)$`).exec(fact); if (m) return `${m[1]} failing: ${m[2]}`; }
   if (key === "review") return fact.replace(/\breview (threads?)\b/i, "$1");
   return fact;
 }
@@ -210,7 +210,7 @@ function flagFact(key: HeadlineKey, fact: string): string {
  * A ref the row doesn't show stays: it's how the line says which PR.
  */
 export function sayNew(line: string, shown: { label?: string | null; chip?: string | null }): string {
-  const refs = new Set([shown.label, shown.chip].flatMap(x => x?.match(/#\d+/g) ?? []));
+  const refs = new Set([shown.label, shown.chip].flatMap(x => refsIn(x).map(r => r.ref)));
   let out = line;
   for (const ref of refs) out = out.replace(new RegExp(`(?:\\s+(?:on|to|for|in|of))?\\s*${ref}(?!\\d):?`, "gi"), " ");
   out = out.replace(/\s+/g, " ").trim().replace(/^[,:·-]\s*/, "");
@@ -227,7 +227,7 @@ const PERSON_WHAT: Record<string, string> = { conflict: "the conflicts on", chec
 function personLine(top: Extract<NeedItem, { kind: "person" }>): string {
   const kind = top.taskKey.slice(0, top.taskKey.indexOf(":"));
   const target = top.taskKey.slice(top.taskKey.indexOf(":") + 1);
-  const ref = /#\d+$/.test(target) ? prRef(target) : null;
+  const ref = parsePrKey(target) ? prRef(target) : null;
   const what = PERSON_WHAT[kind];
   if (what && ref) return top.part ? `Part of ${what} ${ref}` : `${what[0].toUpperCase()}${what.slice(1)} ${ref}`;
   return top.title.replace(/:? waits on (a person|its reviewer)(, not the agent)?$/, "");

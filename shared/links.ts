@@ -1,4 +1,4 @@
-import { GITHUB_KEY_IN_TEXT, prUrl } from "./forge";
+import { GITHUB_KEY_IN_TEXT, prUrl, REF_SOURCE } from "./forge";
 /**
  * Links inside text an agent or the developer wrote (a question, a brief, a task's evidence, a Done summary). Pure, so
  * every surface and the tests share one rule; client/rich-text.tsx renders the result. No markdown: only bare
@@ -15,7 +15,7 @@ export type NumberedPr = { url: string; label: string; ref?: string };
 // A URL runs to the next whitespace or bracket/quote that can't be part of it; trailing punctuation is trimmed below.
 const URL = /https?:\/\/[^\s<>"'`]+/gi;
 // #123 or !123 on its own: not part of a word, a path, an owner/repo key or a URL fragment, and not followed by more digits.
-const BARE_PR = /(?<![\w./#!&-])([#!])(\d+)(?![\w#])/g;
+const BARE_PR = new RegExp(`(?<![\\w./-])(${REF_SOURCE})(?![\\w#])`, "g");
 const TRAILING = /[.,;:!?…]+$/;
 
 /** Drops sentence punctuation and an unbalanced closing bracket from the end of a matched URL. */
@@ -42,9 +42,9 @@ export function linkify(input: string, prs?: ReadonlyMap<number, NumberedPr>): T
   }
   // A bare "#123" links only when it names a PR this workspace tracks (a-row-that-names-a-pr-opens-it-in-one-click).
   if (prs?.size) for (const m of text.matchAll(BARE_PR)) {
-    const pr = prs.get(Number(m[2])); const start = m.index!, end = start + m[0].length;
+    const pr = prs.get(Number(m[1]!.slice(1))); const start = m.index!, end = start + m[0].length;
     // The sigil must be the PR's own: "!12" names a GitLab merge request, "#12" a GitHub PR (on GitLab, an issue).
-    if (!pr || (m[1] === "!") !== (pr.ref?.startsWith("!") ?? false) || hits.some(h => start < h.end && end > h.start)) continue;
+    if (!pr || (m[1]![0] === "!") !== (pr.ref?.startsWith("!") ?? false) || hits.some(h => start < h.end && end > h.start)) continue;
     hits.push({ start, end, url: pr.url, label: pr.label });
   }
   hits.sort((a, b) => a.start - b.start);

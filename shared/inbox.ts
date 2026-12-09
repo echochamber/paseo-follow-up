@@ -2,7 +2,7 @@ import { z } from "zod";
 import { briefAsks, briefSchema, cardHoldsRow, BRIEF_KINDS, BRIEF_SOURCES, BRIEF_STATES, reviewersBriefPr, reviewersBriefWithdrawn } from "./brief";
 export { reviewersBriefPr, reviewersBriefWithdrawn };
 import { agentMergesKey, developerMerges } from "./pr-workflow";
-import { numberOfKey, parsePrKey, refOf, prRef } from "./forge";
+import { numberOfKey, parsePrKey, refOf, prRef, KEY_PREFIX_SOURCE } from "./forge";
 
 /**
  * The "Needs you" inbox: one flag per root agent that only the developer clears, by signing it off or
@@ -190,7 +190,7 @@ function add(e: Entry, reason: Reason, detail: string, dedupeKey: string, at: st
 }
 /** A PR flag's dedupe key ("owner/repo#7:<head>:checks", "…#7:MERGED"), split into its PR, flag kind and state. */
 export function prNotice(key: string): { pr: string; kind: string; value: string } | null {
-  const m = /^([^:\s]+#\d+):(.+)$/.exec(key);
+  const m = new RegExp(`^(${KEY_PREFIX_SOURCE}):(.+)$`).exec(key);
   if (!m) return null;
   const [, pr, rest] = m;
   if (rest === "MERGED" || rest === "CLOSED") return { pr, kind: "end", value: rest };

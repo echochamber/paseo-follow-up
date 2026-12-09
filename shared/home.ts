@@ -21,7 +21,7 @@ import { ANSWER_TIER, type ContextRequest } from "./catch-up";
 import { questionLine, questionsByWorkspace } from "./your-questions";
 import { chipsSig, rowChips, type RowChips } from "./row-chips";
 import { prLink } from "./presentation";
-import { refOf, changeNoun } from "./forge";
+import { refOf, changeNoun, leadingRef } from "./forge";
 
 /**
  * Home (design §3): every workstream in one list, grouped by what it needs from the developer. Pure, so the
@@ -393,7 +393,7 @@ function sigOf(s: Omit<Workstream, "sig">): string {
 const sendNowOf = (s: Sending) => s.state === "queued" && s.canSendNow ? { batchId: s.batchId, count: s.count, what: s.what } : null;
 /** Where a review row's Open #N goes: the row's PR through prLink (Graphite or GitHub), like every row that names a PR. */
 function chipPrUrl(w: Workspace | undefined, pr: PrChip): string | null {
-  const n = Number(/^#(\d+)/.exec(pr.label)?.[1]);
+  const n = Number(leadingRef(pr.label)?.number);
   const found = w?.prs.find(p => p.number === n);
   return found ? prLink(found).url : pr.url;
 }
