@@ -180,6 +180,30 @@ test("glab's own shapes (1.132.0): a host with a port goes in GITLAB_HOST, the u
   assert.match((await new Gitlab(fake(), () => clock).observe([known])).get(known.key)!.error!, /check glab authentication/);
 });
 
+test("glab-status-only-from-glab: a status in a network error's URL never pauses the host or blanks a known MR", async t => {
+  const net = [
+    'glab: Get "https://gitlab.acme.dev/api/v4/projects/svc-404%2Fapp/merge_requests/429": dial tcp: lookup gitlab.acme.dev: no such host',
+    'glab: Get "https://gitlab.acme.dev:8443/api/v4/projects/platform%2Fapp/merge_requests/404/approvals": context deadline exceeded (Client.Timeout exceeded while awaiting headers)',
+    "glab: read tcp 10.20.30.40:51429->10.20.30.41:443: read: connection reset by peer",
+  ];
+  for (const line of net) assert.equal(glabStatus(line), null, line);
+  assert.equal(glabStatus("glab: 404 Project Not Found (HTTP 404)"), 404);
+  assert.equal(glabStatus("404 Not Found"), 404, "a status that leads the line is glab's");
+  assert.equal(glabStatus("glab: HTTP 429\n"), 429);
+  const dir = await tempDir(t, "net-glab-");
+  const bin = join(dir, "glab"), log = join(dir, "calls.log");
+  await writeFile(bin, `#!/bin/sh\necho x >> ${JSON.stringify(log)}\necho ${JSON.stringify(net[0])} >&2\nexit 1\n`, { mode: 0o755 });
+  const lab = new Gitlab(glabApi({ ...process.env, FOLLOW_UP_GLAB_BIN: bin }), () => clock);
+  const known = mr(429, { snapshot: snapshot({ prWorkflow: "gitlab", title: "Known" }) });
+  const first = (await lab.observe([known], { fresh: new Set([known.key]) })).get(known.key)!;
+  assert.equal(first.snapshot?.title, "Known", "a network error never blanks a known MR");
+  assert.match(first.error!, /GitLab status unavailable/);
+  assert.equal(lab.stats.limited, 0, "nor pauses the host");
+  const calls = (await readFile(log, "utf8")).trim().split("\n").length;
+  await lab.observe([known], { fresh: new Set([known.key]) });
+  assert.ok((await readFile(log, "utf8")).trim().split("\n").length > calls, "the next read goes out");
+});
+
 test("checks: a pipeline on another commit is nothing reported yet; a fresh pipeline with no jobs is running", () => {
   assert.deepEqual(checksOf({ sha: "new", head_pipeline: { id: 1, sha: "old", status: "success" } }, []), { failedChecks: [], otherFailedChecks: [], checksPending: true, checksRunning: true, checksSeen: 0, checksHead: "old" });
   const started = checksOf({ sha: "h", head_pipeline: { id: 2, sha: "h", status: "pending" } }, []);
