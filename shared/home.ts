@@ -261,7 +261,7 @@ export function railKeeps(s: Pick<Workstream, "badges" | "pr">): number {
 /** One chip's drawn width at 11 px, whole. */
 function chipPx(c: RailChip): number {
   const px = c.kind === "badge" ? 12 + c.badge.text.length * CHIP_CHAR_PX
-    : 2 + 12 + 11 + 4 + c.pr.label.length * CHIP_CHAR_PX + (c.pr.checks ? 4 + c.pr.checks.text.length * CHIP_CHAR_PX : 0);
+    : 2 + 12 + 11 + 4 + prLabelText(c.pr.label).length * CHIP_CHAR_PX + (c.pr.checks ? 4 + c.pr.checks.text.length * CHIP_CHAR_PX : 0);
   // +8: the rail starts at this width, and a few pixels short clipped the chip's last mark ("#142+1 ✗…", r7 1280). Whole:
   // the first chip takes its width from the line (down to LINE_FLOOR), or drops into "+N", never cut.
   return Math.ceil(px) + 8;
@@ -274,6 +274,12 @@ export const urgentChip = (c: RailChip): boolean => c.kind === "badge" ? c.badge
  * (`rowReserve`, `titleRoom`), so the line gives up its text before a red chip drops into "+N". 2026-12-08 renders at
  * 1440: a finished row with a 37-character line drew its Conflict and its PR as "+2" while the line kept 33 characters.
  */
+/**
+ * The rail's hold as CSS: `holds` while the row has `reserve` (the title's floor, the word, the mark, "+N", the
+ * gaps; never the line's) beside it, less below. The time column outranks a red chip (invariant 34): a row too narrow
+ * for both folds it into "+N". 2026-12-09 rowchips at list 320: a fixed floor pushed a "+2" onto its time.
+ */
+export const holdsCss = (holds: number, reserve: number): string => `min(${holds}px, max(0px, 100% - ${reserve}px))`;
 export function railHolds(s: Pick<Workstream, "badges" | "pr">): number {
   const red = railChips(s).filter(urgentChip);
   return red.length ? red.reduce((n, c) => n + chipPx(c), 0) + 10 * (red.length - 1) : 0;

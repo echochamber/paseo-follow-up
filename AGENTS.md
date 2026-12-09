@@ -3881,8 +3881,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `LINE_FLOOR` and down to nothing, before a red chip drops. Amber, green and grey chips still fold as invariant 34
    says. 2026-12-08 renders at 1440: a finished row whose line was "Rebasing acme/orchard#7311 onto main." drew its
    Conflict and its PR as "+2" while the line kept 33 characters: the rail's shrink factor took its share of every
-   squeeze, so a chip that just fit dropped. Guarded by `tests/red-chip-never-folds.test.ts` and
-   `tests/row-chips.test.ts`.
+   squeeze, so a chip that just fit dropped. The hold is the chip's drawn width (its label as drawn, "#142 +1"), and
+   on the web it caps at the room the row leaves beside its title's floor, word, mark and "+N" (`holdsCss`): the time
+   outranks a red chip, so a row too narrow for both still folds it (2026-12-09 rowchips at list 320: a fixed floor
+   pushed a "+2" onto its time). Guarded by `tests/red-chip-never-folds.test.ts` and `tests/row-chips.test.ts`.
 
 ## Bugs
 
