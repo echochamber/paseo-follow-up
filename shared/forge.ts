@@ -234,8 +234,8 @@ export const SUBMITTED_PR_URL = /https:\/\/(?:github\.com\/([\w.-]+)\/([\w.-]+)\
 export const PR_URLS_IN_TEXT = /https:\/\/(?:github\.com|app\.graphite\.(?:com|dev)\/github\/pr)\/([\w.-]+)\/([\w.-]+)\/(?:pull\/)?(\d+)(?=[/?#\s)\]"'.,;:<>}]|$)/g;
 
 /** What a change is called, in each form a sentence needs. */
-export type ChangeNoun = { one: string; many: string; One: string; Many: string; short: string; shorts: string };
-const GITHUB_NOUN: ChangeNoun = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests", short: "PR", shorts: "PRs" };
-const GITLAB_NOUN: ChangeNoun = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests", short: "MR", shorts: "MRs" };
+export type ChangeNoun = { one: string; many: string; One: string; Many: string; short: string; shorts: string; site: string };
+const GITHUB_NOUN: ChangeNoun = { one: "pull request", many: "pull requests", One: "Pull request", Many: "Pull requests", short: "PR", shorts: "PRs", site: "GitHub" };
+const GITLAB_NOUN: ChangeNoun = { one: "merge request", many: "merge requests", One: "Merge request", Many: "Merge requests", short: "MR", shorts: "MRs", site: "GitLab" };
 /** "merge request" only when there are repositories and every one is on GitLab; "pull request" otherwise (none or mixed). */
 export const changeNoun = (repos: readonly string[]): ChangeNoun => repos.length && repos.every(r => forgeOf(r) === "gitlab") ? GITLAB_NOUN : GITHUB_NOUN;
