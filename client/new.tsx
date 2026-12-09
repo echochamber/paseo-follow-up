@@ -99,7 +99,7 @@ function Chip({ label, icon, onPress, c, compact, dashed, mono, accessibilityLab
 /** The ambiguous project's chips: the first CHOICES_SHOWN candidates, then "Other…" when there are more. */
 function ProjectChips({ plan, c, compact, onPick, other }: { plan: DispatchPlan; c: Colors; compact: boolean; onPick: (projectId: string) => void; other: { open: boolean; onPress: () => void } }) {
   return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-    {plan.where.candidates.slice(0, CHOICES_SHOWN).map(p => <Chip key={p.id} c={c} compact={compact} icon="Folder" choice label={p.name} tag={p.lastUsed ? "last used" : undefined} accessibilityLabel={`Start in ${p.name}`} onPress={() => onPick(p.id)} />)}
+    {plan.where.candidates.slice(0, CHOICES_SHOWN).map(p => <Chip key={p.id} c={c} compact={compact} icon="Folder" choice label={p.name} tag={p.named ? "in your words" : p.lastUsed ? "last used" : undefined} accessibilityLabel={`Start in ${p.name}`} onPress={() => onPick(p.id)} />)}
     {plan.where.candidates.length > CHOICES_SHOWN && <Chip c={c} compact={compact} label="Other…" open={other.open} accessibilityLabel="Another project" onPress={other.onPress} />}
   </View>;
 }
@@ -200,7 +200,7 @@ function Preview({ plan, overrides, setOverrides, c, compact, busy, catalog, loa
       {!!noteLine && <Text style={{ color: c.foreground, fontSize: 12 }}>{noteLine}</Text>}
       <ProjectChips plan={plan} c={c} compact={compact} onPick={projectId => set({ projectId })} other={{ open: open === "project", onPress: () => { loadProjects(); toggle("project"); } }} />
     </View>
-      : <Field c={c} compact={compact} label="Project" reason={<Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{plan.where.guess ? "Guess: last used project" : plan.where.how === "picked" && plan.source.team ? `Saved for ${plan.source.team} · change it in Settings → ${NEW_WORK}` : plan.where.reason}</Text>}>
+      : <Field c={c} compact={compact} label="Project" reason={<Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{plan.where.how === "words" ? plan.where.reason : plan.where.guess ? "Guess: last used project" : plan.where.how === "picked" && plan.source.team ? `Saved for ${plan.source.team} · change it in Settings → ${NEW_WORK}` : plan.where.reason}</Text>}>
         <Chip c={c} compact={compact} icon="Folder" label={plan.where.projectName ?? "Pick"} dashed={plan.where.guess} open={open === "project"} accessibilityLabel={`Project: ${plan.where.projectName}. Change`} onPress={() => { loadProjects(); toggle("project"); }} />
       </Field>}
     {open === "project" && <Choices c={c} compact={compact} items={candidates} onPick={id => { set({ projectId: id }); setOpen(null); }} />}
@@ -519,7 +519,10 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
     setPhase({ kind: "sending" }); setMore(false);
     try {
       const images = img.uploads();
-      const out = await send({ source, actionId, ...overrides, note: overrides.note || undefined, ...(images ? { images } : {}) }) as { dispatchId: string; record: DispatchRecord };
+      // the-words-name-the-project: a project guessed from the words starts where the preview showed it, even if the
+      // words moved on in the 150 ms before the next preview.
+      const shownGuess = planNow?.where.how === "words" && !overrides.projectId && planNow.where.projectId ? { projectId: planNow.where.projectId } : {};
+      const out = await send({ source, actionId, ...shownGuess, ...overrides, note: overrides.note || undefined, ...(images ? { images } : {}) }) as { dispatchId: string; record: DispatchRecord };
       // dispatch-is-quick: accepted is enough. The sheet closes now and a toast follows the dispatch to the end.
       img.clear(); setQuery(request.source ?? "");
       followDispatch(out.record, {

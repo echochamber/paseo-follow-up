@@ -24,7 +24,7 @@ your attention instead. The work comes to you, in one place, ranked.
 paseo plugin install npm:paseo-follow-up
 ```
 
-You need Paseo 0.15 or later and Node 22+ on the machine Paseo runs on; a signed-in GitHub CLI (`gh`) there is optional and turns on PR tracking. It works with any agent Paseo runs. Then open
+You need Paseo 0.15 or later and Node 22+ on the machine Paseo runs on; a signed-in GitHub CLI (`gh`) there is optional and turns on PR tracking, and a signed-in GitLab CLI (`glab`) does the same for [GitLab merge requests](#gitlab-merge-requests). It works with any agent Paseo runs. Then open
 Follow-up in Paseo's sidebar. A one-page setup checks GitHub and your agents and asks what Follow-up may do on its own
 and in your chats, saying what each choice costs.
 
@@ -125,8 +125,50 @@ top of their settings tab: Dispatch and Compass off stop everything they run and
 The search field on top of every settings screen finds any setting by its words, even typed on the wrong
 keyboard layout.
 
-It runs on your machine with your own GitHub sign-in. [Data and access](docs/data-access.md) says exactly what it reads and
+It runs on your machine with your own GitHub or GitLab sign-in. [Data and access](docs/data-access.md) says exactly what it reads and
 writes.
+
+## GitLab merge requests
+
+Follow-up follows merge requests on gitlab.com and on your own GitLab the way it follows GitHub pull requests, through
+the GitLab CLI (`glab`) on the machine Paseo runs on. A project whose remote is on GitLab gets its merge requests
+tracked like any PR:
+
+- Their pipeline, approvals, unresolved discussions, conflicts and GitLab's merge status show on Home, the panel and
+  the merge request's sheet, which opens it on GitLab.
+- Failed jobs, conflicts and open discussions go back to the agent that opened the merge request. A job allowed to
+  fail counts as optional. Tasks due at merge come due as on GitHub.
+- Merge, When ready (merge when the pipeline succeeds), Add reviewers (by GitLab username) and retargeting a stacked
+  merge request after its parent merges all go through glab. When ready needs a pipeline running on the merge
+  request's latest commit: without one GitLab would merge at once, so Follow-up says so instead.
+- Agents in a GitLab project are told glab's commands (`glab mr create`, `glab mr update`) instead of gh's,
+  `wait_for_checks` waits for the pipeline, and `register_pr` takes the merge request's URL.
+
+Not on GitLab yet: Graphite, merge queues, deploy checks, PR statistics and reviewer suggestions (type the username);
+each says so where its control would be. Send to Paseo shows workspaces on GitHub and Graphite pages only.
+
+To set it up, install [glab](https://gitlab.com/gitlab-org/cli) (1.132 or later is recommended) and sign it in for
+your GitLab host as the user Paseo runs as:
+
+```sh
+glab auth login --hostname gitlab.example.com
+```
+
+or give the Paseo daemon a token and the host in its environment:
+
+```sh
+export GITLAB_TOKEN=<a token with the api scope> GITLAB_HOST=gitlab.example.com
+```
+
+If your GitLab's web address has a port (`https://gitlab.example.com:8443`), set
+`GITLAB_HOST=gitlab.example.com:8443`. An https remote keeps its port; an ssh remote's port is ssh's, so an ssh remote
+of that host takes its web port from `GITLAB_HOST`. glab gets a host with a port through `GITLAB_HOST` too.
+
+Follow-up treats gitlab.com, the host in `GITLAB_HOST` and any host glab is signed in to as GitLab. It asks glab about
+a new host once, a little after start, and again about an hour later if glab didn't know it yet, so signing in later
+needs no restart. Reads are paced per GitLab host and slow down when it rate-limits; your Refresh and actions never
+wait, and a Refresh within 30 seconds of a read reuses it. GitHub repositories work as before, and no GitLab code
+loads until a GitLab project or merge request shows up.
 
 ## On the pull request, too
 

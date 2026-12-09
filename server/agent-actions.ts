@@ -1,3 +1,4 @@
+import { realPrError } from "../shared/pr-error";
 import { featureOffError } from "../shared/agent-text.mjs";
 import { turnAutoSendOn } from "../shared/settings";
 import type { OutsideRunsStatus } from "./outside-runs";
@@ -44,6 +45,7 @@ import { boundDone, newestFirst, pageInput } from "../shared/paged";
 import { boundReply } from "./bounded-reply";
 import { dispatchInputSchema } from "../shared/dispatch";
 import type { DispatchInput, DispatchPlan } from "./dispatch";
+import { prKeySchema, fullRefOf } from "../shared/forge";
 
 type DispatchToolInput = Partial<Omit<DispatchInput, "images">> & { images?: string[]; dry_run?: boolean; planId?: string; confirm?: boolean };
 type DispatchPreview = DispatchPlan;
@@ -69,7 +71,7 @@ export function rowPrs(state: State, r: InboxRow, now: number): PrLink[] {
   return [...out.values()];
 }
 
-export const AGENT_TOOLS = ["make_main_agent", "list_prs", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "send_repairs", "set_auto_send", "clear_hold", "retry_batch", "add_repair", "track", "inbox_list", "read", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "workspace_about", "agent_settings", "brief_settings", "set_brief_settings", "brief_plan", "set_brief_plan", "brief_chat_search", "brief_sources", "set_brief_sources", "compass", "compass_find", "set_compass", "read_compass", "compass_note", "why_suggested", "follow_settings", "set_follow_settings", "project_settings", "set_project_tracking", "pr_workflow", "set_pr_workflow", "pr_stats", "pr_stats_settings", "set_pr_stats", "reviewer_settings", "reviewer_suggestions", "save_reviewers", "set_agent_setting", "set_wait_for_jobs", "set_outside_runs", "features", "set_feature", "onboarding_status", "onboarding_checks", "set_onboarding", "priorities", "rank_status", "rerank_priorities", "usage", "overseer_status", "overseer_start", "overseer_restart", "overseer_ask", "inbox_brief", "brief_action", "queue_list", "queue_action", "inbox_act", "answer_question", "dismiss_question", "dismiss_item", "run_recovery", "refresh", "set_workspace_spec", "set_task_trigger", "pr_controls", "browser_status", "send_to_paseo_status", "set_up_send_to_paseo", "alert_action", "trust_bypass_status", "release_notes", "link_items", "set_linked_items", "updates_status", "check_updates", "set_updates", "install_update", "display_settings", "set_display", "retry_move", "report_issue", "report_send", "ai_rename", "pin_workspace", "catch_up_deck", "daily_brief", "daily_message", "regenerate_day", "context_requests", "ask_context", "question_action", "dispatch", "linear_queue", "sweep_queue", "dispatch_sources", "dispatch_records", "dispatch_undo", "dispatch_actions", "set_dispatch_actions", "dispatch_settings", "set_dispatch_settings", "workspace_cards", "card_action"] as const;
+export const AGENT_TOOLS = ["make_main_agent", "list_prs", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "send_repairs", "set_auto_send", "clear_hold", "retry_batch", "add_repair", "track", "inbox_list", "read", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "workspace_about", "agent_settings", "brief_settings", "set_brief_settings", "brief_plan", "set_brief_plan", "brief_chat_search", "brief_sources", "set_brief_sources", "compass", "compass_find", "set_compass", "read_compass", "compass_note", "why_suggested", "follow_settings", "set_follow_settings", "project_settings", "set_project_tracking", "pr_workflow", "set_pr_workflow", "pr_stats", "pr_stats_settings", "set_pr_stats", "reviewer_settings", "reviewer_suggestions", "save_reviewers", "set_agent_setting", "set_wait_for_jobs", "set_outside_runs", "features", "set_feature", "onboarding_status", "onboarding_checks", "set_onboarding", "priorities", "rank_status", "rerank_priorities", "usage", "overseer_status", "overseer_start", "overseer_restart", "overseer_ask", "inbox_brief", "brief_action", "queue_list", "queue_action", "inbox_act", "answer_question", "dismiss_question", "dismiss_item", "run_recovery", "refresh", "set_workspace_spec", "set_task_trigger", "waive_task", "pr_controls", "browser_status", "send_to_paseo_status", "set_up_send_to_paseo", "alert_action", "trust_bypass_status", "release_notes", "link_items", "set_linked_items", "updates_status", "check_updates", "set_updates", "install_update", "display_settings", "set_display", "retry_move", "report_issue", "report_send", "ai_rename", "pin_workspace", "catch_up_deck", "daily_brief", "daily_message", "regenerate_day", "context_requests", "ask_context", "question_action", "dispatch", "linear_queue", "sweep_queue", "dispatch_sources", "dispatch_records", "dispatch_undo", "dispatch_actions", "set_dispatch_actions", "dispatch_settings", "set_dispatch_settings", "workspace_cards", "card_action"] as const;
 export type AgentTool = typeof AGENT_TOOLS[number];
 /** Tools that only read. */
 export const READ_ONLY_TOOLS: readonly AgentTool[] = ["list_prs", "inbox_list", "workspace_about", "agent_settings", "display_settings", ...RPC_TOOLS.filter(t => t.kind === "read").map(t => t.name as AgentTool)];
@@ -108,7 +110,7 @@ export function controlWorkspace(state: State, input: { workspaceId: string; rep
     const check = input.repairCheck.check;
     if (!pr?.snapshot || pr.snapshot.state !== "OPEN") throw new Error("That PR isn't open any more. Refresh to see its state.");
     if (pr.snapshot.failedChecks.includes(check)) throw new Error(`${check} is a required check: its repair is already in the next message.`);
-    if (!pr.snapshot.otherFailedChecks?.includes(check)) throw new Error(`${check} isn't failing on ${pr.repo}#${pr.number} now. Refresh to see its checks.`);
+    if (!pr.snapshot.otherFailedChecks?.includes(check)) throw new Error(`${check} isn't failing on ${fullRefOf(pr.repo, pr.number)} now. Refresh to see its checks.`);
     if (!pr.repairChecks?.includes(check)) pr.repairChecks = [...(pr.repairChecks ?? []), check].slice(-50);
   }
   if (input.retryTask) {
@@ -242,7 +244,7 @@ export type AgentActionDeps = {
 };
 
 const login = reviewerLoginSchema;
-const prKey = z.string().trim().regex(/^[\w.-]+\/[\w.-]+#\d+$/, "Use owner/repo#number keys from list_prs.");
+const prKey = prKeySchema();
 const id = z.string().trim().min(1).max(200);
 const confirm = { planId: id.optional(), confirm: z.boolean().optional() };
 const agentIds = z.array(id).min(1).max(SCALE.agents);
@@ -255,7 +257,7 @@ export const TOOL_INPUT = {
   send_repairs: z.strictObject({ workspace: id, batchId: id.optional() }),
   set_auto_send: z.strictObject({ workspace: id, value: z.boolean(), task: z.string().max(400).optional() }),
   clear_hold: z.strictObject({ workspace: id }),
-  add_repair: z.strictObject({ workspace: id, prKey: z.string().trim().regex(/^[\w.-]+\/[\w.-]+#\d+$/), check: z.string().trim().min(1).max(200) }),
+  add_repair: z.strictObject({ workspace: id, prKey, check: z.string().trim().min(1).max(200) }),
   retry_batch: z.strictObject({ workspace: id, batchId: id.optional(), task: z.string().max(400).optional() }).refine(a => !!a.batchId !== !!a.task, "retry_batch: give batchId or task, not both"),
   track: z.strictObject({ workspace: id }),
   inbox_list: z.strictObject({ flagged_only: z.boolean().optional(), ...pageInput }),
@@ -285,7 +287,7 @@ export function prRow(w: Workspace, p: Pr) {
   const blockers = mergeBlockers(p);
   return {
     key: p.key, workspaceId: w.id, workspace: w.title, stack: p.stack, parent: p.parent, title: s?.title ?? null, url: s?.url ?? null,
-    state: p.error ? "unknown" : s?.state ?? "unknown", draft: !!s?.draft, error: p.error,
+    state: realPrError(p.error) ? "unknown" : s?.state ?? "unknown", draft: !!s?.draft, error: p.error,
     checks: !s ? "unknown" : ({ failed: "failed", running: "pending", "not-started": "not_started", passed: "passed" } as const)[checksState(s)], failedChecks: s?.failedChecks ?? [],
     openThreads: s?.threads.length ?? 0, reviewDecision: s?.reviewDecision ?? null,
     reviewers: s?.reviewers ? { requested: s.reviewers.requested, teams: s.reviewers.teams, reviewed: s.reviewers.reviewed } : null,
@@ -534,7 +536,7 @@ export class AgentActions {
         const chosen = args.reviewers ?? this.reviewersFor(p.repo).map(r => r.login);
         const reviewers = withoutAuthor(chosen.map(l => ({ login: l, name: null })), s?.reviewers?.author).map(r => r.login);
         const blockers: string[] = [];
-        if (p.error || !s?.complete || !s.reviewers?.complete) blockers.push("Reviewer status is unavailable. Refresh first.");
+        if (realPrError(p.error) || !s?.complete || !s.reviewers?.complete) blockers.push("Reviewer status is unavailable. Refresh first.");
         else if (s.state !== "OPEN" || s.draft) blockers.push("Not an open PR that is ready for review.");
         else if (!noReviewers(p)) blockers.push("Reviewers already assigned.");
         if (!chosen.length) blockers.push(`No reviewers set for ${p.repo}. Pass reviewers, or ask the developer to set them in Settings → Reviewers.`);

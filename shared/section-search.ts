@@ -4,6 +4,7 @@ import type { RepairRow } from "./task-rows";
 import { shortTitle } from "./task-rows";
 import { answerLabel, answerStatus, closedLine, type Question } from "./questions";
 import type { ItemField } from "./search";
+import { refOf } from "./forge";
 
 /**
  * What each workspace panel section searches (section search, shared/search.ts `filterItems`). Shown fields are the
@@ -25,7 +26,7 @@ export function prFields(pr: Pr): ItemField[] {
   const branch = s?.headBranch || pr.stack;
   return [
     { label: "Title", text: s?.title ?? pr.stack, shown: true },
-    { label: "PR", text: `#${pr.number}`, shown: true },
+    { label: "PR", text: `${refOf(pr.repo, pr.number)}`, shown: true },
     ...(branch ? [{ label: "Branch", text: branch, shown: false }] : []),
     ...[...new Set([...(s?.failedChecks ?? []), ...(s?.otherFailedChecks ?? [])])].map(text => ({ label: "Check", text, shown: false })),
   ];

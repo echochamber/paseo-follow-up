@@ -38,6 +38,7 @@ import { reviewerClick, useHeldNeeds, useReviewerButtons } from "./reviewers-but
 import { mergeScope } from "../shared/merge-click";
 import { prLinksByNumber } from "../shared/presentation";
 import { deliveryStatus } from "../shared/queue";
+import { repoOfKey, refOf } from "../shared/forge";
 export { overviewKey, workspaceKey };
 
 function glyph(item: NeedItem, colors: Colors): { name: string; color: string } {
@@ -124,7 +125,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       // The agent said only a person can move it: ask the reviewer again (the PR sheet's reviewers), or hand it back.
       // Only a part of it (one thread waits on the reviewer's call): the developer's first move is to read that part on the PR.
       case "person": if (item.part) return item.pr
-        ? <Button theme={theme} compact={compact} icon="ExternalLink" title={`Open #${item.pr.number}`} accessibilityLabel={`Open #${item.pr.number} to see ${item.detail || item.title}`} accessibilityHint="Opens in your browser" onPress={() => openLinkQuietly(item.pr!.url, { workspaceId: w.id })} />
+        ? <Button theme={theme} compact={compact} icon="ExternalLink" title={`Open ${item.pr.ref}`} accessibilityLabel={`Open ${item.pr.ref} to see ${item.detail || item.title}`} accessibilityHint="Opens in your browser" onPress={() => openLinkQuietly(item.pr!.url, { workspaceId: w.id })} />
         : null;
       return item.review && item.prKey && actions.openPr
         ? <Button theme={theme} compact={compact} icon="UserPlus" title="Ask for re-review" accessibilityLabel={`Ask for a re-review: ${item.title}`} onPress={() => actions.openPr!(item.prKey!, "reviewers")} />
@@ -210,7 +211,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
             {scopeLine && <RichText style={t.meta}>{scopeLine}</RichText>}
             {item.kind === "alert" && item.failed && <Text style={[t.small, { color: c.statusDanger }]}>{item.failed}</Text>}
             {item.kind === "question" && <QuestionState workspace={w} questionId={item.questionId} theme={theme} />}
-            {(item.kind === "reviewers" || item.kind === "merge") && <NoReviewLink repo={item.prKey.split("#")[0]} theme={theme} compact={compact} />}
+            {(item.kind === "reviewers" || item.kind === "merge") && <NoReviewLink repo={repoOfKey(item.prKey)} theme={theme} compact={compact} />}
             {(button || ((item.kind === "send" || item.kind === "finish") && item.blocker)) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 5 }}>
               {button}
               {(item.kind === "send" || item.kind === "finish") && item.blocker && <Text style={[t.small, { flexShrink: 1 }]}>{item.blocker}</Text>}

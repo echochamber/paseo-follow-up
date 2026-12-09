@@ -16,6 +16,7 @@ import {
   DOC_FILE, READER_MISSING, docBlocks, fileDocId, priorityStrength, ruleUntil, shortHash, syncRuleNotes, trackerRef, type Readers, type Role, type RuleItem,
   type CompassChange, type CompassFile, type CompassItem, type CompassNote, type CompassSettings, type CompassSource, type Place, type PlaceIndex, type RankCompassNote, type RefuseCode,
 } from "../shared/compass";
+import { githubRepoQuery, prKeyOf } from "../shared/forge";
 
 export class CompassStore extends JsonFileStore<CompassFile> {
   constructor(directory: string) {
@@ -472,7 +473,7 @@ export class Compass {
       const raw = await this.d.github.rest(ref.repo, `repos/${ref.repo}/issues?state=open&per_page=50&${q}`);
       const list = (Array.isArray(raw) ? raw : []) as { number?: unknown; title?: unknown; html_url?: unknown; updated_at?: unknown; pull_request?: unknown; milestone?: { due_on?: unknown } | null }[];
       items = list.filter(i => !i.pull_request && typeof i.number === "number" && typeof i.title === "string").map(i => {
-        const key = `${ref.repo}#${i.number}`;
+        const key = prKeyOf(ref.repo, i.number as number);
         const due = typeof i.milestone?.due_on === "string" ? i.milestone.due_on.slice(0, 10) : null;
         return {
           ref: key, key, title: i.title as string, kind: "issue" as const, link: typeof i.html_url === "string" ? i.html_url : null, at: typeof i.updated_at === "string" ? i.updated_at : new Date(now).toISOString(),
@@ -599,7 +600,8 @@ export class Compass {
         return { results: [{ id: "primary", name: "Your calendar", place: { kind: "calendar", id: "primary", name: "Your calendar", filter: "with-guests" }, detail: "Meetings with guests" }], error: null };
       }
       // Trackers: "owner/repo [words]" reads that repository's labels and milestones; anything else, the queue's projects and milestones.
-      const repo = /^([\w.-]+\/[\w.-]+)(?:\s+(.*))?$/.exec(q);
+      const found = githubRepoQuery(q);
+      const repo = found && [q, found.repo, found.rest ?? undefined] as const;
       const want = (name: string) => !(repo ? repo[2] ?? "" : q).trim() || name.toLowerCase().includes((repo ? repo[2] ?? "" : q).trim().toLowerCase());
       if (repo) {
         if (!this.d.github) return { results: [], error: READER_MISSING.tracker };
