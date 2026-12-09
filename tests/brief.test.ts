@@ -694,6 +694,15 @@ test("prState reads the agent's newest open PR and only says merge-ready when it
   assert.equal(prState(workspace({ prs: [pr({ snapshot: snapshot({ reviewDecision: "APPROVED", conflict: true }) })] }), ready.mainAgentId)!.mergeable, false);
   assert.equal(prState(null, "x"), null);
 });
+test("343: an event that names its PR shows that PR's facts, led by why the card is there", () => {
+  const conflict = pr({ key: "example/app#7", number: 7, snapshot: snapshot({ conflict: true }) });
+  const newest = pr({ key: "example/app#9", number: 9, snapshot: snapshot({ draft: true }) });
+  const w = workspace({ prs: [conflict, newest] });
+  const s = prState(w, w.mainAgentId, "Merge conflict to fix on #7")!;
+  assert.equal(s.number, 7, "the named PR, not the newest");
+  assert.equal(s.facts[0]!.label, "Conflicts with its base", "the reason leads the chips");
+  assert.equal(prState(w, w.mainAgentId)!.number, 9, "no PR named: the newest, as before");
+});
 
 // ---------- F7: "Nothing needed" and still-running turns don't flag ----------
 
