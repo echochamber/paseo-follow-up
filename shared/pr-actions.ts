@@ -2,7 +2,7 @@ import { checksState } from "./pr-status";
 import { z } from "zod";
 import { idSchema, textSchema } from "./model";
 import type { ListPr as Pr, ListSnapshot as Snapshot, ListWorkspace as Workspace } from "./list";
-import { githubRepoSchema } from "./forge";
+import { forgeOf, githubRepoSchema } from "./forge";
 
 export const prActionKind = z.enum(["merge", "enable_mwr", "disable_mwr"]);
 export const actionPrSchema = z.object({ key: idSchema, repo: z.string(), number: z.number(), title: z.string(), head: z.string(), parent: idSchema.nullable(), base: z.string(), trunk: z.string(), blockers: z.array(z.string()) });
@@ -109,6 +109,8 @@ export function graphiteBlocker(status: string | null | undefined): string {
 }
 /** Snapshots from before workflows existed were Graphite's. */
 export const isGithubFlow = (s: Pick<Snapshot, "prWorkflow"> | null | undefined) => s?.prWorkflow === "github";
+/** Whether a PR ships through Graphite (the PR sheet's and prLink's rule): a GitHub repository not read in GitHub mode. Never a GitLab one. */
+export const viaGraphite = (pr: { repo: string; snapshot: Pick<Snapshot, "prWorkflow"> | null }) => forgeOf(pr.repo) === "github" && pr.snapshot?.prWorkflow !== "github";
 /** GitHub merges these; UNSTABLE means only optional checks failed, HAS_HOOKS that pre-receive hooks run. */
 export const GITHUB_MERGEABLE = ["CLEAN", "HAS_HOOKS", "UNSTABLE"];
 /** Approval in GitHub mode: approved, or the repository requires no review (GitHub reports no decision). */

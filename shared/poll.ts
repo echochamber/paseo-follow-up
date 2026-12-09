@@ -103,7 +103,51 @@ export const CRITICAL_BUDGET = 100;
 /** The limit GitHub reports for a user token; used when a response doesn't say. */
 export const DEFAULT_LIMIT = 5000;
 export const LOW_IDLE_MS = 5 * 60_000;
-export type Budget = { remaining: number; resetAt: number; limit?: number };
+/** A read budget, keyed per forge host: a GitHub account's (by owner) or a GitLab host's pace (`paceKey`, with `pace`). */
+export type Budget = { remaining: number; resetAt: number; limit?: number; pace?: Pace };
+/**
+ * GitLab has no budget to read (glab prints only `HTTP 429`, and self-hosted limits vary widely), so Follow-up paces
+ * each GitLab host itself (`gitlab-reads-are-paced-per-host`), in the same budgets map as GitHub's accounts: `limit` is
+ * calls a minute, spent in windows of one tick (`remaining` until `resetAt`), a window's unspent calls never carry over
+ * and calls spent past it (exempt reads) come off the next. It starts at PACE_START. A 429 halves it (down to PACE_MIN)
+ * and pauses the host (`pausedUntil`: PACE_PAUSE_MS, doubling while 429s repeat, up to PACE_PAUSE_MAX_MS; a read that
+ * succeeds ends the doubling). After PACE_QUIET_MS with no 429 in which the pace held a read back, it grows by a quarter
+ * (up to PACE_MAX). The developer's Refresh, foreground reads (agent tools, actions) and writes never wait on it and go
+ * first; they are still counted. Background reads go hot MRs first, then settled ones, longest unread first.
+ * 2026-12-08 live: gitlab.com answered one account 429 at about 100 calls a minute.
+ */
+export type Pace = { pausedUntil: number; pauseMs: number; calmSince: number; held: boolean };
+export const PACE_START = 60;
+export const PACE_MIN = 4;
+export const PACE_MAX = 2000;
+export const PACE_QUIET_MS = 3 * 60_000;
+export const PACE_PAUSE_MS = 60_000;
+export const PACE_PAUSE_MAX_MS = 15 * 60_000;
+export const paceKey = (host: string) => `gitlab:${host}`;
+const perWindow = (limit: number) => Math.max(1, Math.floor(limit * TICK_MS / 60_000));
+/** The host's pace now: a new window when the last one ended, grown after a quiet stretch that held reads back. */
+export function paceNow(b: Budget | undefined, now: number): Budget & { limit: number; pace: Pace } {
+  if (!b?.pace) return { remaining: perWindow(PACE_START), resetAt: now + TICK_MS, limit: PACE_START, pace: { pausedUntil: 0, pauseMs: 0, calmSince: now, held: false } };
+  let limit = b.limit ?? PACE_START;
+  let pace = b.pace;
+  if (now - pace.calmSince >= PACE_QUIET_MS && now >= pace.pausedUntil) {
+    if (pace.held) limit = Math.min(PACE_MAX, Math.max(limit + 1, Math.floor(limit * 1.25)));
+    pace = { ...pace, calmSince: now, held: false };
+  }
+  if (now < b.resetAt) return { ...b, limit, pace };
+  return { remaining: Math.min(b.remaining, 0) + perWindow(limit), resetAt: now + TICK_MS, limit, pace };
+}
+/**
+ * A 429: half the pace, and the host pauses (no read at all, exempt or not) until `pausedUntil`: at least GitLab's
+ * Retry-After when it sent one (up to PACE_PAUSE_MAX_MS).
+ */
+export function paceLimited(b: Budget | undefined, now: number, retryAfterMs?: number | null): Budget & { limit: number; pace: Pace } {
+  const cur = paceNow(b, now);
+  if (cur.pace.pausedUntil > now) return cur; // reads already in flight when the 429 came: one pause, one halving
+  const doubled = cur.pace.pauseMs ? Math.min(cur.pace.pauseMs * 2, PACE_PAUSE_MAX_MS) : PACE_PAUSE_MS;
+  const pauseMs = Math.min(PACE_PAUSE_MAX_MS, Math.max(doubled, retryAfterMs ?? 0));
+  return { remaining: 0, resetAt: now + pauseMs, limit: Math.max(PACE_MIN, Math.floor(cur.limit / 2)), pace: { pausedUntil: now + pauseMs, pauseMs, calmSince: now, held: false } };
+}
 export type Tier = "normal" | "low" | "reserve" | "critical";
 export function budgetTier(b: Budget | null | undefined, now: number): Tier {
   if (!b || now >= b.resetAt) return "normal";

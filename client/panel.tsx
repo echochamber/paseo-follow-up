@@ -1,3 +1,4 @@
+import { viaGraphite } from "../shared/pr-actions";
 import { finishedTask } from "../shared/finished";
 import { useKept } from "./kept";
 import { LinkWorkspaceProvider } from "./open-link";
@@ -324,7 +325,7 @@ function WorkspaceCard({ workspace: w, theme, compact, openAgent, browserReady, 
         </View>
       </CardRow>
       {/* Graphite's merge-when-ready needs the browser companion; GitHub repositories use auto-merge and never see this. */}
-      {active && browserReady === false && w.prs.some(p => !settledForDisplay(p) && p.snapshot && p.snapshot.prWorkflow !== "github") && <CardRow theme={theme} compact={compact}>
+      {active && browserReady === false && w.prs.some(p => !settledForDisplay(p) && p.snapshot && viaGraphite(p)) && <CardRow theme={theme} compact={compact}>
         <View style={{ gap: 8 }}>
           <View style={{ gap: 2 }}>
             <Text style={t.label}>Merge when ready</Text>

@@ -68,6 +68,10 @@ export function gitlabParts(repo: string): { host: string; path: string } {
 }
 /** GitLab's API id for a project: its path, URL-encoded once (`group%2Fsub%2Fapp`). Every GitLab call builds it here. */
 export const gitlabProjectId = (repo: string) => encodeURIComponent(gitlabParts(repo).path);
+/** A GitLab REST path under a project, for `glab api` (`projects/<id>` then `rest`, e.g. `/approvals`). */
+export const gitlabProjectApi = (repo: string, rest = "") => `projects/${gitlabProjectId(repo)}${rest}`;
+/** A merge request's GitLab REST path, for `glab api` (`projects/<id>/merge_requests/<iid>` then `rest`). */
+export const gitlabMrApi = (repo: string, iid: number, rest = "") => gitlabProjectApi(repo, `/merge_requests/${iid}${rest}`);
 
 /** A repository's web page. */
 export function repoUrl(repo: string): string {
