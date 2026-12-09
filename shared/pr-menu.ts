@@ -43,11 +43,21 @@ export function prRowMenu({ row, workspace, dispatch }: PrMenuInput): RowMenuIte
   if (!row.mine || p.state !== "OPEN") return items;
   const s = row.section;
   if (s === "noreviewers" && !p.draft && forgeActs(p.repo, "add_reviewers")) items.push({ key: "reviewers", action: "pr_pick_reviewers", label: "Pick reviewers…", icon: "UserPlus" });
-  // Auto-merge is Waiting on others' own button; elsewhere it's here while the forge can turn it on (or off).
+  // Auto-merge is Waiting on others' own button; on No reviewers yet it's here while the forge can turn it on. Ready to
+  // merge gets it only to turn off: a PR that can merge now merges (DESIGN.md: Auto-merge shows while Merge is waiting),
+  // and pr_batch refuses auto_merge there ("ready now"), so the menu never offers what the batch refuses.
   const autoOff = p.autoMerge && forgeActs(p.repo, "auto_merge_off");
-  const autoOn = !p.autoMerge && !p.draft && p.canMerge && forgeActs(p.repo, "auto_merge") && (s === "ready" || s === "noreviewers");
+  const autoOn = !p.autoMerge && !p.draft && p.canMerge && forgeActs(p.repo, "auto_merge") && s === "noreviewers";
   if (autoOff) items.push({ key: "auto", action: "pr_auto_merge", label: "Turn off auto-merge", icon: "CircleOff", arg: "auto_merge_off" });
   else if (autoOn) items.push({ key: "auto", action: "pr_auto_merge", label: "Auto-merge", icon: "GitMerge", arg: "auto_merge", hint: "Once checks and reviews pass" });
   if (s === "waiting" && !p.draft && forgeActs(p.repo, "draft")) items.push({ key: "draft", action: "pr_draft", label: "Mark as draft", icon: "FilePen" });
   return items;
+}
+
+/**
+ * Retry on a failed Add reviewers asks the same logins the developer picked (Pick reviewers…), never the saved list in
+ * their place; a row's own Add reviewers (nothing picked) asks the saved list as before.
+ */
+export function retryReviewers(action: string, picked: readonly string[] | undefined): string[] | undefined {
+  return action === "add_reviewers" && picked?.length ? [...picked] : undefined;
 }

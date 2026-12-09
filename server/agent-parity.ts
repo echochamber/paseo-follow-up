@@ -1,3 +1,4 @@
+import { PERIODS as USAGE_PERIODS } from "../shared/usage-stats";
 import { FEATURE_IDS, type FeatureId } from "../shared/features.mjs";
 import { CARDS_NOTE, cardAsInput } from "../shared/cards";
 import { MAX_IMAGES } from "../shared/images";
@@ -7,7 +8,7 @@ import { AGENT_ROLES, savedRoleSchema } from "../shared/agent-settings";
 import { ONBOARDING_ACTIONS, stepSchema } from "../shared/onboarding";
 import { setPrWorkflowInputSchema } from "../shared/workflows";
 import { prStatsInputSchema, setPrStatsInputSchema, statsRepoName } from "../shared/pr-stats-settings";
-import { MAX_REVIEWERS, reviewerListSchema } from "../shared/reviewers";
+import { MAX_REVIEWERS, reviewerListSchema, reviewerLoginSchema } from "../shared/reviewers";
 import { taskTriggerInputSchema } from "../shared/task-trigger";
 import { UPDATE_MODES } from "../shared/updates";
 import { briefChoiceSchema, reportKindSchema } from "../shared/contracts";
@@ -85,11 +86,12 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "pr_resolve", rpc: "follow.pr-thread", kind: "planned", before: { rpc: "follow.pr-thread-plan", input: a => ({ key: a.key, thread: a.thread, action: a.resolved === false ? "unresolve" : "resolve" }) },
     input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), thread: id, resolved: z.boolean().default(true), ...confirm }), toRpc: a => ({ key: a.key, thread: a.thread, action: a.resolved === false ? "unresolve" : "resolve" }) },
   { name: "pr_batch", rpc: "follow.pr-batch", kind: "planned", before: { rpc: "follow.pr-batch-plan", input: a => ({ action: a.action, keys: a.keys }) },
-    input: z.strictObject({ action: z.enum(BATCH_ACTIONS), keys: z.array(prKeySchema("Use owner/repo#number keys from pr_inbox.")).min(1).max(BATCH_KEYS_MAX), reviewers: z.array(z.string().trim().min(1).max(100)).min(1).max(MAX_REVIEWERS).optional(), ...confirm })
+    input: z.strictObject({ action: z.enum(BATCH_ACTIONS), keys: z.array(prKeySchema("Use owner/repo#number keys from pr_inbox.")).min(1).max(BATCH_KEYS_MAX), reviewers: z.array(reviewerLoginSchema).min(1).max(MAX_REVIEWERS).optional(), ...confirm })
       .refine(a => !a.reviewers || a.action === "add_reviewers" || a.action === "remove_reviewers", { message: "reviewers goes only with add_reviewers (Pick reviewers…) or remove_reviewers." })
       .refine(a => a.action !== "remove_reviewers" || !!a.reviewers?.length, { message: "remove_reviewers needs reviewers: the logins whose review request to take back." }) },
   { name: "set_pr_sections", rpc: "follow.set-pr-sections", kind: "planned", before: { rpc: "follow.pr-sections" }, input: prSectionsSchema.extend(confirm).strict() },
   { name: "pr_stats", rpc: "follow.pr-stats", kind: "read", input: prStatsInputSchema },
+  { name: "usage_stats", rpc: "follow.usage-stats", kind: "read", input: z.strictObject({ period: z.enum(USAGE_PERIODS) }) },
   { name: "pr_stats_settings", rpc: "follow.pr-stats-settings", kind: "read", input: z.strictObject({ repo: statsRepoName.optional(), estimate: z.boolean().optional() }) },
   { name: "set_pr_stats", rpc: "follow.set-pr-stats", kind: "planned", before: { rpc: "follow.pr-stats-settings", input: a => ({ ...(a.repo ? { repo: a.repo } : {}), estimate: a.enable === true }) }, input: setPrStatsInputSchema.extend(confirm) },
   // Settings → Reviewers
@@ -288,6 +290,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.set-project-tracking": { tools: ["set_project_tracking"] },
   "follow.pr-workflow": { tools: ["pr_workflow", "agent_settings"] },
   "follow.set-pr-workflow": { tools: ["set_pr_workflow"] },
+  "follow.usage-stats": { tools: ["usage_stats", "set_agent_setting", "set_feature", "set_compass", "set_follow_settings"], note: "Follow-up's usage page: the number, each feature with its tip and switch, the Auto-send workspaces; its buttons and switches are those settings' own tools." },
   "follow.pr-inbox": { tools: ["pr_inbox"], note: "The page's sections; fresh: true searches GitHub again." },
   "follow.pr-inbox-badge": { exempt: "The sidebar row's and Home's icon count: Needs your review's length from the page's last read, which pr_inbox returns whole." },
   "follow.pr-detail": { tools: ["pr_detail"] },

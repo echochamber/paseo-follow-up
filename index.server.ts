@@ -1,3 +1,6 @@
+import { machineCostOf, ownWindow, usageStats, type MeterWindow } from "./shared/usage-stats";
+import { autoTurnsPerHour } from "./shared/send-decision";
+import { meters as usageMeters } from "./shared/usage";
 import { writeFileAtomic } from "./server/atomic-write";
 import { pathToFileURL } from "node:url";
 import { newestActivity } from "./shared/home-arrange";
@@ -119,7 +122,7 @@ import { gitProjectRepo } from "./server/daemon";
 import { gitlabHosts } from "./server/gitlab-hosts";
 import { batchArchive, pruneUnsent } from "./server/batch-archive";
 import { statusCheck } from "./server/status-check";
-import { NO_USAGE, usageKey } from "./shared/usage";
+import { NO_USAGE, usageKey, type Usage } from "./shared/usage";
 import { isLoaded, activeWindowMs, DEFAULT_ACTIVE_WINDOW_DAYS, markInUse, ownTurn, OWN_USE_CALLS, sentTurn, USE_MARK_MS } from "./server/agent-load";
 import { DEFAULT_MAX_AUTO_SENDS } from "./shared/send-decision";
 import { ACTIVE_SCOPE_MIGRATION, PRUNE_MIGRATION, turnAutoSendOn, autoSendsByDefault, FOLLOW_EVERY_MIGRATION, followsByDefault, followsEvery, migrateFollowEvery, optedOut } from "./shared/settings";
@@ -148,7 +151,8 @@ import { ScheduledTasks } from "./server/scheduled-tasks";
 import { githubOffChecksAnswer, waitForChecksAnswer } from "./server/wait-for-checks";
 import { jobAgentRunner, type JobPaseo } from "./server/job-agent";
 import { AiJobs } from "./server/ai-jobs";
-import { USAGE_FILE } from "./server/usage-record";
+import { USAGE_FILE, readUsage } from "./server/usage-record";
+import { HOUR_MS } from "./shared/usage-record";
 import { turnCause, turnRow } from "./server/turn-usage";
 import { liveRankSources, Ranker, RANKER_ROLE_DEFAULT, SourceOffError } from "./server/ranker";
 import { MorningBrief, MorningBriefStore, mcpproxyChat } from "./server/morning-brief";
@@ -2647,7 +2651,46 @@ export default function contribute(server: PluginServerContext) {
   });
   handle(rpc.reportLinkRpc, async ({ kind, text }) => ({ url: (await reportKit.manualLink(kind, text)).url }));
   // Provider limits are non-essential: at critical memory only the VM meter is served.
-  handle(rpc.usageRpc, async () => ({ ...(governor.allowsExtras() ? await usage.read() : NO_USAGE), resources: governor.current() }));
+  // Follow-up's usage (docs/usage.md): the page's model, from the usage record and the settings its tips and switches
+  // write. The meter is the one Home shows; Smart Session's window cost (window-usage.json, when it writes one) turns
+  // the tokens into a share of the 5-hour limit.
+  const machineWindowCost = (window: MeterWindow | null) => readFile(join(paseoHome, "plugin-data", "smart-session", "window-usage.json"), "utf8")
+    .then(t => machineCostOf(t, window), () => null);
+  const meterWindow = (meters_: Usage, now: number): MeterWindow | null => {
+    const claude = usageMeters(meters_, now).find(m => m.family === "claude");
+    const five = claude?.windows.find(w => w.id === "five_hour") ?? null;
+    const account = claude?.accounts.find(a => a.isDefault)?.name ?? "CLI login";
+    return five ? { account: account === "CLI login" ? "Claude" : `Claude (${account})`, pct: five.pct, resetsAt: five.resetsAt } : null;
+  };
+  /** Home's meter line (follow.usage and the home feed): Follow-up's part of the window, from the same record. */
+  // The record is re-read only when it changed (size and time): the home feed reads on every priorities write.
+  let ownRows: { stamp: string; rows: Awaited<ReturnType<typeof readUsage>> } | null = null;
+  const windowRows = async (now: number) => {
+    const stamp = await stat(join(directory, USAGE_FILE)).then(st => `${st.size}:${st.mtimeMs}`, () => "none");
+    if (ownRows?.stamp !== stamp) ownRows = { stamp, rows: await readUsage(directory, now - 6 * HOUR_MS).catch(() => []) };
+    return ownRows.rows;
+  };
+  const withOwn = async (meters_: Usage): Promise<Usage> => {
+    if (!meters_.available) return meters_;
+    const now = Date.now();
+    const window = meterWindow(meters_, now);
+    const own = ownWindow(await windowRows(now), now, window, await machineWindowCost(window));
+    return { ...meters_, own };
+  };
+  handle(rpc.usageStatsRpc, async ({ period }) => {
+    const now = Date.now();
+    const records = await readUsage(directory, now - 8 * 24 * HOUR_MS);
+    // A fresh meter read: the page is a read the developer starts, and its share must match the meter they see now.
+    const [roles, saved, states, meters_, follow, cadence] = await Promise.all([agentSettings.all(), agentSettings.load().then(l => l.file.roles), features.states(),
+      usage.refresh().catch(() => NO_USAGE), followSettings(), morningBriefStore.read().then(s => s.compass.cadence, () => null)]);
+    const window = meterWindow(meters_, now);
+    const machine = await machineWindowCost(window);
+    const on = Object.fromEntries(states.map(f => [f.id, f.on]));
+    return usageStats(records, { period, now, window, machineWindowCostUsd: machine, autoTurnsPerHour: autoTurnsPerHour(follow.maxAutoSends),
+      ctx: { overseerModel: roles.overseer.model, rankerCadence: roles.ranker.cadenceMinutes, summariesCap: roles.about.dailyCap, saved, compassCadence: cadence, on,
+        enable_auto_sends_default: follow.enable_auto_sends_default, workspaces: Object.fromEntries(follow.workspaces.filter(w => w.enable_tracking).map(w => [w.id, { title: w.title, enable_auto_sends: w.enable_auto_sends }])) } });
+  });
+  handle(rpc.usageRpc, async () => ({ ...(governor.allowsExtras() ? await withOwn(await usage.read()) : NO_USAGE), resources: governor.current() }));
   handle(rpc.agentActRpc, async ({ agentId, tool, args }, { paseo }) => {
     await requireReady(); seen(paseo);
     if (!(AGENT_TOOLS as readonly string[]).includes(tool)) throw new Error(`Unknown Follow-up tool ${tool}.`);
@@ -2717,8 +2760,8 @@ export default function contribute(server: PluginServerContext) {
       await requireReady();
       const [items, rank, overseerView] = await Promise.all([shownPriorities(), ranker!.status(), overseerStatus()]);
       // The worker's live resources change every tick: the client reads those once when Home opens (follow.usage).
-      const meters = governor.allowsExtras() ? await usage.read() : NO_USAGE;
-      return { priorities: items, rank, overseer: overseerView, usage: { available: meters.available, source: meters.source, accounts: meters.accounts }, usageLive: !!usageWatch, context: await contextRequests.list(), prStats: await prStats.anyOn(), dispatches: await homeDispatches(), queue: await nobodyOnIt(), alerts: await homeAlerts(), compass: await compassLines(), day: await daySignalNow(),
+      const meters = governor.allowsExtras() ? await withOwn(await usage.read()) : NO_USAGE;
+      return { priorities: items, rank, overseer: overseerView, usage: { available: meters.available, source: meters.source, accounts: meters.accounts, ...(meters.own ? { own: meters.own } : {}) }, usageLive: !!usageWatch, context: await contextRequests.list(), prStats: await prStats.anyOn(), dispatches: await homeDispatches(), queue: await nobodyOnIt(), alerts: await homeAlerts(), compass: await compassLines(), day: await daySignalNow(),
         // The installed version: a reconnected or reloaded app learns of an update from the first value (invariant 198).
         version: await selfInstall().then(s => s.version, () => undefined) };
     },

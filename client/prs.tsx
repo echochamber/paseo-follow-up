@@ -26,8 +26,9 @@ import { pushToast, runAction } from "./toast-store";
 import { ToastHost } from "./toasts";
 import { UNDO_MS, undoToast } from "../shared/pr-undo";
 import { openNew } from "./new";
-import { ReviewerPicker } from "./reviewers";
-import { prRowMenu, sendWords, stackLines } from "../shared/pr-menu";
+import { ReviewerPicker, reviewerSettingsKey } from "./reviewers";
+import { setReviewerConfig } from "../shared/reviewers";
+import { prRowMenu, retryReviewers, sendWords, stackLines } from "../shared/pr-menu";
 import { saveReviewersRpc } from "../shared/contracts";
 import type { RowMenuItem } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
@@ -140,7 +141,10 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const setView = (next: PrInboxView) => cache.setQueryData(PRS_KEY, next);
   const refresh = () => { setRefreshing(true); readFresh({ fresh: true }).then(setView, e => toast.error(errorText(e))).finally(() => setRefreshing(false)); };
   /** Runs one action on some PRs through follow.pr-batch: the rows read "Approving…" at once, then the server's outcome. */
+  /** The logins Pick reviewers… last asked per PR, so Retry asks the same people (never the saved list in their place). */
+  const pickedLogins = useRef<Record<string, string[]>>({});
   const act = (action: BatchKind, keys: string[], reviewers?: string[], undoing = false) => {
+    if (action === "add_reviewers") for (const k of keys) { if (reviewers?.length) pickedLogins.current[k] = reviewers; else delete pickedLogins.current[k]; }
     const shown = OUTCOME_ACTION[action];
     if (shown) setPending(p => ({ ...p, ...Object.fromEntries(keys.map(k => [k, { action: shown, phase: "running" } as Outcome])) }));
     const clear = () => setPending(p => { const n = { ...p }; for (const k of keys) delete n[k]; return n; });
@@ -195,13 +199,15 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const ctx: RowCtx = {
     theme, compact, now, inbox, selected, outcomes, open, selecting: selecting || selected.length > 0, toggle, openRow, act, savePref,
     openLink, openWorkspace: deps.openWorkspace, cursor, extendTo,
+    retry: (row, action) => action === "add_reviewers" ? act("add_reviewers", [row.key], retryReviewers(action, pickedLogins.current[row.key])) : runPrimary(ctx, row, action),
     dispatchOn, menuKey: menu?.key ?? null,
     openMenu: (key, anchor, returnTo, keyboard) => setMenu({ key, anchor: compact ? null : anchor, returnTo, keyboard }),
     picking, setPicking,
     pickReviewers: (key, reviewers, remember) => {
       setPicking(null);
       const repo = parsePrKey(key)?.repo;
-      if (remember && repo) saveReviewers({ repo, reviewers }).catch(e => toast.error(errorText(e)));
+      // Remember's saved list is what the next picker starts from, so the cache takes the reply (as Settings' list does).
+      if (remember && repo) saveReviewers({ repo, reviewers }).then(data => { cache.setQueryData(reviewerSettingsKey, data); setReviewerConfig(data.config); }, e => toast.error(errorText(e)));
       act("add_reviewers", [key], reviewers.map(r => r.login));
     },
   };
@@ -350,6 +356,8 @@ type RowCtx = {
   openMenu: (key: string, anchor: MenuAnchor, returnTo: DomNode | null, keyboard?: boolean) => void;
   /** The PR whose pane shows the reviewer picker (Pick reviewers…). */ picking: string | null; setPicking: (key: string | null) => void;
   pickReviewers: (key: string, reviewers: { login: string; name: string | null }[], remember: boolean) => void;
+  /** A failed outcome's Retry: the same action, and for Add reviewers the logins Pick reviewers… asked. */
+  retry: (row: Row, action: Action) => void;
 };
 
 /** A press with Shift held (react-native-web hands the DOM event over; native has none). */
@@ -624,7 +632,7 @@ function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: boolean }
   if (o) {
     const w = outcomeWord(o);
     if (w.running) return <SmallButton theme={theme} compact={compact} title={w.text} spinning disabled onPress={() => undefined} />;
-    if (o.phase === "failed") return <SmallButton theme={theme} compact={compact} title="Retry" icon="RotateCcw" onPress={() => runPrimary(ctx, row, o.action)} />;
+    if (o.phase === "failed") return <SmallButton theme={theme} compact={compact} title="Retry" icon="RotateCcw" onPress={() => ctx.retry(row, o.action)} />;
     return <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: compact ? 44 : 28 }}>
       <Icon name={o.action === "merge" ? "GitMerge" : "Check"} size={13} color={toneInk(c, w.tone)} />
       <Text style={{ color: toneInk(c, w.tone), fontSize: 12, fontWeight: "600" }}>{w.text}</Text>
@@ -916,7 +924,7 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
     <Text accessibilityRole="header" style={compact ? t.title : t.headline}>{p.title}</Text>
     <Text numberOfLines={2} style={t.meta}>{`${p.author.name} · ${p.headRef} → ${p.baseRef} · `}{p.files + p.additions + p.deletions > 0 && <>{`${p.files} files · `}<Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text>{" "}<Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text>{" · "}</>}{age(p, now)}</Text>
     {!phone && <ActionsRow ctx={ctx} row={row} state={state} />}
-    {ctx.picking === row.key && <ReviewerPicker repo={p.repo} author={p.author.login} theme={theme} compact={compact} busy={ctx.outcomes[row.key]?.phase === "running"}
+    {ctx.picking === row.key && <ReviewerPicker key={row.key} repo={p.repo} author={p.author.login} theme={theme} compact={compact} busy={ctx.outcomes[row.key]?.phase === "running"}
       onCancel={() => ctx.setPicking(null)} onRequest={(picked, remember) => ctx.pickReviewers(row.key, picked, remember)} />}
   </View>;
   const rail = stack && stack.prs.length > 1 ? <StackRail ctx={ctx} row={row} prs={stack.prs} compact={compact} onSwitch={onSwitch} /> : null;
