@@ -51,6 +51,12 @@ const PR_FIELDS = `
 
 const KEY_FIELDS = "nodes { ... on PullRequest { number repository { nameWithOwner } } }";
 
+/**
+ * A PR's description. The number is written into the query, never a variable: `RepoApi.graphql` sends every variable
+ * as a string (`gh api -f`, and the REST client the same values), and GitHub refuses "631" for an `Int!`.
+ */
+export const detailQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { body bodyHTML headRefOid } } }`;
+
 /** The one request: open PRs, merged ones since `since`, the review-requested keys and each custom section's keys. */
 export function searchQuery(customs: readonly { id: string; filter: string }[]): string {
   const custom = customs.map((c, i) => `c${i}: search(type: ISSUE_ADVANCED, query: $c${i}, first: 100) { ${KEY_FIELDS} }`).join("\n  ");
@@ -324,7 +330,7 @@ export class PrInbox {
     const kept = this.details.get(key);
     if (kept && known && kept.head === known.headSha) return kept.value;
     const [owner, name] = ref.repo.split("/");
-    const reply = await this.d.repoApi.graphql(ref.repo, "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { body bodyHTML headRefOid } } }", { owner: owner!, name: name!, number: String(ref.number) });
+    const reply = await this.d.repoApi.graphql(ref.repo, detailQuery(ref.number), { owner: owner!, name: name! });
     const pr = reply?.data?.repository?.pullRequest;
     if (!pr) throw new Error("GitHub didn't return this pull request.");
     const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")) };
