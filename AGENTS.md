@@ -2816,8 +2816,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`shared/task-status.ts`), words the task row, the Task sheet and the live line. Guarded by
    `tests/waiting-task-blocker.test.ts` and `INVARIANTS` ([docs/workspaces.md](docs/workspaces.md)).
 213. **A client restart never blanks Follow-up** (`a-client-restart-never-blanks-follow-up`). Paseo stops and starts a
-   plugin's client on a plugin reload and, on Paseo 0.19's web app, on every popstate navigation (browser Back,
-   Workspace Switcher's fallback when the row isn't in Paseo's sidebar). The new client's stores (the tracked list,
+   plugin's client on a plugin reload, and on Paseo 0.19.0 to 0.20.2's web app on every popstate navigation (browser
+   Back, Workspace Switcher's fallback when the row isn't in Paseo's sidebar). From 0.20.3 a popstate keeps the client
+   running (getpaseo/paseo#11916, #12521), and the harness holds it to that: no stop, no blank frame. The new client's stores (the tracked list,
    Needs you, Home's feed values, the Display document, Paseo's workspace list that registers the header buttons) draw
    what the last client kept on their first frame, and the feeds' first events replace it. Kept in sessionStorage
    (`client/last-known.ts`; record, bounds and checks in `shared/last-known.ts`): written when the client stops (first,

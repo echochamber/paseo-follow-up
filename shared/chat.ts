@@ -2,6 +2,7 @@ import { onBehalfOf } from "./actor";
 import { BRIDGE_TOOL, BRIDGE_SHELL_CALL, splitBatchText, isRecoveryText } from "./legacy";
 import { z } from "zod";
 import { toolResult } from "./tool-result";
+import { callName } from "./tool-name";
 
 /** Follow-up's own messages and tool calls, recognised in agent chats so they render as compact rows. */
 export const FOLLOW_TOOLS = ["workspace_status", "sync_workspace", "enroll_workspace", "register_pr", "exclude_stack", "update_obligation", "acknowledge_batch", "declare_done", "ask_question", "record_answer", "withdraw_question", "set_spec", "note_question", "show_card", "context_reply"] as const;
@@ -172,7 +173,7 @@ export const TOOL_PRESENTATION: Record<string, "routine" | "moment"> = {
 export const MOMENT_TOOLS = Object.keys(TOOL_PRESENTATION).filter(t => TOOL_PRESENTATION[t] === "moment") as FollowTool[];
 
 /** The fields of Paseo's tool_call timeline item that the transform reads. */
-export type TimelineToolCall = { type: "tool_call"; callId: string; name: string; status: "running" | "completed" | "failed" | "canceled"; error: unknown; detail: unknown };
+export type TimelineToolCall = { type: "tool_call"; callId: string; name: string; status: "running" | "completed" | "failed" | "canceled"; error: unknown; detail: unknown; /** Paseo 0.20.3+ (shared/tool-name.ts). */ mcp?: unknown };
 
 /** Done cards already shown, by workspace and summary, so a repeated declare_done doesn't draw a second card. */
 export type MomentLedger = Map<string, string>;
@@ -182,7 +183,7 @@ const LEDGER_LIMIT = 500;
 /** One of Follow-up's tool calls, by tool name or the CLI bridge's shell form: its tool, input and result text. */
 export function followCall(item: TimelineToolCall): { tool: FollowTool; input: Record<string, unknown>; output: string | undefined; isError: boolean } | null {
   const detail = item.detail;
-  const tool = followToolName(item.name);
+  const tool = followToolName(callName(item));
   if (tool) {
     const input = record(detail) && record(detail.input) ? detail.input : {};
     const output = record(detail) && "output" in detail ? toolResult(detail.output).text : undefined;

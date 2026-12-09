@@ -670,8 +670,9 @@ older than its list copy, and `useWorkspace` reads again when the list copy chan
 `client/live-copies.ts`) and says so in a toast.
 ## A client restart
 
-Paseo stops and starts a plugin's client on a plugin reload and, on Paseo 0.19's web app, on every popstate
-navigation (browser Back, Workspace Switcher's fallback when a workspace's row isn't drawn in Paseo's sidebar). The new
+Paseo stops and starts a plugin's client on a plugin reload and, on Paseo 0.19.0 to 0.20.2's web app, on every popstate
+navigation (browser Back, Workspace Switcher's fallback when a workspace's row isn't drawn in Paseo's sidebar). Paseo
+0.20.3 keeps plugin clients running through a popstate (getpaseo/paseo#11916, #12521); the reload path is unchanged. The new
 client's stores start before any feed answers, so each draws what the last client kept (invariant 213,
 `a-client-restart-never-blanks-follow-up`): the tracked list (`workspaces`), Needs you (`inbox`, without its etag),
 Home's feed values (`home`), the Display document (`display`, which the header button and pill wait on) and Paseo's
@@ -683,7 +684,8 @@ bounded (`LAST_KNOWN_MAX_CHARS` per store), dropped when older than `LAST_KNOWN_
 changed, and when two Follow-up clients are alive on one page (two hosts), since they can't tell their records apart.
 Storage that throws keeps nothing and draws as before. Each record names the host whose client kept it (the `host.id` a mounted surface was given, else the `/h/<serverId>/` route when the client started), and a client that knows its host draws only records kept for it, so switching hosts in one page (the desktop app) never draws one host's lists under another; with no host known on either side, one host per page is assumed.
 `tests/last-known.test.ts` restarts the real stores against a fake host; `scripts/screenshots.mjs --only restart` measures each
-surface's blank frames after a popstate restart and a plugin reload in the harness.
+surface's blank frames after a plugin reload and, on 0.19.0 to 0.20.2, a popstate restart; on 0.20.3 and later it checks
+that a popstate stops no client and blanks no surface.
 
 ## Created agent and workspace cards
 
