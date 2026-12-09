@@ -17,6 +17,8 @@ import { cardRemoval, type ShownCard } from "../shared/optimistic-removals";
 import type { HomeSources } from "./home-data";
 import { textNow } from "./i18n";
 import { openNew } from "./new";
+import type { SectionOp } from "../shared/pr-sections";
+import type { SortKey } from "../shared/pr-inbox";
 
 /** What the surface showing the menu does for the moves that leave the list (open, answer, ask). */
 export type RowMenuHost = {
@@ -206,6 +208,26 @@ export function runPrAction(item: Pick<RowMenuItem, "action" | "arg">, p: PrMenu
     case "pr_auto_merge": return runAction({ label: item.arg === "auto_merge_off" ? "Turn off auto-merge" : "Auto-merge", run: async () => p.act(item.arg === "auto_merge_off" ? "auto_merge_off" : "auto_merge"), success: null });
     case "pr_draft": return runAction({ label: "Mark as draft", run: async () => p.act("draft"), success: null });
     case "pr_pick_reviewers": return runAction({ label: "Pick reviewers", run: async () => p.pickReviewers(), success: null });
+    default: return Promise.resolve(false);
+  }
+}
+
+export type SectionMenuTarget = {
+  /** follow.set-pr-sections with this one edit (the page's path; set_pr_sections sends the same whole value). */ edit: (op: SectionOp) => void;
+  /** Opens the section form on this field (Rename…, Edit filter…). */ form: (field: "name" | "filter") => void;
+  /** The card's prefs key (`review`, `custom:billing`) and a custom section's own id. */ id: string; customId?: string;
+};
+
+/** A Pull requests section card's gear (invariant 375): the same runAction as a row's, each through follow.set-pr-sections. */
+export function runSectionAction(item: Pick<RowMenuItem, "action" | "arg">, t: SectionMenuTarget): Promise<boolean> {
+  switch (item.action) {
+    case "section_sort": return runAction({ label: "Sort", run: async () => t.edit({ op: "pref", id: t.id, patch: { sort: item.arg as SortKey } }), success: null });
+    case "section_fold": return runAction({ label: item.arg === "open" ? "Start open" : "Start folded", run: async () => t.edit({ op: "pref", id: t.id, patch: { folded: item.arg !== "open" } }), success: null });
+    case "section_hide": return runAction({ label: "Hide", run: async () => t.edit({ op: "pref", id: t.id, patch: { hidden: true } }), success: null });
+    case "section_rename": return runAction({ label: "Rename", run: async () => t.form("name"), success: null });
+    case "section_filter": return runAction({ label: "Edit filter", run: async () => t.form("filter"), success: null });
+    case "section_move": return runAction({ label: item.arg === "-1" ? "Move up" : "Move down", run: async () => t.edit({ op: "move", id: t.customId!, by: item.arg === "-1" ? -1 : 1 }), success: null });
+    case "section_delete": return runAction({ label: "Delete", run: async () => t.edit({ op: "delete", id: t.customId! }), success: null });
     default: return Promise.resolve(false);
   }
 }

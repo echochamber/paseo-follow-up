@@ -503,6 +503,18 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   reviewers… opens the pane with the reviewer picker (`ReviewerPicker`, Remember saves the list) and asks the picked
   logins through `follow.pr-batch` `reviewers` (`pr_batch` takes the same). Each item's `ROW_ACTIONS` entry names its
   tool (`runPrAction`, `client/row-actions.ts`).
+- **Custom sections and the gear** (invariant 375; `shared/pr-sections.ts`): Add section, at the end of the sections
+  column (after the last card once a PR is open, and on a phone), asks for a name and a filter in GitHub's search words
+  (`author:dana`, `base:release`, `repo:example/app label:billing`), at most 6. The filter is searched as
+  `is:pr is:open archived:false <filter>`, one more alias in the page's one request, and the section shows the
+  developer's open PRs that match, as a card after the built-in ones. It searches GitHub only: GitLab merge requests
+  never show in one, the form says so on a page that lists GitLab, and a GitLab-only page offers no Add section. Each
+  card's gear holds Sort (the four orders, the current one checked), Start folded or Start open, and Hide (the sections
+  column brings it back); a custom one adds Rename…, Edit filter…, Move up and Move down, and Delete (with a confirm).
+  Every item sends the whole sections value through `follow.set-pr-sections`, as `set_pr_sections` does. A filter
+  GitHub refuses (a login or repository that doesn't exist, say) comes back as an error on its alias: that card says
+  "GitHub couldn't search this filter" with GitHub's words and an Edit filter button, and `pr_inbox` carries it as the
+  section's `filterError`.
 - **Send to an agent** (the menu and the pane's actions row, where a tracked PR shows Open workspace instead): opens
   Dispatch's form with the PR's link as the source and "Fix review comments" (the developer's own with unresolved
   threads or changes requested), "Work on this PR" (the developer's own with nothing to fix) or "Review this PR"
