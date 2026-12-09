@@ -459,3 +459,46 @@ test("scale budget: the peak budget's median must describe main's latest judged 
   assert.match(src, /peakDriftVerdict\(/, "scale-readings --drift checks the peak too");
   assert.deepEqual(b.scaleDiagReadings(`x scale-diag ${JSON.stringify({ judgedPeakMb: 330, idleMedianMb: 231, cpuPct: 2.1 })}`), [{ idleMb: 231, peakMb: 330, cpu: null, cpuPct: 2.1 }], "the scale-diag line carries idle CPU");
 });
+
+/**
+ * budgets-are-constants (2026-12-09, lead's check before #645): a budget read from rolling CI history at run time would
+ * rise with a slow creep and never fail it. The budgets are numbers in the repo, computed from named constants only,
+ * and only a PR moves them (with this pin and the fixtures). scale-budget.mjs imports nothing and reads nothing.
+ */
+test("scale budget: the gates' budgets are repo constants, never read from CI at run time", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const b = await import("../scripts/scale-budget.mjs");
+  assert.equal(b.REALISTIC_PEAK_BUDGET_MB, 341);
+  assert.equal(b.REALISTIC_CPU_BUDGET_PCT, 3.44);
+  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, 248.1);
+  assert.equal(b.peakBudgetMb("realistic"), 341); assert.equal(b.cpuBudgetPct("realistic"), 3.44);
+  const src = await readFile("scripts/scale-budget.mjs", "utf8");
+  assert.doesNotMatch(src, /^\s*import\b|\bimport\(|\brequire\(|readFile|execFile|fetch\(/m, "scale-budget.mjs is pure: no imports, no reads, no network");
+  const check = await readFile("scripts/scale-check.mjs", "utf8");
+  assert.doesNotMatch(check, /scale-readings|ci-(judged-peak|idle-cpu|idle-rss|peak-rss)\.txt/, "scale-check never reads CI history or the fixtures");
+});
+
+/**
+ * peak-follows-main, what someone sees (2026-12-09): main's 328 → 333 step went unnoticed because nothing judged main's
+ * level. When peakDriftVerdict trips, scale-readings --drift exits 1 with an ::error:: annotation, and CI's scale-drift
+ * job (every push to main, no continue-on-error) goes red on main's commit. Run on recorded readings (--from).
+ */
+test("scale drift: a peak step on main fails the scale-drift job (exit 1, ::error::); a steady main passes", async () => {
+  const { writeFile, mkdtemp, readFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const dir = await mkdtemp(join(tmpdir(), "drift-"));
+  const run = async (peak: (i: number) => number) => {
+    const f = join(dir, `r${Math.random()}.jsonl`);
+    await writeFile(f, Array.from({ length: 20 }, (_, i) => JSON.stringify({ at: `2026-12-07T${String(i).padStart(2, "0")}:00:00Z`, sha: `c0ffee${String(i).padStart(2, "0")}`, idleMb: 231, peakMb: peak(i) })).join("\n") + "\n");
+    return spawnSync(process.execPath, ["scripts/scale-readings.mjs", "--drift", "--from", f], { encoding: "utf8", timeout: 20_000, env: { ...process.env, GH_TOKEN: "" } });
+  };
+  const steady = await run(i => 327 + (i % 5));
+  assert.equal(steady.status, 0, steady.stderr);
+  assert.match(steady.stdout, /judged peaks: median 329 MB/);
+  const step = await run(i => i < 8 ? 328 + (i % 3) : 333 + (i % 3));
+  assert.equal(step.status, 1, "the job fails");
+  assert.match(step.stderr, /::error::main's test:scale judged peak moved up \d+ MB/);
+  const job = (await readFile(".github/workflows/ci.yml", "utf8")).split(/^  scale-drift:$/m)[1]?.split(/^  \S/m)[0] ?? "";
+  assert.doesNotMatch(job, /continue-on-error/, "a failing drift check is a red job on main, not a warning");
+});
