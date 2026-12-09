@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import type { Pr, Snapshot } from "../shared/model";
-import { cadence, dueForRead, paceKey, paceLimited, paceNow, paceRoom, paceTake, type ServerRate, PACE_PAUSE_MAX_MS, PACE_PAUSE_MS, type Budget } from "../shared/poll";
+import { cadence, dueForRead, GITLAB_RESERVE, paceKey, paceLimited, paceNow, paceRoom, paceTake, type ServerRate, PACE_PAUSE_MAX_MS, PACE_PAUSE_MS, type Budget } from "../shared/poll";
 import { cacheAge } from "../shared/cache-age";
 import { gitlabMrApi, gitlabParts, gitlabProjectApi, repoUrl } from "../shared/forge";
 import { GITLAB_USER } from "../shared/reviewers";
@@ -296,7 +296,7 @@ export class Gitlab {
    * glab calls made, for tests and the poll-cost harness. `reused`: MRs whose lone read settled them; `held`: due MRs the
    * host's pace held back to a later tick.
    */
-  readonly stats = { calls: 0, skipped: 0, reused: 0, limited: 0, held: 0, coalesced: 0 };
+  readonly stats = { calls: 0, skipped: 0, reused: 0, limited: 0, held: 0, coalesced: 0, spared: 0 };
   /** `budgets`: the read budgets keyed per forge host, shared with Github's (one governor); each host's pace is `paceKey(host)`. */
   constructor(private api: GlabApi = glabApi(), private now = Date.now, private budgets = new Map<string, Budget>(), private run: GlabRun = glabRun()) {}
 
@@ -319,12 +319,19 @@ export class Gitlab {
     const fallback = "GitLab did not confirm the auto-merge change. Check state before trying again.";
     if (o.enable) {
       // GitLab merges at once when nothing is left to wait for, so When ready needs a running pipeline: read it fresh first.
-      const mr = await this.call(pr.repo, gitlabMrApi(pr.repo, pr.number)).catch(error => {
-        if (rateLimited(error)) throw this.writeFailed(pr.repo, error, fallback, "When ready wasn't turned on");
-        return null;
-      }) as Node | null;
-      if (!mr) throw new GithubWriteError("Couldn't read the merge request from GitLab, so When ready wasn't turned on. Try again.", false);
-      if (!pipelineRunning(mr)) throw new GithubWriteError(GITLAB_NO_PIPELINE, false);
+      // Under the host's reserve, a read REFRESH_REUSE_MS old or newer stands (gitlab-actions-spare-the-reserve).
+      const key = `${pr.repo}#${pr.number}`, last = this.last.get(key)?.snapshot;
+      if (last && this.underReserve(gitlabParts(pr.repo).host) && this.recent({ key })) {
+        this.stats.spared++;
+        if (!(last.checksRunning || last.checksPending)) throw new GithubWriteError(GITLAB_NO_PIPELINE, false);
+      } else {
+        const mr = await this.call(pr.repo, gitlabMrApi(pr.repo, pr.number)).catch(error => {
+          if (rateLimited(error)) throw this.writeFailed(pr.repo, error, fallback, "When ready wasn't turned on");
+          return null;
+        }) as Node | null;
+        if (!mr) throw new GithubWriteError("Couldn't read the merge request from GitLab, so When ready wasn't turned on. Try again.", false);
+        if (!pipelineRunning(mr)) throw new GithubWriteError(GITLAB_NO_PIPELINE, false);
+      }
     }
     if (o.enable) {
       const out = await this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { method: o.method, head: o.head, auto: true }), fallback, "When ready wasn't turned on");
@@ -377,9 +384,18 @@ export class Gitlab {
     return 2 + (last.snapshot.checksRunning ? 1 : 0) + (before.threads.length || fresh ? 1 : 0);
   }
   /** A Refresh this soon after an MR's last read reuses it: mashing Refresh can't spend the host's pace (or 429 a write). */
-  private recent(p: Pr): boolean {
+  private recent(p: Pick<Pr, "key"> & { error?: string | null }): boolean {
     const last = this.last.get(p.key), at = this.readAt.get(p.key);
     return at !== undefined && cacheAge(this.now(), at) < REFRESH_REUSE_MS && !!last?.snapshot && !last.error && !realError(p.error);
+  }
+  /**
+   * Whether the host's last-seen RateLimit-Remaining is under GITLAB_RESERVE (until Reset): then an action (Merge, When
+   * ready, retarget, reviewers: prepare and confirm) reuses an MR read REFRESH_REUSE_MS old or newer, leaving the reserve
+   * for the write (`gitlab-actions-spare-the-reserve`). Safe: the merge is pinned to the reviewed head (`sha`).
+   */
+  private underReserve(host: string): boolean {
+    const s = this.pace(host).pace.server;
+    return !!s && this.now() < s.resetAt && s.remaining < GITLAB_RESERVE;
   }
   private async pages(repo: string, path: string, spend?: Spend): Promise<{ items: Node[]; whole: boolean }> {
     const items: Node[] = [];
@@ -407,7 +423,7 @@ export class Gitlab {
   }
 
   /** The same contract as `Github.observe`: every PR gets an observation; a failed read never blanks a known one. */
-  async observe(prs: Pr[], o: { background?: boolean; fresh?: Set<string>; hot?: Set<string>; watched?: ReadonlyMap<string, number> } = {}): Promise<Map<string, Observation>> {
+  async observe(prs: Pr[], o: { background?: boolean; fresh?: Set<string>; hot?: Set<string>; watched?: ReadonlyMap<string, number>; action?: boolean } = {}): Promise<Map<string, Observation>> {
     const result = new Map<string, Observation>();
     const targets = [...new Map(prs.map(p => [p.key, p])).values()];
     const due: Pr[] = [];
@@ -435,6 +451,8 @@ export class Gitlab {
         if (this.paused(host)) return [p, this.waiting(p)] as const;
         // The developer's Refresh (a background pass that names it fresh) right after a read: that read stands.
         if (o.background && o.fresh?.has(p.key) && this.recent(p)) { this.stats.coalesced++; return [p, this.standIn(p)] as const; }
+        // An action's readiness read under the host's reserve: a recent read stands, the reserve is for the write.
+        if (o.action && !o.background && this.underReserve(host) && this.recent(p)) { this.stats.spared++; return [p, this.standIn(p)] as const; }
         const fresh = exempt(p);
         const cost = this.likelyCost(p, fresh);
         const pace = this.pace(host);

@@ -15,7 +15,8 @@ import type { Gitlab } from "./gitlab";
 const exec = promisify(execFile);
 type Node = Record<string, any>;
 export type Observation = { snapshot: Snapshot | null; error: string | null };
-export type ObserveOptions = { background?: boolean; fresh?: Set<string>; hot?: Set<string>; watched?: ReadonlyMap<string, number> };
+/** `action`: a PR action's readiness read (prepare, confirm); on GitLab under the reserve it reuses a read REFRESH_REUSE_MS old or newer. */
+export type ObserveOptions = { background?: boolean; fresh?: Set<string>; hot?: Set<string>; watched?: ReadonlyMap<string, number>; action?: boolean };
 export class ReviewRequestError extends Error { constructor(message: string, readonly uncertain: boolean) { super(message); } }
 export function ghEnvironment(repo: string, environment = process.env): NodeJS.ProcessEnv {
   return { ...environment, GH_REPO: repo };

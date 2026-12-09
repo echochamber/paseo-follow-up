@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Gitlab, type GlabApi, gitlabRateLimited, glabApi, glabMergeArgs, glabRetargetArgs, glabReviewerArgs, glabRun, reviewersOf } from "../server/gitlab";
+import { Gitlab, type GlabApi, glabRates, gitlabRateLimited, glabApi, glabMergeArgs, glabRetargetArgs, glabReviewerArgs, glabRun, reviewersOf } from "../server/gitlab";
 import { Github, GithubWriteError, ReviewRequestError } from "../server/github";
 import { PrActions } from "../server/pr-actions";
 import { BrowserBridge } from "../server/browser-bridge";
@@ -130,6 +130,39 @@ test("a merge is never queued behind ticks: over a host pace the background read
   assert.deepEqual(reads.slice(before), ["projects/platform%2Fweb%2Fapp/merge_requests/101"], "When ready's fresh read goes over the spent pace too");
 });
 
+test("gitlab-actions-spare-the-reserve: under the reserve an action reuses a read 30 s old or newer and the write is still sent", async () => {
+  let now = Date.parse("2026-01-01T10:00:00Z"), remaining = 12;
+  const reads: string[] = [], ran: string[] = [];
+  const api: GlabApi = async (_host, path) => {
+    reads.push(path);
+    const m = /merge_requests\/(\d+)(\/\w+)?/.exec(path);
+    const body: object = /pipelines\/\d+\/jobs/.test(path) ? [{ name: "unit", status: "running" }]
+      : !m ? { default_branch: "main" } : m[2] === "/approvals" ? { approved: true, approvals_left: 0, approved_by: [] } : m[2] === "/discussions" ? []
+      : { iid: Number(m[1]), title: `Change ${m[1]}`, state: "opened", sha: `head${m[1]}`, target_branch: "main", source_branch: `topic-${m[1]}`, detailed_merge_status: "ci_still_running", user_notes_count: 0, updated_at: "2026-01-01T09:00:00Z", pipeline: null, head_pipeline: { id: 900 + Number(m[1]), status: "running", sha: `head${m[1]}` } };
+    glabRates.set(body, { limit: 100, remaining, resetAt: now + 50_000 });
+    return body;
+  };
+  const lab = new Gitlab(api, () => now, new Map(), async args => { ran.push(args.slice(0, 3).join(" ")); return JSON.stringify({ state: "opened" }); });
+  const target = mr(30, { snapshot: null });
+  await lab.observe([target]); // read at 10:00:00, Remaining 12
+  now += 20_000;
+  let before = reads.length;
+  const seen = await lab.observe([target], { action: true });
+  assert.equal(reads.length - before, 0, "a 20 s old read is reused: no read call");
+  assert.equal(seen.get(target.key)!.snapshot!.head, "head30");
+  await lab.merge(target, { head: "head30" });
+  await lab.autoMerge(target, { enable: true, head: "head30" });
+  assert.equal(reads.length - before, 0, "When ready's own check reuses it too");
+  assert.deepEqual(ran, ["api --method PUT", "api --method PUT"], "the writes are sent");
+  // Above the reserve, or with an older read, an action reads as before.
+  now += 15_000; before = reads.length;
+  await lab.observe([target], { action: true });
+  assert.ok(reads.length > before, "a 35 s old read is read again");
+  remaining = 50; now += 5_000; await lab.observe([target]); now += 10_000; before = reads.length;
+  await lab.observe([target], { action: true });
+  assert.ok(reads.length > before, "above the reserve: unchanged, the action reads");
+});
+
 test("the write funnel: Github hands a GitLab merge request's writes to the on-demand GitLab module, a GitHub PR never", async () => {
   const handed: string[] = []; const ran: string[][] = [];
   const github = new Github(async args => { ran.push(args); return ""; });
@@ -168,9 +201,9 @@ async function gitlabActions() {
   const bottom = mr(18, { snapshot: labSnapshot({ head: "a1", headBranch: "feat-a" }) });
   const top = mr(19, { parent: bottom.key, snapshot: labSnapshot({ head: "b1", headBranch: "feat-b", base: "feat-a" }) });
   await store.mutate(s => s.workspaces.push(workspace({ prs: [top, bottom] })));
-  const calls: string[] = [];
+  const calls: string[] = [], reads: unknown[] = [];
   const github = {
-    observe: async (prs: Pr[]) => new Map(prs.map(p => [p.key, { snapshot: p.snapshot, error: p.error }])),
+    observe: async (prs: Pr[], o?: unknown) => { reads.push(o); return new Map(prs.map(p => [p.key, { snapshot: p.snapshot, error: p.error }])); },
     merge: async (p: Pick<Pr, "number">, o: { method: string | null; head: string }) => { calls.push(`merge !${p.number} ${o.method} ${o.head}`); },
     autoMerge: async (p: Pick<Pr, "number">, o: { enable: boolean }) => { calls.push(`auto ${o.enable ? "on" : "off"} !${p.number}`); },
     retarget: async (p: Pick<Pr, "number">, base: string) => { calls.push(`retarget !${p.number} ${base}`); },
@@ -179,7 +212,7 @@ async function gitlabActions() {
   };
   const actions = new PrActions(store, github, { invalidate() {}, merge: async () => { calls.push("graphite"); } }, new BrowserBridge());
   actions.settle = async () => undefined;
-  return { store, actions, calls, top, bottom, close: async () => { await actions.close(); await rm(root, { recursive: true, force: true }); } };
+  return { store, actions, calls, reads, top, bottom, close: async () => { await actions.close(); await rm(root, { recursive: true, force: true }); } };
 }
 
 test("Merge on a GitLab stack: bottom to top through glab, the child retargeted, no method named, GitHub off doesn't matter", async () => {
@@ -192,6 +225,7 @@ test("Merge on a GitLab stack: bottom to top through glab, the child retargeted,
     assert.equal(reply.state, "submitted", reply.result);
     assert.equal(reply.merge, "merged");
     assert.deepEqual(f.calls, ["merge !18 null a1", "retarget !19 main", "merge !19 null b1"]);
+    assert.ok(f.reads.length && f.reads.every(o => (o as { action?: boolean })?.action === true), "prepare and confirm read as an action (gitlab-actions-spare-the-reserve)");
     const after = (await f.store.snapshot()).workspaces[0];
     assert.deepEqual(after.prs.map(p => p.snapshot?.state), ["MERGED", "MERGED"]);
   } finally { await f.close(); }

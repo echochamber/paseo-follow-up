@@ -103,7 +103,10 @@ headers before the JSON, keeping RateLimit-Limit, -Remaining and -Reset (Unix se
 reads go while Remaining, less the calls they reserve, stays at or above `GITLAB_RESERVE` (20), and stop below it until
 Reset, so the developer's own actions keep that much; after Reset they assume the full Limit until the next answer
 says otherwise. Refresh, foreground reads and writes never wait on it. A host that sends none (self-managed may not)
-keeps the fixed pace and its 429 halving, and a 429 still pauses any host.
+keeps the fixed pace and its 429 halving, and a 429 still pauses any host. Under the reserve, an action (Merge, When
+ready on or off, retarget, reviewers: prepare and confirm, and When ready's own pipeline check) reuses an MR read 30 s
+old or newer (`REFRESH_REUSE_MS`) instead of reading it again, so the reserve goes to the write
+(`gitlab-actions-spare-the-reserve`, `ObserveOptions.action`); the merge is pinned to the reviewed head either way.
 
 `wait_for_checks` follows GitLab merge requests from these reads. The PR sheet links the
 merge request on GitLab (never Graphite, `viaGraphite`). Tests use `tests/fixtures/fake-glab.mjs` with

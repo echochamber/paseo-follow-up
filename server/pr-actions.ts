@@ -41,7 +41,7 @@ export class PrActions {
   private async fresh(workspaceId: string): Promise<Workspace> {
     const saved = findWorkspace(await this.store.snapshot(), workspaceId); active(saved);
     this.graphite.invalidate();
-    const observations = await this.github.observe(saved.prs);
+    const observations = await this.github.observe(saved.prs, { action: true });
     return this.store.mutate(state => {
       const w = findWorkspace(state, workspaceId); active(w);
       for (const p of w.prs) { const observed = observations.get(p.key); if (observed) { p.error = observed.error; if (observed.snapshot) p.snapshot = observed.snapshot; } }

@@ -3917,7 +3917,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    which loads the GitLab module on demand (`gitlabWriter`), so nothing else imports it and GitHub's off state never
    gates a GitLab action. A GitLab MR ships the way GitHub mode does (`forgeMerges`): GitLab's own merge status decides
    readiness (`mergeBlockers`), Needs you offers Merge on an approved, mergeable MR, and every sentence names GitLab
-   (`forgeName`). Agents in a GitLab workspace are told mode `gitlab` (glab, never gh; `AgentMode`), `register_pr`
+   (`forgeName`). Under the host's RateLimit reserve an action's readiness reads reuse an MR read 30 s old or newer,
+   leaving the reserve for the write (`gitlab-actions-spare-the-reserve`). Agents in a GitLab workspace are told mode `gitlab` (glab, never gh; `AgentMode`), `register_pr`
    takes the MR's URL, and `glab mr create`'s output is ownership evidence. What stays GitHub-only says "not on GitLab
    yet" where its control would be. Guarded by `tests/gitlab-writes.test.ts` ([docs/prs.md](docs/prs.md#acting-on-gitlab-merge-requests)).
 
