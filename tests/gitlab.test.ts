@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { REFRESH_REUSE_MS, glabRetryAfterMs, Gitlab, GlabError, LIMIT_PAUSE_MAX_MS, LIMIT_PAUSE_MS, checksOf, glabApi, glabArgs, glabStatus, mergeState, notesPrint, pipelinePrint, reviewDecision, FULL_READ_MS, threadsOf, type GlabApi } from "../server/gitlab";
 import { Github } from "../server/github";
@@ -10,7 +10,7 @@ import { parsePrRef } from "../shared/check-watch";
 import { prLink } from "../shared/presentation";
 import { viaGraphite } from "../shared/pr-actions";
 import { snapshotSchema } from "../shared/model";
-import { tempDir } from "./support/store-temp-dir";
+import { rm, tempDir } from "./support/store-temp-dir";
 import { clock, pr, snapshot } from "./fixtures";
 
 // gitlab-reads-load-on-demand (invariant 335): GitLab merge requests are read through glab into the same Snapshot as
