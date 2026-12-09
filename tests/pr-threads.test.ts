@@ -1,0 +1,157 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { PrInbox, detailQuery, type PrInboxDeps } from "../server/pr-inbox";
+import { conversation, threadWhere, threadRefusal, threadsForAgent, prDetailSchema, type ReviewThread } from "../shared/pr-inbox";
+import { DEVELOPER, agentActor } from "../shared/actor";
+import { checkedApi } from "./support/checked-graphql";
+
+// Invented data only: the pane's review threads (invariants 329 and 330).
+const NOW = Date.parse("2026-03-10T12:00:00Z");
+const KEY = "example/app#2140";
+
+const comment = (id: string, login: string, body: string, at: string) => ({ id, body, createdAt: at, url: `https://github.com/example/app/pull/2140#discussion_${id}`, author: { login, name: login === "rin-q" ? "Rin Quill" : "Kai Doe" } });
+const threadNode = (o: Record<string, unknown> = {}) => ({
+  id: "PRRT_one", isResolved: false, isOutdated: false, path: "src/webhooks/retry.ts", line: 42, originalLine: 40,
+  viewerCanReply: true, viewerCanResolve: true, viewerCanUnresolve: false,
+  comments: { totalCount: 2, nodes: [comment("c1", "rin-q", "Should this back off **exponentially**?", "2026-03-09T10:00:00Z"), comment("c2", "kai-dev", "Good catch, doing it.", "2026-03-09T11:00:00Z")] },
+  ...o,
+});
+const detailReply = (threads: unknown[], more = false) => ({ data: { repository: { pullRequest: {
+  body: "Retries a failed delivery.", bodyHTML: "<p>Retries a failed delivery.</p>", headRefOid: "abc1234",
+  reviewThreads: { totalCount: threads.length + (more ? 60 : 0), pageInfo: { hasNextPage: more, endCursor: more ? "CUR1" : null }, nodes: threads },
+} } } });
+
+type Call = { query: string; variables: Record<string, string> };
+function deps(o: { calls: Call[]; threads?: unknown[]; mode?: "reply" | "fix" | "off" } & Partial<PrInboxDeps>): PrInboxDeps {
+  const threads = o.threads ?? [threadNode(), threadNode({ id: "PRRT_two", isResolved: true, path: "src/webhooks/queue.ts", line: null, isOutdated: true, viewerCanUnresolve: true, comments: { totalCount: 1, nodes: [comment("c3", "rin-q", "Rename this.", "2026-03-08T09:00:00Z")] } })];
+  return {
+    dir: "", now: () => NOW, on: () => true, workspaceOf: async () => null,
+    api: { accounts: async () => ["kai-dev"] },
+    act: async () => ({ state: "submitted", result: "ok" }),
+    reviewComments: () => o.mode ?? "reply",
+    repoApi: checkedApi({ graphql: async (_repo: string, query: string, variables: Record<string, string>) => {
+      o.calls.push({ query, variables });
+      if (query.includes("addPullRequestReviewThreadReply")) return { data: { addPullRequestReviewThreadReply: { comment: comment("c9", "kai-dev", variables.body!, "2026-03-10T12:00:00Z") } } };
+      if (query.includes("unresolveReviewThread")) return { data: { unresolveReviewThread: { thread: { id: variables.thread, isResolved: false } } } };
+      if (query.includes("resolveReviewThread")) return { data: { resolveReviewThread: { thread: { id: variables.thread, isResolved: true } } } };
+      if (query.includes("node(id:")) return { data: { node: null } };
+      if (variables.after) return detailReply([threadNode({ id: "PRRT_page2" })]);
+      return detailReply(threads, o.threads === undefined ? false : threads.length >= 2);
+    } }),
+    ...Object.fromEntries(Object.entries(o).filter(([k]) => !["calls", "threads", "mode"].includes(k))),
+  };
+}
+
+test("pr-threads-ride-the-description-read: the pane's threads come in the description's one request", async t => {
+  const dir = await tempDir(t, "pr-threads-");
+  const calls: Call[] = [];
+  const inbox = trackPersistence(dir, new PrInbox(deps({ dir, calls })));
+  const d = await inbox.detail(KEY);
+  assert.equal(calls.length, 1, "one request for the description and its threads");
+  assert.match(calls[0]!.query, /reviewThreads\(first: 50/);
+  assert.match(detailQuery(2140), /bodyHTML/);
+  assert.match(calls[0]!.query, /pullRequest\(number: 2140\)/, "the number is in the query: GitHub refuses a string for an Int");
+  assert.deepEqual(calls[0]!.variables, { owner: "example", name: "app" });
+  assert.equal(d.threads.length, 2);
+  assert.deepEqual(d.threads[0], {
+    id: "PRRT_one", path: "src/webhooks/retry.ts", line: 42, resolved: false, outdated: false, canReply: true, canResolve: true, canUnresolve: false, more: 0,
+    comments: [
+      { id: "c1", author: "rin-q", name: "Rin Quill", body: "Should this back off **exponentially**?", at: Date.parse("2026-03-09T10:00:00Z"), url: "https://github.com/example/app/pull/2140#discussion_c1" },
+      { id: "c2", author: "kai-dev", name: "Kai Doe", body: "Good catch, doing it.", at: Date.parse("2026-03-09T11:00:00Z"), url: "https://github.com/example/app/pull/2140#discussion_c2" },
+    ],
+  });
+  assert.equal(prDetailSchema.parse(d).threads.length, 2, "the RPC's schema carries every field");
+  await inbox.detail(KEY);
+  assert.equal(calls.length, 1, "kept for the same head");
+});
+
+test("pr-threads-ride-the-description-read: past 50 threads pages on ask, never on open", async t => {
+  const dir = await tempDir(t, "pr-threads-");
+  const calls: Call[] = [];
+  const inbox = trackPersistence(dir, new PrInbox(deps({ dir, calls, threads: [threadNode(), threadNode({ id: "PRRT_x" })] })));
+  const d = await inbox.detail(KEY);
+  assert.equal(d.threadsCursor, "CUR1");
+  assert.equal(d.threadsTotal, 62);
+  const page = await inbox.threadsPage(KEY, "CUR1");
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1]!.variables.after, "CUR1");
+  assert.doesNotMatch(calls[1]!.query, /bodyHTML/, "a page reads threads only");
+  assert.deepEqual(page.threads.map(t => t.id), ["PRRT_page2"]);
+});
+
+test("a-thread-write-names-a-thread-it-read: reply, resolve and unresolve act on a thread the read returned", async t => {
+  const dir = await tempDir(t, "pr-threads-");
+  const calls: Call[] = [];
+  const inbox = trackPersistence(dir, new PrInbox(deps({ dir, calls })));
+  await inbox.detail(KEY);
+  const replied = await inbox.threadAct(KEY, "PRRT_one", "reply", "Done in the next push.", DEVELOPER);
+  assert.match(calls.at(-1)!.query, /addPullRequestReviewThreadReply/);
+  assert.equal(calls.at(-1)!.variables.thread, "PRRT_one");
+  assert.equal(replied.comments.at(-1)!.body, "Done in the next push.");
+  const resolved = await inbox.threadAct(KEY, "PRRT_one", "resolve", undefined, DEVELOPER);
+  assert.equal(resolved.resolved, true);
+  const after = await inbox.detail(KEY);
+  assert.equal(after.threads.find(x => x.id === "PRRT_one")!.resolved, true, "the kept read shows the write");
+  assert.equal(after.threads.find(x => x.id === "PRRT_one")!.comments.length, 3);
+  const reopened = await inbox.threadAct(KEY, "PRRT_two", "unresolve", undefined, DEVELOPER);
+  assert.equal(reopened.resolved, false);
+  const before = calls.length;
+  await assert.rejects(inbox.threadAct(KEY, "PRRT_elsewhere", "resolve", undefined, DEVELOPER), /isn't on #2140/);
+  assert.ok(calls.slice(before).every(c => !/mutation/.test(c.query)), "an unknown thread writes nothing");
+  await assert.rejects(inbox.threadAct(KEY, "PRRT_one", "reply", "   ", DEVELOPER), /Write a reply/);
+});
+
+test("a-thread-write-names-a-thread-it-read: a resolve that changes nothing writes nothing", async t => {
+  const dir = await tempDir(t, "pr-threads-");
+  const calls: Call[] = [];
+  const inbox = trackPersistence(dir, new PrInbox(deps({ dir, calls })));
+  await inbox.detail(KEY);
+  const n = calls.length;
+  const same = await inbox.threadAct(KEY, "PRRT_two", "resolve", undefined, DEVELOPER);
+  assert.equal(same.resolved, true);
+  assert.equal(calls.length, n);
+});
+
+test("a-thread-write-names-a-thread-it-read: an agent's write is planned first and follows Review comments", async t => {
+  const dir = await tempDir(t, "pr-threads-");
+  const calls: Call[] = [];
+  const agent = agentActor("agent-7", "Fixer");
+  const inbox = trackPersistence(dir, new PrInbox(deps({ dir, calls })));
+  const plan = await inbox.threadPlan(KEY, "PRRT_one", "reply", "Fixed.", agent);
+  assert.deepEqual(plan, { key: KEY, thread: "PRRT_one", where: "src/webhooks/retry.ts:42", action: "reply", resolved: false, last: { author: "kai-dev", text: "Good catch, doing it." }, body: "Fixed.", refused: null });
+  assert.ok(calls.every(c => !/mutation/.test(c.query)), "the dry run writes nothing");
+
+  const fixOnly = trackPersistence(dir, new PrInbox(deps({ dir, calls: [], mode: "fix" })));
+  const refused = await fixOnly.threadPlan(KEY, "PRRT_one", "reply", "Fixed.", agent);
+  assert.match(refused.refused ?? "", /Review comments/);
+  await assert.rejects(fixOnly.threadAct(KEY, "PRRT_one", "resolve", undefined, agent), /Review comments/);
+  assert.equal((await fixOnly.threadAct(KEY, "PRRT_one", "resolve", undefined, DEVELOPER)).resolved, true, "the developer's own click is theirs");
+});
+
+test("the pane's conversation: open threads first, oldest first; resolved ones fold", () => {
+  const th = (id: string, resolved: boolean, at: string, line: number | null = 3, outdated = false): ReviewThread => ({ id, path: "src/a.ts", line, resolved, outdated, canReply: true, canResolve: true, canUnresolve: true, more: 0, comments: [{ id: `${id}c`, author: "rin-q", body: "x", at: Date.parse(at), url: "" }] });
+  const c = conversation([th("r1", true, "2026-03-01T00:00:00Z"), th("o2", false, "2026-03-05T00:00:00Z"), th("o1", false, "2026-03-02T00:00:00Z")]);
+  assert.deepEqual(c.open.map(t => t.id), ["o1", "o2"]);
+  assert.deepEqual(c.resolved.map(t => t.id), ["r1"]);
+  assert.equal(threadWhere(th("a", false, "2026-03-01T00:00:00Z", 12)), "src/a.ts:12");
+  assert.equal(threadWhere(th("a", false, "2026-03-01T00:00:00Z", null, true)), "src/a.ts · outdated");
+  assert.equal(threadRefusal({ ...th("a", false, "2026-03-01T00:00:00Z"), canReply: false }, "reply"), "You can't reply on this thread.");
+  assert.equal(threadRefusal({ ...th("a", false, "2026-03-01T00:00:00Z"), canResolve: false }, "resolve"), "Only someone with write access can resolve this thread.");
+  assert.equal(threadRefusal(th("a", false, "2026-03-01T00:00:00Z"), "resolve"), null);
+});
+
+test("pr_detail gives an agent the open threads whole and the resolved ones as a line each, bounded", () => {
+  const long = "word ".repeat(1000);
+  const open: ReviewThread = { id: "PRRT_o", path: "src/a.ts", line: 3, resolved: false, outdated: false, canReply: true, canResolve: true, canUnresolve: false, more: 4,
+    comments: Array.from({ length: 14 }, (_, i) => ({ id: `c${i}`, author: "rin-q", body: i === 13 ? long : `note ${i}`, at: NOW - (14 - i) * 60_000, url: "" })) };
+  const done: ReviewThread = { ...open, id: "PRRT_r", resolved: true, more: 0 };
+  const v = threadsForAgent({ key: KEY, body: "", images: {}, threads: [done, open], threadsTotal: 2, threadsCursor: null });
+  assert.equal(v.open.length, 1);
+  assert.equal(v.open[0]!.id, "PRRT_o");
+  assert.equal(v.open[0]!.comments.length, 10, "the newest 10 comments");
+  assert.equal(v.open[0]!.earlier, 8, "the rest counted");
+  assert.ok(v.open[0]!.comments.at(-1)!.body.length <= 1501);
+  assert.deepEqual(v.resolved, [{ id: "PRRT_r", where: "src/a.ts:3", comments: 14 }]);
+  assert.ok(JSON.stringify(v).length < 20_000);
+});

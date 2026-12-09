@@ -195,6 +195,19 @@ test("the page's noun is changeNoun's, word for word: short is one change, short
   assert.deepEqual({ short: pageNoun([]).short, shorts: pageNoun([]).shorts }, { short: "PR", shorts: "PRs" });
 });
 
+test("one change's words come from its own repository: pageNoun names only the page", async () => {
+  // pageNoun filters by the forges the page lists, so pageNoun([repo]) can name a GitLab merge request "PR" before
+  // GitLab is listed. A single change's noun and site are changeNoun([repo]).
+  const { readFile, readdir } = await import("node:fs/promises");
+  const hits: string[] = [];
+  for (const dir of ["shared", "server", "client"]) for (const f of await readdir(new URL(`../${dir}/`, import.meta.url))) {
+    if (!/\.(ts|tsx|mts)$/.test(f)) continue;
+    const src = await readFile(new URL(`../${dir}/${f}`, import.meta.url), "utf8");
+    src.split("\n").forEach((l, i) => { if (/pageNoun\(\[[^\],]*\]\)/.test(l) && !/pageNoun\(\[\]\)/.test(l)) hits.push(`${dir}/${f}:${i + 1}`); });
+  }
+  assert.deepEqual(hits, [], "a single change named by the page's noun");
+});
+
 test("a row and its pane name the row's own forge, never the page's", async () => {
   // A mixed page reads GitHub's words, but a merge request's "Open on" is GitLab. Every component handed a row names
   // where it lives from that row's repository (changeNoun([repo]).site), never from the page's noun.

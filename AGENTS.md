@@ -3960,6 +3960,22 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    time it reads again on the page. The sidebar row's count reads the worker's copy every 10 minutes, which reads GitHub
    for it only after the page was opened. A description and its images load only when its pane opens, and only images
    GitHub signed (`SIGNED_HOSTS`, at most 5 MB, image bytes). Guarded by `tests/pr-inbox-server.test.ts`.
+329. **A PR's threads ride its description's read** (`pr-threads-ride-the-description-read`). The pane reads a PR's
+   review threads (the first 50, 30 comments each) in the same GraphQL request as its description (`detailQuery`,
+   `server/pr-inbox.ts`): 1 point measured, the same as the description alone, so opening a PR costs what it did. The
+   read is kept per head and per the list's update time (a new comment moves it), and a write updates it in place, so
+   a reply or resolve never reads again. Past 50 threads, the next page is read only on ask (`follow.pr-detail` with
+   `after`, `pr_detail`'s `threads_after`). The list's own search is unchanged. The PR number is written into the
+   query: variables travel as strings, and GitHub refuses a string for an `Int`. Guarded by `tests/pr-threads.test.ts`.
+330. **A thread write names a thread it read** (`a-thread-write-names-a-thread-it-read`). Reply, Resolve and Unresolve
+   (`follow.pr-thread`: the pane's buttons, `pr_reply`, `pr_resolve`) act only on a thread id the PR's read returned
+   (the kept read, else read fresh, else the next pages), never on an id alone: anything else is refused with "That
+   thread isn't on #N any more", writing nothing. A resolve or unresolve that changes nothing writes nothing. The
+   developer's click runs at once; an agent's is planned first (`follow.pr-thread-plan`, which names the refusal
+   when it is read as that agent) and runs on confirm. An agent never replies or resolves where the repository's Review
+   comments setting is Fix only or Off (invariant 245); the developer's own click always runs. Guarded by
+   `tests/pr-threads.test.ts`.
+
 334. **One forge module** (`one-forge-module`, `gitlab-host-check-is-lazy`). What a repository and a PR key look like,
    and where a PR lives, is one module, `shared/forge.ts`: GitHub's `owner/name` and GitLab's `host/group/…/project`
    (a dotted host starting with a letter or digit, then a namespace at any depth), keys `<repo>#<number>` for both (GitLab's merge request iid is the

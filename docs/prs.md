@@ -442,7 +442,16 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   actions, the stack, and the description (`follow.pr-detail`). GitHub bodies mix in HTML, which the page never renders
   as HTML: `bodyMarkdown` turns `<img>` into Markdown images and drops other tags, keeping their words. Images GitHub
   signed load through `follow.pr-image` as data URLs (`SIGNED_HOSTS`, at most 5 MB, image bytes; `IMAGES_MAX` a
-  description); any other image is a link chip (invariant 185). Comments and files come in later releases.
+  description); any other image is a link chip (invariant 185). Files come in a later release.
+- **Conversation** (invariants 329, 330): under the description, the PR's review threads, read in the same request as
+  the description (`detailQuery`, 1 point measured either way) and kept per head and per the list's update time.
+  Open threads come first, oldest first, each with its file and line ("· outdated" when its lines are gone), its
+  comments and Reply and Resolve; resolved ones fold under "N resolved", each with Unresolve. Past 50 threads,
+  Show more reads the next page (`follow.pr-detail` with `after`). Reply (⌘↵ sends, Esc closes the field), Resolve and
+  Unresolve run `follow.pr-thread` on a thread the read returned, never an id alone; a resolve that changes nothing
+  writes nothing. Agents read the same threads in `pr_detail` and act with `pr_reply` and `pr_resolve`, planned first
+  (`follow.pr-thread-plan`); an agent's reply or resolve is refused where the repository's Review comments setting is
+  Fix only or Off (invariant 245), while the developer's own click always runs.
 - **Stats** is the page's header switch: PR statistics ([pr-stats.md](pr-stats.md)) under the same header
   (`?view=stats`). Every way to PR stats opens it there while the page is on, including Home's older `?view=stats`.
 - **Reads** (invariant 328): nothing before the page is first opened, every 60 s while it is on screen, never while it
