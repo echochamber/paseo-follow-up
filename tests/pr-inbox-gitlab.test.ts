@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tempDir } from "./support/store-temp-dir";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 import { glabApi, listMine, mineQueries, parseMrRow } from "../server/gitlab";
-import { FORGE_ACTIONS, LISTED_FORGES, buildInbox, forgeActs, refuseWhy, type InboxPr } from "../shared/pr-inbox";
+import { FORGE_ACTIONS, LISTED_FORGES, buildInbox, forgeActs, paneFacts, refuseWhy, type InboxPr } from "../shared/pr-inbox";
 import { prRef } from "../shared/forge";
 
 // gitlab-mrs-on-the-pr-page (invariant 347): the Pull requests page lists the GitLab merge requests the developer is on,
@@ -117,6 +117,7 @@ test("a GitLab-only host gets the page, titled Merge requests, with refs that re
   assert.equal(page.rows.get(`${REPO}#42`)!.primary?.action, "merge");
   assert.equal(refuseWhy("approve", page.rows.get(`${REPO}#41`)!), "not on GitLab yet");
   assert.equal(refuseWhy("merge", page.rows.get(`${REPO}#42`)!), null);
+  assert.ok(!paneFacts(page.rows.get(`${REPO}#41`)!).some(g => g.what === "checks"), "the pane never says No checks for a pipeline it didn't read");
   // The pane's read is the list's description: no request, and no threads or files (GitHub's only, for now).
   const d = await inbox.detail(`${REPO}#41`);
   assert.equal(d.body, "Body of 41."); assert.deepEqual(d.threads, []); assert.deepEqual(d.files, []);

@@ -576,7 +576,8 @@ export function mineQueries(me: string, since: number) {
     author: `${open}&author_username=${u}&per_page=100`,
     reviewer: `${open}&reviewer_username=${u}&per_page=100`,
     assignee: `${open}&assignee_username=${u}&per_page=100`,
-    merged: `merge_requests?scope=all&state=merged&author_username=${u}&updated_after=${new Date(since).toISOString()}&per_page=100`,
+    // The day, as GitHub's merged search reads it: the page shows the last 24 hours of it (RECENT_MS).
+    merged: `merge_requests?scope=all&state=merged&author_username=${u}&updated_after=${new Date(since).toISOString().slice(0, 10)}&per_page=100`,
     approved: `${open}&approved_by_usernames%5B%5D=${u}&per_page=100`,
   };
 }

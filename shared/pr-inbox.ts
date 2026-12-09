@@ -478,7 +478,8 @@ export function checksGlyph(p: InboxPr): Glyph {
     case "passed": return { what, kind: "passed", tone: "approved", words: "Checks passed" };
     case "failed": return { what, kind: "failed", tone: "danger", words: `Checks failed${c.failedNames.length ? `: ${c.failedNames.slice(0, 3).join(", ")}` : ""}` };
     case "running": return { what, kind: "running", tone: "muted", words: "Checks running" };
-    default: return { what, kind: "none", tone: "muted", words: "No checks" };
+    // GitLab's list says nothing of pipelines: unknown, never "No checks" (the row's dash, the pane leaves it out).
+    default: return { what, kind: "none", tone: "muted", words: forgeOf(p.repo) === "gitlab" ? "Pipeline not shown here; open it on GitLab" : "No checks" };
   }
 }
 export function mergeGlyph(p: InboxPr): Glyph {
@@ -500,7 +501,8 @@ export const statusGlyphs = (p: InboxPr): Glyph[] => [checksGlyph(p), reviewGlyp
  */
 export function paneFacts(r: Row): Glyph[] {
   const head = mergeState(r).text;
-  return statusGlyphs(r.pr).filter(g => g.words !== head && !(g.what === "merge" && g.kind === "blocked" && reviewBlocks(r.pr)));
+  return statusGlyphs(r.pr).filter(g => g.words !== head && !(g.what === "merge" && g.kind === "blocked" && reviewBlocks(r.pr))
+    && !(g.what === "checks" && g.kind === "none" && forgeOf(r.pr.repo) === "gitlab"));
 }
 /** The reviewers a pane lists apart from the review line: those whose state `reviewWords` doesn't already name. */
 export function reviewersBesideWords(p: InboxPr): InboxPr["reviewers"] {
