@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { checkedApi } from "./support/checked-graphql";
 import { BATCH_ACTIONS, FORGE_ACTIONS, buildInbox, refuseWhy, type InboxPr } from "../shared/pr-inbox";
 import { UNDO_MS, UNDO_OF, afterWrite, undoToast } from "../shared/pr-undo";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
@@ -94,9 +95,9 @@ const node = (o: Record<string, unknown> = {}) => ({
 function deps(dir: string, acts: unknown[][], asked?: string[]): PrInboxDeps {
   return {
     dir, now: () => NOW, on: () => true, workspaceOf: async () => null,
-    repoApi: { graphql: async () => ({}) },
+    repoApi: checkedApi({ graphql: async () => { throw new Error("no GitHub read expected"); } }),
     // GitHub's search lags: every read still shows the PR as it was before any write.
-    api: { accounts: async () => ["kai-dev"], graphqlAs: async () => ({ data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 1, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [node()] }, merged: { nodes: [] }, requested: { nodes: [] } } }) },
+    api: checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async () => ({ data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 1, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [node()] }, merged: { nodes: [] }, requested: { nodes: [] } } }) }),
     act: async (...args) => { acts.push(args); return { state: "submitted", result: "ok", ...(args[0] === "add_reviewers" && asked ? { asked } : {}) }; },
   };
 }
