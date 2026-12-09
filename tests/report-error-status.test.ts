@@ -3,6 +3,7 @@
 // invariant 335). A 404 or 429 inside a URL in a network error is part of the words, not a status. Invented hosts only.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { LogRing } from "../server/report-issue/diagnostics";
 import { workspaceSubject, type FollowUpReportDeps } from "../server/report-issue-adapter";
 import type { State } from "../shared/model";
@@ -27,3 +28,11 @@ test("report-error-status-only-from-the-tool: a 404 or 429 in an error's URL nev
   assert.equal(await section(["RATE_LIMITED by the host"]), "1 RATE_LIMITED");
 });
 
+test("report-error-status-only-from-the-tool: one rule, in server/http-status.ts, for the report and GitLab's reader", async () => {
+  for (const file of ["server/report-issue-adapter.ts", "server/gitlab.ts"]) {
+    const text = await readFile(file, "utf8");
+    assert.match(text, /from "\.\/http-status"/, file);
+    assert.doesNotMatch(text, /\[45\]\\d\\d|HTTP \(\\d\{3\}\)|HTTP \\d\{3\}/, `${file} reads no status of its own`);
+  }
+  assert.doesNotMatch(await readFile("server/report-issue-adapter.ts", "utf8"), /from "\.\/gitlab"/, "the report never loads GitLab's reader (invariant 335)");
+});

@@ -5,6 +5,7 @@ import { cadence, dueForRead, paceKey, paceLimited, paceNow, PACE_PAUSE_MAX_MS, 
 import { cacheAge } from "../shared/cache-age";
 import { gitlabMrApi, gitlabParts, gitlabProjectApi } from "../shared/forge";
 import type { Observation } from "./github";
+import { httpStatusOf } from "./http-status";
 
 /**
  * GitLab merge requests, read through `glab api` (invariant 335, `gitlab-reads-load-on-demand`). Loaded only by a
@@ -60,13 +61,8 @@ export function glabArgs(host: string, path: string, env: NodeJS.ProcessEnv): { 
     env: { ...env, ...(ported ? { GITLAB_HOST: host } : {}), GLAB_CHECK_UPDATE: "false", GLAB_SEND_TELEMETRY: "false", NO_COLOR: "1", GLAB_NO_PROMPT: "1" },
   };
 }
-/**
- * The HTTP status in glab's error line, only where glab puts one: `HTTP nnn` (`glab: 404 Project Not Found (HTTP 404)`,
- * `glab: HTTP 429`) or a status leading a line (`glab: 404 Not Found`). Never a number elsewhere: a network error quotes
- * the URL (`…/svc-404%2Fapp/merge_requests/429: dial tcp …`), and a 429 or 404 read out of it would pause the host or
- * blank a known MR (`glab-status-only-from-glab`, invariant 335).
- */
-export const glabStatus = (stderr: string): number | null => { const m = /\bHTTP (\d{3})\b/.exec(stderr) ?? /^(?:glab: )?([1-5]\d\d)(?= |$)/m.exec(stderr); return m ? Number(m[1]) : null; };
+/** The HTTP status in glab's error text: `HTTP nnn` or a status leading a line, never a number in a URL (server/http-status.ts). */
+export const glabStatus = (stderr: string): number | null => httpStatusOf(stderr);
 /** `glab api`, parsed as JSON. An argument array, never a shell. Paging is ours: glab's `--paginate` prints one array per page back to back. */
 export function glabApi(env: NodeJS.ProcessEnv = process.env): GlabApi {
   const bin = env.FOLLOW_UP_GLAB_BIN || "glab";
