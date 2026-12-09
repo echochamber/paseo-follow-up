@@ -90,7 +90,7 @@ test("action words are optional and lift switches: 'turn off the pill' finds the
 });
 
 test("a big feature's one switch is findable by its name (invariant 242, FeatureSwitch)", () => {
-  for (const [q, id] of [["turn off Dispatch", "new.dispatch"], ["Compass", "brief.compass"], ["disable compass", "brief.compass"], ["compass", "brief.compass"]] as const) {
+  for (const [q, id] of [["turn off Dispatch", "new.dispatch"], ["Sources", "brief.sources"], ["disable sources", "brief.sources"], ["sources", "brief.sources"]] as const) {
     const hit = top(q);
     assert.equal(hit?.id, id, q); assert.equal(hit?.kind, "switch", q);
   }

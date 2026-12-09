@@ -1,0 +1,1 @@
+- Clicking the Overseer opens one panel with today's message, what's moving and your conversation with it, from Home, the sidebar or your phone. It replaces Home's brief pane.

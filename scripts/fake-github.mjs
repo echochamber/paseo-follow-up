@@ -35,12 +35,14 @@ import { variableErrorReply, variableErrors } from "./graphql-vars.mjs";
 /**
  * `logins` (optional): the accounts `gh auth status` reports signed in (Follow-up's own-repo rule reads them); none by
  * default, as before.
+ * `active` (optional): the account `gh auth token` answers for without `--user` (a `fixture-<owner>` name), as a host's
+ * active gh account; none by default, so a read as the active account fails as on a host with no gh login.
  */
-export async function fakeGithub({ dir, gh, owners = ["example"], handle, handleGraphql = false, gzip = false, logins = [] }) {
+export async function fakeGithub({ dir, gh, owners = ["example"], handle, handleGraphql = false, gzip = false, logins = [], active = null }) {
   const tokenOf = owner => `fixture-token-${owner}`;
   const accountMap = join(dir, "gh-account-map"); const auth = join(dir, "gh-auth");
   await writeFile(accountMap, owners.map(o => `${o} fixture-${o}`).join("\n") + "\n");
-  await writeFile(auth, `#!/usr/bin/env node\nconst a = process.argv.slice(2); const u = a[a.indexOf("--user") + 1] || "";\nif (a[0] === "auth" && a[1] === "status") { for (const l of ${JSON.stringify(logins)}) console.log("github.com\\n  ✓ Logged in to github.com account " + l + " (keyring)"); process.exit(0); }\nif (a[0] !== "auth" || a[1] !== "token" || !u.startsWith("fixture-")) process.exit(1);\nconsole.log("fixture-token-" + u.slice(8));\n`);
+  await writeFile(auth, `#!/usr/bin/env node\nconst a = process.argv.slice(2); const u = a.includes("--user") ? a[a.indexOf("--user") + 1] || "" : ${JSON.stringify(active ?? "")};\nif (a[0] === "auth" && a[1] === "status") { for (const l of ${JSON.stringify(logins)}) console.log("github.com\\n  ✓ Logged in to github.com account " + l + " (keyring)"); process.exit(0); }\nif (a[0] !== "auth" || a[1] !== "token" || !u.startsWith("fixture-")) process.exit(1);\nconsole.log("fixture-token-" + u.slice(8));\n`);
   await chmod(auth, 0o700);
   const requests = [];
   const runGh = (repo, args) => new Promise(resolve => execFile(gh, args, { env: { ...process.env, GH_REPO: repo }, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => resolve({ error, stdout, stderr })));

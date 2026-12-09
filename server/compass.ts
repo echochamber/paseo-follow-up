@@ -68,12 +68,12 @@ export type CompassDeps = {
   log?: (line: string) => void;
 };
 
-/** One line for a failed read: a timeout, mcpproxy's first line, or the error's. Never the text read. */
+/** One line for a failed read: a timeout, the reader's first line, or the error's. Never the text read. */
 function readError(e: unknown): string {
   const x = e as { killed?: unknown; signal?: unknown; message?: unknown };
   if (x?.killed || x?.signal === "SIGTERM") return "The chat tool didn't answer in time.";
   const m = typeof x?.message === "string" ? x.message.split("\n")[0] : String(e);
-  return /^Command failed/i.test(m) ? "mcpproxy couldn't run the read." : m.slice(0, 200);
+  return /^Command failed/i.test(m) ? "The read couldn't run." : m.slice(0, 200);
 }
 
 /** The cursor a page reply carries for the next page ("cursor: `…`", or JSON next_cursor). */
