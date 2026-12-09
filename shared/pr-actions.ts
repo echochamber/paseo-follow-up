@@ -114,6 +114,13 @@ export function graphiteBlocker(status: string | null | undefined): string {
  * Snapshots from before workflows existed were Graphite's.
  */
 /** Without a running pipeline GitLab merges at once instead of waiting, so When ready waits for one. */
+/**
+ * The line a GitLab MR keeps during the host's rate-limit pause: its last status stands, as of that time. It is what
+ * Home shows, and never a failed read (gitlab-pause-keeps-the-limited-line).
+ */
+export const GITLAB_LIMITED = "GitLab is rate-limiting requests; status as of";
+/** A PR's error that means its status is unread: any but the rate-limit pause's line. Every action gate reads this. */
+export const realPrError = (error: string | null | undefined): string | null => error && !error.startsWith(GITLAB_LIMITED) ? error : null;
 export const GITLAB_NO_PIPELINE = "No pipeline is running for it, so GitLab would merge it at once. Use Merge, or wait for its pipeline.";
 /**
  * GitLab's When ready waits only for a pipeline running on the MR's head: one on an older commit counts as none, so
@@ -154,7 +161,7 @@ export function githubBlocker(s: Snapshot): string | null {
  */
 export function mergeBlockers(pr: Pr): string[] {
   const s = pr.snapshot;
-  if (pr.error || !s?.complete) return ["An unread PR status (refresh it)"];
+  if (realPrError(pr.error) || !s?.complete) return ["An unread PR status (refresh it)"];
   if (s.state !== "OPEN") return [s.state === "MERGED" ? "Already merged" : "PR is closed"];
   const blockers: string[] = [];
   const github = forgeMerges(s);

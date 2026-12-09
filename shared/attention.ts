@@ -15,7 +15,7 @@ import { taskDue } from "./task-due";
 import { clockLabel, pendingAt } from "./task-trigger";
 import { followUpObligations, recoveryBatch } from "./follow-up";
 import { orderedStacks, prLink, settledForDisplay, type PrLink } from "./presentation";
-import { downstackScan, forgeName, githubApproved, graphiteReady, forgeMerges, mergeBlockers, prActionBlocks } from "./pr-actions";
+import { downstackScan, forgeName, githubApproved, graphiteReady, forgeMerges, mergeBlockers, prActionBlocks, realPrError } from "./pr-actions";
 import { configuredReviewers, noReviewers, reviewersAsk, suggestedReviewers } from "./reviewers";
 import { developerMerges, maintainersWait, whoMerges } from "./pr-workflow";
 import { isOpen as questionOpen, questionState, type QuestionState } from "./questions";
@@ -42,7 +42,7 @@ export function prTone(pr: Pr): PrTone {
 /** PRs that still need repairs from the agent: conflicts, required checks or review feedback. */
 export function needsRepair(pr: Pr): boolean {
   const s = pr.snapshot;
-  return !pr.error && !!s?.complete && s.state === "OPEN" && !s.draft && (s.conflict || !!s.failedChecks?.length || reviewAsks(s));
+  return !realPrError(pr.error) && !!s?.complete && s.state === "OPEN" && !s.draft && (s.conflict || !!s.failedChecks?.length || reviewAsks(s));
 }
 
 /**
@@ -529,7 +529,7 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
 /** Why a downstack PR holds a merge, in a few words, in the rows' words ("checks failed"). */
 function holdReason(p: Pr): string {
   const s = p.snapshot;
-  if (!s?.complete || p.error) return "status unknown";
+  if (!s?.complete || realPrError(p.error)) return "status unknown";
   if (s.conflict) return "conflicts";
   if (s.failedChecks?.length) return "checks failed";
   if (checksState(s) === "running") return "checks running";

@@ -5,7 +5,7 @@ import { cadence, dueForRead, GITLAB_RESERVE, paceKey, paceLimited, paceNow, pac
 import { cacheAge } from "../shared/cache-age";
 import { gitlabMrApi, gitlabParts, gitlabProjectApi, repoUrl, prKeyOf } from "../shared/forge";
 import { GITLAB_USER } from "../shared/reviewers";
-import { GITLAB_NO_PIPELINE, gitlabPipelineOnHead } from "../shared/pr-actions";
+import { GITLAB_LIMITED, GITLAB_NO_PIPELINE, gitlabPipelineOnHead, realPrError } from "../shared/pr-actions";
 import { GithubWriteError, ReviewRequestError, type Observation } from "./github";
 import { httpStatusOf } from "./http-status";
 
@@ -277,9 +277,9 @@ export const LIMIT_PAUSE_MAX_MS = PACE_PAUSE_MAX_MS;
 /** The most one MR read costs: the MR, approvals, discussions, the pipeline's jobs and the project's default branch. */
 const FULL_COST = 5;
 /** What a known MR says during a 429 pause; not a failed read (it never forces a full read once the pause ends). */
-const LIMITED = "GitLab is rate-limiting requests; status as of";
+const LIMITED = GITLAB_LIMITED;
 const limitedLine = (observedAt: string) => `${LIMITED} ${observedAt.slice(11, 16)} UTC`;
-const realError = (error: string | null | undefined): string | null => error && !error.startsWith(LIMITED) ? error : null;
+const realError = realPrError;
 const PACED = "GitLab status not read yet; Follow-up spreads its GitLab reads over the next minute";
 /** A Refresh within this long of an MR's last read reuses that read (`gitlab-refresh-reuses-a-recent-read`). */
 export const REFRESH_REUSE_MS = 30_000;
@@ -459,9 +459,9 @@ export class Gitlab {
       // a background read goes only while the host's window has its likely cost left; exempt reads always go.
       const read = await Promise.all(due.slice(i, i + PARALLEL).map(async p => {
         const host = hostOf(p);
-        // During a pause an action's readiness read is the last status, with no rate-limit line: the pause is never a
-        // blocker for Merge or When ready, and the write still goes (gitlab-pause-spares-actions).
-        if (this.paused(host)) return [p, o.action && !o.background ? this.spare(p) : this.waiting(p)] as const;
+        // During a pause every read, an action's too, is the last status with the pause's line: Home keeps the line and
+        // the print doesn't move, and the line is never a blocker (realPrError; gitlab-pause-keeps-the-limited-line).
+        if (this.paused(host)) return [p, this.waiting(p)] as const;
         // The developer's Refresh (a background pass that names it fresh) right after a read: that read stands.
         if (o.background && o.fresh?.has(p.key) && this.recent(p)) { this.stats.coalesced++; return [p, this.standIn(p)] as const; }
         // An action's readiness read under the host's reserve: a recent read stands, the reserve is for the write.
@@ -537,13 +537,6 @@ export class Gitlab {
     if (last?.snapshot) return { snapshot: { ...last.snapshot }, error: why ?? last.error };
     if (p.snapshot?.complete) return { snapshot: { ...p.snapshot }, error: why ?? null };
     return { snapshot: null, error: why ?? last?.error ?? UNAVAILABLE };
-  }
-  /** An action's read during a pause: the last known status without the rate-limit line, else the pause's own answer. */
-  private spare(p: Pr): Observation {
-    const known = this.standIn(p);
-    if (!known.snapshot) return this.waiting(p);
-    this.stats.spared++;
-    return { snapshot: known.snapshot, error: realError(known.error) };
   }
   private paused(host: string): boolean { return this.pace(host).pace.pausedUntil > this.now(); }
   /** A 429 from the host: its pace halves and it pauses (shared/poll.ts `paceLimited`). */

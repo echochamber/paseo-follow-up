@@ -1,7 +1,7 @@
 import { STOP_WAIT_MS, settleWithin, type Deadline } from "./teardown";
 import { GithubOffError } from "../shared/github-setup";
 import { randomUUID } from "node:crypto";
-import { autoMergeAllowed, GITLAB_NO_PIPELINE, gitlabPipelineOnHead, downstack, forgeMerges, forgeName, prRefs, mergeBlockers, prActionBlocks, readinessChanged, type ActionPlan, type BrowserPr, type MergeStage, type PrActionKind } from "../shared/pr-actions";
+import { autoMergeAllowed, GITLAB_NO_PIPELINE, gitlabPipelineOnHead, realPrError, downstack, forgeMerges, forgeName, prRefs, mergeBlockers, prActionBlocks, readinessChanged, type ActionPlan, type BrowserPr, type MergeStage, type PrActionKind } from "../shared/pr-actions";
 import type { MergeMethod } from "../shared/pr-workflow";
 import { maintainersLine, whoMerges } from "../shared/pr-workflow";
 import type { Workspace, Pr } from "../shared/model";
@@ -66,11 +66,11 @@ export class PrActions {
       const s = p.snapshot!;
       const allowed = autoMergeAllowed(s);
       const browser = allowed ? { ready: true, reason: null } : { ready: false, reason: AUTO_MERGE_OFF };
-      if (!allowed || p.error || !s.complete || s.state !== "OPEN") return { browser, pr: null, error: null };
+      if (!allowed || realPrError(p.error) || !s.complete || s.state !== "OPEN") return { browser, pr: null, error: null };
       return { browser, pr: { repo: p.repo, number: p.number, head: s.head, state: s.state, mergeWhenReady: s.mergeWhenReady === "on", merging: !!s.inMergeQueue }, error: null };
     }
     const browser = this.browser.status(p.repo);
-    if (!browser.ready || p.error || !p.snapshot?.complete || p.snapshot.state !== "OPEN") return { browser, pr: null, error: null };
+    if (!browser.ready || realPrError(p.error) || !p.snapshot?.complete || p.snapshot.state !== "OPEN") return { browser, pr: null, error: null };
     const cached = this.browser.cached(p.repo, p.number, p.snapshot.head);
     if (cached) return { browser, pr: cached, error: null };
     const rows = w.prs.filter(row => row.repo === p.repo && !row.error && row.snapshot?.complete && row.snapshot.state === "OPEN");
@@ -94,7 +94,7 @@ export class PrActions {
     const blockers: string[] = [];
     if (w.prActions.some(a => prActionBlocks(a, prs.map(p => p.key)))) blockers.push("Check the previous PR action before sending another.");
     if (kind === "merge" && w.prActions.some(a => a.kind === "merge" && a.state === "submitted" && prs.some(p => a.heads[p.key] === p.snapshot?.head) && this.now() - Date.parse(a.createdAt) < 30_000)) blockers.push(`A merge was just submitted for this revision. Wait for ${via(prs)}'s result.`);
-    const rows = prs.map(p => ({ key: p.key, repo: p.repo, number: p.number, title: p.snapshot?.title ?? p.stack, head: p.snapshot?.head ?? "", parent: p.parent, base: p.snapshot?.base ?? "", trunk: p.snapshot?.trunk ?? "", blockers: kind === "merge" ? mergeBlockers(p) : p.error || !p.snapshot?.complete || p.snapshot.state !== "OPEN" ? ["Refresh an open PR"] : kind === "enable_mwr" && p.snapshot.draft ? ["Draft"] : [] }));
+    const rows = prs.map(p => ({ key: p.key, repo: p.repo, number: p.number, title: p.snapshot?.title ?? p.stack, head: p.snapshot?.head ?? "", parent: p.parent, base: p.snapshot?.base ?? "", trunk: p.snapshot?.trunk ?? "", blockers: kind === "merge" ? mergeBlockers(p) : realPrError(p.error) || !p.snapshot?.complete || p.snapshot.state !== "OPEN" ? ["Refresh an open PR"] : kind === "enable_mwr" && p.snapshot.draft ? ["Draft"] : [] }));
     // A PR the developer's GitHub access can't merge refuses up front, in the words its sheet uses (a-pr-you-cant-merge-never-asks-you).
     for (const [i, p] of prs.entries()) if (whoMerges(p) === "maintainers") rows[i].blockers.push(maintainersLine(p.repo));
     if (kind === "merge") {
@@ -144,7 +144,7 @@ export class PrActions {
     const w = await this.fresh(workspaceId);
     const pr = w.prs.find(p => p.key === key);
     if (!pr) throw new Error("This PR is outside the workspace's inventory.");
-    if (pr.error || !pr.snapshot?.complete || !pr.snapshot.reviewers?.complete) throw new Error("Reviewer status is unavailable. Refresh before requesting reviews.");
+    if (realPrError(pr.error) || !pr.snapshot?.complete || !pr.snapshot.reviewers?.complete) throw new Error("Reviewer status is unavailable. Refresh before requesting reviews.");
     if (pr.snapshot.state !== "OPEN" || pr.snapshot.draft) throw new Error("Request reviews on an open PR that is ready for review.");
     // Explicit logins (the picker, or an agent) keep the saved display names where there are any.
     const saved = this.reviewersFor(pr.repo);
@@ -195,7 +195,7 @@ export class PrActions {
       if (updated.blockers.length || updated.prs.some(p => p.blockers.length)) throw new Error(readinessChanged(plan, updated));
       if (identity(downstack(findWorkspace(await this.store.snapshot(), plan.workspaceId).prs, plan.target)) !== saved.identity) throw new Error("The stack changed during readiness verification.");
     } else {
-      if (prs.some(p => p.error || !p.snapshot?.complete || p.snapshot.state !== "OPEN" || plan.kind === "enable_mwr" && p.snapshot.draft)) throw new Error("A selected PR is no longer eligible.");
+      if (prs.some(p => realPrError(p.error) || !p.snapshot?.complete || p.snapshot.state !== "OPEN" || plan.kind === "enable_mwr" && p.snapshot.draft)) throw new Error("A selected PR is no longer eligible.");
       if (forgeMerges(prs[0].snapshot)) {
         if (prs.some(p => !autoMergeAllowed(p.snapshot))) throw new Error(AUTO_MERGE_OFF);
         if (plan.kind === "enable_mwr" && prs.some(p => onGitlab(p.repo) && !gitlabPipelineOnHead(p.snapshot))) throw new Error(GITLAB_NO_PIPELINE);
@@ -311,7 +311,7 @@ export class PrActions {
     if (action.kind === "request_reviewers") {
       const pr = w.prs.find(p => p.key === action.prs[0]);
       const s = pr?.snapshot; const reviewers = s?.reviewers;
-      const observed = pr && !pr.error && s?.complete && reviewers?.complete;
+      const observed = pr && !realPrError(pr.error) && s?.complete && reviewers?.complete;
       const confirmed = observed && (s.state !== "OPEN" || !!action.reviewers?.length && action.reviewers.every(login => [...reviewers.requested, ...reviewers.reviewed].some(current => current.toLowerCase() === login.toLowerCase())));
       const state = confirmed ? "submitted" as const : observed && this.now() - Date.parse(action.createdAt) >= 30_000 ? "failed" as const : "uncertain" as const;
       const result = state === "submitted" ? "Reviewer request confirmed." : state === "failed" ? "The requested reviewers are not assigned. Click Add reviewers to try again." : "Reviewer status is still uncertain. No request was resent.";
@@ -319,7 +319,7 @@ export class PrActions {
       return { state, result };
     }
     const prs = action.prs.map(key => w.prs.find(p => p.key === key));
-    if (prs.some(p => !p || p.error || !p.snapshot?.complete)) return { state: "uncertain" as const, result: "PR status is unavailable. Check again after refresh." };
+    if (prs.some(p => !p || realPrError(p.error) || !p.snapshot?.complete)) return { state: "uncertain" as const, result: "PR status is unavailable. Check again after refresh." };
     const open = (prs as Pr[]).filter(p => p.snapshot!.state === "OPEN");
     let confirmed = !open.length && (prs as Pr[]).every(p => p.snapshot!.state === "MERGED");
     let inactive = false;
