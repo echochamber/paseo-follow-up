@@ -101,6 +101,15 @@ export function OverseerPanel(props: OverseerPanelProps) {
   const { start: startSetup } = useStartSetup(() => undefined);
   const sendToOverseer = useCallback(async (words: string) => { if (!agent.handle) throw new Error("The Overseer isn't running."); await agent.handle.send(words); inbox.refresh(); }, [agent.handle, inbox]);
 
+  // Setup's newest card is its next step: each new one scrolls the conversation to it (its last button stays in view).
+  const convoScroll = useRef<unknown>(null);
+  const setupRows = shown?.rows.filter(r => r.kind === "setup").length ?? 0;
+  useEffect(() => {
+    if (!setup || !setupRows) return;
+    const t = setTimeout(() => (convoScroll.current as { scrollToEnd?(o: { animated: boolean }): void } | null)?.scrollToEnd?.({ animated: true }), 120);
+    return () => clearTimeout(t);
+  }, [setup, setupRows]);
+
   const openFull = agentId && navigation ? () => navigation.openAgent({ agentId }) : null;
   const restartRow = agentId && restartWith ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: compact ? "nowrap" : "wrap" }}>
     <Text numberOfLines={2} style={[t.meta, { flex: 1, minWidth: compact ? 0 : 180 }]}>{compact ? `Settings say ${short(restartWith)}` : `Running ${agentModel ?? "its first model"} · Settings say ${restartWith}`}</Text>
@@ -157,7 +166,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
     <View style={{ flex: 1, flexDirection: "row", minHeight: 0 }}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: pad, gap: 24, maxWidth: 760, paddingBottom: 32 }}>{message}{moving}</ScrollView>
       {o && <View style={{ width: setup ? Math.round(width * 0.56) : Math.min(560, Math.round(width * 0.42)), borderLeftWidth: 1, borderLeftColor: c.border }}>
-        <DockedPane compact={false} style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 12, paddingBottom: 24 }}
+        <DockedPane compact={false} scrollRef={convoScroll} style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 12, paddingBottom: 24 }}
           dock={({ typingInContent }) => reply && !typingInContent && <View style={[{ borderTopWidth: 1, borderTopColor: c.border }, bottomInset(compact)]}>{reply}</View>}>
           {convoTitle}{conversation}
         </DockedPane>
@@ -165,7 +174,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
     </View>
   </View>;
   return <View testID="follow-up-overseer-panel" onLayout={onLayout} style={{ flex: 1, backgroundColor: c.surface0 }}>
-    <DockedPane compact={compact} header={header} style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 24, paddingBottom: 32 }}
+    <DockedPane compact={compact} header={header} scrollRef={setup ? convoScroll : undefined} style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 24, paddingBottom: 32 }}
       dock={({ typingInContent }) => reply && !typingInContent && <View style={[{ borderTopWidth: 1, borderTopColor: c.border }, bottomInset(compact)]}>{reply}</View>}>
       {setup ? <>
         {/* Setup stacked: the conversation first, today's message folded under it. */}

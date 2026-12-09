@@ -94,8 +94,9 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | The day line: today's meetings on a line and the day's headline, which the daily message draws | `shared/daily-brief.ts` | [morning-brief](docs/morning-brief.md#the-day-line) |
 | The daily message: the Overseer's page for today (title by date and content, Since yesterday, main tasks, action items, the day), its build once a workday and on Regenerate, the Overseer row's line and dot, its chat card (`daily_message`, `regenerate_day`) | `shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx` | [morning-brief](docs/morning-brief.md#the-daily-message) |
 | The Overseer panel: one component for Home's detail pane, the sidebar's Overseer row (full width) and phones; today's message, What's moving, the conversation | `shared/overseer-panel.ts`, `client/overseer-panel.tsx` | [morning-brief](docs/morning-brief.md#the-overseer-panel) |
-| Settings → Compass (was Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
+| Settings → Sources (was Compass, before that Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
 | The brief's sources: recipes matched by tools, discovery, health, switches, Retry, Ask for unknown sources; the one read seam (mcpproxy's tool-read, or the agent reader: the developer's Claude Code and Codex servers read through guarded turns) | `shared/brief-sources.ts`, `server/brief-sources.ts`, `server/source-tools.ts`, `shared/source-hosts.ts`, `server/source-hosts.ts`, `shared/ask.ts`, `server/ask.ts` | [morning-brief](docs/morning-brief.md#sources) |
+| Setup by conversation: the Overseer's setup tools (scan, one test read, connect as planned, sign-in link and paste-back), their cards in its chat, setup mode, the entry points (Settings → Sources' Start setup, the invite, New's Linear line, onboarding, the message's footer), the invite's state and a fresh install's Sources default | `shared/source-setup.ts`, `server/source-setup.ts`, `client/source-setup.tsx` | [morning-brief](docs/morning-brief.md#setup-by-conversation) |
 | Compass: the one place for priority inputs (Settings → Compass: its sources and the built-in inputs, each with a role), the sources that set the developer's priorities (who, places, roles, reading notes, glossary), their reads, notes and matching, plans on arrival; pinned context on screen (the panel's Why it matters, Home's reason line, Catch up's line) | `shared/compass.ts`, `server/compass.ts`, `client/compass-settings.tsx`, `client/why-it-matters.tsx` | [compass](docs/compass.md) |
 | What agents show in the workspace view (cards: `show_card`, blocks, media, freshness, the spec card) | `shared/cards.ts`, `server/cards.ts`, `shared/card-view.ts`, `shared/card-md.ts`, `client/shown-cards.tsx`, `client/card-blocks.tsx`, `client/card-data.ts`, `client/card-viewer.tsx` | [cards](docs/cards.md) |
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
@@ -3912,6 +3913,24 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    tasks or an action item already names; another row of the same workspace counts as that workspace. Nothing to list:
    the section isn't drawn. The title shown twice on desktop (the selected row beside the message's headline) is kept:
    the panel also opens on its own, where the headline is the only title. Guarded by `tests/overseer-panel.test.ts`.
+340. **Setup changes config only after a confirm** (`setup-changes-config-only-after-confirm`). Setup by conversation
+   changes the developer's agent config (`claude mcp add`) only on their Apply on the connect card, which shows the
+   exact command and its scope, or on an agent's confirmed `source_connect` plan (a stdio command also waits for their
+   Approve, invariant 310). A scan lists and a test reads, nothing else; the command is an argument array, never a
+   shell, and the plan refuses a name Claude Code already lists, a non-https address (http only for localhost), a name
+   outside `[A-Za-z0-9._-]` and a command starting with `-` (`connectCommand`, `shared/source-setup.ts`). Turning a
+   source on stays the developer's switch or a confirmed `set_compass`. 2026-12-09, the Overseer day design: setup by
+   conversation lets the Overseer connect tools, so nothing it proposes may run by itself. Guarded by
+   `tests/source-setup.test.ts` and `tests/source-setup-service.test.ts` (a plan runs nothing; Apply runs the exact argv
+   once).
+341. **A sign-in callback is local and single-use** (`sign-in-callback-is-local-and-single-use`). A pasted sign-in
+   address finishes only a login Follow-up started (`mcp login --no-browser`) in the last `LOGIN_TTL_MS`, and only as
+   `http://localhost` or `http://127.0.0.1` on that login's own port and redirect path, with a `code` and no user info
+   (`checkCallback`); the same address is refused the second time (only its hash is kept). Follow-up never fetches it:
+   it goes to that login's own input, so nothing is requested on the developer's behalf from an address someone pasted.
+   A claude.ai connector gets a link to claude.ai's connectors page and no paste field. Stop ends every login Follow-up
+   started. Guarded by `tests/source-setup.test.ts` (another host, port or path, https, user info, no code, a lookalike
+   host, reuse) and `tests/source-setup-service.test.ts`.
 
 ## Bugs
 

@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
+import { cacheAge } from "../shared/cache-age";
 import { fitArgs, rangeArgs, sourceId, type RecipeId, type SourcesChange, type SourcesView } from "../shared/brief-sources";
 import type { Alert } from "../shared/alerts";
 import {
@@ -222,7 +223,7 @@ export class SourceSetup {
 
   private async finish(server: string, pasted: string) {
     const s = this.sessions.get(server);
-    if (!s || this.now() - s.at > LOGIN_TTL_MS) { this.drop(server); throw new Error("This sign-in isn't running any more. Start it again for a new link."); }
+    if (!s || cacheAge(this.now(), s.at) > LOGIN_TTL_MS) { this.drop(server); throw new Error("This sign-in isn't running any more. Start it again for a new link."); }
     // A used address is refused whatever happened to it (only its hash is kept, never the address).
     const check = checkCallback(pasted, { port: s.port, path: s.path }, this.used.has(digest(pasted.trim())) ? new Set([pasted.trim()]) : new Set());
     if (!check.ok) throw new Error(check.error);

@@ -158,6 +158,10 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `linear_queue` | `follow.linear-queue` | read: the Morning brief's queue by priority (`filter` all, no-workspace, changed; `limit`), each issue's workspace or none and its change, the changes since the developer last read the brief (or `since`), and the sweep's time and health. The brief's own read (`open: true`, not on the tool) marks the read "since" stands on ([morning-brief.md](morning-brief.md)). |
 | `daily_message` | `follow.daily-message` | read. Today's message as the Overseer row, its chat card and the Overseer panel show it (invariant 323), with the row's signal (`signal`: title and dot), whether a build runs and when Regenerate last ran ([morning-brief.md](morning-brief.md#the-daily-message)). |
 | `regenerate_day` | `follow.regenerate-day` | planned: builds today's message again, like Regenerate; answers at once (`started`, `running`, `recent` with `at`), at most once per 5 minutes. |
+| `sources_scan` | `follow.sources-scan` | read. Setup by conversation ([morning-brief.md](morning-brief.md#setup-by-conversation)): what connecting gives, every server the developer's Claude Code and Codex list (or mcpproxy has) with its kind, how it's reached and its health. Lists only: no read, no model call. |
+| `source_test` | `follow.source-test` | read. One read of one found server, as a count ("Read 23 issues"), never its content; lists its tools first when nothing has. Kept as its tested line. |
+| `source_connect` | `follow.source-connect` | planned. Adds a server to Claude Code (`claude mcp add`, an argument array): the dry run reads `follow.source-connect-plan` (the exact command and its scope) and is the connect card's Apply / Cancel; the confirm runs it once (invariant 340). A stdio command needs the developer's Approve first (invariant 310); a remote address doesn't. |
+| `source_sign_in` | `follow.source-sign-in` | write. A sign-in link: claude.ai's connectors page for a connector, else a headless `mcp login --no-browser` Follow-up starts, its link and a paste-back. `callback` finishes that login with the address the browser failed to open: `localhost`/`127.0.0.1` on that login's port and path, never used twice (invariant 341), handed to the login's own input, never fetched by Follow-up. |
 | `sweep_queue` | `follow.regenerate-day` | planned: `regenerate_day`'s old name, the same call; it goes in the next minor. The queue screen's Sweep now is `follow.sweep-queue` (passes `wait: false`, gets `running` at once, then polls `follow.linear-queue`); agents sweep with `regenerate_day`. |
 | `brief_settings`, `set_brief_settings` | `follow.brief-settings`, `follow.set-brief-settings` | read / planned: the brief's own settings (Settings → Compass → When): sweep time, `since` (read or workday), time zone and workdays, and the zone and week in use; the read includes the queue's settings and the plan. The queue's states and the chat and calendar windows are `set_compass` `queue` (the RPC still takes them, for Settings). |
 | `brief_plan`, `set_brief_plan` | `follow.brief-plan`, `follow.set-brief-plan` | read / planned, aliases of `compass`'s `plan` and `set_compass` `plan` for one minor release: this week's plan. Mode (compass, link, off; "auto" reads as compass), replace-when-newer, `find` (read the sources that post the plan now); the link in use and where it came from (env, link, found: from a Compass source, previous), the sources that post it, the last read. A change naming a person or channels is refused: who posts the plan is a Compass source. `brief_plan {link}` reads that link's title first, and is `set_brief_plan`'s dry run. |
@@ -259,6 +263,10 @@ Only in the Overseer's session, through `follow.overseer-act` (`server/overseer.
 | `start_workspace` | Starts a new workspace as Dispatch's Create PR (an alias of `dispatch`, with the Overseer's new-workspace gate). Dry run, then confirm. |
 | `rerank` | Re-ranks Home's Priority sort. |
 
+The Overseer also lists its setup actions directly (`SETUP_ACTIONS` in `server/mcp.mjs`: `sources_scan`, `source_test`,
+`source_connect`, `source_sign_in`, `set_compass`), with the actions lease; every other action stays behind
+`find_action`/`run_action`. Their results draw as setup cards in its chat (`shared/turn.ts`, `client/source-setup.tsx`).
+
 ## Wait tools
 
 `wait_prepare_job`, `wait_for_job` and `wait_get_job` are served natively by `server/wait.ts`, never by the bridge.
@@ -273,6 +281,9 @@ These have no tool because only another component calls them:
 | `follow.agent-act`, `follow.overseer-act` | The tool dispatchers above. |
 | `follow.activate` | The `track` tool runs the same `engine.activate`; integration scripts call the RPC to track one workspace explicitly. |
 | `follow.refine-tasks` | Integration scripts: replace a workspace's task list. |
+| `follow.source-setup-start` | Set up (Home's invite, Settings → Sources, New's Linear line, onboarding's Sources row, the message's footer): starts the Overseer if needed (the click is the consent), records that setup started and asks it to set up the developer's sources. Agents: `overseer_ask` with that ask. |
+| `follow.source-setup-state` | The Overseer panel's setup mode (started in the last 2 h and not finished), each server's tested line and what Apply added; `finish: true` is the Ready card's Build today's message (`PARITY` exemption: the Overseer finishes setup with `set_compass`). |
+| `follow.source-connect-plan` | `source_connect`'s dry run: the exact `claude mcp add` command and its scope, nothing run. |
 | `follow.daily-message-seen` | The Overseer panel, when it shows today's message with its dot on: the developer's own view state, host-scoped (`PARITY` exemption). |
 | `follow.client-drop` | The client (`client/drop-report.ts`), fire and forget: a part of the workspace view a boundary left out (invariant 266), appended to `client-drops.jsonl` (`server/client-drops.ts`). Code-side facts only. |
 | `follow.browser-exchange` | The Send to Paseo extension's job exchange ([prs.md](prs.md)). |

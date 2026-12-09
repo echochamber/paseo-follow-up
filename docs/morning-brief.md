@@ -217,6 +217,52 @@ Catch up covers those), none that Your main tasks or an action item names, none 
 The selected row's title and the message's headline both show on desktop: kept, since the panel also opens on its own
 (the sidebar, a phone, the chat card), where the headline is the only title.
 
+## Setup by conversation
+
+The Overseer connects the developer's tools with them, in its chat, and its setup tools' results draw as Follow-up's
+own cards there, never as raw tool output (`shared/source-setup.ts`, `server/source-setup.ts`,
+`client/source-setup.tsx`; a setup call folds into a `setup` row in `shared/turn.ts`).
+
+**Entry points**, each one click that is the consent to start the Overseer (`follow.source-setup-start`, which records
+that setup started and sends "Set up my sources."): Settings → Sources' top card (Let the Overseer connect your tools ·
+Start setup), the message's footer (Set up / Connect more), New's Linear line, onboarding's Sources row while Sources is
+off, and the one Needs-you invite. Each opens the Overseer panel in **setup mode**: for two hours after a start, until
+the Ready card's Build today's message finishes it (`follow.source-setup-state`), the conversation is titled "Setting up
+your sources"; beside the message it takes 56 % of the pane, and stacked it comes first with the message folded under
+it as "Today so far".
+
+| Step | Card | Tool |
+| --- | --- | --- |
+| Explain and discover | What connecting gives you (one line per kind, from the recipes), then What I found on this machine: each server by its own name, how it's reached (claude.ai connector, Claude Code, Codex, mcpproxy), its kind and health (Connected, Needs sign-in, Couldn't connect, Reads need Claude Code), GitHub "Already on" | `sources_scan` (lists only) |
+| Test | Tested with one read: a count ("Read 23 issues", "Read 4 meetings"), never content | `source_test {server}` |
+| Ask | Which of these do you use? (the Overseer's `needs_you` decision, the panel's decision card) | `needs_you` |
+| Connect | Connect <name>: the exact `claude mcp add …` command and its scope, Apply / Cancel; after Apply, "Added" with its time | `source_connect` (planned) |
+| Sign in | <name> needs a sign-in: a connector's link to claude.ai's connectors page, or a CLI login's link with a paste-back field; only the button that applies shows (I signed in, or Finish sign-in once an address is pasted) | `source_sign_in {server}`, `{server, callback}` |
+| Turn on | Ready: what your day reads: a switch per source (on for what passed a test, with its tested line), Build today's message (sets the switches, regenerates today's message, finishes setup) | `set_compass` dry run of `inputs.on` only |
+
+Apply and Cancel, I signed in and Finish sign-in tell the Overseer what happened in one line, so it carries on (tests
+again after a sign-in or a connect). Connect targets Claude Code only: reads go through Claude Code
+([Sources](#sources)), so a server added to Codex alone wouldn't be read.
+
+**setup-changes-config-only-after-confirm** (invariant 340): nothing changes the developer's agent config without their
+Apply on the exact command shown, or an agent's confirmed `source_connect` (a stdio command also needs their Approve,
+invariant 310). The plan refuses a name Claude Code already lists, an address that isn't https (http only for
+localhost), a name outside `[A-Za-z0-9._-]` and a command starting with `-`; the command is an argument array.
+
+**sign-in-callback-is-local-and-single-use** (invariant 341): a pasted callback is accepted only for a login Follow-up
+started in the last 10 minutes, only as `http://localhost` or `http://127.0.0.1` on that login's port and redirect path,
+with a `code`, no user info, and never the same address twice (only its hash is kept). It goes to that login's own input
+(`--no-browser` waits for it), never fetched by Follow-up; a stop ends every login Follow-up started.
+
+**The invite** (`inviteShown`): one Needs-you row, "Connect Slack, Linear or your calendar to your day" · Set up · the
+two-click Remove, on a host with tracked workspaces where no source is on or ever was, whose sources don't start on by
+themselves (not mcpproxy), while the Overseer is on. Remove is recorded in `source-setup.json` (`follow.dismiss`
+`{alert: "follow-up/sources-invite"}`, with Undo), so it never comes back on any device.
+
+**Nothing runs unset**: a fresh install's Sources switch (`enable_compass`) starts off, written once at its first start
+(`freshDefault`); turning a source on (Settings, the Ready card, `set_compass`) turns it on while that default still
+holds it. Existing installs keep their switch.
+
 ## The day line
 
 Since 2.8.0 no screen draws the daily brief and `follow.daily-brief` is gone: the Overseer panel replaced Home's brief
@@ -239,7 +285,7 @@ meetings (`Ranker.calendarToday`; another day's are not today's). Nothing reads 
 
 ## Settings
 
-Settings → Compass (it was Settings → Morning brief: [compass.md](compass.md#settings--compass-one-place-for-priority-inputs);
+Settings → Sources (it was Settings → Compass, and before that Morning brief: [compass.md](compass.md#settings--compass-one-place-for-priority-inputs);
 `client/morning-brief-settings.tsx`, `shared/morning-brief.ts`, `server/morning-brief.ts`), stored host-scoped in
 `morning-brief.json` ([data-files.md](data-files.md); not `brief.json`, the hooks' file).
 

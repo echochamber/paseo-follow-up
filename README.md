@@ -79,7 +79,9 @@ answerable right there.
 ### An Overseer that knows all of it
 
 One agent with every workspace's context. Ask it anything from Home's search box, like "what's blocked on review?",
-and it answers or passes your words to the agent doing the work. It can re-rank the inbox too.
+and it answers or passes your words to the agent doing the work. It can re-rank the inbox too. It also connects your tools
+for you: Set up has it find what your agents can already reach (Slack, Linear, your calendar), test each with one read,
+and add what's missing after you OK the exact change.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-dark.png">
@@ -121,7 +123,7 @@ Everything it adds can be turned off, and off means off: Settings → Chats & di
 (the pill, its cards in chats, agent cards, questions you ask in chat, the nudge to say what an agent needs) and where
 it shows; Settings → Agents has the jobs that use your model usage on their own (Summaries, AI priority, which starts off
 on a new install), each with what it costs; Settings → Following has auto-send. Big features have one switch at the
-top of their settings tab: Dispatch and Compass off stop everything they run and show, and keep their settings for later.
+top of their settings tab: Dispatch and Sources off stop everything they run and show, and keep their settings for later.
 The search field on top of every settings screen finds any setting by its words, even typed on the wrong
 keyboard layout.
 

@@ -52,7 +52,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "day-message", "overseer-panel"];
+const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "day-message", "overseer-panel", "overseer-setup"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -2368,7 +2368,7 @@ async function seed({ call, home }) {
   if ((only.includes("keyboard-room") || only.includes("enter-send"))) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
   if (only.includes("needs-you-chips")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key) || NYC_STATES.includes(w)));
   if (only.includes("overseer-pane")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key)));
-  if (only.includes("day-message") || only.includes("overseer-panel")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "email"].includes(w.key)));
+  if (only.includes("day-message") || only.includes("overseer-panel") || only.includes("overseer-setup")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "email"].includes(w.key)));
   // Geometry checks need one question, one repair and one permission row, not the full README inventory.
   // optimistic-answers needs one lone question and one chat card; the clock only moves forward (pn-one sits before the last needs-you states).
   if (only.includes("optimistic-answers")) specs.splice(0, specs.length, ...specs.filter(w => !NEEDS_YOU_STATES.includes(w) && !PICK_NOTES.includes(w) || ["ny-lone", "pn-one"].includes(w.key)));
@@ -4798,6 +4798,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("overseer-pane")) await overseerPaneShots({ shoot, call, home });
   if (only.includes("day-message")) await dayMessageShots({ shoot, call, home });
   if (only.includes("overseer-panel")) await overseerPanelShots({ shoot, call, home });
+  if (only.includes("overseer-setup")) await overseerSetupShots({ shoot, call, home });
   if (only.includes("search-wrap")) await searchWrapShots({ shoot, out });
   if (only.includes("strip-wrap")) await stripWrapShots({ shoot, out });
   if (only.includes("more-context")) await moreContextShots({ shoot, call });
@@ -12947,6 +12948,98 @@ async function overseerPanelShots({ shoot, call, home }) {
   });
   // The day's chat card opens the panel (full width, the native chat behind it).
   for (const theme of ["light", "dark"]) await shoot(`overseer-panel-from-card-${theme}`, DESKTOP, theme, async page => { await fromCard(page); await check(page, "from-card"); });
+}
+
+/**
+ * overseer-setup (setup by conversation, docs/morning-brief.md#setup-by-conversation): the invite on Home, Settings →
+ * Sources' Start setup, then the Overseer's setup turn drawn as cards in its panel (desktop wide and phone, light and
+ * dark): what I found and the test reads, the connect card (Apply / Cancel), the sign-in cards (a CLI login's link and
+ * paste field with one button; a connector's link), the Ready card's switches and Build today's message, which must be
+ * on screen once the conversation scrolls to its newest card. The fixture plays the turn; every name is invented.
+ */
+async function overseerSetupShots({ shoot, call, home }) {
+  const visible = l => l.filter({ visible: true }).first();
+  const out = v => ({ type: "unknown", output: JSON.stringify(v) });
+  const card = (n, name, input, output) => ({ item: { type: "tool_call", callId: `setup-${n}`, name: `mcp__paseo__follow_${name}`, status: "completed", error: null, detail: { ...out(output), input } } });
+  const msg = text => ({ item: { type: "assistant_message", text } });
+  const explain = [{ kind: "Linear or Jira", gives: "Your queue, what was raised overnight, Open a workspace on an issue" }, { kind: "Slack or Teams", gives: "Asks to you from DMs and the channels you pick" }, { kind: "Google Calendar or Outlook", gives: "Your meetings on the day line, so tasks fit the gaps" }];
+  const turn = [
+    card(1, "sources_scan", {}, { explain, found: [
+      { server: "acme-issues", label: "acme-issues", kind: "Linear", via: "Claude Code", state: "Connected", tone: "ok", tested: null },
+      { server: "acme-chat", label: "acme-chat", kind: "Slack", via: "claude.ai connector", state: "Needs sign-in", tone: "warn", tested: null },
+      { server: "acme-wiki", label: "acme-wiki", kind: null, via: "Claude Code", state: "Connected", tone: "ok", tested: null },
+    ], github: "Already on: merges and reviews asked of you" }),
+    card(2, "source_test", { server: "acme-issues" }, { server: "acme-issues", label: "acme-issues", ok: true, count: 23, noun: "issues", line: "Read 23 issues" }),
+    msg("Linear reads fine. Your calendar isn't set up for Claude Code here, so this adds it for your user:"),
+    card(3, "source_connect", { name: "acme-cal", url: "https://cal.acme.example/mcp" }, { dryRun: true, planId: "plan-cal", tool: "source_connect", change: { name: "acme-cal", url: "https://cal.acme.example/mcp" },
+      before: { command: "claude mcp add --transport http --scope user acme-cal https://cal.acme.example/mcp", scope: "your user settings, so every project can read it", name: "acme-cal" } }),
+    card(4, "source_sign_in", { server: "acme-tracker" }, { server: "acme-tracker", label: "acme-tracker", url: "https://auth.acme.example/authorize?client_id=demo&redirect_uri=http%3A%2F%2Flocalhost%3A41873%2Fcallback", paste: true, connector: false }),
+    card(5, "source_sign_in", { server: "acme-chat" }, { server: "acme-chat", label: "acme-chat", url: "https://claude.ai/settings/connectors", paste: false, connector: true }),
+    msg("Once you've signed in, I'll test them. Here's what your day would read:"),
+    card(6, "set_compass", { inputs: { on: { "mcp:acme-issues": true, "mcp:acme-cal": true, "mcp:acme-wiki": false } } }, { dryRun: true, planId: "plan-on", tool: "set_compass", change: { inputs: { on: { "mcp:acme-issues": true, "mcp:acme-cal": true, "mcp:acme-wiki": false } } } }),
+  ];
+  const started = await call("follow.overseer-start", {});
+  const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8").catch(() => "{}"));
+  scripts["Set up my sources."] = turn;
+  scripts[`agent:${started.agentId}`] = [msg("Ready when you are.")];
+  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
+  const r = await call("follow.regenerate-day", {});
+  if (!["started", "running"].includes(r.state)) throw new Error(`regenerate-day answered ${r.state}`);
+  await until("the day's first message", async () => { const d = await call("follow.daily-message", {}); return !d.running && !!d.message; }, { tries: 240, every: 250 });
+  // The invite and Settings → Sources first, before setup starts (the invite is for a host that never set up).
+  for (const theme of ["light", "dark"]) {
+    for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+      await shoot(`overseer-setup-settings-${device}-${theme}`, vp, theme, async page => {
+        await openSettingsAt(page, "brief", vp);
+        await visible(page.getByText("Let the Overseer connect your tools", { exact: true })).waitFor({ timeout: 60_000 });
+        await visible(page.getByRole("button", { name: "Start setup" })).waitFor();
+        if (await scrollsSideways(page)) throw new Error("settings: Sources scrolls sideways");
+      });
+      await shoot(`overseer-setup-invite-${device}-${theme}`, vp, theme, async page => {
+        await openHome(page); if (device === "phone") await page.setViewportSize(PHONE);
+        const row = visible(page.getByText("Connect Slack, Linear or your calendar to your day", { exact: true }));
+        if (!await row.waitFor({ timeout: 30_000 }).then(() => true, () => false)) { log("overseer-setup: no invite on this host (its sources start on by themselves, or it never listed a source host)"); return; }
+        await row.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
+      });
+    }
+  }
+  await call("follow.source-setup-start", {});
+  await until("setup's turn", async () => { const s = await call("follow.source-setup-state", {}); return s.active; }, { tries: 60, every: 250 });
+  const panel = page => page.getByTestId("follow-up-overseer-panel");
+  const open = async (page, device) => {
+    if (device === "phone") { await openHome(page); await page.setViewportSize(PHONE); await visible(page.getByRole("button", { name: /^Overseer\. / })).click(); }
+    else { await openHome(page); }
+    await visible(panel(page).getByText("Setting up your sources", { exact: true })).waitFor({ timeout: 60_000 });
+    await visible(panel(page).getByText("Ready: what your day reads", { exact: true })).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(900);
+  };
+  const at = async (page, words) => { const el = visible(panel(page).getByText(words, { exact: true })); await el.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); };
+  for (const theme of ["light", "dark"]) {
+    for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+      // The newest card is on screen without a scroll, its last button included (the open point from the design).
+      await shoot(`overseer-setup-ready-${device}-${theme}`, vp, theme, async page => {
+        await open(page, device);
+        const build = visible(panel(page).getByRole("button", { name: "Build today's message" }));
+        const box = await build.boundingBox(); const h = page.viewportSize().height;
+        if (!box || box.y < 0 || box.y + box.height > h) throw new Error(`ready: Build today's message is out of view (${box ? Math.round(box.y) : "none"} in ${h})`);
+        if (await scrollsSideways(page)) throw new Error("setup: the panel scrolls sideways");
+      });
+      await shoot(`overseer-setup-found-${device}-${theme}`, vp, theme, async page => { await open(page, device); await at(page, "What connecting gives you"); });
+      await shoot(`overseer-setup-connect-${device}-${theme}`, vp, theme, async page => {
+        await open(page, device); await at(page, "Connect acme-cal");
+        await visible(panel(page).getByRole("button", { name: "Apply" })).waitFor();
+      });
+      await shoot(`overseer-setup-sign-in-${device}-${theme}`, vp, theme, async page => {
+        await open(page, device); await at(page, "acme-tracker needs a sign-in");
+        // One button: I signed in, until an address is pasted; then Finish sign-in only.
+        const card = panel(page);
+        if (await card.getByRole("button", { name: "Finish sign-in" }).filter({ visible: true }).count()) throw new Error("sign-in: Finish shows before a paste");
+        await visible(card.getByLabel("The address the sign-in ended on")).fill("http://localhost:41873/callback?code=demo&state=demo");
+        await visible(card.getByRole("button", { name: "Finish sign-in" })).waitFor();
+        await page.waitForTimeout(300);
+      });
+    }
+  }
 }
 
 function pick(key) { const w = [...NEEDS_YOU_STATES, ...PICK_NOTES, ...MERGE_CLICK_STATES].find(x => x.key === key); return { title: w.title, prompt: w.prompt }; }
