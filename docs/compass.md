@@ -27,7 +27,7 @@ place for everything AI priority reads (invariant 108, `one-place-for-priority-i
   its row ("Shared this week's plan, Week of Nov 23 · Sun 18:05", with Open).
 - **How to read your Compass** and the glossary.
 - **When:** the morning read's time, changes since, the zone and the workdays (`set_brief_settings`).
-- **Connections:** what mcpproxy and GitHub let Follow-up read ("6 inputs read · Review requests needs attention above":
+- **Connections:** what your MCP servers (mcpproxy's, or Claude Code's and claude.ai's connectors) and GitHub let Follow-up read ("6 inputs read · Review requests needs attention above":
   a row's failure is said once, on its row), the servers it can't read, and Check sources again.
 
 `compass` returns all of it (`plan`, `inputs`, `brief` beside the sources), and `set_compass` changes all of it

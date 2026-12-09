@@ -33,7 +33,7 @@ export async function askSource(d: AskDeps, server: string, opts: { since: numbe
   const fail = (error: string, plan: AskPlan | null = null, calls: AskCall[] = []): AskResult => ({ at, items: [], calls, error, plan });
   try {
     const tools = await d.tools.serverTools(server);
-    if (!tools.length) return fail("mcpproxy lists no read-only tools for it now.");
+    if (!tools.length) return fail("Its server lists no read-only tools now.");
     const hash = toolsHash(tools);
     const role = await d.role();
     const job = { provider: role.provider, model: role.model ?? undefined, thinking: role.thinking, trigger: opts.trigger ?? "background" } as const;
@@ -54,7 +54,7 @@ export async function askSource(d: AskDeps, server: string, opts: { since: numbe
       catch (e) { return { call, reply: "", error: oneLine(e) }; }
     }));
     const ok = results.filter(r => !r.error);
-    if (!ok.length) return fail(`mcpproxy couldn't run its reads: ${results[0].error}`, plan, calls);
+    if (!ok.length) return fail(`Its reads didn't run: ${results[0].error}`, plan, calls);
     const r = await d.jobs.run({ name: "ask-items", outside: true, prompt: askItemsPrompt(server, ok, since, at), system: ASK_ITEMS_SYSTEM, schema: askItemsReplySchema, ...job, maxPromptChars: 24_000, maxOutputChars: 6_000, timeoutMs: 90_000 });
     if (!r.ok) return fail(`The model couldn't read the replies (${r.reason}).`, plan, calls);
     return { at, items: validateItems(r.value, ok.map(x => x.reply)), calls, error: null, plan };

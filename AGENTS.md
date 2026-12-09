@@ -93,7 +93,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
 | The daily brief: the day's headline, today's meetings on a line, Needs you today (Home's brief pane, `daily_brief`) | `shared/daily-brief.ts`, `client/daily-brief.tsx` | [morning-brief](docs/morning-brief.md#the-daily-brief) |
 | Settings → Compass (was Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
-| The brief's sources: recipes matched by tools, discovery, health, switches, Retry, Ask for unknown sources; the one mcpproxy call site (tool-read only) | `shared/brief-sources.ts`, `server/brief-sources.ts`, `server/source-tools.ts`, `shared/ask.ts`, `server/ask.ts` | [morning-brief](docs/morning-brief.md#sources) |
+| The brief's sources: recipes matched by tools, discovery, health, switches, Retry, Ask for unknown sources; the one read seam (mcpproxy's tool-read, or the agent reader: the developer's Claude Code and Codex servers read through guarded turns) | `shared/brief-sources.ts`, `server/brief-sources.ts`, `server/source-tools.ts`, `shared/source-hosts.ts`, `server/source-hosts.ts`, `shared/ask.ts`, `server/ask.ts` | [morning-brief](docs/morning-brief.md#sources) |
 | Compass: the one place for priority inputs (Settings → Compass: its sources and the built-in inputs, each with a role), the sources that set the developer's priorities (who, places, roles, reading notes, glossary), their reads, notes and matching, plans on arrival; pinned context on screen (the panel's Why it matters, Home's reason line, Catch up's line) | `shared/compass.ts`, `server/compass.ts`, `client/compass-settings.tsx`, `client/why-it-matters.tsx` | [compass](docs/compass.md) |
 | What agents show in the workspace view (cards: `show_card`, blocks, media, freshness, the spec card) | `shared/cards.ts`, `server/cards.ts`, `shared/card-view.ts`, `shared/card-md.ts`, `client/shown-cards.tsx`, `client/card-blocks.tsx`, `client/card-data.ts`, `client/card-viewer.tsx` | [cards](docs/cards.md) |
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
@@ -1280,11 +1280,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    only a row `flagFate` shows, never a dropped or Older one. 2026-11-22, live: 49
    flagged rows, 42 from closed agents; 19 asked nothing or sat in archived workspaces, 13 were closed asks over 3 days
    old. Guarded by `tests/briefs-closed-agents.test.ts` and `closedFlagViolations` ([docs/needs-you.md](docs/needs-you.md)).
-81. **Sources are read-only** (`sources-are-read-only`). Every outside read through mcpproxy (the sweep, New's Linear
-   reader, the ranker's chat, calendar and mail, the Summary's issue and thread, Linked's teams, Compass) goes
-   through `SourceDirectory.call` (server/source-tools.ts), the one place that runs `mcpproxy call`, and it runs only
-   `tool-read` with a tool from `mcpproxy tools list --risk read`; a tool whose annotations say it writes is dropped
-   even if the list has it. Each call carries only the inputs that tool's schema takes. Two reads don't go through
+81. **Sources are read-only** (`sources-are-read-only`). Every outside read (the sweep, New's Linear
+   reader, the ranker's chat, calendar and mail, the Summary's issue and thread, Linked's teams, Compass, Ask) goes
+   through `SourceDirectory` (server/source-tools.ts), the one place that runs `mcpproxy call` (only `tool-read`, with
+   a tool from `mcpproxy tools list --risk read`; a tool whose annotations say it writes is dropped even if the list
+   has it) or hands a read to the agent reader (invariant 321). A tool name with a write shape (`WRITE_SHAPE`,
+   shared/source-hosts.ts: create, update, send, post…) is never matched, listed, granted or called on either host,
+   even when a recipe's pattern would take it. Each call carries only the inputs that tool's schema takes. Two reads don't go through
    mcpproxy and are reads too: a local file a Compass source names (decision R2: Markdown or text, at most 64 KB, opened
    in process only when its modified time or size moved, its path never in a log or an error), and a Compass GitHub
    tracker place's issues (one in-process REST GET, `server/github-api.ts`). Discovery is one call, made
@@ -1312,10 +1314,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Artifact tool read-only by its prompt alone. Guarded by `tests/brief-sources.test.ts` and
    `tests/job-guard.test.ts` (a fake provider whose model tries publish, update and delete; an outside job on another
    provider never reaches a runner).
-82. **Nothing built in about a workplace** (`nothing-built-in-about-a-workplace`). No mcpproxy server name, person,
+82. **Nothing built in about a workplace** (`nothing-built-in-about-a-workplace`). No MCP server name, person,
    channel or id is written in code: a source is found by its tools (shared/brief-sources.ts `RECIPES`: tool-name
    shapes and input schemas), the developer's chat id is read from the chat tool's own description, and people,
-   channels and the plan are picked or imported at run time. A server renamed in mcpproxy is found the same way.
+   channels and the plan are picked at run time. A server renamed in mcpproxy or Claude Code is found the same way.
    2026-11-22: the ranker, the Summary, Linked, New and the plan's finder each named one host's chat and Linear servers.
    Guarded by `tests/brief-sources.test.ts` (it scans server/, shared/ and the worker for qualified tool names and
    for any `mcpproxy` run outside the source directory).
@@ -3872,6 +3874,35 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    offered Done · Reply · Make a task: "also here it should show read and not done, and instantly disappear when
    clicked on". Guarded by `tests/read-acknowledges.test.ts`, `tests/native-render.test.ts` and
    `tests/needs-you-chips.test.ts`.
+321. **Sources need no proxy** (`sources-need-no-proxy`). Every outside read works without mcpproxy: `SourceDirectory`
+   (server/source-tools.ts) has two hosts behind its one seam. mcpproxy, when it is on PATH, wins and works as before;
+   installed but down is still its error, so nothing is read twice. Without it (ENOENT) the **agent reader**
+   (server/source-hosts.ts) serves the same discovery, health and reads from the developer's own agent CLI: the servers
+   `claude mcp list` (the claude.ai connectors included) and `codex mcp list --json` print, with their health in the
+   CLI's words; what tools a server has from one guarded fast-model turn per new server (`source-list`: ToolSearch loads
+   them by exact name, and only names ToolSearch itself returned in the event stream are kept, write shapes dropped;
+   kept in `source-tools.json`); and each read as one guarded turn (`source-read`) whose result is the stream's
+   `tool_use_result`, the whole result, never the model's words, and only for the planned call with its exact
+   arguments. Both turns run on the AI-jobs runner (`outside`, the hourly ceiling, the usage record), always Claude (the
+   servers are Claude Code's) on the Summaries role's model when it is Claude, else Haiku, with `--setting-sources ""`
+   (no hooks, settings, skills or CLAUDE.md; the connectors still load), user-scoped servers passed by `--mcp-config`,
+   and the job guard granting exactly ToolSearch and the planned tool; the temp folder and the tool results Claude Code
+   keeps on disk for it are removed after each turn. They never create or wake a Paseo agent. A Codex-only server is
+   listed but not read ("Reads need Claude Code or mcpproxy."): Codex binds a per-run tool allowlist
+   (`-c mcp_servers.<name>.enabled_tools`, verified 2026-12-08) but has no per-call guard yet. A background read of the
+   same call reuses its result for `READ_REUSE_MS` (3 h), so the ranker's hourly run costs no new turns; a Retry reads
+   again. No string the developer sees says mcpproxy except a row it serves ("via mcpproxy") and its own check line.
+   2026-12-08, the developer: a teammate never set up the brief, and when he looked "it said he needs mcpproxy. Why
+   does he need the MCP proxy? I want the morning brief to work for everyone." Guarded by `tests/source-hosts.test.ts`
+   (a fake `claude` writing Claude Code's stream) and `tests/brief-sources.test.ts`.
+322. **Nothing runs unset** (`nothing-runs-unset`). On the agent reader no read and no model call happens for a source
+   the developer hasn't turned on: a recipe starts off there (`briefSources` `defaultsOff`, `BriefSources.gate`), every
+   recipe read is limited to servers turned on (`SourceDirectory.tool` asks the reader's `wantedNow`), and the morning's
+   background check lists only servers that are on. Viewing never spends: Settings → Compass opening (`briefSourcesRpc`)
+   asks only the CLIs' lists (`ListScope` "none") and shows a server no turn has looked at as found, with the CLI's
+   health; a listing turn runs only on an explicit action (Check sources again lists all, turning a found server on
+   lists it) and on the morning check. mcpproxy hosts keep their defaults, as before. Guarded by
+   `tests/source-hosts.test.ts`.
 334. **One forge module** (`one-forge-module`, `gitlab-host-check-is-lazy`). What a repository and a PR key look like,
    and where a PR lives, is one module, `shared/forge.ts`: GitHub's `owner/name` and GitLab's `host/group/…/project`
    (a dotted host starting with a letter or digit, then a namespace at any depth), keys `<repo>#<number>` for both (GitLab's merge request iid is the

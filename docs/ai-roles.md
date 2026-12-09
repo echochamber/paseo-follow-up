@@ -93,7 +93,7 @@ User-facing copy calls it **Summary** (the Settings → Agents role is "Summarie
 - **Reading an agent's steps.** It reads the root agent's latest steps from the live timeline only when Paseo
   already has the agent loaded. Otherwise it reads the provider transcript on disk (`server/transcript.ts`).
 - **Linked items.** Only the Linear issues and Slack threads the workspace itself links, through
-  `mcpproxy call tool-read`. It never searches. A linked PR's title and body come from one in-process GitHub REST
+  the source directory (`mcpproxy call tool-read`, or the agent reader without mcpproxy: [morning-brief.md](morning-brief.md#sources)). It never searches. A linked PR's title and body come from one in-process GitHub REST
   read, or for a GitLab merge request one `glab api` read of the MR (`liveSources`, the GitLab module loaded on demand),
   never a GitHub read of a GitLab link.
 - **When overviews are written:**
@@ -197,7 +197,7 @@ One long-lived agent the developer talks to about all workspaces. It routes asks
   - The developer's Linear queue, from the Morning brief's snapshot ([morning-brief.md](morning-brief.md)): its top
     40 issues by priority plus every issue that changed since the last workday's sweep, each with its change ("raised
     Low → High"). The ranker makes no Linear call of its own; with no snapshot yet it asks for one sweep first.
-  - Slack DMs and mentions from the last 48 h, through `mcpproxy call tool-read`.
+  - Slack DMs and mentions from the last 48 h, through the source directory (mcpproxy, or the agent reader). On the agent reader a background read of the same call reuses the morning's result for 3 h, so the hourly run adds no turns.
   - `gh search prs --review-requested=@me`.
   - The weekly planning artifact, read through one Claude turn with only the Artifact tool's read (the job guard
     refuses every other action), at most once a day. Its link

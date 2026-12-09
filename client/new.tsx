@@ -376,7 +376,7 @@ function SourcesPane({ sources, rows, selected, query, setQuery, onRow, onRefres
         </View>}
         {status === "missing" && !query && <View style={{ paddingHorizontal: 16, paddingVertical: 8, gap: 6 }}>
           <Text style={{ color: c.foreground, fontSize: 13 }}>Start from a link or your words: paste a GitHub issue or PR link, or describe the task.</Text>
-          <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>Your Linear issues show here once Linear is connected in mcpproxy, as for the Summary.</Text>
+          <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>Connect Linear to see your issues here: add it in Claude Code (or claude.ai's connectors), then turn it on in Settings → Compass.</Text>
         </View>}
         {!!empty && <Text style={{ color: c.foreground, fontSize: 13, paddingHorizontal: compact ? 16 : 12, paddingTop: 4, paddingBottom: 8 }}>{empty}</Text>}
         {rows.map((row, i) => <View key={row.id} style={compact && i ? { borderTopWidth: 1, borderTopColor: c.border, marginHorizontal: 16 } : undefined}>

@@ -44,8 +44,8 @@ build on Dispatch's dialog and actions; every source the proxy can reach and Ask
   `openedByYou` (null: can't tell).
 - **Who raised it** isn't read: Linear's `get_issue` history (`stateHistory`) records workflow states, not priority
   changes, so the brief says "raised Low → High" without a name.
-- One sweep at a time; a second caller joins the one in flight. Every call is a short `mcpproxy call tool-read`
-  process with a 20 s bound, as the Summary's are.
+- One sweep at a time; a second caller joins the one in flight. Every call is one read through the source directory
+  (a short `mcpproxy call tool-read`, or one agent-reader turn without mcpproxy) with a 20 s bound, as the Summary's are.
 
 ## The snapshot and the log
 
@@ -220,11 +220,9 @@ plan from Compass, else last week's. The ranker reads that link once a day (one 
 [ai-roles.md](ai-roles.md)); a new link is read right away so Settings can show its title, and that read is the
 ranker's for the day.
 
-**The one-time import** (decision Q6): the first time the file is read with nothing set, the morning-brief skill's
-registry (`~/.codex/skills/morning-brief/references/sources.json`) is read at run time. Its `claude_artifact`
-source's discovery block (author and channels) becomes the plan's person and channels, which the one-time move then
-turns into a Compass source, and its verified link the first plan; with no discovery block, its link becomes Use a
-link. It runs once, found or not, never replaces a choice already made, and never copies, logs or edits the file.
+**No import:** Follow-up reads no other tool's files for its settings. Until 2.8 it imported another tool's plan
+registry once; the one host that had it ran it long ago, so the import is gone, and what it left (`importedAt`, and a
+person and channels the one-time move turns into a Compass source) still reads as before.
 
 **Linear queue and When:** which states count (Triage, Backlog, Todo, In Progress; at least one; behind the Linear
 queue row's chevron), the sweep time (When's "Morning read at"), "changes
@@ -237,11 +235,27 @@ the time zone (blank: automatic) and the workdays (the zone's usual week until c
 
 ## Sources
 
-Every source the brief reads is found by the tools mcpproxy offers, never by a server's name
+Every source the brief reads is found by the tools its server offers, never by a server's name
 (`nothing-built-in-about-a-workplace`; `shared/brief-sources.ts`, `server/source-tools.ts`, `server/brief-sources.ts`).
+The servers come from one of two hosts behind `SourceDirectory` (`sources-need-no-proxy`, invariant 321):
 
-**Discovery:** `mcpproxy tools list --risk read -o json` (every read-only tool: its server, name, description and input
-schema) and `mcpproxy upstream list -o json` (each server's own state). The tool list is read the first time any reader
+| Host | When | Servers and health | Tools | Reads |
+| --- | --- | --- | --- | --- |
+| mcpproxy | it is on PATH (it wins; installed but down is its error) | `mcpproxy upstream list -o json` | `mcpproxy tools list --risk read -o json` | `mcpproxy call tool-read` |
+| Agent reader (`server/source-hosts.ts`, `shared/source-hosts.ts`) | no mcpproxy | `claude mcp list` (the claude.ai connectors included) and `codex mcp list --json`, with the CLI's health; a Codex-only server is listed, not read | one guarded fast-model turn per new server (`source-list`): ToolSearch loads its tools by exact name and the reply describes them; only names ToolSearch itself returned are kept, write shapes dropped; kept in `source-tools.json` | one guarded turn per call (`source-read`): the result is the event stream's `tool_use_result` for the planned call with its exact arguments, never the model's words; a background read of the same call reuses it for 3 h |
+
+Both agent-reader turns run on the AI-jobs runner (`outside`, the hourly ceiling, the usage record), always Claude, on
+the Summaries role's model when it is Claude and Haiku otherwise, with `--setting-sources ""` (no hooks, settings,
+skills or CLAUDE.md; the claude.ai connectors still load), user-scoped servers passed with `--mcp-config` from Claude
+Code's own file, and the job guard granting exactly ToolSearch and the planned tool. Nothing runs unset
+(`nothing-runs-unset`, invariant 322): on the agent reader a recipe starts off, a read uses only servers the developer
+turned on, and the morning's background check lists only those. Viewing never spends: Settings opening asks only the
+CLIs' lists, so a server no turn has looked at shows as found, with the CLI's health and a switch; turning it on lists
+it, and Check sources again lists the rest. Measured 2026-12-08 (Claude Code 2.1, Haiku): a listing turn of two servers (39 tools) ~40 s and ~2 cents; `claude
+mcp list` ~8 s for 23 servers.
+
+**Discovery:** the host's tool list (every read-only tool: its server, name, description and input schema) and its
+server list (each server's own state). The tool list is read the first time any reader
 needs a tool, and again only when Settings → Morning brief opens, on Check sources again and once on a workday morning
 after the sweep time (`BriefSources.tick`, from the worker's loop: `the-brief-has-one-timer`). The RPCs answer at once
 from what is known; a check or a Retry runs after the reply and the card polls every 1.5 s until it's done.
@@ -259,11 +273,14 @@ shape and input schema.
 
 GitHub (every `gh` account's review requests) and Paseo (Follow-up's own state, always on) are built in. A server
 with read tools but no recipe is an [Ask](#ask) source, off until previewed and turned on; one with no read tools at all
-is listed under "more on mcpproxy the brief can't read", folded, with no switch. The developer's own chat id is read
+is listed under "more Follow-up can't read", folded, with no switch. On the agent reader a found server whose tools
+aren't listed yet is folded there too ("more not read"), with a switch: turning it on lists its tools (one fast-model
+turn), and an Ask source found that way stays off until previewed. The developer's own chat id is read
 from the chat tool's description at run time.
 
-**Only reads** (`sources-are-read-only`): `SourceDirectory.call` is the one place that runs `mcpproxy call`, always
-`tool-read`, with a tool from the read list, carrying only the inputs that tool's schema takes (`fitArgs`; a calendar's
+**Only reads** (`sources-are-read-only`): `SourceDirectory` is the one place that reads: `mcpproxy call` is always
+`tool-read`, and the agent reader's grant is the one planned tool; never a tool whose name has a write shape
+(`WRITE_SHAPE`), on either host, even when a recipe's pattern would take it. Every read uses a tool from the read list, carrying only the inputs that tool's schema takes (`fitArgs`; a calendar's
 range goes into whatever inputs it has: `rangeArgs`). Replies are parsed tolerantly (`parseEvents`, `parseMail`: JSON at
 any depth, else text lines).
 
@@ -272,9 +289,10 @@ no server has asks again before it gets `NoSourceError` (at most once per `MISS_
 that was down when the worker first asked is found once it's back. A failed discovery (mcpproxy down) is the answer for
 `FAILED_DISCOVERY_MS` (60 s); Settings' check and Check sources again always ask.
 
-**Health per source:** `ok`; `sign-in` (the server waits for an OAuth sign-in: sign in through mcpproxy or the claude.ai
-connector, since a headless host can't open a browser); `failed` (not connected, quarantined, or the last read's one
-line, with Retry; a sign-in row has Check again and the command to copy); `off` (turned off here, or in mcpproxy). The last read is the newest of the ranker's run (chat,
+**Health per source:** `ok`; `sign-in` (the server waits for an OAuth sign-in, in its host's words: a claude.ai
+connector is connected in claude.ai's Connectors settings, a Claude Code server with /mcp, an mcpproxy one through
+mcpproxy, since a headless host can't open a browser); `failed` (not connected, quarantined, or the last read's one
+line, with Retry; a sign-in row has Check again and the command to copy); `off` (turned off here, in mcpproxy, or a Codex-only server: "Reads need Claude Code or mcpproxy."). The last read is the newest of the ranker's run (chat,
 calendar, mail, GitHub; `ranker.json` keeps each failed source's line), the sweep (Linear) and a Retry. A source turned
 off is skipped by the ranker (shown as off, not failed) and by Compass.
 

@@ -106,7 +106,7 @@ export const ALL_READERS: Readers = { conversation: true, doc: true, tracker: tr
 export const READER_MISSING: Record<PlaceKind, string> = {
   conversation: "No connected chat tool can read a conversation's history or search its messages.",
   doc: "No connected docs tool can read a page. A Markdown or text file on this machine still works.",
-  tracker: "No tracker is connected: connect Linear in mcpproxy, or sign in to the GitHub CLI.",
+  tracker: "No tracker is connected: connect Linear in Claude Code (or claude.ai), or sign in to the GitHub CLI.",
   calendar: "No connected calendar tool can list events.",
 };
 
