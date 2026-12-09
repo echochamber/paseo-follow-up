@@ -38,7 +38,7 @@ import type { Workstream } from "../shared/home";
 import { useKept } from "./kept";
 import {
   ago, age, batchOf, bodyMarkdown, forgeActs, pageNoun, buildInbox, conversation, conversationCount, countLine, initials, mergeState, outcomeWord, pageColumns, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine,
-  canAddReviewers, checksInOrder, checksUrl, checksWords, editLink, foldedFacts, type PrCheck, type PrIssue,
+  canAddReviewers, issueRef, checksInOrder, checksUrl, checksWords, editLink, foldedFacts, type PrCheck, type PrIssue,
   reviewersBesideWords, threadRefusal, threadWhere, type ReviewThread, type ThreadAction, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES, type PrFile, type PatchLine,
   rowLabel, CUSTOM_MAX, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrDetail, type PrInboxView, type PrSections, type Reviewer, type Row, type Section, type SectionPref, type Tone,
@@ -1489,7 +1489,7 @@ function Facts({ ctx, row, state, compact, folded, detail }: { ctx: RowCtx; row:
             style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 32, paddingHorizontal: 2, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
             <Icon name={on ? "ChevronDown" : "ChevronRight"} size={13} color={c.foregroundMuted} />
             <Text style={{ width: compact ? 82 : 76, color: c.foregroundMuted, fontSize: 11, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>{f.label}</Text>
-            <Text numberOfLines={1} style={[t.meta, { flex: 1, color: f.id === "checks" && ck.failed ? c.statusDanger : c.foreground }]}>{f.text}</Text>
+            <Text numberOfLines={1} style={[t.meta, { flex: 1, color: c.foreground }]}>{f.text}</Text>
           </Pressable>
           {on && <View style={{ paddingLeft: 23, paddingRight: 2, paddingBottom: 10, paddingTop: 2 }}>{blocks[f.id]}</View>}
         </View>;
@@ -1589,7 +1589,7 @@ function LinkedFacts({ ctx, detail, compact }: { ctx: RowCtx; detail: PrDetail |
     style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 26, borderRadius: 4, backgroundColor: hovered(state) && i.url ? c.surface1 : "transparent" })}>
     <Icon name={i.kind === "issue" ? "CircleDot" : "SquareKanban"} size={13} color={tone(i.tone)} />
     <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>
-      <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{i.kind === "issue" ? prRef(i.key) : i.key}</Text>{i.title ? ` ${i.title}` : ""}
+      <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{issueRef(i)}</Text>{i.title ? ` ${i.title}` : ""}
     </Text>
     {i.status && <Text style={{ color: tone(i.tone), fontSize: 12 }}>{i.status}</Text>}
   </Pressable>)}</View>;

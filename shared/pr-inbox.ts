@@ -886,9 +886,12 @@ export function foldedFacts(p: InboxPr, d: Pick<PrDetail, "linked"> | undefined)
   const who = p.reviewers.map(r => `${(r.name ?? r.login).split(" ")[0]} ${reviewerWord(r.state)}`);
   out.push({ id: "reviewers", label: "Reviewers", text: who.join(" · ") || "Nobody asked yet" });
   const linked = d?.linked ?? [];
-  if (linked.length) out.push({ id: "linked", label: "Linked", text: `${linked[0]!.key}${linked[0]!.title ? ` ${linked[0]!.title}` : ""}${linked.length > 1 ? ` · +${linked.length - 1}` : ""}` });
+  const first = linked[0];
+  if (first) out.push({ id: "linked", label: "Linked", text: `${issueRef(first)}${first.title ? ` ${first.title}` : ""}${linked.length > 1 ? ` · +${linked.length - 1}` : ""}` });
   return out;
 }
+/** How an issue reads on screen: a GitHub issue as its `#N` (prRef), a Linear issue as its key. */
+export const issueRef = (i: Pick<PrIssue, "kind" | "key">) => i.kind === "issue" ? prRef(i.key) : i.key;
 /** pr_detail's facts: who is assigned, the issues it is about and every check on its head (the pane's facts column). */
 export function factsForAgent(d: PrDetail) {
   return {

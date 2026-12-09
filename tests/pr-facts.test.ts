@@ -175,6 +175,7 @@ test("the folded lines: Checks · Reviewers · Linked, each left out when it say
     { id: "reviewers", label: "Reviewers", text: "Rin approved · @example/web requested" },
     { id: "linked", label: "Linked", text: "ACME-77 Retry webhooks · +1" },
   ]);
+  assert.equal(foldedFacts(p, { linked: [d.linked[1]!] }).at(-1)!.text, "#88", "a GitHub issue reads as its #N");
   const bare = pr({ number: 12, checks: { state: "none", passed: 0, failed: 0, running: 0, failedNames: [] } });
   assert.deepEqual(foldedFacts(bare, undefined).map(f => [f.id, f.text]), [["reviewers", "Nobody asked yet"]]);
 });
