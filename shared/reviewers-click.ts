@@ -1,5 +1,6 @@
 import type { ListPr as Pr } from "./list";
 import { configuredReviewers, reviewerLabel, withoutAuthor } from "./reviewers";
+import { refOf, changeNoun } from "./forge";
 
 /**
  * a-click-on-add-reviewers-asks (2026-11-24, Tom: "make it so when I click Add Reviewers it just does that, no popup,
@@ -34,7 +35,7 @@ export function reviewersScope(pr: Pick<Pr, "key" | "number" | "repo" | "snapsho
   const asked = withoutAuthor(saved, pr.snapshot?.reviewers?.author);
   if (!asked.length) return null;
   const names = asked.map(reviewerLabel);
-  return { prKey: pr.key, number: pr.number, logins: asked.map(r => r.login), names, a11y: `Ask ${both(names)} to review pull request #${pr.number}`, doneA11y: `Requested ${both(names)} on pull request #${pr.number}` };
+  return { prKey: pr.key, number: pr.number, logins: asked.map(r => r.login), names, a11y: `Ask ${both(names)} to review ${changeNoun([pr.repo]).one} ${refOf(pr.repo, pr.number)}`, doneA11y: `Requested ${both(names)} on ${changeNoun([pr.repo]).one} ${refOf(pr.repo, pr.number)}` };
 }
 
 /** What came of one click: the request RPC's reply, or the error it threw. */

@@ -150,15 +150,15 @@ function ChatHeader({ chat, theme, compact, children }: { chat: ChatState; theme
 }
 
 /** Chat's body and (when `reply`) the reply box under it. */
-function ChatBody({ chat, agentId, name, theme, compact, steps, reply, prs = [], onSent, empty }: {
-  chat: ChatState; agentId: string | null; name: string; theme: Theme; compact: boolean; steps: number; reply: boolean; prs?: Workspace["prs"]; onSent?: () => void; empty?: string;
+function ChatBody({ chat, agentId, name, theme, compact, steps, height, reply, prs = [], onSent, empty }: {
+  chat: ChatState; agentId: string | null; name: string; theme: Theme; compact: boolean; steps: number; height?: number; reply: boolean; prs?: Workspace["prs"]; onSent?: () => void; empty?: string;
 }) {
   const paseo = usePaseo();
   // a-read-with-nothing-saved-says-so: a finished read with no saved transcript says so, never a spinner.
   const phase = turnPhase(chat.turn);
   return <>
     <View style={{ paddingHorizontal: compact ? 14 : 12, paddingBottom: reply ? 0 : 12 }}>
-      <StepsBody key={agentId ?? ""} height={stepsHeight(steps, compact)} theme={theme} compact={compact} turn={chat.turn.turn} error={chat.turn.turn ? null : chat.turn.error} waiting={!!agentId && phase === "reading"} none={phase === "none"}
+      <StepsBody key={agentId ?? ""} height={height ?? stepsHeight(steps, compact)} theme={theme} compact={compact} turn={chat.turn.turn} error={chat.turn.turn ? null : chat.turn.error} waiting={!!agentId && phase === "reading"} none={phase === "none"}
         empty={empty ?? (reply ? "No messages yet. Write to the agent below, or open its chat." : "No messages yet. Open its chat to write to it.")}
         prs={prs} turns={chat.turns} onEarlier={chat.earlier} />
     </View>
@@ -171,8 +171,10 @@ function ChatBody({ chat, agentId, name, theme, compact, steps, reply, prs = [],
  * The Chat section on its own, for one agent, under a plain "Chat" header with the same controls: Home's pane for a
  * row with no workspace and the Overseer. Never wakes the agent.
  */
-export function RecentSteps({ agentId, name, theme, compact, steps, place, reply, prs = [], onSent, onHint, empty, openAgent }: {
+export function RecentSteps({ agentId, name, theme, compact, steps, height, place, reply, prs = [], onSent, onHint, empty, openAgent }: {
   agentId: string | null; name: string; theme: Theme; compact: boolean; steps: number; place: ViewPlace; reply: boolean;
+  /** The steps' height, when the owner sizes it (the Overview's chat tile grows to the fold, invariant 343); else from `steps`. */
+  height?: number;
   prs?: Workspace["prs"]; onSent?: () => void;
   /** The ? hint opened or closed (the owner lets it draw past its edge). */
   onHint?: (open: boolean) => void;
@@ -186,7 +188,7 @@ export function RecentSteps({ agentId, name, theme, compact, steps, place, reply
     <ChatHeader chat={chat} theme={theme} compact={compact}>
       <ChatControls chat={chat} agentId={agentId} name={name} theme={theme} compact={compact} openAgent={openAgent} reply={reply} named={false} />
     </ChatHeader>
-    {chat.open && <ChatBody chat={chat} agentId={agentId} name={name} theme={theme} compact={compact} steps={steps} reply={reply} prs={prs} onSent={onSent} empty={empty} />}
+    {chat.open && <ChatBody chat={chat} agentId={agentId} name={name} theme={theme} compact={compact} steps={steps} height={height} reply={reply} prs={prs} onSent={onSent} empty={empty} />}
   </View>;
 }
 

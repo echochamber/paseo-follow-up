@@ -1,3 +1,4 @@
+import { realPrError } from "../shared/pr-error";
 import { withLiveStatus } from "../shared/agent-load";
 import { prLink } from "../shared/presentation";
 import { DEVELOPER, ledgerBy, onBehalfLine, type Actor } from "../shared/actor";
@@ -28,6 +29,7 @@ import { OFFLINE_FINISH, askExpired, briefAnswer, briefReply, briefAsks, briefAn
 import { OTHER_LABEL, isOther } from "../shared/questions";
 import { foldPointerBrief } from "../shared/needs-block";
 import { cacheAge } from "../shared/cache-age";
+import { repoOfKey, refOf } from "../shared/forge";
 // The brief answer texts live with the brief (shared, so the status invariants build the same message).
 export { briefAnswer, briefAnswers } from "../shared/brief";
 
@@ -958,10 +960,10 @@ export class Inbox {
   private async prBrief(agentId: string, event: InboxEvent): Promise<BriefDecider | undefined> {
     if (!this.o.briefs || (event.type !== "ci" && event.type !== "review" && event.type !== "reviewers")) return undefined;
     const reason = event.type;
-    // The detail already reads as a sentence ("1 review thread to fix on #1499"); CI's is a list of checks.
+    // The detail already reads as a sentence ("1 review thread to fix on #87"); CI's is a list of checks.
     const pr = await this.o.briefs.pr(agentId, reason === "ci" ? `Checks failed on ${event.detail}` : reason === "review" ? event.detail : null).catch(() => null);
     if (!pr && reason !== "reviewers") return undefined;
-    const sources: BriefSources = event.type === "reviewers" ? { pr, reviewers: { prKey: event.prKey, repo: event.prKey.split("#")[0], number: Number(event.detail.slice(1)), url: event.url, names: event.names } } : { pr };
+    const sources: BriefSources = event.type === "reviewers" ? { pr, reviewers: { prKey: event.prKey, repo: repoOfKey(event.prKey), number: Number(event.detail.slice(1)), url: event.url, names: event.names } } : { pr };
     const create = await this.creator(agentId, null, `:${reason}:${event.dedupeKey.replace(/[^\w#:,.-]/g, "")}`, reason, sources);
     return (prev, next, at) => {
       if (!next.needs?.reasons.some(r => r.reason === reason && r.at === at)) return null;
@@ -1408,7 +1410,7 @@ export function liveFacts(follow: FollowState, events: { agentId: string; event:
   const out = new Map<string, Reason[] | null>();
   for (const w of follow.workspaces.filter(w => w.enable_tracking && !w.archived)) for (const pr of w.prs) {
     const agentId = pr.registeredAgentId ?? w.mainAgentId;
-    if (!pr.snapshot?.complete || pr.error) out.set(agentId, null);
+    if (!pr.snapshot?.complete || realPrError(pr.error)) out.set(agentId, null);
     else if (!out.has(agentId)) out.set(agentId, []);
   }
   for (const { agentId, event } of events) {
@@ -1425,18 +1427,18 @@ export function followUpEvents(follow: FollowState, enablePrClosed: boolean): { 
     const automatic = repairsGoToAgent(w);
     for (const pr of w.prs) {
       const s = pr.snapshot;
-      if (!s?.complete || pr.error) continue;
+      if (!s?.complete || realPrError(pr.error)) continue;
       const agentId = pr.registeredAgentId ?? w.mainAgentId;
       // The agent is already repairing: its own turn end will flag when it's done.
       const repairing = w.batches.some(b => (b.recipientAgentId ?? w.mainAgentId) === agentId && ["sending", "sent"].includes(b.state) && !b.settledAt);
       if (s.state === "OPEN") {
-        if (s.failedChecks.length) events.push({ agentId, event: { type: "ci", dedupeKey: `${pr.key}:${s.head}:checks`, detail: `#${pr.number} ${s.failedChecks.slice(0, 3).join(", ")}`, suppressed: repairing || automatic } });
-        if (s.threads.length) events.push({ agentId, event: { type: "review", dedupeKey: `${pr.key}:threads:${s.threads.map(t => t.id).sort().join(",")}`, detail: `${s.threads.length} review thread${s.threads.length === 1 ? "" : "s"} to fix on #${pr.number}`, suppressed: repairing || automatic } });
-        if (s.conflict) events.push({ agentId, event: { type: "review", dedupeKey: `${pr.key}:conflict:${s.head}`, detail: `Merge conflict to fix on #${pr.number}`, suppressed: repairing || automatic } });
+        if (s.failedChecks.length) events.push({ agentId, event: { type: "ci", dedupeKey: `${pr.key}:${s.head}:checks`, detail: `${refOf(pr.repo, pr.number)} ${s.failedChecks.slice(0, 3).join(", ")}`, suppressed: repairing || automatic } });
+        if (s.threads.length) events.push({ agentId, event: { type: "review", dedupeKey: `${pr.key}:threads:${s.threads.map(t => t.id).sort().join(",")}`, detail: `${s.threads.length} review thread${s.threads.length === 1 ? "" : "s"} to fix on ${refOf(pr.repo, pr.number)}`, suppressed: repairing || automatic } });
+        if (s.conflict) events.push({ agentId, event: { type: "review", dedupeKey: `${pr.key}:conflict:${s.head}`, detail: `Merge conflict to fix on ${refOf(pr.repo, pr.number)}`, suppressed: repairing || automatic } });
         // Reviewers are the developer's job, and don't wait for threads or CI. Skipped only while a reviewer request
         // or merge is already in flight for this PR (so a second request isn't asked for while GitHub catches up).
         if (reviewersAskStands(pr, w))
-          events.push({ agentId, event: { type: "reviewers", dedupeKey: `${pr.key}:reviewers`, detail: `#${pr.number}`, prKey: pr.key, url: prLink(pr).url,
+          events.push({ agentId, event: { type: "reviewers", dedupeKey: `${pr.key}:reviewers`, detail: `${refOf(pr.repo, pr.number)}`, prKey: pr.key, url: prLink(pr).url,
             names: withoutAuthor(configuredReviewers(pr.repo), s.reviewers?.author).map(reviewerLabel) } });
       } else if (enablePrClosed) {
         const event = prEndEvent(pr);

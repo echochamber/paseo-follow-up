@@ -195,8 +195,8 @@ test("pr-scale: a schema error reaches people and agents as one plain sentence, 
 });
 
 test("pr-scale: prRefs and browserBatches", () => {
-  assert.equal(prRefs([1, 2, 3], 2), "#1, #2 +1 more");
-  assert.equal(prRefs([1, 2]), "#1, #2");
+  assert.equal(prRefs(["#1", "#2", "#3"], 2), "#1, #2 +1 more");
+  assert.equal(prRefs(["!1", "!2"]), "!1, !2");
   assert.deepEqual(browserBatches([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
   assert.deepEqual(browserBatches([]), []);
 });

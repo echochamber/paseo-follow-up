@@ -92,7 +92,7 @@ import { scopes } from "./server/scopes";
 import { TurnEnd, isTurnEndItem, turnEndDelivery, turnEndItemId } from "./server/turn-end";
 import { RepliedOpen, stillOpenAfterReply } from "./server/replied-open";
 import { ourSendCanceled } from "./shared/status";
-import { updateObligation } from "./server/obligations";
+import { updateObligation, waiveTask } from "./server/obligations";
 import { Inbox, INBOX_WRITE_MS, type GuardPause } from "./server/inbox";
 import { BriefTimeline } from "./server/brief-timeline";
 import { DailyMessages, DailyMessageStore, DayTimeline, type MessageGround } from "./server/daily-message";
@@ -115,6 +115,7 @@ import { PrWorkflowStore } from "./server/pr-workflow";
 import { anyNoReview, commandName, handsMergeBack, reviewRules } from "./shared/pr-workflow";
 import { applyChange, configReviewRules, mergeMethodFor, noReviewRepos } from "./shared/workflows";
 import { gitProjectRepo } from "./server/daemon";
+import { gitlabHosts } from "./server/gitlab-hosts";
 import { batchArchive, pruneUnsent } from "./server/batch-archive";
 import { statusCheck } from "./server/status-check";
 import { NO_USAGE, usageKey } from "./shared/usage";
@@ -190,6 +191,7 @@ import { ARCHIVED_NEEDS_YOU_NOTE, paseoShowsLive } from "./shared/reopen";
 import { ImageStore, readAttachmentImage } from "./server/image-store";
 import type { ImageRef, ImageUpload } from "./shared/images";
 import { imageSupport, trustHarnessImageProviders } from "./server/image-support";
+import { forgeOf, prOfUrl, repoOfKey, prKeyOf } from "./shared/forge";
 
 /** Agent calls that only the main agent makes: one of these from a successor means the handover is in use. */
 const MAIN_WORK = new Set(["follow.sync", "follow.register-pr", "follow.obligation", "follow.done", "follow.acknowledge", "follow.exclude-stack", "follow.ask-question", "follow.record-answer", "follow.withdraw-question", "follow.needs-you"]);
@@ -272,7 +274,7 @@ export default function contribute(server: PluginServerContext) {
   /** Every repository a workspace touches: its open PRs' and its checkout's (the agent text's No review is all-or-nothing). */
   const touchedRepos = (w: Workspace): string[] => [...new Set([...w.prs.filter(p => p.snapshot?.state !== "MERGED" && p.snapshot?.state !== "CLOSED").map(p => repoKey(p.repo)), ...(workspaceRepo(w) ? [repoKey(workspaceRepo(w)!)] : [])])];
   const knownRepos = (state: { workspaces: Workspace[] }) => new Set([...state.workspaces.filter(w => w.enable_tracking && !w.archived).flatMap(w => w.prs.map(p => repoKey(p.repo))), ...[...workspaceRepos.values()].map(repoKey)]);
-  const writeScopes = scopeWriter(directory, { agent: w => prWorkflow.agentWorkflow(workspaceRepo(w), touchedRepos(w)), summary: state => workflowSummary([...knownRepos(state)].map(r => prWorkflow.cachedWorkflow(r))), runFile: w => gateway.outsideRuns?.file(w.id) ?? null });
+  const writeScopes = scopeWriter(directory, { agent: w => prWorkflow.agentWorkflow(workspaceRepo(w), touchedRepos(w)), summary: state => workflowSummary([...knownRepos(state)].map(r => prWorkflow.agentMode(r))), runFile: w => gateway.outsideRuns?.file(w.id) ?? null });
   // Every write: scopes for the hooks, then any open brief whose questions are now all settled resolves (every answer
   // path writes here, so one check covers them all; tests/stale-brief.test.ts).
   // Not awaited: onChanged runs inside the store's write queue, and resolving a brief can write the store again
@@ -917,7 +919,7 @@ export default function contribute(server: PluginServerContext) {
       const flags = { recovery, brief: !!brief && !recovery, root: root && !recovery, overseer: overseer && !recovery, off: agentText.featuresOff(await inboxSettings()) };
       const env = { ...request.env, FOLLOW_UP_TOOLS: "native", FOLLOW_UP_PROVIDER: request.provider, ...(flags.root ? { FOLLOW_UP_ROOT: "1" } : {}), ...(flags.overseer ? { FOLLOW_UP_OVERSEER: "1" } : {}) };
       if (/^[\w-]+$/.test(request.agentId)) await writeFile(join(directory, "hook-state", `native-${request.agentId}.json`), JSON.stringify({ instance: toolsInstance }), { mode: 0o600 }).catch(() => undefined);
-      return { ...request, env, tools: [...request.tools, ...nativeTools(flags, live, invoke, workflowSummary([...knownRepos(await store.snapshot())].map(r => prWorkflow.cachedWorkflow(r))), agentId => changedLead?.(agentId) ?? Promise.resolve(null))] };
+      return { ...request, env, tools: [...request.tools, ...nativeTools(flags, live, invoke, workflowSummary([...knownRepos(await store.snapshot())].map(r => prWorkflow.agentMode(r))), agentId => changedLead?.(agentId) ?? Promise.resolve(null))] };
     }
     return withSessionMcp({ ...request, env: { ...request.env, FOLLOW_UP_TOOLS: "stdio", FOLLOW_UP_PROVIDER: request.provider } }, directory, clientEntry(), paseoHome, recovery, process.env, brief, root, overseer, providers) as R;
   };
@@ -932,6 +934,8 @@ export default function contribute(server: PluginServerContext) {
     // Startup is done once the first tick is: release what it grew, then return what each later burst grows
     // (memory-returns-after-a-burst, server/memory.ts) and report the worker's memory in heartbeat.json.
     if (!compacted) { compacted = true; compactHeap(); if (!stopped) memoryWatch = watchMemory({ heartbeatFile: join(directory, "heartbeat.json") }); }
+    // gitlab-host-check-is-lazy: hosts met during start-up are asked whether they are a GitLab only now (server/gitlab-hosts.ts).
+    gitlabHosts.start();
     if (!stopped) timer = setTimeout(() => void loop(), TICK_MS);
   };
   void loop();
@@ -1139,16 +1143,22 @@ export default function contribute(server: PluginServerContext) {
       return w;
     });
   });
-  handle(rpc.registerPrRpc, async ({ agentId, repo, number, stack, parentNumber, disposition, agentMerges }, { paseo }) => {
+  handle(rpc.registerPrRpc, async ({ agentId, repo: givenRepo, number: givenNumber, url, stack, parentNumber, disposition, agentMerges }, { paseo }) => {
+    // A pasted link names the PR: GitHub's and Graphite's PR pages, or a GitLab merge request on any host.
+    const linked = url ? prOfUrl(url) : null;
+    if (url && !linked) throw new Error("That link isn't a GitHub pull request or a GitLab merge request. Give its URL, or repo and number.");
+    const repo = linked ? (linked.forge === "gitlab" ? linked.repo.toLowerCase() : linked.repo) : givenRepo;
+    const number = linked?.number ?? givenNumber;
+    if (!repo || !number) throw new Error("Give the PR's url, or its repo and number.");
     await requireReady();
     const workspaceId = await callerWorkspaceId(agentId, paseo);
     const result = await store.mutate(state => {
       const w = agentWorkspace(state, agentId, "write", workspaceId, "pr");
-      const key = `${repo}#${number}`;
+      const key = prKeyOf(repo, number);
       const excluded = w.excludedStacks.find(s => s.name === stack || s.prs.some(p => p.key === key));
       if (excluded) throw new Error(`This PR or stack was excluded from workspace scope: ${excluded.reason}. Read workspace_status and preserve the exclusion.`);
       const existing = w.prs.find(p => p.key === key);
-      const parent = parentNumber === undefined ? existing?.parent ?? null : parentNumber === null ? null : `${repo}#${parentNumber}`;
+      const parent = parentNumber === undefined ? existing?.parent ?? null : parentNumber === null ? null : prKeyOf(repo, parentNumber);
       if (parent === key) throw new Error("A PR cannot be its own parent.");
       if (parent && !w.prs.some(p => p.key === parent)) throw new Error("Register the parent PR first.");
       let ancestor = parent;
@@ -1162,7 +1172,7 @@ export default function contribute(server: PluginServerContext) {
       else w.prs.push({ registeredAgentId: agentId, key, repo, number, stack, parent, disposition: disposition ?? null, snapshot: null, error: null, ...(agentMerges !== undefined ? { agentMerges } : {}) });
       if (altered) changed(w); return w;
     });
-    void engine.nudge(result.id); return result;
+    void engine.nudge(result.id); return { ...result, registered: prKeyOf(repo, number) };
   });
   handle(rpc.excludeStackRpc, async ({ agentId, stack, reason, obligationIds }, { paseo }) => {
     await requireReady();
@@ -1422,6 +1432,20 @@ export default function contribute(server: PluginServerContext) {
     });
     void engine.nudge(result.id); return result;
   });
+  // a-developer-can-retire-one-task (#633): one task waived, the rest untouched; the nudge only re-reads, nothing is sent for it.
+  handle(rpc.waiveTaskRpc, async ({ workspaceId, obligationId, expectedRevision, reason }, context) => {
+    // An agent's confirmed waive_task is the agent's; a click in the app is the developer's (shared/actor.ts).
+    const by = actorBy(actorOf(context));
+    await requireReady();
+    const result = await store.mutate(state => {
+      const w = findWorkspace(state, workspaceId);
+      if (!w.enable_tracking || w.archived) throw new Error("Follow-up isn't following this workspace. Turn it back on in Follow-up settings, under Workspace exceptions.");
+      waiveTask(w, { obligationId, expectedRevision, reason, by });
+      syncTaskQuestions(w, Date.now());
+      changed(w); return w;
+    });
+    void engine.nudge(result.id); return result;
+  });
   handle(rpc.browserStatusRpc, async () => { await requireReady(); return browser.status(); });
   // Send to Paseo's setup card and Settings section (invariant 260): read on demand, never on a timer.
   const sendToPaseo = new SendToPaseoSetup({
@@ -1447,16 +1471,17 @@ export default function contribute(server: PluginServerContext) {
   // works-without-github: a GitHub action answers from the last known state and never waits on a gh check before it
   // replies (an-ack-never-waits-on-the-disk); an unknown state goes on, and the action's own gate decides later.
   const githubOffNow = () => github.offNow();
-  const githubFirst = async (what: string) => { const off = githubOffNow(); if (off) throw new GithubOffError(off, what); };
-  handle(rpc.preparePrActionRpc, async ({ workspaceId, prKey, kind }) => { await githubFirst(kind === "merge" ? "Merging" : "Merge when ready"); await requireReady(); return actions.prepare(workspaceId, prKey, kind); });
-  handle(rpc.confirmPrActionRpc, async ({ planId, scope }) => { await githubFirst("Merging"); await requireReady(); const result = await actions.confirm(planId, scope); void engine.nudge(); return result; });
+  // A GitLab merge request never waits on GitHub's state (`repo` given: only a GitHub one is gated).
+  const githubFirst = async (what: string, repo?: string) => { if (repo && forgeOf(repo) === "gitlab") return; const off = githubOffNow(); if (off) throw new GithubOffError(off, what); };
+  handle(rpc.preparePrActionRpc, async ({ workspaceId, prKey, kind }) => { await githubFirst(kind === "merge" ? "Merging" : "Merge when ready", repoOfKey(prKey)); await requireReady(); return actions.prepare(workspaceId, prKey, kind); });
+  handle(rpc.confirmPrActionRpc, async ({ planId, scope }) => { await githubFirst("Merging", actions.planRepo(planId) ?? undefined); await requireReady(); const result = await actions.confirm(planId, scope); void engine.nudge(); return result; });
   handle(rpc.checkPrActionRpc, async ({ workspaceId, actionId }) => { await requireReady(); return actions.check(workspaceId, actionId); });
   handle(rpc.requestReviewersRpc, async ({ workspaceId, prKey, reviewers, remember }) => {
     // Remember still saves while GitHub is off: the developer's choice, for when it's on.
-    if (githubOffNow()) { if (reviewers && remember) await reviewerStore.save(prKey.split("#")[0], reviewers); await githubFirst("Adding reviewers"); }
+    if (githubOffNow() && forgeOf(repoOfKey(prKey)) !== "gitlab") { if (reviewers && remember) await reviewerStore.save(repoOfKey(prKey), reviewers); await githubFirst("Adding reviewers"); }
     await requireReady();
     // "Remember for <repo>" saves first: it's the developer's choice whatever GitHub answers.
-    if (reviewers && remember) await reviewerStore.save(prKey.split("#")[0], reviewers);
+    if (reviewers && remember) await reviewerStore.save(repoOfKey(prKey), reviewers);
     const result = await actions.requestReviewers(workspaceId, prKey, reviewers?.map(r => r.login)); void engine.nudge(workspaceId); return result;
   });
   const reviewerSettings = async () => {
@@ -1712,7 +1737,7 @@ export default function contribute(server: PluginServerContext) {
     await requireReady();
     return waitForChecksAnswer(input, {
       state: () => store.snapshot(), watches: checkWatches, nudge: id => engine.nudge(id), hostVersion, githubOff: () => github.off(),
-      register: (repo, number) => handlers.get(rpc.registerPrRpc.name)!.run({ agentId: input.agentId, repo, number, stack: `${repo}#${number}` }, { paseo } as PluginHandlerContext) as Promise<unknown>,
+      register: (repo, number) => handlers.get(rpc.registerPrRpc.name)!.run({ agentId: input.agentId, repo, number, stack: prKeyOf(repo, number) }, { paseo } as PluginHandlerContext) as Promise<unknown>,
     });
   });
   // note_question: only a tracked workspace's main agent or contributor has a board to put it on (questionRecipient's

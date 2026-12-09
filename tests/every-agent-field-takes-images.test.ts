@@ -22,6 +22,7 @@ const AGENT_BOUND: Record<string, string> = {
 const NOT_AGENT_BOUND: Record<string, string> = {
   "source-setup.tsx|\"The address the sign-in ended on\"": "setup's paste-back: a localhost sign-in address for the login, never words to an agent",
   "shipping.tsx|{`Name for ${w.name}`}": "a workflow's name (a setting)",
+  "tasks.tsx|{`Why ${o.title} isn't needed`}": "Not needed's reason: kept as the waived task's evidence in Activity; no agent gets a message",
   "new.tsx|{label}": "EditLine: a branch or title value in New's preview, not words to the agent",
   "linked.tsx|\"Filter, or paste a link or key\"": "a filter and link field for linked items",
   "compass-settings.tsx|\"How to read this source\"": "a setting (the ranker's standing text, not a message)",

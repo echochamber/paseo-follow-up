@@ -8,6 +8,7 @@ import { HOME_GROUPS, buildHome, type HomeGroupId, type PaseoWorkspaceLite, type
 import type { InboxRow } from "./inbox";
 import type { ListWorkspace as Workspace } from "./list";
 import type { Priority } from "./priorities";
+import { refOf, prRef } from "./forge";
 
 /**
  * The Overseer (1.4.0-beta.0): one long-lived agent the developer talks to about the work and the other agents.
@@ -150,7 +151,7 @@ const CHECK: Record<WorkstreamPr["checks"], string> = { passed: "✓", failed: "
 
 /** One compact digest line for a workstream (≈ 25–40 tokens). */
 export function digestLine(r: WorkstreamRow): string {
-  const prs = r.prs.filter(p => !["MERGED", "CLOSED"].includes(p.state)).slice(0, 3).map(p => `#${p.number}${CHECK[p.checks]}${p.threads ? ` ${p.threads}t` : ""}`);
+  const prs = r.prs.filter(p => !["MERGED", "CLOSED"].includes(p.state)).slice(0, 3).map(p => `${prRef(p.key)}${CHECK[p.checks]}${p.threads ? ` ${p.threads}t` : ""}`);
   const merged = r.prs.filter(p => p.state === "MERGED").length;
   return [
     `${clip(r.title, 60)}${r.branch ? ` [${clip(r.branch, 40)}]` : ""}`,
@@ -177,7 +178,7 @@ export function pageRows(rows: WorkstreamRow[], opts: { page?: number; size?: nu
   const filtered = searchRows(grouped, r => [
     { field: "name", text: r.title }, { field: "branch", text: r.branch ?? "" },
     { field: "project", text: r.project ?? "" }, { field: "ask", text: [r.ask, r.activity].filter(Boolean).join(" ") },
-    { field: "linked", text: r.keys.join(" ") }, { field: "pr", text: r.prs.map(p => `#${p.number}`).join(" ") },
+    { field: "linked", text: r.keys.join(" ") }, { field: "pr", text: r.prs.map(p => `${prRef(p.key)}`).join(" ") },
   ], q ?? "");
   const pages = Math.max(1, Math.ceil(filtered.length / size));
   const page = Math.min(Math.max(opts.page ?? 1, 1), pages);
@@ -242,7 +243,7 @@ export function scoreCandidates(ask: string, rows: WorkstreamRow[], now: number)
     const hitKeys = keys.filter(k => r.keys.includes(k));
     if (hitKeys.length) { score += 60; reasons.push(`key ${hitKeys.join(", ")}`); }
     const hitPrs = prNumbers.filter(n => r.prs.some(p => p.number === n));
-    if (hitPrs.length) { score += 60; reasons.push(`PR #${hitPrs.join(", #")}`); }
+    if (hitPrs.length) { score += 60; reasons.push(`PR ${r.prs.filter(p => hitPrs.includes(p.number)).map(p => prRef(p.key)).join(", ")}`); }
     if (r.branch && r.branch.length >= 4 && lowered.includes(r.branch.toLowerCase())) { score += 45; reasons.push(`branch ${r.branch}`); }
     else {
       const b = words(r.branch?.replace(/^[\w.-]+\//, "")).filter(w => tokens.has(w));

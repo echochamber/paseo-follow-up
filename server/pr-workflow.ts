@@ -6,13 +6,14 @@ import { WriteBehind } from "./write-behind";
 import { repoKey } from "../shared/reviewers";
 import {
   commandName, detect, resolveWorkflow, workspaceReviewComments, type ReviewComments,
-  repoReview, reviewRules, setReviewRules, type AgentWorkflow, type Detection, type PrWorkflow, type ReviewFix,
+  repoReview, reviewRules, setReviewRules, type AgentMode, type AgentWorkflow, type Detection, type PrWorkflow, type ReviewFix,
 } from "../shared/pr-workflow";
 import {
   configReviewRules, emptyPrWorkflowConfig, normalise, parseConfig, prWorkflowConfigSchema, repoSetting, reviewCommentsFor, reviewFixFor, workflowById, workflowFor,
   type PrWorkflowConfig, type PrWorkflowView, type RepoWorkflowView,
 } from "../shared/workflows";
 import { cacheAge } from "../shared/cache-age";
+import { forgeOf } from "../shared/forge";
 
 /**
  * The PR workflow setting (`pr-workflow.json`, owner-only, next to state.json) and its auto-detection. Detection
@@ -204,11 +205,13 @@ export class PrWorkflowStore {
    * (`noReview`) only when all of them are No review: one team repository among them keeps the team wording, since the
    * hook text is per workspace, not per PR.
    */
+  /** The mode an agent is told for `repo`: "gitlab" for a GitLab project, else the repository's workflow. */
+  agentMode(repo: string | null): AgentMode { return repo && forgeOf(repo) === "gitlab" ? "gitlab" : this.cachedWorkflow(repo); }
   agentWorkflow(repo: string | null, repos: Iterable<string> = repo ? [repo] : []): AgentWorkflow {
     const all = [...repos];
     const comments = workspaceReviewComments((all.length ? all : [repo]).map(r => reviewCommentsFor(this.current(), r)));
     // "reply" is today's text, so it isn't written: scopes.json and the hook stay byte-for-byte what they were.
-    const workflow: AgentWorkflow = { mode: this.cachedWorkflow(repo), reviewFix: commandName(reviewFixFor(this.current(), repo)), ...(comments !== "reply" ? { reviewComments: comments } : {}) };
+    const workflow: AgentWorkflow = { mode: this.agentMode(repo), reviewFix: commandName(reviewFixFor(this.current(), repo)), ...(comments !== "reply" ? { reviewComments: comments } : {}) };
     return all.length && all.every(r => repoReview(r) === "none") ? { ...workflow, noReview: true } : workflow;
   }
   reviewFix(repo: string | null): ReviewFix { return reviewFixFor(this.current(), repo); }

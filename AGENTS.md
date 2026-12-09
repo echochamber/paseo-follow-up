@@ -101,7 +101,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | What agents show in the workspace view (cards: `show_card`, blocks, media, freshness, the spec card) | `shared/cards.ts`, `server/cards.ts`, `shared/card-view.ts`, `shared/card-md.ts`, `client/shown-cards.tsx`, `client/card-blocks.tsx`, `client/card-data.ts`, `client/card-viewer.tsx` | [cards](docs/cards.md) |
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
-| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
+| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335); acting on them through glab (invariant 336) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
@@ -113,13 +113,13 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
-| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
+| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-board.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `shared/composer-text.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
-| Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
+| Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/tool-name.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
 | Each workspace's sidebar word as Paseo workspace metadata (`follow-up.state`) and the client's presence marker | `shared/workspace-state.ts`, `server/workspace-state.ts`, `client/workspace-state.ts` | [workspace-state](docs/workspace-state.md) |
 | Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
 | Report an issue (shared module, Follow-up's adapter, the sheet) | `server/report-issue/index.ts`, `server/report-issue/redact.ts`, `server/report-issue/render.ts`, `server/report-issue/github.ts`, `server/report-issue/diagnostics.ts`, `server/report-issue-adapter.ts`, `server/report-send.ts`, `shared/report-send.ts`, `client/report-issue.tsx`, `scripts/fake-github.d.mts` | [report-issue](docs/report-issue.md) |
@@ -161,9 +161,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    - `test:scale` budgets (the gate in `verify`), on the realistic seed (`--realistic`: 140 workspaces, ~280 agents,
      three PRs with full snapshots per workspace, a fake GitHub with live-sized PR bodies): **`REALISTIC_PEAK_BUDGET_MB` peak RSS**
      of the worker's cold start (VmHWM 30 s after it appears, so the cold-start tick counts), judged as the median of
-     `PEAK_COLD_STARTS` (5) starts on the same seed (`peak-is-judged-on-several-cold-starts`, `peakVerdict`; 336.4: CI's
-     median 328 plus 4 standard deviations of that median, `medianSpreadMb` over CI's own readings, at least
-     `MIN_READINGS` of them, checked against `tests/fixtures/ci-peak-rss.txt`). 2026-12-06 it was re-derived for 2.7.0's
+     `PEAK_COLD_STARTS` (5) starts on the same seed (`peak-is-judged-on-several-cold-starts`, `peakVerdict`; 341: CI's
+     median 329 plus 4 standard deviations of CI's own judged medians, at least `MIN_READINGS` of them, checked
+     against `tests/fixtures/ci-judged-peak.txt` and `ci-peak-rss.txt`; 2026-12-09 `gates-never-fail-their-own-readings`:
+     starts in one run share their runner, so the independent-starts spread, `medianSpreadMb`, understated it and the
+     gate failed ~1 run in 150 on noise. Main's level is watched by `peakDriftVerdict` in scale-drift). 2026-12-06 it was re-derived for 2.7.0's
      intended code cost, not noise: paired probes on the same runners read the 11-30 tree 313 (its fixture's level),
      beta.0 316.5, beta.4 321, beta.11 329.5 and main 324.5, and what grew is code (the worker bundle +13 %, the
      retained heap +5 MB of source, compiled code and native, no single merge). One start is allocator luck
@@ -191,8 +193,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      cold-start tick, and on 2026-11-23 it moved CI's plain peak 25-35 MB (312-335 vs 299-312 on the same runners), so
      the gate failed on noise and local runs, which inherit the env, never saw it. Every run prints a `scale-diag` line
      (CPU, kernel, arenas, the peak's anonymous/file split); a budget is re-derived from readings, never raised to absorb
-     noise, and `--retain-mb <n>` is the synthetic regression that proves it still catches growth; and **3 %
-     idle CPU**, **2 idle daemon requests a minute**. Measured 2026-11-12 (two runs): peak 262–264 MB (a ~2 s cold-start
+     noise, and `--retain-mb <n>` is the synthetic regression that proves it still catches growth; and
+     **`REALISTIC_CPU_BUDGET_PCT` idle CPU** (3.44 %: CI's median 2.0 % plus 4 SDs of its 608 readings,
+     `tests/fixtures/ci-idle-cpu.txt`, 2026-12-09; it was a typed-in 3 %, 2.8 SDs over main, and failed the v2.7.4
+     publish at 3.2 %), **2 idle daemon requests a minute**. Measured 2026-11-12 (two runs): peak 262–264 MB (a ~2 s cold-start
      tick that changes and validates every workspace once), idle 198–200 MB and flat, CPU 1.3–1.4 %, 1.3 requests a
      minute; the bare plugin process is ~120 MB. Headroom (~15 % peak, ~20 % idle) covers live's extras the seed lacks
      (archived agents, real transcripts, AI jobs) and CI noise. The old 240 MB budget was checked on an empty-workspace
@@ -2817,8 +2821,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`shared/task-status.ts`), words the task row, the Task sheet and the live line. Guarded by
    `tests/waiting-task-blocker.test.ts` and `INVARIANTS` ([docs/workspaces.md](docs/workspaces.md)).
 213. **A client restart never blanks Follow-up** (`a-client-restart-never-blanks-follow-up`). Paseo stops and starts a
-   plugin's client on a plugin reload and, on Paseo 0.19's web app, on every popstate navigation (browser Back,
-   Workspace Switcher's fallback when the row isn't in Paseo's sidebar). The new client's stores (the tracked list,
+   plugin's client on a plugin reload, and on Paseo 0.19.0 to 0.20.2's web app on every popstate navigation (browser
+   Back, Workspace Switcher's fallback when the row isn't in Paseo's sidebar). From 0.20.3 a popstate keeps the client
+   running (getpaseo/paseo#11916, #12521), and the harness holds it to that: no stop, no blank frame. The new client's stores (the tracked list,
    Needs you, Home's feed values, the Display document, Paseo's workspace list that registers the header buttons) draw
    what the last client kept on their first frame, and the feeds' first events replace it. Kept in sessionStorage
    (`client/last-known.ts`; record, bounds and checks in `shared/last-known.ts`): written when the client stops (first,
@@ -3868,7 +3873,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    offered Done · Reply · Make a task: "also here it should show read and not done, and instantly disappear when
    clicked on". Guarded by `tests/read-acknowledges.test.ts`, `tests/native-render.test.ts` and
    `tests/needs-you-chips.test.ts`.
-
 321. **Sources need no proxy** (`sources-need-no-proxy`). Every outside read works without mcpproxy: `SourceDirectory`
    (server/source-tools.ts) has two hosts behind its one seam. mcpproxy, when it is on PATH, wins and works as before;
    installed but down is still its error, so nothing is read twice. Without it (ENOENT) the **agent reader**
@@ -3933,7 +3937,66 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    and answers at once; the build runs in the background. Zero sources on: no read and no model call. Its card never
    resumes the Overseer (invariant 1). Guarded by `tests/daily-message-service.test.ts` and
    `tests/off-means-fully-off.test.ts`.
-
+334. **One forge module** (`one-forge-module`, `gitlab-host-check-is-lazy`). What a repository and a PR key look like,
+   and where a PR lives, is one module, `shared/forge.ts`: GitHub's `owner/name` and GitLab's `host/group/…/project`
+   (a dotted host starting with a letter or digit, then a namespace at any depth), keys `<repo>#<number>` for both (GitLab's merge request iid is the
+   number; a key splits at its last `#`), PR URLs (`/pull/N`, `/-/merge_requests/N`; read also without `/-/`), GitLab's URL-encoded project id,
+   remotes and the link and text patterns. A GitLab host keeps its web port end to end (`host:8443`, from an http(s)
+   remote, a URL or `GITLAB_HOST`; an ssh remote or Paseo's `remote:` key of the `GITLAB_HOST` host gets that port, an http(s) remote keeps its own), so a merge request has one key. Every other module parses and builds through it (`repoSchema`,
+   `githubRepoSchema` for GitHub-only features, `parsePrKey`, `repoOfKey`, `numberOfKey`, `prRef`, `prUrl`,
+   `prOfUrl`, `repoOfRemote`): no owner/name regex, no `"#"` split of a key and no hand-built PR URL anywhere else.
+   GitHub keys, URLs and repositories read byte for byte as before, so nothing migrates. A project's repository
+   (`gitProjectRepo`, `server/daemon.ts`) is GitHub's, or a GitLab's when its host is gitlab.com, `GITLAB_HOST`, or a
+   host `glab auth status --hostname` knows (`server/gitlab-hosts.ts`): asked once per host (a no again after an hour),
+   never for github.com, and only after the worker's first tick, so no cold start spawns glab or waits on it
+   (`FOLLOW_UP_GLAB_BIN` names a fake in tests). Guarded by `tests/forge.test.ts`
+   (a sweep of `server/`, `shared/`, `client/` and the entry files, with each exemption's reason) and
+   `tests/dispatch-flow.test.ts`.
+335. **GitLab reads load on demand** (`gitlab-reads-load-on-demand`). GitLab merge requests are read by
+   `server/gitlab.ts` through `glab api` (argument arrays, `--hostname`, the project path encoded once in
+   `shared/forge.ts`) into the same Snapshot as GitHub's PRs (`prWorkflow: "gitlab"`), so every surface, repair and
+   wait reads them unchanged. `Github.observe`, the one funnel for PR reads, hands GitLab PRs to it and loads it with a
+   dynamic `import()` only when one is observed: nothing imports it statically, so a GitHub-only host never loads it and
+   its cold start is unchanged. GitHub's off state, budget, Graphite and deploy check never apply to a GitLab PR, and
+   none ships through Graphite (`viaGraphite`). Its reads back off like GitHub's (`dueForRead`; a hot MR with nothing
+   changed costs two calls a tick, the MR and its approvals; jobs only while the pipeline runs or moved; discussions while
+   one is unresolved, when notesPrint moves, on Refresh or every 10 min, so an approval or a resolve, which move no MR
+   field on gitlab.com, shows the next tick: `gitlab-hot-reads-cost-two-calls`) and a failed read never blanks a known MR. An HTTP status comes only from where glab puts one (`HTTP nnn`, or a
+   status leading a line), never from a URL in a network error (`glab-status-only-from-glab`). That rule lives once, in
+   `server/http-status.ts`, which `glabStatus` and the report's error codes (`server/report-issue-adapter.ts`, which must
+   not import `server/gitlab.ts`) both read through (`report-error-status-only-from-the-tool`). A 429 pauses that host like GitHub's out-of-budget
+   (`gitlab-rate-limit-pauses-the-host`): last snapshot kept with "GitLab is rate-limiting requests; status as of
+   HH:MM UTC" (a Refresh answers at once with it; the line stays in the store, so Home shows it), no read there until
+   the pause ends (one
+   minute, doubling to 15, at least GitLab's Retry-After when glab prints one). The line is never an unread status
+   (`pause-gates-read-the-real-error`): every PR gate (Merge-ready and Needs you, Add reviewers and `noReviewers`, the
+   action gates, repairs, sends, triggers, the agent tools' PR rows and the status invariants that mirror them) reads
+   `realPrError` (shared/pr-error.ts, no imports) instead of the raw `error`, so during a pause the known status stands
+   as on GitHub's out-of-budget; with no pause it is the raw error, so GitHub's output can't move. Display and copies
+   keep the raw error. Guarded by `tests/gitlab-writes.test.ts`'s sweep: every `.error` read in shared/ and server/
+   outside display, copies and non-PR errors, each exemption with its reason. A Refresh costs three calls an MR and
+   one within 30 s of an MR's last read reuses it (`gitlab-refresh-reuses-a-recent-read`). Each GitLab host has its own pace in GitHub's budgets map (one
+   governor, keyed per forge host: `paceKey`, shared/poll.ts `Pace`; `gitlab-reads-are-paced-per-host`): 60 calls a
+   minute to start, spent a tick at a time; a 429 halves it, quiet minutes that held reads back grow it by a quarter.
+   Refresh, foreground reads and writes never wait on it and go first; then hot MRs, then settled ones, longest unread
+   first; one held back keeps its last snapshot and shows its age. No setting. A host that sends RateLimit headers
+   (gitlab.com: per user, shared with agents' own glab and the browser; read through `glab api -i`) paces background
+   reads by them instead: none while Remaining is under `GITLAB_RESERVE` (20), until Reset
+   (`gitlab-reads-follow-the-host-budget`); one that sends none keeps the pace and its 429 halving. Writes load it the
+   same way (invariant 336).
+   Guarded by `tests/gitlab.test.ts` (a fake glab, `FOLLOW_UP_GLAB_BIN`, over `tests/fixtures/glab/`).
+336. **GitLab writes go through glab** (`gitlab-writes-go-through-glab`). The developer's Merge, When ready, a stacked
+   merge request's retarget and Add reviewers act on a GitLab MR through `glab api --method PUT …/merge` (Merge and When
+   ready, pinned to the reviewed head with `sha`; never `glab mr merge`, whose `--auto-merge` merged at once on
+   gitlab.com) and `glab mr update` with `--repo <project URL>` (and `glab api` to turn auto-merge off), argument arrays, in the reader's environment (no update check, `GITLAB_HOST` for a host with a port). They run only on a
+   click or an agent's confirmed tool, like GitHub's (invariant 6). Every write goes through `Github`'s write funnel,
+   which loads the GitLab module on demand (`gitlabWriter`), so nothing else imports it and GitHub's off state never
+   gates a GitLab action. A GitLab MR ships the way GitHub mode does (`forgeMerges`): GitLab's own merge status decides
+   readiness (`mergeBlockers`), Needs you offers Merge on an approved, mergeable MR, and every sentence names GitLab
+   (`forgeName`). Under the host's RateLimit reserve an action's readiness reads reuse an MR read 30 s old or newer,
+   leaving the reserve for the write (`gitlab-actions-spare-the-reserve`). Agents in a GitLab workspace are told mode `gitlab` (glab, never gh; `AgentMode`), `register_pr`
+   takes the MR's URL, and `glab mr create`'s output is ownership evidence. What stays GitHub-only says "not on GitLab
+   yet" where its control would be. Guarded by `tests/gitlab-writes.test.ts` ([docs/prs.md](docs/prs.md#acting-on-gitlab-merge-requests)).
 337. **A word's age is its event's time** (`a-word-s-age-is-its-event-s`). Wherever a flag's word and an age are shown
    together (the status pill's "Finished 5m", an update row's word and its time in Home, the sidebar and the new view's
    index), the age is the time of the reason that word names (`flagAt`, `shared/headline.ts`: the headline's reason's own
@@ -3985,12 +4048,96 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    and nothing on a narrow row reads `s.pr` on its own. 2026-12-08 renders: a workspace whose PR conflicted read
    "Conflict #7311 ✓" on Home at 1440 and "#7311 ✓" at 390: the phone drew the PR summary alone, and Conflict is a
    row badge. Guarded by `tests/phone-row-says-the-rail.test.ts`.
+343. **The Overview shows the whole workspace** (`the-overview-shows-the-whole-workspace`). The new view opens on the
+   Overview, a board of everything the developer needs to know at a glance, never on the first ask alone: the goal
+   (two lines, Read all), what the main agent is on now, the spec and the pinned resources as one line of chips; Needs
+   you as **one card** that counts its asks, steps through them numbered 1 to N (as its "2 of 6" says), opens one at a
+   time answerable in place (the reader's own page for it, `bare`) with Previous and Next, and moves to the next once
+   answered; the main agent's latest turn and its reply box; pull requests by what each waits on (invariant 295's rows);
+   tasks, agents, resources, the recent activity Follow-up already keeps (`activityPage`, no new source) and cards.
+   Where each tile goes is one pure function (`boardLayout`, `shared/overview-board.ts`): Needs you leads when
+   anything needs the developer, with the main agent under it, else the main agent; columns grow with the reader's
+   width (one on a phone and the side panel, then two, three and four), each tile into the shortest column so far,
+   never an empty column. The rules the 2026-12-08 review added:
+   - **The chat fills the screen; nothing else stretches.** On a desktop the main agent's chat grows to the fold (the
+     window's height under the columns), its reply box at the bottom; no fixed height. Every other tile keeps its own
+     height: an empty bordered box reads broken, whitespace under a short column reads calm (2026-12-09 review).
+   - **Show what exists, once.** Agents whenever there is an agent; the activity from three columns up or whenever the
+     board holds fewer than `SPARSE_TILES` tiles, leaving out what the card already holds (an open ask); a Resources
+     tile only when the band's chips (`BAND_CHIPS`) can't hold every pinned resource. A sparse board looks small,
+     never padded with what is already on screen.
+   - **A count lists what it counts.** The PR tile's rows are every open PR (`overviewPrRows`): the waits, then the
+     approved ones ("approved · ready to merge"). The phone's dock has no "Cards 0": Cards, like Resources, shows once
+     there is one. Where the newest card shows in full (four columns), the Cards tile lists only the
+     others, and none means no tile.
+   - **A card leads with why it is there.** A PR event's card ("Merge conflict to fix on #7307") shows the named PR's
+     facts (`prState`), never the newest PR's, and its chips lead with what is wrong (a failed check, a conflict).
+   - **Say it once.** A page in the card never repeats its title: a brief's card carries its own kind and ask, so the
+     reader adds only the walk above it.
+   - **The card and the index are one thing.** The view holds the card's ask (`boardAsk`); the index marks that row
+     beside the Overview row, and on the Overview an ask's index row moves the card to it (no page, no step of the
+     history). Off the Overview the row opens its page as before.
+   - **Counts agree.** Every PR count in the view is one tally (`prTally`, `shared/view-r.ts`): open PRs (not
+     `finishedPr`, invariant 271), with merged and closed beside them. The header says "14 open, 3 merged", the index
+     and the dock count 14, the tile says "14 open, 3 merged". The review found "3 of 17 PRs merged", "17" and "14".
+   The index keeps its sections as the way to jump (its first row is the Overview; the phone keeps its dock of section
+   tiles above the same board). 2026-12-08, the developer, rejecting round 3 (#607): "make an overview that's really an
+   overview, like shows everything the user needs at a glance. On a large screen, you can show more stuff", and keep
+   "the buttons to easily reach the sections". Guarded by `tests/overview-board.test.ts` (every shape the live survey
+   found, at every width; the tally) and `tests/view-r-tab.test.ts` (the card browses in place, the index marks it and
+   moves it, Back skips the walk).
+344. **A red chip never folds** (`a-red-chip-never-folds`). A desktop row's red chips (a danger badge such as
+   Conflict or Budget reached, or a PR chip whose checks failed: `urgentChip`, `shared/home.ts`) never hide behind "+N".
+   The rail holds their whole width (`railHolds`, the rail's min-width, beside "+N" when other chips fold), and the
+   row's reserves leave it (`rowReserve` and `titleRoom` take `holds`), so the line gives up its text first, below
+   `LINE_FLOOR` and down to nothing, before a red chip drops. Amber, green and grey chips still fold as invariant 34
+   says. 2026-12-08 renders at 1440: a finished row whose line was "Rebasing acme/orchard#7311 onto main." drew its
+   Conflict and its PR as "+2" while the line kept 33 characters: the rail's shrink factor took its share of every
+   squeeze, so a chip that just fit dropped. The hold is the chip's drawn width (its label as drawn, "#142 +1"), and
+   on the web it caps at the room the row leaves beside its title's floor, word, mark and "+N" (`holdsCss`): the time
+   outranks a red chip, so a row too narrow for both still folds it (2026-12-09 rowchips at list 320: a fixed floor
+   pushed a "+2" onto its time). On the web the rail folds by where its chips are now (`boxesWithin`, read at every
+   refit): a chip's onLayout fires only on a size change, so a chip once out of a narrow rail kept its old x and stayed
+   in "+N" beside free room. Guarded by `tests/red-chip-never-folds.test.ts` and `tests/row-chips.test.ts`.
 345. **A dry run reads as the asking agent** (`a-dry-run-reads-as-the-asking-agent`). A planned tool's dry run reads its
    `before` (the read tool for the same RPC, `server/agent-actions.ts`) as the agent that asked, the same actor its
    confirm runs as, never as the developer or the worker. A read that refuses that agent leaves the dry run with no
    `before` (null), so a dry run never shows an agent something its own action couldn't read. 2026-12-09, from the
    Pull requests page's `pr_reply`: its dry run read the thread as the developer and showed no refusal where the
    confirm refused the agent. Guarded by `tests/dry-run-reads-as-agent.test.ts`.
+346. **A change reads with its forge's sigil** (`forge-refs`). Wherever a person reads a PR's reference (rows, chips,
+   cards, the new view, the PR sheet, Merge buttons and toasts, notifications, Overseer and brief text, a task's line)
+   it is built by shared/forge.ts: `refOf(repo, n)` / `prRef(key)` give `!49` for a GitLab merge request (on GitLab
+   `#49` is an issue) and `#49` for a GitHub PR, `fullRefOf` the same with its repository (`group/app!49`). Keys keep
+   `#` (`prKeyOf`). The short noun follows the same rule: `changeNoun(repos).short` is "MR" only when every change
+   counted is on GitLab ("Merge 2 MRs", "0 of 2 MRs merged"), else "PR". A bare `!49` in text links a tracked GitLab
+   MR and a bare `#49` a tracked GitHub PR (shared/links.ts). Agent-facing tool text may keep "PR" but carries the
+   right reference. Guarded by `tests/forge.test.ts`'s sweep: no display string builds `#${…}` outside
+   shared/forge.ts. The other direction too (`forge-refs-readers`): what reads a ref back out of text (a task row's
+   key shortened, a one-repo workspace's refs, a trigger the title already names, the line beside a chip, a repair
+   brief's PRs, a chip's link, the reviewers ask) reads through shared/forge.ts's `refsIn` / `leadingRef` /
+   `hasRef` / `REF_SOURCE` / `dropRepoFromRefs`, so `!49` reads as `#49` does; a second sweep fails on a `#\d` or
+   `${repo}#` parse outside forge.ts.
+348. **No chat in the side panel** (`no-chat-in-the-side-panel`). The workspace view in the side panel sits beside the
+   agent's own chat, so its board draws no chat at all: no Chat tile (empty or not), no send box, no last messages
+   (`Board`: the main agent's tile only off the panel). An agent's own page, opened from the index, is a drill-down
+   and keeps its steps. The developer, 2026-12-08: "the chat panel is not really needed, maybe just a small panel being
+   able to send a message / ask a question the agent is ok (shown only when the workspace view is the main view, and
+   not the sidebar to an agent tab)"; 2026-12-09, after round 4 still drew one: "don't show chat panel on the sidebar,
+   I told you multiple times, it makes no sense". Guarded by `tests/view-r-tab.test.ts` (the panel at 440 px and on a
+   phone draws the board with no Chat tile, header or send box).
+349. **A task message rechecks its task** (`a-task-message-rechecks-its-task`). Every queued message that asks an agent to
+   work a task (a repair's tasks, a scheduled task's time trigger) reads the task again when it goes, after its last
+   wait (a Paseo read, the agent's running turn), never only when it was queued: a task marked Not needed, done,
+   waived, moved or removed meanwhile cancels the message with why (`closedTaskReason`, `CLOSED_TASK`,
+   `shared/finished.ts`), and a repair re-checks its tasks' eligibility on that fresh read too. That holds for a
+   resend as well: a send that may have left (`uncertain`), once its arrival check confirms it never arrived, asks
+   its channel again before the stored text goes (`Channel.beforeResend`, both channels), so a task closed since the
+   first attempt cancels it there too. Who closed it is said: the developer's Not needed, an agent's confirmed
+   `waive_task` (`waivedBy` `agent:<id>`, `notNeededByAgent`), or a plain waive. 2026-12-09 (#649 review): a repair
+   re-read the workspace after `observe` but sent the batch's tasks unchecked, a scheduled task went out whatever the
+   task's status, and an uncertain send confirmed absent resent its stored text unchecked. Guarded by
+   `tests/task-message-rechecks.test.ts`.
 
 ## Bugs
 

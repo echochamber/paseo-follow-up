@@ -159,7 +159,7 @@ export function rowKeys(rows: readonly TurnRow[]): [TurnRow, string][] {
     if (r.kind === "run") return [r, r.key];
     const base = r.kind === "setup" ? r.key : "text" in r ? `${r.kind}:${r.text.slice(0, 48)}` : `${r.kind}-${i}`;
     const n = seen.get(base) ?? 0; seen.set(base, n + 1);
-    return [r, `${base}#${n}`];
+    return [r, `${base}` + "#" + n];
   });
 }
 

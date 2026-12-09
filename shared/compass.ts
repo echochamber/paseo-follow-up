@@ -3,6 +3,7 @@ import { WEEKDAYS, zoned, type Clock, type Weekday } from "./linear-queue";
 import { issueKey, keysIn } from "./issue-workspace";
 import { guardedProvider } from "./agent-settings";
 import { GUARDED_PHRASE } from "./provider-support";
+import { GITHUB_REF_IN_TEXT, GITHUB_REPO } from "./forge";
 
 /**
  * Compass (docs/compass.md): Follow-up takes the developer's priorities from where the developer takes them. A
@@ -214,7 +215,7 @@ export function presetsView(readers: Readers): PresetView[] {
 export function trackerRef(id: string): { tracker: "linear"; scope: "project" | "milestone"; value: string } | { tracker: "github"; repo: string; scope: "label" | "milestone"; value: string } | null {
   const l = /^linear:(project|milestone):(.{1,200})$/.exec(id);
   if (l) return { tracker: "linear", scope: l[1] as "project" | "milestone", value: l[2] };
-  const g = /^github:([\w.-]+\/[\w.-]+):(label|milestone):(.{1,100})$/.exec(id);
+  const g = new RegExp(`^github:(${GITHUB_REPO.source.slice(1, -1)}):(label|milestone):(.{1,100})$`).exec(id);
   if (g && (g[2] === "label" || /^\d{1,6}$/.test(g[3]))) return { tracker: "github", repo: g[1], scope: g[2] as "label" | "milestone", value: g[3] };
   return null;
 }
@@ -257,7 +258,7 @@ export type ApplyContext = {
   workspaceExists?: (id: string) => boolean;
 };
 
-const issueRef = /^(?:[A-Z][A-Z0-9]*-\d+|[\w.-]+\/[\w.-]+#\d+)$/;
+const issueRef = new RegExp(`^(?:[A-Z][A-Z0-9]*-\\d+|${GITHUB_REF_IN_TEXT.source})$`);
 
 /** The settings after a change, or why it's refused. Nothing a change carries can add a tool, a destination or a cap. */
 export function applyCompassChange(s: CompassSettings, c: CompassChange, ctx: ApplyContext): { ok: true; settings: CompassSettings; touched: string | null } | { ok: false; error: string } {
@@ -553,7 +554,7 @@ export function validateExtraction(reply: ExtractReply, input: {
     const what = fold(n.what).split("\n")[0].slice(0, COMPASS.whatChars);
     if (!what) { refused.push("empty-what"); continue; }
     const written = new Set(keysIn(text).map(issueKey));
-    const refs = new Set([...text.matchAll(/[\w.-]+\/[\w.-]+#\d+/g)].map(m => m[0]));
+    const refs = new Set([...text.matchAll(GITHUB_REF_IN_TEXT)].map(m => m[0]));
     const keys = [...new Set(n.keys.map(k => k.trim()).filter(Boolean))];
     if (keys.some(k => !written.has(issueKey(k)) && !refs.has(k) && !glossaryKeys.has(k.toUpperCase()))) { refused.push("key-not-in-text"); continue; }
     let until: string | null = null; let untilWords: string | null = null;
