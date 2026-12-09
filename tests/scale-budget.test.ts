@@ -123,10 +123,12 @@ test("scale gate: test:scale fails on its budgets; test:scale:live reports them 
   const gate = pkg.scripts["test:scale"]!, live = pkg.scripts["test:scale:live"]!;
   assert.ok(pkg.scripts.verify!.includes("npm run test:scale &&"), "verify runs the gate");
   assert.ok(!gate.includes("--budgets-report-only"), "the gate fails on its budgets");
-  for (const flag of ["--cpu-budget 3", "--request-budget 2"]) {
+  for (const flag of ["--request-budget 2"]) {
     assert.ok(gate.includes(flag), `test:scale keeps ${flag}`);
     assert.ok(live.includes(flag), `test:scale:live reports ${flag}`);
   }
+  assert.ok(gate.includes("--cpu-budget realistic"), "test:scale's CPU budget is the derived REALISTIC_CPU_BUDGET_PCT, not a typed-in number");
+  assert.ok(live.includes("--cpu-budget 3"), "test:scale:live reports its CPU against 3 %");
   assert.ok(gate.includes("--rss-budget realistic"), "test:scale's peak budget is the derived REALISTIC_PEAK_BUDGET_MB, not a typed-in number");
   assert.ok(live.includes("--rss-budget 300"), "test:scale:live reports its peak against 300 MB");
   assert.ok(gate.includes("--idle-rss-budget realistic"), "test:scale's idle budget is the derived REALISTIC_IDLE_BUDGET_MB, not a typed-in number");
@@ -225,7 +227,9 @@ test("scale budget: the realistic peak budget is computed from its named terms, 
   assert.ok(Math.abs(sd - b.CI_PEAK_SD_MB) <= 1, `CI_PEAK_SD_MB ${b.CI_PEAK_SD_MB} vs the readings' ${sd.toFixed(2)}`);
   assert.ok(xs.every(x => x <= b.ONE_START_PEAK_MB), "every reading it came from is within one start's limit");
   assert.ok(Math.abs(b.medianSpreadMb(xs, 1) - sd) < 0.01, "one start's spread is the readings' own");
-  assert.ok(Math.abs(b.medianSpreadMb(xs, b.PEAK_COLD_STARTS) - b.CI_PEAK_MEDIAN_SD_MB) <= 0.3, `CI_PEAK_MEDIAN_SD_MB ${b.CI_PEAK_MEDIAN_SD_MB} vs the fixture's ${b.medianSpreadMb(xs, b.PEAK_COLD_STARTS).toFixed(2)}`);
+  // Independent starts are a lower bound: starts in one run share their runner, so CI's judged medians spread wider
+  // (CI_PEAK_MEDIAN_SD_MB is read from them, tests/fixtures/ci-judged-peak.txt; checked in the test below).
+  assert.ok(b.medianSpreadMb(xs, b.PEAK_COLD_STARTS) <= b.CI_PEAK_MEDIAN_SD_MB, `CI_PEAK_MEDIAN_SD_MB ${b.CI_PEAK_MEDIAN_SD_MB} under independent starts' ${b.medianSpreadMb(xs, b.PEAK_COLD_STARTS).toFixed(2)}`);
   const rate = (step: number) => b.stepFailRate(xs, step, b.PEAK_COLD_STARTS, b.REALISTIC_PEAK_BUDGET_MB);
   const once = (step: number) => b.stepFailRate(xs, step, 1, b.CI_PEAK_P50_MB + b.SPREAD_SDS * b.CI_PEAK_SD_MB);
   assert.ok(rate(0) < 0.001, `the readings themselves (nearly) never fail: ${rate(0)}`);

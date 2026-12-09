@@ -38,7 +38,7 @@
     "prepare": "node scripts/build.mjs",
     "prepack": "node scripts/build-client.mjs",
     "postpack": "node scripts/build-client.mjs --clean",
-    "test:scale": "node scripts/scale-check.mjs --workspaces 140 --awake 5 --idle 90 --realistic --rss-budget realistic --idle-rss-budget realistic --cpu-budget 3 --request-budget 2",
+    "test:scale": "node scripts/scale-check.mjs --workspaces 140 --awake 5 --idle 90 --realistic --rss-budget realistic --idle-rss-budget realistic --cpu-budget realistic --request-budget 2",
     "test:scale:live": "node scripts/scale-check.mjs --workspaces 140 --awake 5 --live-sized --busy 180 --cycles 2,120,180 --idle 90 --rss-budget 300 --idle-rss-budget 240 --cpu-budget 3 --request-budget 2 --budgets-report-only",
     "check:notes": "node scripts/release-notes.mjs --check",
     "i18n:export": "tsx scripts/i18n-export.ts",
