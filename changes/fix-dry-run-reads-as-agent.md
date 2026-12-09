@@ -1,0 +1,1 @@
+- An agent's dry run reads what it would change as that agent, so it never shows the agent something its own action couldn't read.
