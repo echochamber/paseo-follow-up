@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { buildInbox, FORGE_ACTIONS, type InboxPr, type Row } from "../shared/pr-inbox";
-import { PR_MENU_ACTIONS, prRowMenu, sendWords, stackLines, type PrMenuInput } from "../shared/pr-menu";
+import { buildInbox, FORGE_ACTIONS, refuseWhy, type BatchKind, type InboxPr, type Row } from "../shared/pr-inbox";
+import { PR_MENU_ACTIONS, prRowMenu, retryReviewers, sendWords, stackLines, type PrMenuInput } from "../shared/pr-menu";
+import { prBatchRpc } from "../shared/contracts";
+import { featuresOff } from "../shared/agent-text.mjs";
 import { ROW_ACTIONS } from "../shared/row-menu";
-import { AGENT_TOOLS, PLANNED_TOOLS } from "../server/agent-actions";
+import { AGENT_TOOLS, PLANNED_TOOLS, TOOL_INPUT } from "../server/agent-actions";
 import { RPC_TOOLS } from "../server/agent-parity";
 
 // Invented data only: people, repositories, numbers and titles are made up.
@@ -59,7 +61,7 @@ test("prs-row-menu: Send to an agent is left out while Dispatch is off (never a 
 test("prs-row-menu: each section adds its others from DESIGN.md's table, never its own primary", () => {
   assert.ok(actions(input(rowOf(noReviewers))).includes("pr_pick_reviewers"), "No reviewers yet: Pick reviewers…");
   assert.ok(actions(input(rowOf(noReviewers))).includes("pr_auto_merge"), "No reviewers yet: Auto-merge");
-  assert.ok(actions(input(rowOf(ready))).includes("pr_auto_merge"), "Ready to merge: Auto-merge");
+  assert.ok(!actions(input(rowOf(ready))).includes("pr_auto_merge"), "Ready to merge: it merges now, so no Auto-merge (pr_batch refuses it there)");
   assert.ok(actions(input(rowOf(waiting))).includes("pr_draft"), "Waiting on others: Mark as draft");
   assert.ok(!actions(input(rowOf(waiting))).includes("pr_auto_merge"), "Waiting on others: Auto-merge is the row's own button");
   assert.ok(!actions(input(rowOf(review))).some(a => a === "pr_draft" || a === "pr_pick_reviewers" || a === "pr_auto_merge"), "someone else's PR: nothing of the author's");
@@ -117,4 +119,42 @@ test("prs-row-menu: the page draws the menu on its rows (⋯, right-click, long-
   const send = actions.slice(actions.indexOf('case "pr_send_agent"'));
   assert.match(send.slice(0, 400), /openNew\(\{ source: [^,]+, note: /, "Dispatch's form with the PR and the words");
   assert.doesNotMatch(send.slice(0, 400), /dispatchRpc|follow\.dispatch"/, "it never dispatches by itself");
+});
+
+test("prs-row-menu: every batch item the menu offers is one pr_batch takes for that row (never a refusal)", () => {
+  const kinds = (i: PrMenuInput) => prRowMenu(i).flatMap(x => x.action === "pr_auto_merge" ? [x.arg as BatchKind] : x.action === "pr_draft" ? ["draft" as const] : x.action === "pr_pick_reviewers" ? ["add_reviewers" as const] : []);
+  const all = [review, noReviewers, waiting, ready, draft, pr({ number: 3107, decision: "approved", autoMerge: true }), pr({ number: 3108, reviewers: [], autoMerge: true })];
+  let offered = 0;
+  for (const p of all) {
+    const row = rowOf(p);
+    for (const k of kinds(input(row))) { offered++; assert.equal(refuseWhy(k, row), null, `#${p.number} (${row.section}) offers ${k}`); }
+  }
+  assert.ok(offered >= 4, "the check saw the batch items");
+});
+
+test("prs-row-menu: Retry on a picked Add reviewers asks the picked logins again, never the saved list", async () => {
+  assert.deepEqual(retryReviewers("add_reviewers", ["rin-q", "acme/web"]), ["rin-q", "acme/web"]);
+  assert.equal(retryReviewers("add_reviewers", undefined), undefined, "the row's own Add reviewers asks the saved list");
+  assert.equal(retryReviewers("merge", ["rin-q"]), undefined);
+  const src = await readFile("client/prs.tsx", "utf8");
+  assert.match(src, /title="Retry"[^\n]*ctx\.retry\(row, o\.action\)/, "Retry goes through ctx.retry");
+  assert.match(src, /retryReviewers\(action, pickedLogins\.current\[row\.key\]\)/);
+  assert.match(src, /<ReviewerPicker key=\{row\.key\}/, "each PR's picker starts from its own choices");
+  assert.match(src, /saveReviewers\(\{ repo, reviewers \}\)\.then\(data => \{ cache\.setQueryData\(reviewerSettingsKey, data\); setReviewerConfig\(data\.config\)/, "Remember updates the saved list the next picker reads");
+});
+
+test("prs-row-menu: picked reviewers take the same login bounds as the picker (a long org/team slug)", () => {
+  const team = "acme/" + "a".repeat(96);
+  assert.ok(prBatchRpc.input.safeParse({ action: "add_reviewers", keys: ["example/app#3102"], reviewers: [team] }).success, "follow.pr-batch");
+  assert.ok(RPC_TOOLS.find(t => t.name === "pr_batch")!.input.safeParse({ action: "add_reviewers", keys: ["example/app#3102"], reviewers: [team] }).success, "pr_batch");
+  assert.ok(!prBatchRpc.input.safeParse({ action: "add_reviewers", keys: ["example/app#3102"], reviewers: ["not a login!"] }).success);
+});
+
+test("pr_send_to_agent: the dry run needs key, the confirm is confirm=true and planId alone; off with Dispatch", () => {
+  const schema = TOOL_INPUT.pr_send_to_agent;
+  assert.ok(schema.safeParse({ key: "example/app#3101" }).success, "dry run");
+  assert.ok(!schema.safeParse({}).success, "a dry run without key is refused");
+  assert.ok(schema.safeParse({ confirm: true, planId: "00000000-0000-4000-8000-000000000001" }).success, "the plan's next line: confirm=true and planId");
+  assert.ok(featuresOff({ enable_dispatch: false }).includes("pr_send_to_agent"), "Dispatch off takes it away, before any inbox read");
+  assert.ok(featuresOff({ enable_prs: false }).includes("pr_send_to_agent"));
 });

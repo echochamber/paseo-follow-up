@@ -10,7 +10,7 @@ import { sourcesChangeSchema } from "./brief-sources";
 import { noteActionSchema } from "./compass";
 import { projectSchema } from "./settings";
 import { renameResultSchema, renameStatusSchema } from "./rename";
-import { MAX_REVIEWERS, REPO, reviewerConfigSchema, reviewerEntrySchema, reviewerListSchema } from "./reviewers";
+import { MAX_REVIEWERS, REPO, reviewerConfigSchema, reviewerEntrySchema, reviewerListSchema, reviewerLoginSchema } from "./reviewers";
 import { prioritySchema } from "./priorities";
 import { sendingSchema } from "./sending";
 import { usageSchema } from "./usage";
@@ -452,7 +452,7 @@ export const prSeenRpc = defineRpc({ name: "follow.pr-seen", input: z.object({ k
 export const prSectionsRpc = defineRpc({ name: "follow.pr-sections", input: z.object({}), output: prSectionsSchema });
 export const setPrSectionsRpc = defineRpc({ name: "follow.set-pr-sections", input: prSectionsSchema, output: prSectionsSchema });
 /** Pick reviewers… (invariant 371): add_reviewers asks these logins (or org/team) instead of the saved list. */
-const batchReviewers = z.array(z.string().trim().min(1).max(100)).min(1).max(MAX_REVIEWERS).optional();
+const batchReviewers = z.array(reviewerLoginSchema).min(1).max(MAX_REVIEWERS).optional();
 export const prBatchPlanRpc = defineRpc({ name: "follow.pr-batch-plan", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX) }), output: z.object({ action: batchKindSchema, runs: z.array(z.object({ key: z.string(), head: z.string() })), refused: z.array(refusalSchema), first: z.array(z.string()) }) });
 export const prBatchRpc = defineRpc({ name: "follow.pr-batch", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX), reviewers: batchReviewers }), output: z.object({ results: z.array(z.object({ key: z.string(), state: z.string(), result: z.string() })), refused: z.array(refusalSchema) }) });
 

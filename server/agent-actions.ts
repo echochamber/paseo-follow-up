@@ -271,7 +271,9 @@ export const TOOL_INPUT = {
   snooze: z.strictObject({ agentIds: agentIds.optional(), until: z.string().trim().min(1).max(200).optional(), ...confirm }),
   dispatch: dispatchInputSchema.partial().extend({ images: imagePaths, dry_run: z.boolean().optional(), ...confirm }),
   // The Pull requests page's Send to an agent (invariant 371): Dispatch with the PR as the source and the page's words.
-  pr_send_to_agent: dispatchInputSchema.omit({ source: true }).extend({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), images: imagePaths, ...confirm }),
+  // The dry run needs key; its confirm is confirm=true and planId alone, as its plan's next line says (and as dispatch's).
+  pr_send_to_agent: dispatchInputSchema.omit({ source: true }).partial().extend({ key: prKeySchema("Use owner/repo#number keys from pr_inbox.").optional(), images: imagePaths, ...confirm })
+    .refine(a => !!a.key || a.confirm === true, { path: ["key"], message: "give key (owner/repo#number from pr_inbox) for the dry run." }),
   pin_workspace: z.strictObject({ workspaceId: id, pinned: z.boolean(), ...confirm }),
   ai_rename: z.strictObject({ workspaceId: id.optional(), title: z.string().trim().min(1).max(300).optional(), undo: z.boolean().optional(), ...confirm }),
   snooze_workspace: z.strictObject({ workspace: id.optional(), until: z.string().trim().min(1).max(200).optional(), bring_back: z.boolean().optional(), ...confirm }),

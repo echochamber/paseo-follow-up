@@ -31,7 +31,7 @@ export const hookSource: string = [
   "    id: \"dispatch\", label: \"Dispatch\", category: \"new\", store: \"display\", field: \"enable_dispatch\", default: true,",
   "    does: \"Start work from an issue, a PR, a link or your words: the dialog, + Dispatch on Home, the sidebar row, ⌘K and its key.\",",
   "    off: \"Off: no dialog, button, sidebar row, ⌘K item or key, no Start… on suggestions, and a queued dispatch waits. Actions, rules and bases are kept.\",",
-  "    tools: [\"dispatch\", \"dispatch_sources\"],",
+  "    tools: [\"dispatch\", \"dispatch_sources\", \"pr_send_to_agent\"],",
   "    gates: [",
   "      { id: \"dispatch:run\", kind: \"background\", where: \"server/dispatch.ts\", guards: [\"this.kick(r.id, null, null)\"], what: \"starting, previewing and retrying dispatches\" },",
   "      { id: \"dispatch:home\", kind: \"data\", where: \"index.server.ts\", guards: [\"(await dispatcher.records().catch(\"], what: \"Home's dispatch rows on the home feed\" },",

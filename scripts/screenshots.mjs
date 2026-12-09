@@ -12206,18 +12206,15 @@ async function prsMenuShots({ shoot, call }) {
       });
       await shoot(`prs-menu-pane-${size}-${theme}`, vp, theme, async page => {
         await open(page, vp);
-        // A PR in a stack, so the rail and its Copy stack show beside Send to an agent.
-        const key = await page.evaluate(() => {
-          const rows = [...document.querySelectorAll("[data-pr-key]")].filter(el => el.getBoundingClientRect().width > 0);
-          return (rows.find(el => /\d+\/\d+/.test(el.innerText) && el.querySelector('[aria-label]')) ?? rows[0])?.getAttribute("data-pr-key") ?? null;
-        });
+        // The fixture's stack of three (#2221 sits in its middle), so the rail and its Copy stack show beside Send to an agent.
+        const key = "example/app#2221";
         await page.locator(`[data-pr-key="${key}"]`).first().click({ position: { x: 260, y: 20 } });
         await visible(page.getByTestId("follow-up-pr-pane")).waitFor({ timeout: 30_000 });
         await page.waitForTimeout(1200);
         const pane = page.getByTestId("follow-up-pr-pane").first();
         const send = await pane.getByRole("button", { name: /Send to an agent|Open workspace/ }).count();
-        const copy = await pane.getByRole("button", { name: "Copy stack" }).count();
-        results.push({ shot: `prs-menu-pane-${size}-${theme}`, key, send, copy, ok: send >= 1 && !(await overflow(page)) });
+        const copy = await pane.getByRole("button", { name: "Copy stack" }).waitFor({ timeout: 10_000 }).then(() => pane.getByRole("button", { name: "Copy stack" }).count(), () => 0);
+        results.push({ shot: `prs-menu-pane-${size}-${theme}`, key, send, copy, ok: send >= 1 && copy >= 1 && !(await overflow(page)) });
       });
     }
     await shoot(`prs-menu-phone-${theme}`, PHONE, theme, async page => {

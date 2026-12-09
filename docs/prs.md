@@ -484,8 +484,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   or focus is on the row), right-click, the menu key or ⇧F10, and a long-press on a phone open one list
   (`prRowMenu`), drawn by Home's row menu (`RowMenu`, invariant 13). Every row has Open on GitHub (or GitLab), Copy link
   and Send to an agent, or Open workspace instead when a tracked workspace owns the PR. Each section adds its others
-  from the design's table, never its own primary: Pick reviewers… on No reviewers yet, Auto-merge on Ready to merge and
-  No reviewers yet (Turn off auto-merge while it is on), Mark as draft on Waiting on others. An action the forge can't
+  from the design's table, never its own primary: Pick reviewers… on No reviewers yet, Auto-merge on No reviewers yet
+  (Turn off auto-merge while it is on, Ready to merge too; a ready PR merges instead, as `pr_batch` refuses), Mark as draft on Waiting on others. An action the forge can't
   take (`FORGE_ACTIONS`) or Dispatch off leaves its item out. Auto-merge and Mark as draft run `follow.pr-batch`; Pick
   reviewers… opens the pane with the reviewer picker (`ReviewerPicker`, Remember saves the list) and asks the picked
   logins through `follow.pr-batch` `reviewers` (`pr_batch` takes the same). Each item's `ROW_ACTIONS` entry names its
