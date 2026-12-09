@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import type { Pr, Snapshot } from "../shared/model";
 import { cadence, dueForRead, GITLAB_RESERVE, paceKey, paceLimited, paceNow, paceRoom, paceTake, type ServerRate, PACE_PAUSE_MAX_MS, PACE_PAUSE_MS, type Budget } from "../shared/poll";
 import { cacheAge } from "../shared/cache-age";
-import { gitlabMrApi, gitlabParts, gitlabProjectApi, repoUrl, prKeyOf } from "../shared/forge";
+import { gitlabMrApi, gitlabParts, gitlabProjectApi, repoUrl, prKeyOf, prOfUrl, prUrl } from "../shared/forge";
+import type { InboxPr } from "../shared/pr-inbox";
 import { GITLAB_USER } from "../shared/reviewers";
 import { GITLAB_LIMITED, GITLAB_NO_PIPELINE, gitlabPipelineOnHead, realPrError } from "../shared/pr-actions";
 import { GithubWriteError, ReviewRequestError, type Observation } from "./github";
@@ -560,4 +561,96 @@ export class Gitlab {
     this.last.set(key, value);
     if (!this.seenAt.has(key)) this.seenAt.set(key, this.now());
   }
+}
+
+/**
+ * The Pull requests page's GitLab rows (invariant 347, `gitlab-mrs-on-the-pr-page`): the merge requests the developer
+ * is on at one host, in a few list reads (`mineQueries`: authored, asked to review, assigned, merged since `since`, and
+ * the open ones they approved), never one read per merge request. GitLab's list says nothing about pipelines, threads
+ * or line counts, so a row leaves them out (no glyph) rather than guess; its description rides along for the pane.
+ * Loaded only when the page lists a GitLab host (index.server.ts imports this module on demand, invariant 335).
+ */
+export function mineQueries(me: string, since: number) {
+  const u = encodeURIComponent(me); const open = "merge_requests?scope=all&state=opened";
+  return {
+    author: `${open}&author_username=${u}&per_page=100`,
+    reviewer: `${open}&reviewer_username=${u}&per_page=100`,
+    assignee: `${open}&assignee_username=${u}&per_page=100`,
+    // The day, as GitHub's merged search reads it: the page shows the last 24 hours of it (RECENT_MS).
+    merged: `merge_requests?scope=all&state=merged&author_username=${u}&updated_after=${new Date(since).toISOString().slice(0, 10)}&per_page=100`,
+    approved: `${open}&approved_by_usernames%5B%5D=${u}&per_page=100`,
+  };
+}
+const BLOCKED_BY: Record<string, string> = {
+  not_approved: "Needs review", requested_changes: "Changes requested", discussions_not_resolved: "Unresolved threads",
+  ci_must_pass: "Pipeline must pass", blocked_status: "Blocked by another merge request", jira_association_missing: "Required checks or rules",
+};
+const msOf = (s: unknown) => typeof s === "string" ? Date.parse(s) || 0 : 0;
+/** One GitLab list item as the page's row. `approved`: keys the developer approved; `canMerge`: by repository, unknown is no. */
+export function parseMrRow(mr: Node, host: string, me: string, approved: ReadonlySet<string>, canMerge: ReadonlyMap<string, boolean>): InboxPr | null {
+  const iid = Number(mr?.iid); if (!Number.isInteger(iid) || iid <= 0) return null;
+  const full = typeof mr.references?.full === "string" ? mr.references.full : "";
+  const repo = prOfUrl(String(mr.web_url ?? ""))?.repo ?? (full.includes("!") ? `${host}/${full.slice(0, full.lastIndexOf("!"))}` : null);
+  if (!repo) return null;
+  const key = prKeyOf(repo, iid);
+  const same = (a: unknown) => typeof a === "string" && a.toLowerCase() === me.toLowerCase();
+  const author = String(mr.author?.username ?? "ghost");
+  const status = String(mr.detailed_merge_status ?? "");
+  const updatedAt = msOf(mr.updated_at);
+  const reviewers: InboxPr["reviewers"] = (mr.reviewers ?? []).filter((r: Node) => r?.username && r.username !== author)
+    .map((r: Node) => ({ login: String(r.username), ...(r.name ? { name: String(r.name) } : {}), state: same(r.username) && approved.has(key) ? "approved" as const : "waiting" as const }));
+  const mine = same(author);
+  const conflicts = !!mr.has_conflicts || status === "conflict";
+  const mergeable: InboxPr["mergeable"] = conflicts ? "conflicts" : status === "need_rebase" ? "behind" : status === "mergeable" ? "clean" : "blocked";
+  const blockedBy = mergeable === "blocked" ? mr.blocking_discussions_resolved === false ? "Unresolved threads" : BLOCKED_BY[status] : undefined;
+  return {
+    repo, number: iid, title: String(mr.title ?? ""), url: String(mr.web_url || "") || prUrl(repo, iid),
+    author: { login: author, name: String(mr.author?.name || author) },
+    state: mr.state === "merged" ? "MERGED" : "OPEN", draft: !!(mr.draft ?? mr.work_in_progress),
+    baseRef: String(mr.target_branch ?? ""), headRef: String(mr.source_branch ?? ""), headSha: String(mr.sha ?? ""),
+    // GitLab's list has no push time: its update time stands in for both.
+    pushedAt: updatedAt, updatedAt, ...(mr.merged_at ? { mergedAt: msOf(mr.merged_at) } : {}),
+    additions: 0, deletions: 0, files: 0,
+    threads: { resolved: 0, total: 0, fromOthers: false },
+    reviewers,
+    requested: !mine && (mr.reviewers ?? []).some((r: Node) => same(r?.username)) ? "you" : null,
+    yourReview: !mine && approved.has(key) ? { state: "approved", at: updatedAt } : null,
+    decision: status === "not_approved" ? "required" : status === "requested_changes" ? "changes" : "none",
+    checks: { state: status === "ci_still_running" ? "running" : "none", passed: 0, failed: 0, running: 0, failedNames: [] },
+    mergeable, ...(blockedBy ? { blockedBy } : {}),
+    canMerge: canMerge.get(repo) === true,
+    autoMerge: !!(mr.merge_when_pipeline_succeeds || mr.auto_merge_enabled), inQueue: false,
+    labels: (mr.labels ?? []).map((l: unknown) => typeof l === "string" ? l : String((l as Node)?.name ?? "")).filter(Boolean),
+    ...(Array.isArray(mr.assignees) && mr.assignees.length ? { assignees: mr.assignees.map((a: Node) => String(a?.username ?? "")).filter(Boolean) } : {}),
+  };
+}
+/** Whether the developer can merge in a project (Developer access or more), kept an hour per repository. */
+const ACCESS_MS = 3_600_000;
+const access = new Map<string, { can: boolean; at: number }>();
+export type GitlabList = { login: string | null; prs: InboxPr[]; bodies: Record<string, string> };
+export async function listMine(api: GlabApi, host: string, since: number, now = Date.now()): Promise<GitlabList> {
+  const user = await api(host, "user") as Node;
+  const me = typeof user?.username === "string" ? user.username : null;
+  if (!me) throw new Error("GitLab didn't say who is signed in; check glab auth status.");
+  const q = mineQueries(me, since);
+  const lists = await Promise.all([q.author, q.reviewer, q.assignee, q.merged, q.approved].map(path => api(host, path).then(r => Array.isArray(r) ? r as Node[] : [])));
+  const approvedList = lists.pop()!;
+  const repoOf = (mr: Node) => prOfUrl(String(mr?.web_url ?? ""))?.repo ?? null;
+  const approved = new Set(approvedList.map(mr => { const r = repoOf(mr); return r ? prKeyOf(r, Number(mr.iid)) : ""; }).filter(Boolean));
+  const repos = [...new Set(lists.flat().map(repoOf).filter((r): r is string => !!r))];
+  const can = new Map<string, boolean>();
+  await Promise.all(repos.map(async repo => {
+    const kept = access.get(repo);
+    if (kept && cacheAge(now, kept.at) < ACCESS_MS) { can.set(repo, kept.can); return; }
+    const project = await api(host, gitlabProjectApi(repo)).catch(() => null) as Node | null;
+    const level = Math.max(Number(project?.permissions?.project_access?.access_level) || 0, Number(project?.permissions?.group_access?.access_level) || 0);
+    if (project) { access.set(repo, { can: level >= 30, at: now }); can.set(repo, level >= 30); }
+  }));
+  const byKey = new Map<string, InboxPr>(); const bodies: Record<string, string> = {};
+  for (const mr of lists.flat()) {
+    const p = parseMrRow(mr, host, me, approved, can); if (!p) continue;
+    const key = prKeyOf(p.repo, p.number); if (byKey.has(key)) continue;
+    byKey.set(key, p); if (typeof mr.description === "string") bodies[key] = mr.description;
+  }
+  return { login: me, prs: [...byKey.values()], bodies };
 }

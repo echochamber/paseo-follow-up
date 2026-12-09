@@ -424,6 +424,14 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **What it lists.** Every open PR the developer authored, reviewed, is assigned or is asked to review (themselves or a team), plus
   their PRs merged in the last 24 hours, read with one GitHub search per signed-in account (`server/pr-inbox.ts`,
   `graphqlAs`). Not only tracked workspaces' PRs: a colleague's PR waiting on the developer's review is here too.
+- **GitLab merge requests** (invariant 347). The GitLab merge requests the developer is on are listed beside them:
+  authored, asked to review, assigned, merged in the last day, and the open ones they approved, read from each GitLab
+  host of a repository Follow-up follows with a few `glab api` list reads (`listMine`, `server/gitlab.ts`, loaded on the
+  first list). With GitLab and no GitHub sign-in the page is still offered, as "Merge requests". A GitLab row has
+  Merge, Auto-merge and Add reviewers (through glab); approving and draft or ready aren't built for GitLab yet, so those
+  buttons are absent (`FORGE_ACTIONS`). Its pane shows the description from the list, without Conversation or Files,
+  and its row leaves the checks and review slots blank (no dash) and draws no threads or line counts, which GitLab's
+  list doesn't give.
 - **Sections** (`shared/pr-inbox.ts`, invariant 326): Needs your review, Returned to you, Ready to merge, No reviewers,
   Waiting on others, Waiting on the author, Drafts, Merging and recently merged (folded), then All and up to 6 custom
   sections (`set_pr_sections`). Each section keeps its sort, fold and hide per host (`pr-sections.json`). The sections

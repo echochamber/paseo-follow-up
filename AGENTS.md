@@ -4165,6 +4165,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    brief's PRs, a chip's link, the reviewers ask) reads through shared/forge.ts's `refsIn` / `leadingRef` /
    `hasRef` / `REF_SOURCE` / `dropRepoFromRefs`, so `!49` reads as `#49` does; a second sweep fails on a `#\d` or
    `${repo}#` parse outside forge.ts.
+347. **GitLab merge requests are on the Pull requests page** (`gitlab-mrs-on-the-pr-page`). The page lists the GitLab
+   merge requests the developer is on beside GitHub's PRs (`LISTED_FORGES`, `shared/pr-inbox.ts`): authored, asked to
+   review, assigned, merged in the last day and the open ones they approved, from each GitLab host of a repository
+   Follow-up follows, in a few `glab api` list reads a host (`listMine`, `mineQueries`, `server/gitlab.ts`), never one
+   read per merge request. The reader loads on the first list, so a GitHub-only host never loads it (invariant 335); a
+   host with GitLab and no GitHub sign-in still gets the page, titled "Merge requests" (`pageNoun`). What GitLab can't
+   do here is absent, never broken (`FORGE_ACTIONS`, `forgeActs`): a GitLab row has Merge, Auto-merge and Add reviewers
+   through glab (invariant 336), no Approve, Ready for review or Back to draft (its review row's action is Open, a
+   batch's refusal says "not on GitLab yet"), and its pane shows the description from the list read (no request) with
+   no Conversation or Files. GitLab's list says nothing of pipelines, required approvals, threads or line counts, so
+   those slots are blank (`Glyph.unknown`), never a dash or "+0 −0", and nothing says them aloud. A host that fails keeps its last rows and says GitLab. Guarded by
+   `tests/pr-inbox-gitlab.test.ts` (a fake glab).
 348. **No chat in the side panel** (`no-chat-in-the-side-panel`). The workspace view in the side panel sits beside the
    agent's own chat, so its board draws no chat at all: no Chat tile (empty or not), no send box, no last messages
    (`Board`: the main agent's tile only off the panel). An agent's own page, opened from the index, is a drill-down

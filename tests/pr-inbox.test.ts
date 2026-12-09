@@ -190,9 +190,10 @@ test("the page's noun is changeNoun's, word for word: short is one change, short
   const { changeNoun } = await import("../shared/forge");
   const GL = "gitlab.acme.dev/team/app";
   assert.deepEqual(pageNoun(["example/app"]), changeNoun(["example/app"]));
-  assert.deepEqual(pageNoun([GL], ["github", "gitlab"]), changeNoun([GL]));
-  assert.deepEqual(pageNoun([GL]), changeNoun([]), "GitLab isn't listed yet, so it never names the page");
+  assert.deepEqual(pageNoun([GL]), changeNoun([GL]), "GitLab alone names the page");
+  assert.deepEqual(pageNoun([GL], ["github"]), changeNoun([]), "a forge the page doesn't list never names it");
   assert.deepEqual({ short: pageNoun([]).short, shorts: pageNoun([]).shorts }, { short: "PR", shorts: "PRs" });
+  assert.deepEqual({ short: pageNoun([GL]).short, shorts: pageNoun([GL]).shorts }, { short: "MR", shorts: "MRs" });
 });
 
 test("one change's words come from its own repository: pageNoun names only the page", async () => {
@@ -224,32 +225,33 @@ test("a PR body's HTML reads as Markdown: images become images, other tags keep 
   assert.equal(bodyMarkdown("<img src='x.png'>"), "![Image](x.png)");
 });
 
-test("the page's noun follows only the repositories it lists: GitLab reads merge requests once listed, never before", async () => {
+test("the page's noun follows the repositories it lists: GitLab alone reads merge requests", async () => {
   const GL = "gitlab.acme.dev/team/app";
-  assert.deepEqual(LISTED_FORGES, ["github"], "GitLab merge requests are listed in a later PR");
+  assert.deepEqual(LISTED_FORGES, ["github", "gitlab"], "GitLab merge requests are listed (invariant 347)");
   const mrs = [pr({ number: 41, repo: GL, url: `https://gitlab.acme.dev/team/app/-/merge_requests/41`, author: someone, requested: "you", reviewers: [{ login: "kai-dev", state: "waiting" }] })];
-  assert.equal(buildInbox({ prs: mrs, logins: ME, now: NOW }).noun.Many, "Pull requests", "a GitLab-only setup isn't named by a forge the page doesn't list");
-  assert.equal(pageNoun([GL]).site, "GitHub");
-  // Widening the listed set is all the GitLab PR does: changeNoun already words it.
-  const n = pageNoun([GL], ["github", "gitlab"]);
+  assert.equal(buildInbox({ prs: mrs, logins: ME, now: NOW }).noun.Many, "Merge requests");
+  const n = pageNoun([GL]);
   assert.deepEqual({ Many: n.Many, many: n.many, one: n.one, short: n.short, shorts: n.shorts, site: n.site },
     { Many: "Merge requests", many: "merge requests", one: "merge request", short: "MR", shorts: "MRs", site: "GitLab" });
+  assert.equal(pageNoun([GL], ["github"]).site, "GitHub", "a forge the page doesn't list never names it");
+  assert.equal(pageNoun([GL, "example/app"]).Many, "Pull requests", "mixed reads GitHub's");
   assert.equal(pageNoun([]).Many, "Pull requests", "before any read: GitHub's words");
-  assert.equal(pageNoun(["example/app", GL], ["github", "gitlab"]).Many, "Pull requests", "mixed: GitHub's words");
   const agent = inboxForAgent({ prs: mrs, logins: ME, seen: {}, sections: { custom: [], prefs: {} }, customKeys: {}, at: NOW, error: null, waitUntil: NOW + H, outcomes: {} }, NOW);
-  assert.equal(agent.noun, "Pull requests");
+  assert.equal(agent.noun, "Merge requests");
   assert.match(agent.githubWait!, /^GitHub limit low/);
   // A refusal names the change by its own forge.
   const row = buildInbox({ prs: [pr({ number: 42, author: someone, requested: "you", reviewers: [{ login: "kai-dev", state: "waiting" }] })], logins: ME, now: NOW }).rows.get("example/app#42")!;
   assert.equal(refuseWhy("merge", row), "someone else's PR");
+  assert.equal(refuseWhy("merge", buildInbox({ prs: mrs, logins: ME, now: NOW }).rows.get(`${GL}#41`)!), "someone else's MR");
   // The page's own copy carries no fixed noun: every one comes from the page's noun (pageNoun).
   const { readFile } = await import("node:fs/promises");
   for (const file of ["client/prs.tsx", "client/prs-entry.tsx"]) {
     const src = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
     const fixed = src.split("\n").map((l, i) => [i + 1, l] as const)
       .filter(([, l]) => !/^\s*(\/\/|\*|\/\*)/.test(l) && /(["`>])[^"`<]*\b(PRs?|MRs?|[Pp]ull requests?|[Mm]erge requests?|GitLab|GitHub)\b/.test(l))
-      // Settings name the feature (the settings index reads static labels); actions only run on GitHub PRs.
-      .filter(([, l]) => !/PRS_NAME = "Pull requests"|SettingsSection title="Pull requests"|label="Pull requests in the sidebar"/.test(l));
+      // Settings name the feature (the settings index reads static labels). The meta line's wait is GitHub's search
+      // reserve and its unnamed error GitHub's (a GitLab host's error names its host), so those two name GitHub.
+      .filter(([, l]) => !/PRS_NAME = "Pull requests"|SettingsSection title="Pull requests"|label="Pull requests in the sidebar"|`GitHub limit low · |`Couldn't read GitHub: /.test(l));
     assert.deepEqual(fixed, [], `${file} names a change without the page's noun`);
   }
 });

@@ -13,12 +13,12 @@ import { RichText } from "./rich-text";
 import { useOpenLink } from "./open-link";
 import { PagedRows } from "./paged-list";
 import { useHoverWithin } from "./hover-within";
-import { changeNoun, numberOfKey, parsePrKey, refOf, prRef } from "../shared/forge";
+import { changeNoun, forgeOf, numberOfKey, parsePrKey, refOf, prRef } from "../shared/forge";
 import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prPatchRpc, prSeenRpc, prThreadRpc, setPrSectionsRpc } from "../shared/contracts";
 import { Field } from "./field";
 import { useKept } from "./kept";
 import {
-  ago, age, batchOf, bodyMarkdown, buildInbox, conversation, conversationCount, countLine, initials, mergeState, outcomeWord, pageColumns, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine,
+  ago, age, batchOf, bodyMarkdown, forgeActs, pageNoun, buildInbox, conversation, conversationCount, countLine, initials, mergeState, outcomeWord, pageColumns, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine,
   reviewersBesideWords, threadRefusal, threadWhere, type ReviewThread, type ThreadAction, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES, type PrFile, type PatchLine,
   rowLabel, SORT_KEYS, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrDetail, type PrInboxView, type PrSections, type Reviewer, type Row, type Section, type SectionPref, type Tone,
@@ -197,8 +197,9 @@ const builtIn = (s: Section) => s.id !== "all" && !s.custom;
 /** When the list last read GitHub, or why it can't. */
 function metaLine(v: PrInboxView | undefined, now: number, noun: PageNoun): string {
   if (!v) return `Reads your open ${noun.shorts} from ${noun.site}`;
-  if (v.waitUntil && v.waitUntil > now) return `${noun.site} limit low · updates again at ${new Date(v.waitUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
-  if (v.error) return `Couldn't read ${noun.site}: ${v.error}`;
+  if (v.waitUntil && v.waitUntil > now) return `GitHub limit low · updates again at ${new Date(v.waitUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  // A GitLab host's error already names its host (server/pr-inbox.ts); GitHub's is said here.
+  if (v.error) return /^GitLab\b/.test(v.error) ? v.error : `Couldn't read GitHub: ${v.error}`;
   return v.at ? `Updated ${ago(Math.max(0, now - v.at))} ago` : "Not read yet";
 }
 
@@ -444,6 +445,8 @@ const GLYPH_ICON: Record<string, string> = { approved: "CircleCheck", changes: "
 /** One status glyph: its words are its hover tip (web `title`) and its accessibility label, the same words as the pane's. */
 function GlyphIcon({ theme, g, size = 14 }: { theme: Theme; g: Glyph; size?: number }) {
   const c = theme.colors;
+  // A slot the forge didn't fill holds its place in the column and draws nothing, like any unknown on the page.
+  if (g.unknown) return <View style={{ width: 20 }} />;
   return <View accessible accessibilityLabel={g.words} {...(Platform.OS === "web" ? { title: g.words } as object : {})} style={{ width: 20, alignItems: "center" }}>
     <Icon name={GLYPH_ICON[g.kind] ?? "Minus"} size={size} color={g.kind === "none" ? withAlpha(c.foregroundMuted, 0.5) : toneInk(c, g.tone)} />
   </View>;
@@ -597,7 +600,7 @@ function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
     !!word.text && (word.tone !== "muted" || o) && <Text numberOfLines={1} style={{ maxWidth: compact ? 150 : 180, color: toneInk(c, word.tone), fontSize: fs, lineHeight: lh, fontWeight: o ? "600" : "400" }}>{word.text}</Text>,
     row.stack && <><Icon name="Layers" size={ic} color={c.foregroundMuted} /><Text style={[num, { color: c.foregroundMuted }]}>{`${row.stack.at}/${row.stack.of}`}</Text></>,
     p.threads.total > 0 && <><Icon name="MessageSquare" size={ic} color={toneInk(c, threadsTone(p))} /><Text style={[num, { color: toneInk(c, threadsTone(p)) }]}>{`${p.threads.resolved}/${p.threads.total}`}</Text></>,
-    <View style={{ flexDirection: "row", marginHorizontal: -4 }}>{statusGlyphs(p).map(g => <GlyphIcon key={g.what} theme={theme} g={g} size={ic} />)}</View>,
+    <View style={{ flexDirection: "row", marginHorizontal: -4 }}>{statusGlyphs(p).filter(g => !g.unknown).map(g => <GlyphIcon key={g.what} theme={theme} g={g} size={ic} />)}</View>,
     <Text style={[num, { color: c.foregroundMuted }]}>{age(p, now)}</Text>,
     p.additions + p.deletions > 0 && <Text style={num}><Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text> <Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text></Text>,
   ].filter(Boolean);
@@ -733,7 +736,7 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
       {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" tooltip onPress={onClose} />}
     </View>
     <Text accessibilityRole="header" style={compact ? t.title : t.headline}>{p.title}</Text>
-    <Text numberOfLines={2} style={t.meta}>{`${p.author.name} · ${p.headRef} → ${p.baseRef} · ${p.files} files · `}<Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text>{" "}<Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text>{` · ${age(p, now)}`}</Text>
+    <Text numberOfLines={2} style={t.meta}>{`${p.author.name} · ${p.headRef} → ${p.baseRef} · `}{p.files + p.additions + p.deletions > 0 && <>{`${p.files} files · `}<Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text>{" "}<Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text>{" · "}</>}{age(p, now)}</Text>
     {!phone && <ActionsRow ctx={ctx} row={row} state={state} />}
   </View>;
   const rail = stack && stack.prs.length > 1 ? <StackRail ctx={ctx} row={row} prs={stack.prs} compact={compact} onSwitch={onSwitch} /> : null;
@@ -745,8 +748,9 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
         : description.error ? <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
         : <Text style={[t.body, { color: c.foregroundMuted }]}>No description.</Text>}
     </Block></View>
-    {description.detail && <View ref={anchors.conversation} collapsable={false}><Conversation ctx={ctx} row={row} detail={description.detail} queryKey={description.queryKey} /></View>}
-    {description.detail && <View ref={anchors.files} collapsable={false}><Files ctx={ctx} row={row} detail={description.detail} queryKey={description.queryKey} /></View>}
+    {/* Threads and files are GitHub's only for now: a merge request's pane has its description (absent, not empty). */}
+    {description.detail && forgeOf(row.pr.repo) === "github" && <View ref={anchors.conversation} collapsable={false}><Conversation ctx={ctx} row={row} detail={description.detail} queryKey={description.queryKey} /></View>}
+    {description.detail && forgeOf(row.pr.repo) === "github" && <View ref={anchors.files} collapsable={false}><Files ctx={ctx} row={row} detail={description.detail} queryKey={description.queryKey} /></View>}
   </View>;
   const anchorLine = description.detail && (description.detail.threads.length > 0 || description.detail.files.length > 0)
     ? <AnchorLine ctx={ctx} detail={description.detail} onJump={jump} /> : null;
@@ -1025,16 +1029,17 @@ type PaneButton = { title: string; icon?: string; primary?: boolean; run: () => 
 /** The pane's actions for the row's section, each the same follow.pr-batch path as the row's own button. */
 function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
   const p = row.pr; const o = ctx.outcomes[row.key];
+  // An action the forge can't take here is left out (FORGE_ACTIONS): never a button that fails.
   const b: PaneButton[] = [];
-  const merge = () => b.push({ title: row.primary?.action === "merge" ? row.primary.label : "Merge", icon: "GitMerge", primary: true, run: () => ctx.act("merge", [row.key]) });
+  const add = (action: BatchKind, x: PaneButton) => { if (forgeActs(p.repo, action)) b.push(x); };
   if (p.state !== "OPEN") return b;
-  if (row.section === "review") b.push({ title: "Approve", icon: "Check", primary: true, run: () => ctx.act("approve", [row.key]) });
+  if (row.section === "review") add("approve", { title: "Approve", icon: "Check", primary: true, run: () => ctx.act("approve", [row.key]) });
   // Auto-merge is the Status block's "Merge when ready" switch, never a second button here.
-  if (row.section === "ready" && row.primary?.action === "merge") merge();
-  if (row.section === "noreviewers") b.push({ title: "Add reviewers", icon: "UserPlus", primary: true, run: () => ctx.act("add_reviewers", [row.key]) });
-  if (row.section === "drafts") b.push({ title: "Ready for review", primary: true, run: () => ctx.act("ready", [row.key]) });
+  if (row.section === "ready" && row.primary?.action === "merge") add("merge", { title: row.primary.label, icon: "GitMerge", primary: true, run: () => ctx.act("merge", [row.key]) });
+  if (row.section === "noreviewers") add("add_reviewers", { title: "Add reviewers", icon: "UserPlus", primary: true, run: () => ctx.act("add_reviewers", [row.key]) });
+  if (row.section === "drafts") add("ready", { title: "Ready for review", primary: true, run: () => ctx.act("ready", [row.key]) });
   // Undo for Ready for review: back to draft, while the page still shows it done.
-  if (o?.action === "ready" && o.phase === "done") b.push({ title: "Back to draft", icon: "Undo2", run: () => ctx.act("draft", [row.key]) });
+  if (o?.action === "ready" && o.phase === "done") add("draft", { title: "Back to draft", icon: "Undo2", run: () => ctx.act("draft", [row.key]) });
   return b;
 }
 
