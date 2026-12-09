@@ -3874,7 +3874,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 334. **One forge module** (`one-forge-module`, `gitlab-host-check-is-lazy`). What a repository and a PR key look like,
    and where a PR lives, is one module, `shared/forge.ts`: GitHub's `owner/name` and GitLab's `host/group/…/project`
    (a dotted host starting with a letter or digit, then a namespace at any depth), keys `<repo>#<number>` for both (GitLab's merge request iid is the
-   number; a key splits at its last `#`), PR URLs (`/pull/N`, `/-/merge_requests/N`), GitLab's URL-encoded project id,
+   number; a key splits at its last `#`), PR URLs (`/pull/N`, `/-/merge_requests/N`; read also without `/-/`), GitLab's URL-encoded project id,
    remotes and the link and text patterns. A GitLab host keeps its web port end to end (`host:8443`, from an http(s)
    remote, a URL or `GITLAB_HOST`; an ssh remote or Paseo's `remote:` key of the `GITLAB_HOST` host gets that port, an http(s) remote keeps its own), so a merge request has one key. Every other module parses and builds through it (`repoSchema`,
    `githubRepoSchema` for GitHub-only features, `parsePrKey`, `repoOfKey`, `numberOfKey`, `prRef`, `prUrl`,
