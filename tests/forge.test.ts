@@ -6,6 +6,8 @@ import {
   changeNoun, forgeOf, githubRepoOf, gitlabProjectId, isGithubRepo, isRepo, numberOfKey, parsePrKey, parsePrRef, prKeyOf, prKeyUrl, prOfUrl, prRef, prUrl, repoOfKey, repoOfRemote, repoSchema, repoUrl, shortenKeys,
 } from "../shared/forge";
 import { GitlabHosts, NO_RECHECK_MS, authStatus } from "../server/gitlab-hosts";
+import { classifyUrl } from "../shared/about";
+import { classifyLink } from "../shared/linked";
 
 // Fictional hosts and paths only (public-code-carries-no-host-identifiers).
 const GL = "gitlab.acme.dev/platform/tools/app";
@@ -194,4 +196,20 @@ test("an explicit http(s) remote keeps its own port; only an ssh remote (or Pase
   assert.equal(prOfUrl("https://git.acme.dev/platform/app/-/merge_requests/3")?.repo, gl("https://git.acme.dev/platform/app.git"), "one key with the URL");
   assert.equal(gl("git@git.acme.dev:platform/app.git"), "git.acme.dev:8443/platform/app");
   assert.equal(gl("ssh://git@git.acme.dev:2222/platform/app.git"), "git.acme.dev:8443/platform/app");
+});
+
+test("a merge request URL without /-/ (glab on some self-managed GitLab) reads as the same key; links still use /-/", () => {
+  const key = "gitlab.acme.dev/platform/tools/app#12";
+  for (const url of ["https://gitlab.acme.dev/platform/tools/app/-/merge_requests/12", "https://gitlab.acme.dev/platform/tools/app/merge_requests/12",
+    "https://gitlab.acme.dev/platform/tools/app/merge_requests/12/diffs", "https://gitlab.acme.dev/platform/tools/app/merge_requests/12#note_3"]) {
+    const pr = prOfUrl(url);
+    assert.equal(pr && prKeyOf(pr.repo, pr.number), key, url);
+    assert.equal(parsePrRef(url)?.forge, "gitlab", url);
+    assert.equal(classifyUrl(url)?.key, key, url);
+    assert.equal(classifyUrl(url)?.url, "https://gitlab.acme.dev/platform/tools/app/-/merge_requests/12", "the link is the /-/ form");
+    assert.equal(classifyLink(url)?.key, key, url);
+  }
+  assert.equal(prOfUrl("https://gitlab.acme.dev:8443/platform/app/merge_requests/5")?.repo, "gitlab.acme.dev:8443/platform/app");
+  assert.equal(prOfUrl("https://gitlab.acme.dev/app/merge_requests/5"), null, "a project needs a namespace");
+  assert.equal(prUrl("gitlab.acme.dev/platform/tools/app", 12), "https://gitlab.acme.dev/platform/tools/app/-/merge_requests/12");
 });
