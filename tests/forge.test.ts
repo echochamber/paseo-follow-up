@@ -248,3 +248,28 @@ test("forge-refs: no ref parsed out of text with '#\\d' or '${repo}#' outside sh
   }
   assert.deepEqual(found, [], "read refs with refsIn / leadingRef / REF_SOURCE from shared/forge.ts");
 });
+
+test("gitlab-host-check-is-lazy: a host met again while its check is in flight is asked once, and a yes stands", async () => {
+  const asked: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(r => { release = r; });
+  const hosts = new GitlabHosts({ env: {}, run: async (_bin, args) => { asked.push(args.at(-1)!); if (asked.length === 1) { await gate; return true; } return false; } });
+  hosts.start();
+  hosts.is("gitlab.acme.dev");
+  await new Promise(r => setImmediate(r));
+  hosts.is("gitlab.acme.dev"); hosts.is("gitlab.acme.dev");
+  release();
+  await hosts.settled();
+  assert.deepEqual(asked, ["gitlab.acme.dev"], "one check per host while it runs");
+  assert.equal(hosts.is("gitlab.acme.dev"), true, "a late duplicate never overwrites the yes");
+});
+
+test("an explicit http(s) remote keeps its own port; only an ssh remote (or Paseo's key) takes GITLAB_HOST's", () => {
+  const hosts = new GitlabHosts({ env: { GITLAB_HOST: "git.acme.dev:8443" }, run: async () => false });
+  const gl = (r: string) => repoOfRemote(r, h => h === "git.acme.dev" || hosts.is(h), h => hosts.webHost(h));
+  assert.equal(gl("https://git.acme.dev/platform/app.git"), "git.acme.dev/platform/app", "https on its own port stays as written, like its URL");
+  assert.equal(gl("https://git.acme.dev:443/platform/app.git"), "git.acme.dev/platform/app", "443 is https's own port");
+  assert.equal(prOfUrl("https://git.acme.dev/platform/app/-/merge_requests/3")?.repo, gl("https://git.acme.dev/platform/app.git"), "one key with the URL");
+  assert.equal(gl("git@git.acme.dev:platform/app.git"), "git.acme.dev:8443/platform/app");
+  assert.equal(gl("ssh://git@git.acme.dev:2222/platform/app.git"), "git.acme.dev:8443/platform/app");
+});
