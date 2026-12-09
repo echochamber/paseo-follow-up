@@ -397,7 +397,7 @@ test("gitlab-pause-spares-actions: during a rate-limit pause Merge and When read
   const before = reads.length;
   const seen = (await lab.observe([target], { action: true })).get(target.key)!;
   assert.equal(seen.error, null, "no rate-limit line on an action's read");
-  assert.deepEqual(mergeBlockers({ ...target, snapshot: { ...seen.snapshot!, mergeStateStatus: "CLEAN" }, error: seen.error }), [], "the pause is never a blocker");
+  assert.deepEqual(mergeBlockers({ ...target, snapshot: { ...seen.snapshot!, mergeStateStatus: "CLEAN", checksPending: false, checksRunning: false }, error: seen.error }), [], "the pause is never a blocker");
   await lab.autoMerge(target, { enable: true, head: "head31" });
   assert.equal(reads.length, before, "no read during the pause, When ready's check included");
   assert.deepEqual(ran, ["api --method PUT"], "the write is sent");

@@ -325,8 +325,10 @@ export class Gitlab {
       // GitLab merges at once when nothing is left to wait for, so When ready needs a pipeline running on the head: read
       // it fresh first. Under the host's reserve, a read REFRESH_REUSE_MS old or newer stands (gitlab-actions-spare-the-
       // reserve). A pipeline on an older commit counts as none (gitlab-when-ready-needs-the-head-pipeline).
-      const key = prKeyOf(pr.repo, pr.number), last = this.last.get(key)?.snapshot;
-      if (last && this.underReserve(gitlabParts(pr.repo).host) && this.recent({ key })) {
+      const key = prKeyOf(pr.repo, pr.number), last = this.last.get(key)?.snapshot, host = gitlabParts(pr.repo).host;
+      // During a pause the last status stands too: no read into a paused host (gitlab-pause-spares-actions).
+      if (this.paused(host) && !last) throw new GithubWriteError(gitlabRateLimited("When ready wasn't turned on"), false);
+      if (last && (this.paused(host) || this.underReserve(host) && this.recent({ key }))) {
         this.stats.spared++;
         if (!gitlabPipelineOnHead(last) || last.head !== o.head) throw new GithubWriteError(GITLAB_NO_PIPELINE, false);
       } else {
@@ -452,7 +454,9 @@ export class Gitlab {
       // a background read goes only while the host's window has its likely cost left; exempt reads always go.
       const read = await Promise.all(due.slice(i, i + PARALLEL).map(async p => {
         const host = hostOf(p);
-        if (this.paused(host)) return [p, this.waiting(p)] as const;
+        // During a pause an action's readiness read is the last status, with no rate-limit line: the pause is never a
+        // blocker for Merge or When ready, and the write still goes (gitlab-pause-spares-actions).
+        if (this.paused(host)) return [p, o.action && !o.background ? this.spare(p) : this.waiting(p)] as const;
         // The developer's Refresh (a background pass that names it fresh) right after a read: that read stands.
         if (o.background && o.fresh?.has(p.key) && this.recent(p)) { this.stats.coalesced++; return [p, this.standIn(p)] as const; }
         // An action's readiness read under the host's reserve: a recent read stands, the reserve is for the write.
@@ -528,6 +532,13 @@ export class Gitlab {
     if (last?.snapshot) return { snapshot: { ...last.snapshot }, error: why ?? last.error };
     if (p.snapshot?.complete) return { snapshot: { ...p.snapshot }, error: why ?? null };
     return { snapshot: null, error: why ?? last?.error ?? UNAVAILABLE };
+  }
+  /** An action's read during a pause: the last known status without the rate-limit line, else the pause's own answer. */
+  private spare(p: Pr): Observation {
+    const known = this.standIn(p);
+    if (!known.snapshot) return this.waiting(p);
+    this.stats.spared++;
+    return { snapshot: known.snapshot, error: realError(known.error) };
   }
   private paused(host: string): boolean { return this.pace(host).pace.pausedUntil > this.now(); }
   /** A 429 from the host: its pace halves and it pauses (shared/poll.ts `paceLimited`). */
