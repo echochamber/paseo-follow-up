@@ -6,7 +6,7 @@ What changed in each version of Follow-up, newest first. Follow-up shows "What's
 
 Fixes for 2.7.4.
 
-- **Red labels stay in sight.** On Home, a label like Conflict or failed checks always stays visible on its row. A long line of text shortens first.
+- **Red labels stay in sight.** On Home, a label like Conflict or failed checks stays on its row while a long line of text shortens. Only a row too narrow for both the label and the time folds it into "+N".
 - **Phones show the same labels.** Home rows on a phone show Conflict, Approved and the other pull request labels, just like on desktop.
 - **The reply box fits after a resize.** After you drag Home's divider, the reply box keeps the right height instead of staying too tall or scrolling inside.
 - **An agent's preview reads as that agent.** A dry run reads what it would change with the agent's own access, so it never shows the agent something its action couldn't read.
@@ -16,7 +16,7 @@ Fixes for 2.7.4.
 ### Home and Needs you
 
 - On a phone, Home rows now show the same labels as on desktop, such as Conflict and Approved, next to the pull request.
-- On Home, a red label such as Conflict or failed checks always stays visible on a row. A long line of text now shortens first.
+- On Home, a red label such as Conflict or failed checks now stays on its row while a long line of text shortens. Only a row too narrow for both the label and the time folds it into "+N".
 - The reply box keeps the right height when its pane changes width, such as after dragging Home's divider, instead of staying too tall or scrolling inside until you type.
 
 ### Fixes
