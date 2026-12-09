@@ -1,0 +1,1 @@
+- An agent's dry run of a planned action now shows what that agent's own confirm would meet, including when it would be refused.
