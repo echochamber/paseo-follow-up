@@ -3,7 +3,8 @@ import { LEGACY_SETTINGS_SCREEN } from "./shared/legacy";
 import { announceWorkspaceState } from "./client/workspace-state";
 import { openLinkQuietly, LinkBrowser } from "./client/open-link";
 import { contributeDisplay, displayValues } from "./client/display";
-import { newViewOn } from "./shared/display";
+import { headerButtonOpens, newViewOn } from "./shared/display";
+import { pressHeader, type HeaderLayout } from "./shared/header-press";
 import { createNewKey, createSearchKey, followDisplayKeys, installSearchShortcut, searchPress } from "./client/search-key";
 import { actionsHost, installAnywhereActions, SEARCH_KEYWORDS } from "./client/anywhere-actions";
 import { requestSearch } from "./client/search-focus";
@@ -139,11 +140,19 @@ export default function contribute(host: PluginClientContext) {
   const offSettle = inbox.settleWith(id => store.get(id), listener => store.subscribe(listener));
   const HeaderIcon = headerIcon(store);
   const headers = new Map<string, PluginButtonRegistration>();
+  // Paseo 0.19's layout handle (absent before): lets a second press close the side panel or go back from the tab.
+  const layoutOf = (workspaceId: string): HeaderLayout | null => {
+    const get = (client as { workspaceLayout?: (id: string) => HeaderLayout }).workspaceLayout;
+    if (typeof get !== "function") return null;
+    try { return get.call(client, workspaceId); } catch { return null; }
+  };
+  const headerPrevious = new Map<string, string>();
   let stopped = false;
   const register = (workspaceId: string) => {
     if (stopped || headers.has(workspaceId)) return;
-    // The header button opens (docks) this workspace's panel.
-    headers.set(workspaceId, client.addHeaderButton({ id: "follow-up", workspaceId, button: { title: "Follow-up", icon: HeaderIcon, behavior: { kind: "action", onPress() { openPanel(workspaceId); } } } }));
+    // The header button opens the workspace view as a tab, or in the side panel (Display header_button_opens,
+    // invariant 352); a second press goes back or closes it (shared/header-press.ts).
+    headers.set(workspaceId, client.addHeaderButton({ id: "follow-up", workspaceId, button: { title: "Follow-up", icon: HeaderIcon, behavior: { kind: "action", onPress() { pressHeader(workspaceId, headerButtonOpens(displayValues()), { panels: { side: PANEL, view: VIEW }, layout: layoutOf(workspaceId), previous: headerPrevious, open: target => (target === "side" ? dockSide : openPanel)(workspaceId) }); } } } }));
   };
   const paseoWorkspaces = createPaseoWorkspaces(client, { onAdd: register, onRemove: id => { headers.get(id)?.remove(); headers.delete(id); } });
   const extras = createHomeExtras(client);
