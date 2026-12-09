@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { railHolds, railKeeps, rowReserve, titleRoom, type Workstream } from "../shared/home";
+import { holdsCss, railHolds, railKeeps, rowReserve, titleRoom, type Workstream } from "../shared/home";
 
 /**
  * a-red-chip-never-folds (invariant 344): a red chip (a danger badge such as Conflict, or a PR chip whose checks
@@ -37,4 +37,21 @@ test("the desktop row gives its rail and its reserves the red chips' width", () 
   const calls = row.match(/(rowReserve|titleRoom)\(\{[^}]*\}\)/g) ?? [];
   assert.ok(calls.length >= 3, "the row's reserves");
   for (const c of calls) assert.match(c, /holds: railHolds\(rail\)/, c);
+});
+
+test("a red PR chip is held at its drawn width, its label as drawn (\"#142 +1\")", () => {
+  // 2026-12-09 rowchips at 1024: "#142 +1 ✗ 1" drew 89 px; the rail held 87 (the label counted without its space), so
+  // the chip stuck out of its own hold and still folded into "+2".
+  const held = railHolds({ badges: [], pr: { label: "#142+1", tone: "open", checks: { text: "✗ 1", tone: "danger" }, url: null } as unknown as Workstream["pr"] });
+  assert.ok(held >= 89 + 2, `held ${held}`);
+});
+
+test("the hold never takes the room the row's title, word and time need: it caps at what the row leaves", () => {
+  // 2026-12-09 rowchips at list 320: a fixed 119 px floor pushed Billing retries' "+2" onto its time.
+  assert.equal(holdsCss(92, 300), "min(92px, max(0px, 100% - 300px))");
+  const src = readFileSync(new URL("../client/home-list.tsx", import.meta.url), "utf8");
+  const rail = src.slice(src.indexOf("const ChipRail = memo("), src.indexOf("\n}, (a, b)", src.indexOf("const ChipRail = memo(")));
+  assert.match(rail, /holdsCss\(holds, reserve\)/, "on the web the rail's hold is capped by the row's reserve");
+  const row = src.slice(src.indexOf("const Row = memo("));
+  assert.match(row, /<ChipRail s=\{rail\} c=\{c\} dim=\{older\} reserve=\{rowReserve\(\{[^}]*\}\)\} \/>/, "the row hands its rail the reserve");
 });
