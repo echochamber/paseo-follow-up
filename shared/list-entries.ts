@@ -16,7 +16,7 @@ export const OVERSEER_KEY = "overseer";
 export type Entry =
   | { type: "overseer"; key: string; pinned?: boolean }
   /** `rows`: the Updates header's rows, for its Read all (each row's own Read). */
-  | { type: "header"; key: string; group: HomeGroupId; title: string; count: number; open: boolean; rows?: readonly Workstream[] }
+  | { type: "header"; key: string; group: HomeGroupId; title: string; /** null: no number (Needs you holding only the invite, which counts nowhere). */ count: number | null; open: boolean; rows?: readonly Workstream[] }
   /** Pinned, or a project under Grouping › Project: a quiet header like Paseo's sidebar sections. */
   | { type: "section"; key: string; title: string; count: number | null; open: boolean; project: string | null }
   | { type: "row"; key: string; s: Workstream; hit?: RowHit | null }
@@ -119,7 +119,7 @@ export function listEntries({ model, closed, openProjects, pages, results, hits,
     const open = !!filter || !!hits || !closed.has(g.id);
     const extra = g.id === "needs" && !hits ? raised : 0;
     // Phones with one group filtered: the chip above already says "N Needs you ×"; no header repeating it.
-    if (!(touch && filter)) out.push({ type: "header", key: `h:${g.id}`, group: g.id, title: g.title, count: g.count + extra, open, ...(g.id === "updates" ? { rows: g.items } : {}) });
+    if (!(touch && filter)) out.push({ type: "header", key: `h:${g.id}`, group: g.id, title: g.title, count: g.id === "needs" && suggest && !(g.count + extra) ? null : g.count + extra, open, ...(g.id === "updates" ? { rows: g.items } : {}) });
     if (!open) { if (g.id === "needs" && afterNeeds && !filter) out.push({ type: "slot", key: "s:afterNeeds" }); continue; }
     if (extra) out.push({ type: "raised", key: "s:raised" });
     // One hold line per machine, once, at the top of Sending (the model has it only while Sending has rows).

@@ -25,11 +25,15 @@ test("the invite counts nowhere: every count agrees with the invite showing", ()
   assert.deepEqual(shape(model, { suggested: true }), ["header:needs:2", "raised", "suggested"], "the header says 2; the invite is drawn last");
 });
 
-test("the invite alone makes Needs you, counted 0; a search or a closed group hides it", () => {
+test("the invite alone makes Needs you, with no number; a search or a closed group hides it", () => {
   const model = buildHome({ rows: [], tracked: [], paseo: [], now: Date.now(), raised: 0 });
   // Nothing else on the list: the first-run line still follows (the invite is a suggestion, not something followed).
-  assert.deepEqual(shape(model, { suggested: true }), ["header:needs:0", "suggested", "empty"]);
+  // Its header has no number: "Needs you 0" over a row reads wrong (the strip and badge show nothing, as for 0).
+  assert.deepEqual(shape(model, { suggested: true }), ["header:needs:null", "suggested", "empty"]);
   assert.equal(homeCounts(model).needs, 0);
+  const list = read("client/home-list.tsx");
+  assert.match(list, /\{count !== null && <Text[^>]*>\{count\}<\/Text>\}/, "the header draws no number for null");
+  assert.match(list, /\$\{count === null \? "" : `, \$\{count\}`\}/, "and its label says none");
   assert.ok(!shape(model, { suggested: true, filter: "needs" }).includes("label"), "Needs you's filter doesn't read empty with the invite in it");
   assert.deepEqual(shape({ groups: [], needs: 0, byKey: new Map(), hold: null, raised: 1 }, { suggested: true, closed: new Set(["needs"]) }), ["header:needs:1"]);
 });
