@@ -9,7 +9,7 @@
  */
 import { z } from "zod";
 import { PAGE } from "./paged";
-import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun, type Forge } from "./forge";
+import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
 
 export type ReviewState = "approved" | "changes" | "waiting" | "commented";
 export type Reviewer = { login: string; name?: string; team?: boolean; bot?: boolean; state: ReviewState };
@@ -224,8 +224,8 @@ export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, n
     const who = reviewerOf(p, "changes");
     return p.decision === "changes" ? { text: `Changes requested${who ? ` · ${who}` : ""}`, tone: "warning" } : { text: `${open} unresolved`, tone: "warning" };
   }
-  if (section === "ready") return parent ? { text: `Ready · after #${parent.number}`, tone: "approved" } : { text: p.decision === "none" ? "" : "Approved", tone: "approved" };
-  if (section === "noreviewers") return parent ? { text: `No reviewers · after #${parent.number}`, tone: "muted" } : { text: "", tone: "muted" };
+  if (section === "ready") return parent ? { text: `Ready · after ${refOf(parent.repo, parent.number)}`, tone: "approved" } : { text: p.decision === "none" ? "" : "Approved", tone: "approved" };
+  if (section === "noreviewers") return parent ? { text: `No reviewers · after ${refOf(parent.repo, parent.number)}`, tone: "muted" } : { text: "", tone: "muted" };
   if (section === "author") {
     const r = p.yourReview;
     return { text: `${r?.state === "changes" ? "You asked for changes" : r?.state === "approved" ? "You approved" : "You commented"} · ${ago(now - (r?.at ?? now))}`, tone: "muted" };
@@ -233,7 +233,7 @@ export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, n
   if (section === "drafts") return { text: "", tone: "muted" };
   if (p.mergeable === "conflicts") return { text: "Conflicts", tone: "danger" };
   if (p.checks.state === "failed") return { text: `Checks failed${p.checks.failedNames[0] ? `: ${p.checks.failedNames[0]}` : ""}`, tone: "danger" };
-  if (parent) return { text: `Waits on #${parent.number}`, tone: "muted" };
+  if (parent) return { text: `Waits on ${refOf(parent.repo, parent.number)}`, tone: "muted" };
   if (p.decision === "approved" && p.checks.state === "running") return { text: "Approved · checks running", tone: "approved" };
   if (p.checks.state === "running") return { text: "Checks running", tone: "muted" };
   if (!p.canMerge && p.decision === "approved") return { text: "Waits on maintainers", tone: "muted" };
@@ -453,7 +453,7 @@ export const threadsWords = (p: InboxPr) => `${p.threads.resolved} of ${p.thread
 /** The row's words for a screen reader. */
 export function rowLabel(r: Row, now: number): string {
   const p = r.pr;
-  const parts = [`#${p.number} ${p.title}`, `by ${p.author.name}`, r.word.text || SECTION_NAMES[r.section], ...statusGlyphs(p).map(g => g.words)];
+  const parts = [`${refOf(p.repo, p.number)} ${p.title}`, `by ${p.author.name}`, r.word.text || SECTION_NAMES[r.section], ...statusGlyphs(p).map(g => g.words)];
   if (p.threads.total) parts.push(threadsWords(p));
   if (r.stack) parts.push(`${r.stack.at} of ${r.stack.of} in its stack`);
   parts.push(`+${p.additions} −${p.deletions}`, `updated ${age(p, now)} ago`);
@@ -551,7 +551,7 @@ export function batchOf(selected: readonly string[], inbox: Pick<Inbox, "rows" |
 export function refusedLine(b: Pick<BatchAction, "action" | "refused">): string | null {
   if (!b.refused.length) return null;
   const verb = b.action === "merge" ? "merge" : b.action === "approve" ? "be approved" : "take auto-merge";
-  return `${b.refused.length} can't ${verb}: ${b.refused.map(r => `#${numberOfKey(r.key) ?? r.key} ${r.why}`).join(", ")}`;
+  return `${b.refused.length} can't ${verb}: ${b.refused.map(r => `${prRef(r.key)} ${r.why}`).join(", ")}`;
 }
 
 /** Rows shown before Load more. */
@@ -564,9 +564,9 @@ export function mergeState(r: Row): { text: string; tone: Tone } {
   const p = r.pr;
   if (p.state === "MERGED") return { text: "Merged", tone: "merged" };
   // Merge N's scope takes the PRs below it, so a ready row's word says what its button does, not that it's blocked.
-  if (r.parent && r.section === "ready" && r.primary?.action === "merge") return { text: `Merges #${r.parent.number} first`, tone: "approved" };
+  if (r.parent && r.section === "ready" && r.primary?.action === "merge") return { text: `Merges ${refOf(r.parent.repo, r.parent.number)} first`, tone: "approved" };
   // Its own blocker first (a review it still needs), then the PR below it.
-  if (r.parent && stackReady(p)) return { text: `Waits on #${r.parent.number} below it`, tone: "muted" };
+  if (r.parent && stackReady(p)) return { text: `Waits on ${refOf(r.parent.repo, r.parent.number)} below it`, tone: "muted" };
   if (p.draft) return { text: "Draft", tone: "muted" };
   if (p.mergeable === "conflicts") return { text: "Conflicts with the base branch", tone: "danger" };
   if (p.checks.state === "failed") return { text: `${p.checks.failed} check${p.checks.failed === 1 ? "" : "s"} failed`, tone: "danger" };
@@ -587,7 +587,7 @@ export function railPill(p: InboxPr, parent: InboxPr | null): { text: string; to
   if (p.threads.fromOthers && p.threads.total > p.threads.resolved) return { text: "Unresolved comments", tone: "warning" };
   if (p.checks.state === "failed") return { text: "Checks failed", tone: "danger" };
   if (!p.reviewers.length && p.decision === "required") return { text: "No reviewers", tone: "muted" };
-  if (parent && parent.state === "OPEN") return p.decision === "approved" || p.decision === "none" ? { text: `Ready · after #${parent.number}`, tone: "approved" } : { text: `Waits on #${parent.number}`, tone: "muted" };
+  if (parent && parent.state === "OPEN") return p.decision === "approved" || p.decision === "none" ? { text: `Ready · after ${refOf(parent.repo, parent.number)}`, tone: "approved" } : { text: `Waits on ${refOf(parent.repo, parent.number)}`, tone: "muted" };
   if ((p.decision === "approved" || p.decision === "none") && p.mergeable === "clean") return { text: "Ready to merge", tone: "approved" };
   return { text: "In review", tone: "muted" };
 }

@@ -13,7 +13,7 @@ import { RichText } from "./rich-text";
 import { useOpenLink } from "./open-link";
 import { PagedRows } from "./paged-list";
 import { useHoverWithin } from "./hover-within";
-import { numberOfKey } from "../shared/forge";
+import { numberOfKey, refOf, prRef } from "../shared/forge";
 import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prSeenRpc, setPrSectionsRpc } from "../shared/contracts";
 import {
   ago, age, batchOf, bodyMarkdown, buildInbox, countLine, initials, mergeState, outcomeWord, pageColumns, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine, reviewersBesideWords,
@@ -416,7 +416,7 @@ function Lead({ ctx, row, size }: { ctx: RowCtx; row: Row; size: number }) {
   const on = selected.includes(row.key);
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
     {selecting || on
-      ? <Pressable accessibilityRole="checkbox" aria-checked={on} accessibilityState={{ checked: on }} accessibilityLabel={`Select #${row.pr.number}`} onPress={() => toggle(row.key)} hitSlop={8}
+      ? <Pressable accessibilityRole="checkbox" aria-checked={on} accessibilityState={{ checked: on }} accessibilityLabel={`Select ${refOf(row.pr.repo, row.pr.number)}`} onPress={() => toggle(row.key)} hitSlop={8}
         style={{ width: 16, height: 16, borderRadius: 4, borderWidth: 1.5, borderColor: on ? c.accent : withAlpha(c.foregroundMuted, 0.7), backgroundColor: on ? c.accent : "transparent", alignItems: "center", justifyContent: "center" }}>
         {on && <Icon name="Check" size={11} color={c.accentForeground} />}
       </Pressable>
@@ -489,7 +489,7 @@ function SmallButton({ theme, compact, title, onPress, kind = "secondary", icon,
 
 function subLine(row: Row, oneRepo: boolean) {
   const p = row.pr;
-  return `${p.author.name} · ${oneRepo ? "" : `${p.repo} `}#${p.number}`;
+  return `${p.author.name} · ${oneRepo ? "" : `${p.repo} `}${refOf(p.repo, p.number)}`;
 }
 
 /** The row's word: its outcome while an action runs or after it, else the section's word. */
@@ -590,7 +590,7 @@ function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   const o = ctx.outcomes[row.key];
   const num = { fontSize: fs, lineHeight: lh, fontVariant: ["tabular-nums"] as ("tabular-nums")[] };
   const parts: ReactNode[] = [
-    <Text style={[num, { color: c.foregroundMuted }]}>{`#${p.number}`}</Text>,
+    <Text style={[num, { color: c.foregroundMuted }]}>{`${refOf(p.repo, p.number)}`}</Text>,
     !!word.text && (word.tone !== "muted" || o) && <Text numberOfLines={1} style={{ maxWidth: compact ? 150 : 180, color: toneInk(c, word.tone), fontSize: fs, lineHeight: lh, fontWeight: o ? "600" : "400" }}>{word.text}</Text>,
     row.stack && <><Icon name="Layers" size={ic} color={c.foregroundMuted} /><Text style={[num, { color: c.foregroundMuted }]}>{`${row.stack.at}/${row.stack.of}`}</Text></>,
     p.threads.total > 0 && <><Icon name="MessageSquare" size={ic} color={toneInk(c, threadsTone(p))} /><Text style={[num, { color: toneInk(c, threadsTone(p)) }]}>{`${p.threads.resolved}/${p.threads.total}`}</Text></>,
@@ -649,7 +649,7 @@ function BatchBar({ ctx, onClear }: { ctx: RowCtx; onClear: () => void }) {
   const actions = batchOf(selected, inbox);
   const notes = actions.map(refusedLine).filter((x): x is string => !!x);
   const merge = actions.find(a => a.action === "merge");
-  const first = merge?.first.length ? `Merges ${merge.first.map(k => `#${numberOfKey(k) ?? k}`).join(", ")} first` : null;
+  const first = merge?.first.length ? `Merges ${merge.first.map(k => `${prRef(k)}`).join(", ")} first` : null;
   return <View accessibilityLabel="Selection" style={{ gap: 6, ...(compact ? {} : { borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: withAlpha(c.accent, isLight(c) ? 0.05 : 0.09) }) }}>
     {/* A phone keeps the count and Clear on one line and the actions on the next, so Clear never wraps alone. */}
     {(() => {
@@ -715,7 +715,7 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
   const head = <View style={{ gap: 8, paddingHorizontal: compact ? 16 : 20, paddingTop: compact ? 12 : 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: c.border }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Icon name="GitPullRequest" size={13} color={c.foregroundMuted} />
-      <Text style={[t.meta, { flex: 1 }]}>{`${p.repo} #${p.number}`}</Text>
+      <Text style={[t.meta, { flex: 1 }]}>{`${p.repo} ${refOf(p.repo, p.number)}`}</Text>
       <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${inbox.noun.site}`} tooltip onPress={() => ctx.openLink(p.url)} />
       {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" tooltip onPress={onClose} />}
     </View>
@@ -825,7 +825,7 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
       const ink = toneInk(c, pill.tone);
       const m = p.state === "MERGED";
       const inList = inbox.rows.has(key);
-      return <Pressable key={key} accessibilityRole="button" aria-selected={cur} disabled={!inList} accessibilityLabel={`#${p.number} ${p.title}, ${pill.text}`} onPress={() => onSwitch(key)}
+      return <Pressable key={key} accessibilityRole="button" aria-selected={cur} disabled={!inList} accessibilityLabel={`${refOf(p.repo, p.number)} ${p.title}, ${pill.text}`} onPress={() => onSwitch(key)}
         style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "stretch", gap: 8, marginHorizontal: 6, paddingHorizontal: 6, minHeight: compact ? 44 : 30, borderRadius: 6, backgroundColor: cur ? c.surface2 : hovered(state) && inList ? c.surface1 : "transparent" })}>
         <View style={{ width: 14, alignItems: "center" }}>
           <View style={{ width: 2, flex: 1, backgroundColor: i === 0 ? "transparent" : c.border }} />
@@ -834,7 +834,7 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
         </View>
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: m ? c.foregroundMuted : c.foreground, fontSize: compact ? 14 : 13, fontWeight: cur ? "600" : "400" }}>
-            <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{`#${p.number} `}</Text>{p.title}
+            <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{`${refOf(p.repo, p.number)} `}</Text>{p.title}
           </Text>
           {p.threads.total > 0 && !compact && <Text accessibilityLabel={threadsWords(p)} style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, fontVariant: ["tabular-nums"] }}>{`${p.threads.resolved}/${p.threads.total}`}</Text>}
           <View style={{ paddingHorizontal: 7, paddingVertical: 1, borderRadius: 9, backgroundColor: withAlpha(pill.tone === "muted" ? c.foregroundMuted : ink, isLight(c) ? 0.12 : 0.18) }}>

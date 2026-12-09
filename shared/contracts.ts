@@ -46,7 +46,7 @@ import { IMAGE_TYPES, imageSupportSchema, imageTargetSchema, imageUploadsSchema 
 import { actionPlanSchema, actionResultSchema, browserCommandSchema, browserExchangeSchema, browserPrSchema, browserStatusSchema, prActionKind } from "./pr-actions";
 import { agentCommandSchema, COMMAND_SOURCES } from "./agent-commands";
 import { alertSchema, attentionSetInput, attentionSetOutput } from "./alerts";
-import { GITHUB_REPO, repoSchema } from "./forge";
+import { GITHUB_REPO, prKeySchema, repoSchema } from "./forge";
 /** Each workspace's first live Compass note as one line (shared/compass.ts noteLines). */
 const compassLinesSchema = z.record(z.string(), z.string().max(200));
 
@@ -445,7 +445,7 @@ export const setUpSendToPaseoRpc = defineRpc({ name: "follow.set-up-send-to-pase
  */
 // The Pull requests page (docs/prs.md#the-pull-requests-page): its search, the badge's cached read, the pane's
 // description and images, read marks, sections, and batches (agent tools pr_inbox, pr_detail, set_pr_sections, pr_batch).
-const prKeyInput = z.string().trim().min(3).max(300).regex(/^[^#\s]+#\d+$/, "Use owner/repo#number keys from pr_inbox.");
+const prKeyInput = prKeySchema("Use owner/repo#number keys from pr_inbox.").max(300);
 const batchKindSchema = z.enum(BATCH_ACTIONS);
 const refusalSchema = z.object({ key: z.string(), why: z.string() });
 export const prInboxRpc = defineRpc({ name: "follow.pr-inbox", input: z.object({ fresh: z.boolean().optional(), wait: z.boolean().optional() }), output: prInboxViewSchema });

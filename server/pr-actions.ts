@@ -200,8 +200,8 @@ export class PrActions {
     const observed = await this.github.observe(chain);
     const prs = chain.map(p => { const o = observed.get(p.key); return { ...p, error: o ? o.error : p.error, snapshot: o?.snapshot ?? p.snapshot }; });
     const target = prs.at(-1)!;
-    for (const p of prs) if (p.error || !p.snapshot?.complete) throw new Error(`#${p.number}'s status couldn't be read. Refresh and try again.`);
-    for (const p of prs) if (heads[p.key] && p.snapshot!.head !== heads[p.key]) throw new Error(`New commits on #${p.number} since you looked. Look again first.`);
+    for (const p of prs) if (p.error || !p.snapshot?.complete) throw new Error(`${refOf(p.repo, p.number)}'s status couldn't be read. Refresh and try again.`);
+    for (const p of prs) if (heads[p.key] && p.snapshot!.head !== heads[p.key]) throw new Error(`New commits on ${refOf(p.repo, p.number)} since you looked. Look again first.`);
     const s = target.snapshot!;
     if (s.state !== "OPEN") throw new Error(s.state === "MERGED" ? "Already merged." : "This PR is closed.");
     const gh = this.github;
@@ -211,16 +211,16 @@ export class PrActions {
           if (!gh.approve) throw new Error("Approving isn't available here.");
           if (s.draft) throw new Error("A draft can't be approved.");
           await gh.approve(target, heads[target.key] ?? s.head);
-          return { state: "submitted" as const, result: `Approved #${target.number}.` };
+          return { state: "submitted" as const, result: `Approved ${refOf(target.repo, target.number)}.` };
         case "ready":
           if (!gh.ready) throw new Error("Marking ready isn't available here.");
-          if (!s.draft) return { state: "submitted" as const, result: `#${target.number} is already ready for review.` };
+          if (!s.draft) return { state: "submitted" as const, result: `${refOf(target.repo, target.number)} is already ready for review.` };
           await gh.ready(target);
-          return { state: "submitted" as const, result: `#${target.number} is ready for review.` };
+          return { state: "submitted" as const, result: `${refOf(target.repo, target.number)} is ready for review.` };
         case "draft":
           if (!gh.ready) throw new Error("Marking as draft isn't available here.");
           await gh.ready(target, true);
-          return { state: "submitted" as const, result: `#${target.number} is a draft again.` };
+          return { state: "submitted" as const, result: `${refOf(target.repo, target.number)} is a draft again.` };
         case "add_reviewers": {
           if (!gh.requestReviewers) throw new Error("Requesting reviewers isn't available here.");
           if (s.draft) throw new Error("Request reviews on a PR that is ready for review.");
@@ -233,20 +233,20 @@ export class PrActions {
         }
         case "auto_merge":
           if (s.draft) throw new Error("Draft");
-          if (isGithubFlow(s) && !s.repoMerge?.autoMerge) throw new Error(AUTO_MERGE_OFF);
+          if (forgeMerges(s) && !autoMergeAllowed(s)) throw new Error(AUTO_MERGE_OFF);
           if (whoMerges(target) === "maintainers") throw new Error(maintainersLine(target.repo));
-          if (!isGithubFlow(s)) throw new Error("Turn on merge when ready in this repository's workspace, through Graphite.");
+          if (!forgeMerges(s)) throw new Error("Turn on merge when ready in this repository's workspace, through Graphite.");
           return this.githubExecute("enable_mwr", [target]);
         case "auto_merge_off":
-          if (!isGithubFlow(s)) throw new Error("Turn off merge when ready in this repository's workspace, through Graphite.");
+          if (!forgeMerges(s)) throw new Error("Turn off merge when ready in this repository's workspace, through Graphite.");
           return this.githubExecute("disable_mwr", [target]);
         case "merge": {
-          const blockers = prs.flatMap(p => [...mergeBlockers(p), ...(whoMerges(p) === "maintainers" ? [maintainersLine(p.repo)] : [])].map(b => `#${p.number}: ${b}`));
-          for (let i = 1; i < prs.length; i++) if (prs[i].snapshot!.base !== prs[i - 1].snapshot!.headBranch) blockers.push(`#${prs[i].number}: Refresh the stack's parent relationships`);
+          const blockers = prs.flatMap(p => [...mergeBlockers(p), ...(whoMerges(p) === "maintainers" ? [maintainersLine(p.repo)] : [])].map(b => `${refOf(p.repo, p.number)}: ${b}`));
+          for (let i = 1; i < prs.length; i++) if (prs[i].snapshot!.base !== prs[i - 1].snapshot!.headBranch) blockers.push(`${refOf(prs[i].repo, prs[i].number)}: Refresh the stack's parent relationships`);
           if (blockers.length) throw new Error(blockers[0]);
-          if (isGithubFlow(s)) return this.githubExecute("merge", prs);
+          if (forgeMerges(s)) return this.githubExecute("merge", prs);
           await this.graphite.merge(target.repo, prs.map(p => p.number), s.trunk);
-          return { state: "submitted" as const, result: `Merge submitted to Graphite for ${prRefs(prs.map(p => p.number))}.`, merge: "requested" as const };
+          return { state: "submitted" as const, result: `Merge submitted to Graphite for ${prRefs(prs.map(p => refOf(p.repo, p.number)))}.`, merge: "requested" as const };
         }
       }
     } catch (error) {
