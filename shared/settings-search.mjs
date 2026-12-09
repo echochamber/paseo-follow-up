@@ -41,7 +41,7 @@ export const SYNONYMS = {
   "agents.background-jobs.use-paseo-background-jobs": "wait background",
   "agents.helper-agents": "model provider llm claude codex effort",
   "agents.helper-agents.summaries": "about description title one line model",
-  "agents.helper-agents.overseer": "assistant ask chat model",
+  "agents.helper-agents.assistant": "overseer ask chat model",
   "agents.helper-agents.ai-priority": "ranker ranking rank sort order model",
   "agents.helper-agents.recovery": "rebuild lost tracking model",
   "display.in-your-chats.composer-pill": "badge chip message box",

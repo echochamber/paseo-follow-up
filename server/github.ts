@@ -10,9 +10,13 @@ import { cliApi, githubApi, type GithubApi } from "./github-api";
 import { githubSetup, type GithubSetup } from "./github-setup";
 import { githubOffText, type GithubOff } from "../shared/github-setup";
 import { splitReviewers, TEAM_SLUG, USER_LOGIN } from "../shared/reviewers";
+import { forgeOf } from "../shared/forge";
+import type { Gitlab } from "./gitlab";
 const exec = promisify(execFile);
 type Node = Record<string, any>;
 export type Observation = { snapshot: Snapshot | null; error: string | null };
+/** `action`: a PR action's readiness read (prepare, confirm); on GitLab under the reserve it reuses a read REFRESH_REUSE_MS old or newer. */
+export type ObserveOptions = { background?: boolean; fresh?: Set<string>; hot?: Set<string>; watched?: ReadonlyMap<string, number>; action?: boolean };
 export class ReviewRequestError extends Error { constructor(message: string, readonly uncertain: boolean) { super(message); } }
 export function ghEnvironment(repo: string, environment = process.env): NodeJS.ProcessEnv {
   return { ...environment, GH_REPO: repo };
@@ -142,7 +146,8 @@ commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100){${COUNTS}
  */
 const finalMerged = (p: Pr): boolean => (p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED") && !!p.snapshot.complete;
 
-export class GithubWriteError extends Error { constructor(message: string, readonly uncertain: boolean) { super(message); } }
+/** `limited`: the forge refused it for its rate limit (certain); retrying soon only meets the same pause. */
+export class GithubWriteError extends Error { constructor(message: string, readonly uncertain: boolean, readonly limited = false) { super(message); } }
 type Method = "squash" | "merge" | "rebase";
 /** `gh pr merge` for one PR, pinned to the reviewed head. A merge queue picks its own method, so none is passed. */
 export function mergeArgs(number: number, o: { method: Method; head: string; mergeQueue?: boolean }): string[] {
@@ -224,6 +229,7 @@ export class Github {
   /** Why a write can't run (no GitHub, or no gh to run it), or null. */
   async writeOff(): Promise<GithubOff | null> { return this.setup ? this.setup.writeOff() : null; }
   async requestReviewers(pr: Pr, reviewers: string[]): Promise<void> {
+    if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).requestReviewers(pr, reviewers);
     if (!reviewers.length || reviewers.some(login => !USER_LOGIN.test(login) && !TEAM_SLUG.test(login))) throw new Error("No eligible reviewers selected.");
     // People go in reviewers[], teams (org/slug) in team_reviewers[] by slug; GitHub resolves the slug in the repository's org.
     const { users, teams } = splitReviewers(reviewers);
@@ -237,15 +243,39 @@ export class Github {
   private async write(args: string[], repo: string, uncertain: string): Promise<void> {
     try { await this.run(args, repo); } catch (error) { throw writeError(error, uncertain); }
   }
-  /** Merge one PR in a plain-GitHub repository. */
-  merge(pr: Pick<Pr, "repo" | "number">, o: Parameters<typeof mergeArgs>[1]): Promise<void> {
-    return this.write(mergeArgs(pr.number, o), pr.repo, "GitHub did not confirm the merge. Check state before trying again.");
+  /**
+   * The GitLab module for a write on a GitLab merge request (`glab api …/merge`, `glab mr update`), loaded on demand like its reader
+   * (invariant 335): every write funnels through here, so pr-actions never imports GitLab code. Tests replace it.
+   */
+  gitlabWriter: () => Promise<Pick<Gitlab, "merge" | "autoMerge" | "retarget" | "requestReviewers">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));
+  /**
+   * Merge one PR in a plain-GitHub repository, or a GitLab merge request. `method` null: GitHub's squash default; on
+   * GitLab, no strategy flag, so the project's own squash setting applies.
+   */
+  async merge(pr: Pick<Pr, "repo" | "number">, o: { method: Method | null; head: string; mergeQueue?: boolean }): Promise<void> {
+    if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).merge(pr, o);
+    return this.write(mergeArgs(pr.number, { ...o, method: o.method ?? "squash" }), pr.repo, "GitHub did not confirm the merge. Check state before trying again.");
   }
-  autoMerge(pr: Pick<Pr, "repo" | "number">, o: Parameters<typeof autoMergeArgs>[1]): Promise<void> {
-    return this.write(autoMergeArgs(pr.number, o), pr.repo, "GitHub did not confirm the auto-merge change. Check state before trying again.");
+  async autoMerge(pr: Pick<Pr, "repo" | "number">, o: { enable: true; method: Method | null; head: string; mergeQueue?: boolean } | { enable: false }): Promise<void | { merged: true }> {
+    if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).autoMerge(pr, o);
+    return this.write(autoMergeArgs(pr.number, o.enable ? { ...o, method: o.method ?? "squash" } : o), pr.repo, "GitHub did not confirm the auto-merge change. Check state before trying again.");
   }
-  /** Point a stacked PR at a new base after its parent merged, when GitHub didn't already. */
-  retarget(pr: Pick<Pr, "repo" | "number">, base: string): Promise<void> {
+  /** Approve a PR, pinned to the head the developer saw (`commit_id`): a push since is never approved (the Pull requests page). */
+  approve(pr: Pick<Pr, "repo" | "number">, head: string): Promise<void> {
+    return this.write(["api", "--method", "POST", `repos/${pr.repo}/pulls/${pr.number}/reviews`, "-f", "event=APPROVE", "-f", `commit_id=${head}`], pr.repo, "GitHub did not confirm the approval. Check state before trying again.");
+  }
+  /** Ready for review, or back to draft (`undo`). */
+  ready(pr: Pick<Pr, "repo" | "number">, undo = false): Promise<void> {
+    return this.write(["pr", "ready", String(pr.number), ...(undo ? ["--undo"] : [])], pr.repo, "GitHub did not confirm the draft change. Check state before trying again.");
+  }
+  /** Take review requests back (Undo of Add reviewers on the Pull requests page). */
+  removeReviewers(pr: Pick<Pr, "repo" | "number">, reviewers: string[]): Promise<void> {
+    const { users, teams } = splitReviewers(reviewers);
+    return this.write(["api", "--method", "DELETE", `repos/${pr.repo}/pulls/${pr.number}/requested_reviewers`, ...users.flatMap(login => ["-f", `reviewers[]=${login}`]), ...teams.flatMap(slug => ["-f", `team_reviewers[]=${slug}`])], pr.repo, "GitHub did not confirm removing the review request. Check state before trying again.");
+  }
+  /** Point a stacked PR at a new base after its parent merged, when GitHub (or GitLab) didn't already. */
+  async retarget(pr: Pick<Pr, "repo" | "number">, base: string): Promise<void> {
+    if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).retarget(pr, base);
     return this.write(retargetArgs(pr.number, base), pr.repo, "GitHub did not confirm the new base branch. Check state before trying again.");
   }
   /** REST fallback for one branch's ruleset checks (GraphQL `Ref.rules` missing, truncated or refused). */
@@ -308,7 +338,27 @@ export class Github {
    * per account for every such PR, and read in full only when the probe saw a change that matters (`probeVerdict`).
    * A fresh request (Refresh, opening the panel) and a foreground read (agent tools, actions) read in full.
    */
-  async observe(prs: Pr[], o: { background?: boolean; fresh?: Set<string>; hot?: Set<string>; watched?: ReadonlyMap<string, number> } = {}): Promise<Map<string, Observation>> {
+  async observe(prs: Pr[], o: ObserveOptions = {}): Promise<Map<string, Observation>> {
+    // GitLab merge requests go to their own reader (invariant 335), loaded on first use; GitHub's off state, budget,
+    // Graphite and deploy checks never apply to them, and a host with none never loads that reader.
+    const lab = prs.filter(p => forgeOf(p.repo) === "gitlab");
+    if (!lab.length) return this.observeGithub(prs, o);
+    const hub = prs.filter(p => forgeOf(p.repo) !== "gitlab");
+    const [result, gitlab] = await Promise.all([hub.length ? this.observeGithub(hub, o) : new Map<string, Observation>(), this.observeGitlab(lab, o)]);
+    for (const [key, value] of gitlab) { this.remember(key, value); result.set(key, value); }
+    return result;
+  }
+  /** The GitLab reader, imported the first time a GitLab PR is observed. Tests replace it. */
+  gitlab: () => Promise<Pick<Gitlab, "observe">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));
+  private gitlabLoad: Promise<Gitlab> | null = null;
+  private async observeGitlab(prs: Pr[], o: ObserveOptions): Promise<Map<string, Observation>> {
+    try { return await (await this.gitlab()).observe(prs, o); }
+    catch {
+      const why = "GitLab status unavailable; Follow-up couldn't load its GitLab reader";
+      return new Map(prs.map(p => { const last = this.last.get(p.key)?.snapshot ?? (p.snapshot?.complete ? p.snapshot : null); return [p.key, { snapshot: last ? { ...last } : null, error: why }]; }));
+    }
+  }
+  private async observeGithub(prs: Pr[], o: ObserveOptions): Promise<Map<string, Observation>> {
     const result = new Map<string, Observation>();
     // GitHub off (works-without-github): nothing is read. A PR keeps what is known; the workspace says why in one line.
     const off = await this.off();

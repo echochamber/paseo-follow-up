@@ -9,6 +9,7 @@ import type { LiveStore } from "./live";
 import type { HomeExtras } from "./home-view";
 import { z } from "zod";
 import { recallLastKnown, registerLastKnown } from "./last-known";
+import { countedAlerts } from "../shared/source-setup";
 
 /** What a kept Paseo row must have to draw; the rest is the row as it was kept (shared/home.ts PaseoWorkspaceLite). */
 const keptLite = z.array(z.object({ id: z.string(), name: z.string() }).passthrough());
@@ -104,8 +105,9 @@ export function useHomeModel(sources: HomeSources): HomeModel {
   const hold = useSyncExternalStore(extras.subscribe, () => autoSendHold(extras.usage().resources, Date.now()), () => null);
   // "Nobody's on it" rows (raised issues and urgent Compass asks) count in Needs you, the worker's one number (home
   // feed), so Home's header, strip and brief line and the sidebar badge (client/live.tsx) agree (nobody-s-on-it-is-needs-you).
-  // Other plugins' Home-level rows (shared/alerts.ts) head Needs you beside them and count the same way.
-  const raised = useSyncExternalStore(extras.subscribe, () => extras.queue().needs.length + extras.alerts().length, () => 0);
+  // Other plugins' Home-level rows (shared/alerts.ts) head Needs you beside them and count the same way; the sources
+  // invite sits last and counts nowhere (countedAlerts).
+  const raised = useSyncExternalStore(extras.subscribe, () => extras.queue().needs.length + countedAlerts(extras.alerts()).length, () => 0);
   const compass = useSyncExternalStore(extras.subscribe, extras.compass, extras.compass);
   // Your questions: an unread answer is a Needs-you row; a question asking is its row's line (the home feed's context).
   const questions = useSyncExternalStore(extras.subscribe, extras.context, extras.context);

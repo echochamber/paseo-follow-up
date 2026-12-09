@@ -19,7 +19,7 @@ you, in one place, ranked.
   agent and tracks it.
 - **Compass ranks by what matters to your team.** Pick the people and sources whose words set your priorities, and
   the morning brief shows what moved.
-- **An Overseer that knows all of it.** Ask one agent with every workspace's context anything from Home's search box.
+- **An Assistant that knows all of it.** Ask one agent with every workspace's context anything from Home's search box.
   It answers, or passes your words to the agent doing the work.
 - **Catch up** after a meeting or a morning away, one card at a time, on the desktop or your phone.
 - **PR statistics** show who opens, merges and reviews PRs, and how long PRs wait for a first review.
@@ -30,7 +30,10 @@ It never merges, requests reviewers, archives, answers a question for you or wak
 ## Requirements
 
 You need Paseo 0.15 or later and Node 22+ on the machine Paseo runs on. A signed-in GitHub CLI there is optional and
-turns on the PR features. Then open Follow-up in Paseo's sidebar: a two-minute setup walks you through the rest.
+turns on the PR features; a signed-in GitLab CLI does the same for GitLab merge requests. Then open Follow-up in Paseo's sidebar: a two-minute setup walks you through the rest.
+
+The optional Send to Paseo setup installs and starts the send-to-paseo package from npm, only after you click Install
+or approve an agent's request.
 
 It runs on your machine with your own sign-ins.
 [What it reads and writes](https://github.com/tomgrin10/paseo-follow-up/blob/main/docs/data-access.md).

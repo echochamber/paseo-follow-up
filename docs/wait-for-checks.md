@@ -3,7 +3,9 @@
 Agents often find out when CI finished by polling GitHub: `gh pr checks --watch`, `gh run watch`, or a `while`/`sleep`
 loop around `gh pr checks`, `gh pr view` or `gh api`, every few seconds, often inside a background shell or a Monitor.
 Each loop spends the developer's GitHub budget, the same 5000 points an hour Follow-up, gt and every other agent share.
-Follow-up already reads every tracked PR, so it tells the agent instead.
+Follow-up already reads every tracked PR, so it tells the agent instead. GitLab merge requests work the same way, from
+the reads Follow-up already makes through `glab` ([prs.md](prs.md#reading-gitlab-merge-requests)); a wait only on
+GitLab merge requests goes on while GitHub is off.
 
 ## The tool
 
@@ -11,7 +13,7 @@ Follow-up already reads every tracked PR, so it tells the agent instead.
 agent gets it: the main agent, contributors and untracked root agents; recovery sessions don't. It acts only on the
 caller's own workspace (the caller is `context.agent.id`; there is no `agentId` input).
 
-1. `prs` are URLs, `owner/repo#N` or numbers; none means every open PR of the caller's workspace. A GitHub PR of the
+1. `prs` are URLs (a GitLab merge request's too), `owner/repo#N`, `host/group/project#N` or numbers; none means every open PR of the caller's workspace. A GitHub PR of the
    caller's that Follow-up doesn't follow yet is registered through `register_pr`'s own path first (its stack can be
    fixed with `register_pr` later).
 2. It records one watch per PR (`server/check-watches.ts`, `check-watches.json`) and nudges the caller's workspace
@@ -95,19 +97,23 @@ tool's input (`Bash`, `Monitor`, Codex's `exec_command`, any tool named like a s
 turn. It matches a watch command (`gh pr checks --watch`, `gh run watch`), or a `gh pr checks|view|status`,
 `gh run list|view` or `gh api` (graphql, pulls, check runs, check suites, statuses, actions runs) together with a
 `while`/`until` loop, a `sleep N`, `watch -n`, `setInterval` or `time.sleep(`. A single `gh pr checks`, and a `for`
-loop that reads each PR once, aren't polling.
+loop that reads each PR once, aren't polling. `pollsGitlab` does the same for glab: a watch
+(`glab ci status --live`, `glab ci view --wait`), or `glab ci status|view|get|list`, `glab mr view` or a `glab api`
+read of pipelines, jobs or merge requests inside a loop; the nudge (`pollNudgeGitlab`) names glab's commands.
 
 **The polling nudge never blocks** (`the-polling-nudge-never-blocks`): it is context, never a `block`, and comes at
 most once per turn (`pollNudged` in the turn's hook state). Tracked agents and untracked root agents get it.
 False-positive check: 11 polling shapes and 13 non-polling ones written for the test (fictional repositories),
 0 misses and 0 false positives (`tests/wait-for-checks.test.ts`).
 
-SessionStart adds one line for root agents (`checksLine`): don't poll, call `wait_for_checks` and end the turn.
+SessionStart adds one line for root agents (`checksLine`): don't poll, call `wait_for_checks` and end the turn. A
+GitLab workspace's turn-start text uses `checksLineGitlab` (`checksLineFor`); where the line sits in the static
+system prompt instead, it still names GitHub's commands.
 
 ## Files
 
 - `shared/check-watch.ts`: the watch record, `watchVerdict`, `coveredByRepair`, `parsePrRef`, the message text.
 - `server/check-watches.ts`: `CheckWatches` (the store, `evaluate`, the `checks` queue channel).
 - `server/wait-for-checks.ts`: the tool's answer (`waitForChecksAnswer`), `hostWatches`, `unseenAdvice`.
-- `server/agent-hook.mjs`: `pollsGithub`, `pollNudge`, `checksLine`.
+- `server/agent-hook.mjs`: `pollsGithub`, `pollsGitlab`, `pollNudge`, `checksLine`; `shared/agent-text.mjs`: `pollNudgeGitlab`, `checksLineFor`.
 - Tests: `tests/wait-for-checks.test.ts`; the live check `scripts/check-wait-for-checks.mjs`.

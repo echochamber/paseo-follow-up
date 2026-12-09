@@ -2,6 +2,115 @@
 
 What changed in each version of Follow-up, newest first. Follow-up shows "What's new" after an update that brings new release notes: the curated part of each stable release since you last looked (betas install quietly; Settings → General can turn it off), and every version's notes from Home's version line.
 
+## 2.7.5 (2026-12-09)
+
+Fixes for 2.7.4.
+
+- **Red labels stay in sight.** On Home, a label like Conflict or failed checks stays on its row while a long line of text shortens. Only a row too narrow for both the label and the time folds it into "+N".
+- **Phones show the same labels.** Home rows on a phone show Conflict, Approved and the other pull request labels, just like on desktop.
+- **The reply box fits after a resize.** After you drag Home's divider, the reply box keeps the right height instead of staying too tall or scrolling inside.
+- **An agent's preview reads as that agent.** A dry run reads what it would change with the agent's own access, so it never shows the agent something its action couldn't read.
+
+<details><summary>Full changelog since 2.7.4</summary>
+
+### Home and Needs you
+
+- On a phone, Home rows now show the same labels as on desktop, such as Conflict and Approved, next to the pull request.
+- On Home, a red label such as Conflict or failed checks now stays on its row while a long line of text shortens. Only a row too narrow for both the label and the time folds it into "+N".
+- The reply box keeps the right height when its pane changes width, such as after dragging Home's divider, instead of staying too tall or scrolling inside until you type.
+
+### Fixes
+
+- An agent's dry run reads what it would change as that agent, so it never shows the agent something its own action couldn't read.
+
+</details>
+
+## 2.7.4 (2026-12-09)
+
+Fixes for 2.7.2.
+
+- **Send shows wherever the message does.** A message that waits for your Send has its Send button everywhere it shows, including its row and its page in the new workspace view.
+- **A busy main agent counts as in use.** When it works on its own cards, tasks or checks, its repairs go out on their own instead of waiting for your Send.
+- **One Read.** An answer to your question, an agent's update and a notice that only informs have one Read everywhere, and a click takes it off the list at once. If Follow-up can't save it, it comes back with a note saying why.
+- **Updates say what the agent said.** An update from an agent that didn't state what it needs shows the agent's last line instead of "No ask stated".
+- **Times agree.** The status pill under a finished turn shows the same time as the card above it.
+- **Steadier with several daemons or hosts.** Each Paseo daemon keeps its own agent hooks, and with two hosts in one window an answer survives a reload and display choices stay per host.
+
+<details><summary>Full changelog since 2.7.2</summary>
+
+### Questions and answers
+
+- Changed: an answer to your question, an agent's update and a notice that only informs now have one Read everywhere, and a click takes it off the list at once. If Follow-up can't save it, it comes back with a note saying why.
+
+### Agents and tools
+
+- The Agents tab keeps a main agent's subagents in view when it goes idle. Before, the "N subagents" row vanished until its next turn.
+
+### Fixes
+
+- The status pill under a finished turn now shows the same time as the card above it, instead of when the agent was first flagged.
+- Running two Paseo daemons under one user account no longer breaks Follow-up's agent hooks: each daemon keeps its own, and stopping one leaves the other's in place.
+- With two Paseo hosts open in one window, an answer you send on one host is no longer lost if the page reloads before it is confirmed, and display choices made on one host no longer undo the other's.
+- Fixed: a message that waits for your Send now has its Send button everywhere it shows, including on its row and its page in the new workspace view.
+- An agent's card in a workspace no longer disappears when Paseo answers a refresh in an unexpected way.
+- An update from an agent that didn't say what it needs now shows the agent's last line instead of "No ask stated", and the chat says it in plain words.
+- Fixed: a main agent busy with its own work (its cards, tasks, checks it waits on, messages from other agents) now counts as in use, so its repairs go out on their own instead of waiting for your Send.
+
+</details>
+
+## 2.7.2 (2026-12-08)
+
+Fixes for 2.7.1.
+
+- **Paseo with a password just works.** Follow-up connects with nothing to configure when Paseo listens on a numeric address or a socket path. For a host name such as localhost, set PASEO_PASSWORD or PASEO_PASSWORD_FILE.
+- **Hooks follow your home folder.** Follow-up's Claude Code and Codex hooks find your home folder through $HOME, so settings files shared between machines work for every user. Codex asks you to approve the hooks once more in /hooks.
+- **What's new links work.** Each version ends with a link to its full changelog on GitHub, and links in the notes open instead of showing as plain text.
+
+<details><summary>Full changelog since 2.7.1</summary>
+
+### Repairs and PRs
+
+- What's new ends every version with a link to its full changelog on GitHub, and links written in the notes now open instead of showing as plain text.
+
+### More
+
+- Follow-up connects to a Paseo that has a password set, with nothing to configure, when Paseo listens on a numeric address or a socket path. For a host name such as localhost, set PASEO_PASSWORD or PASEO_PASSWORD_FILE.
+
+### Fixes
+
+- Fixed: Follow-up's Claude Code and Codex hooks now find your home folder through $HOME, so settings files shared between machines work for every user. Codex asks you to approve the hooks once more in /hooks.
+
+</details>
+
+## 2.7.1 (2026-12-07)
+
+Fixes for 2.7.0.
+
+- **Agents ask before installing outside code.** Setting up Send to Paseo or installing an update from an agent now waits in Needs you for your Approve or Decline.
+- **Home's brief matches Needs you.** It no longer says "Nothing needs you." while Needs you lists another plugin's ask, an issue nobody's on or an approval request.
+- **An answered review isn't sent again.** Follow-up no longer re-sends /fix-pr for a change request the agent already answered; a new review still goes out.
+- **Paseo 0.20:** the pill's pop-up has its margins back and scrolls when tall.
+- **Catch up on a phone:** a question opened beside its card scrolls again, and Skip workspace, which never did anything, is gone (swipe left to skip).
+
+<details><summary>Full changelog since 2.7.0</summary>
+
+### Home and Needs you
+
+- On Paseo 0.20 the pill's popover has its margins back and scrolls when tall, with Open Follow-up kept in view; the New tab list now names the side panel "Follow-up side panel".
+
+### Questions and answers
+
+- On a phone, a question opened beside its card in Catch up scrolls again, so a long question's last option and Send are always in reach.
+
+### Fixes
+
+- An agent can no longer install or start outside code on its own: asking to set up Send to Paseo or install an update now waits in Needs you for your Approve or Decline.
+- A change request the agent already answered (a push after the review, or its acknowledged reply) no longer sends /fix-pr again while the reviewer hasn't re-reviewed; a new review still does.
+- Home's brief no longer says "Nothing needs you." while Needs you lists another plugin's ask or an issue nobody's on, and its Needs you today list now lists those rows and approval requests too.
+- Catch up no longer shows Skip workspace or lists Shift+J, which never did anything. On a phone, swiping left skips the card. The agent list keeps updating after the computer's clock is set back.
+
+</details>
+
 ## 2.7.0 (2026-12-07)
 
 Answer from Needs you, a quicker Dispatch, and Settings search.
@@ -16,8 +125,6 @@ Answer from Needs you, a quicker Dispatch, and Settings search.
 ![Home's Needs you: Billing retries with its lettered options on the row, and Large CSV exports sending option C with Undo beside it](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/029ad0273daa86e473e60a3992c8232283bc9efd/docs/screenshots/follow-up-notes-270-answer.png#976x549)
 
 Tip: Follow-up can be your sidebar. In Paseo's Settings → Sidebar, set View to Follow-up: Needs you.
-
-More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.7.0).
 
 <details><summary>Full changelog since 2.6.1</summary>
 
@@ -164,7 +271,7 @@ A new workspace view, a redesigned sidebar, agents that show you their work, and
 - **Ask an agent something** from the panel or Home, or with /ask in its chat; the answer stays in Your questions. Rest the pointer on an agent's line for its latest steps.
 - **Works with any agent Paseo runs**, and repairs reach agents Paseo put to sleep.
 
-Agent cards, questions you ask in chat and Follow-up beside the chat can each be turned off in Settings. More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.6.0).
+Agent cards, questions you ask in chat and Follow-up beside the chat can each be turned off in Settings.
 
 <details><summary>Full changelog since 2.5.1</summary>
 

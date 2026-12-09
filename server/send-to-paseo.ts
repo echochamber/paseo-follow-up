@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { SEND_TO_PASEO_ID, SEND_TO_PASEO_SOURCE, sendToPaseoState, type BridgeSummary, type PluginRow, type SendToPaseoView } from "../shared/send-to-paseo";
+import { cacheAge } from "../shared/cache-age";
 
 /**
  * Send to Paseo's setup state (invariant 260, shared/send-to-paseo.ts). Reads Paseo's plugin list and, when the plugin
@@ -62,7 +63,7 @@ export class SendToPaseoSetup {
    * cheap check has it.
    */
   async view(fresh = false): Promise<SendToPaseoView> {
-    if (!fresh && this.cached && this.now() - this.cached.at < CACHE_MS) return this.withInstall(this.cached.view);
+    if (!fresh && this.cached && cacheAge(this.now(), this.cached.at) < CACHE_MS) return this.withInstall(this.cached.view);
     const reading = this.reading ??= this.read().finally(() => { this.reading = null; });
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), REPLY_MS); });

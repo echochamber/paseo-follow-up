@@ -1,0 +1,2 @@
+- A pull request's review comments show under its description on the Pull requests page: reply, resolve or unresolve a thread without leaving the page.
+- Agents can read the same threads and, when you ask, reply or resolve them, except where a repository's review comments are left to people.

@@ -82,7 +82,9 @@ test("a-focused-field-and-its-send-stay-in-view: every docked pane draws through
     }
   }
   const home = await src("client/home.tsx");
-  assert.equal((home.match(/<DockedPane /g) ?? []).length, 2, "Home's detail pane and the Overseer's pane");
+  assert.equal((home.match(/<DockedPane /g) ?? []).length, 1, "Home's detail pane");
+  const panel = await src("client/overseer-panel.tsx");
+  assert.equal((panel.match(/<DockedPane /g) ?? []).length, 2, "the Assistant panel's conversation column (wide) and its stacked pane");
   assert.match(home, /\{!yields && moves\}/, "Sign off's row yields for any field, not only the reply box");
   assert.match(home, /dock=\{\(\{ yields, typingInContent \}\) => s\.agentId && !typingInContent && /, "typing an answer hides the reply box too");
   assert.doesNotMatch(home, /setTyping|!typing\b/, "no pane-local typing state decides the dock");

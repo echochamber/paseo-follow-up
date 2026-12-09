@@ -1,3 +1,4 @@
+import { PERIODS as USAGE_PERIODS } from "../shared/usage-stats";
 import { FEATURE_IDS, type FeatureId } from "../shared/features.mjs";
 import { CARDS_NOTE, cardAsInput } from "../shared/cards";
 import { MAX_IMAGES } from "../shared/images";
@@ -15,9 +16,12 @@ import { actionChangeSchema, settingsChangeSchema } from "../shared/dispatch";
 import { linearQueueInputSchema } from "../shared/contracts";
 import { briefPlanInputSchema, compassSetSchema, planChangeSchema, queueChangeSchema } from "../shared/morning-brief";
 import { sourcesChangeSchema } from "../shared/brief-sources";
+import { connectInputSchema } from "../shared/source-setup";
 import { noteActionBase } from "../shared/compass";
 import { boundDone, newestFirst, pageInput } from "../shared/paged";
 import { compareVersions } from "../shared/version";
+import { githubRepoSchema, prKeySchema } from "../shared/forge";
+import { BATCH_ACTIONS, BATCH_KEYS_MAX, REPLY_MAX, inboxForAgent, prSectionsSchema, threadsForAgent, filesForAgent, patchForAgent } from "../shared/pr-inbox";
 
 /**
  * Agent parity, part 2 (1.4.0-beta.21): tools that are a developer RPC one-to-one. A read runs the RPC's handler; a
@@ -47,8 +51,7 @@ export type RpcTool = {
 };
 
 const id = z.string().trim().min(1).max(200);
-const REPO = /^[\w.-]+\/[\w.-]+$/;
-const repo = z.string().regex(REPO, "Use owner/repo.");
+const repo = githubRepoSchema();
 const confirm = { planId: id.optional(), confirm: z.boolean().optional() };
 const none = z.strictObject({});
 
@@ -67,7 +70,26 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "set_pr_workflow", rpc: "follow.set-pr-workflow", kind: "planned", before: { rpc: "follow.pr-workflow" }, input: setPrWorkflowInputSchema.extend(confirm) },
   // PR statistics (docs/pr-stats.md): the page's model, Settings → PR statistics, and its writes. Turning a repository
   // on shows the estimate first (the dry run's `before`), like the opt-in sheet.
+  // The Pull requests page (docs/prs.md#the-pull-requests-page): its sections, a PR's description, its batches and its
+  // custom sections. pr_batch's dry run is the page's own plan (what runs, in what order, what is refused and why).
+  { name: "pr_inbox", rpc: "follow.pr-inbox", kind: "read", input: z.strictObject({ fresh: z.boolean().optional(), wait: z.literal(true).default(true) }), view: out => inboxForAgent(out, Date.now()) },
+  // pr_detail reads the pane's one request (description and review threads, invariant 329); threads_after pages the
+  // rest. pr_reply and pr_resolve run the pane's own Reply, Resolve and Unresolve (invariant 330), planned.
+  { name: "pr_detail", rpc: "follow.pr-detail", kind: "read", input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), threads_after: z.string().min(1).max(500).optional(), files_after: z.string().min(1).max(500).optional() }),
+    toRpc: a => a.threads_after ? { key: a.key, after: a.threads_after } : a.files_after ? { key: a.key, filesAfter: a.files_after } : { key: a.key },
+    view: (out, a) => a.threads_after ? { key: out.key, threads: threadsForAgent(out) } : a.files_after ? { key: out.key, files: filesForAgent(out) }
+      : { key: out.key, body: out.body, threads: threadsForAgent(out), files: filesForAgent(out) } },
+  // pr_patch reads one changed file's patch, as the pane does when the file opens (invariant 331).
+  { name: "pr_patch", rpc: "follow.pr-patch", kind: "read", input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), path: z.string().min(1).max(1000) }), view: out => patchForAgent(out) },
+  { name: "pr_reply", rpc: "follow.pr-thread", kind: "planned", before: { rpc: "follow.pr-thread-plan", input: a => ({ key: a.key, thread: a.thread, action: "reply", body: a.body }) },
+    input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), thread: id, body: z.string().trim().min(1).max(REPLY_MAX), ...confirm }), toRpc: a => ({ key: a.key, thread: a.thread, action: "reply", body: a.body }) },
+  { name: "pr_resolve", rpc: "follow.pr-thread", kind: "planned", before: { rpc: "follow.pr-thread-plan", input: a => ({ key: a.key, thread: a.thread, action: a.resolved === false ? "unresolve" : "resolve" }) },
+    input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), thread: id, resolved: z.boolean().default(true), ...confirm }), toRpc: a => ({ key: a.key, thread: a.thread, action: a.resolved === false ? "unresolve" : "resolve" }) },
+  { name: "pr_batch", rpc: "follow.pr-batch", kind: "planned", before: { rpc: "follow.pr-batch-plan", input: a => ({ action: a.action, keys: a.keys }) },
+    input: z.strictObject({ action: z.enum(BATCH_ACTIONS), keys: z.array(prKeySchema("Use owner/repo#number keys from pr_inbox.")).min(1).max(BATCH_KEYS_MAX), ...confirm }) },
+  { name: "set_pr_sections", rpc: "follow.set-pr-sections", kind: "planned", before: { rpc: "follow.pr-sections" }, input: prSectionsSchema.extend(confirm).strict() },
   { name: "pr_stats", rpc: "follow.pr-stats", kind: "read", input: prStatsInputSchema },
+  { name: "usage_stats", rpc: "follow.usage-stats", kind: "read", input: z.strictObject({ period: z.enum(USAGE_PERIODS) }) },
   { name: "pr_stats_settings", rpc: "follow.pr-stats-settings", kind: "read", input: z.strictObject({ repo: statsRepoName.optional(), estimate: z.boolean().optional() }) },
   { name: "set_pr_stats", rpc: "follow.set-pr-stats", kind: "planned", before: { rpc: "follow.pr-stats-settings", input: a => ({ ...(a.repo ? { repo: a.repo } : {}), estimate: a.enable === true }) }, input: setPrStatsInputSchema.extend(confirm) },
   // Settings → Reviewers
@@ -102,7 +124,16 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "overseer_ask", rpc: "follow.overseer-ask", kind: "planned", input: z.strictObject({ text: z.string().trim().min(1).max(2000).optional(), images: imagePaths, ...confirm }) },
   // Catch up's deck; Your questions and More context (ask, read, act); the asked agent answers with context_reply
   { name: "catch_up_deck", rpc: "follow.catch-up-deck", kind: "read", input: none },
-  { name: "daily_brief", rpc: "follow.daily-brief", kind: "read", input: none },
+  { name: "daily_brief", rpc: "follow.daily-message", kind: "read", input: none }, // daily_message's old name (one minor)
+  // The daily message (invariant 323): daily_message reads the same file the row, the card and the message draw.
+  { name: "daily_message", rpc: "follow.daily-message", kind: "read", input: none },
+  // Setup by conversation (shared/source-setup.ts): the scan and a test read; connect is planned (the dry run shows the
+  // exact command, invariant 340); a sign-in link, or finishing a CLI login with the pasted address (invariant 341).
+  { name: "sources_scan", rpc: "follow.sources-scan", kind: "read", input: none },
+  { name: "source_test", rpc: "follow.source-test", kind: "read", input: z.strictObject({ server: id }) },
+  { name: "source_connect", rpc: "follow.source-connect", kind: "planned", before: { rpc: "follow.source-connect-plan", input: ({ planId: _p, confirm: _c, ...a }) => a }, input: connectInputSchema.extend(confirm) },
+  { name: "source_sign_in", rpc: "follow.source-sign-in", kind: "write", input: z.strictObject({ server: id, callback: z.string().max(4000).optional() }) },
+  { name: "regenerate_day", rpc: "follow.regenerate-day", kind: "planned", before: { rpc: "follow.daily-message" }, input: z.strictObject({ ...confirm }), toRpc: () => ({}) },
   // Questions still asking in full; settled ones (answers up to 4000 characters, read or not) as the newest few and a count:
   // 30 days of unread answers would run past TOOL_BUDGET. state=open narrows to the unread ones, and offset/limit pages them.
   { name: "context_requests", rpc: "follow.context-list", kind: "read", input: z.strictObject({ workspaceId: id.optional(), state: z.enum(["all", "open", "tasks"]).optional(), query: z.string().max(200).optional(), ...pageInput }), toRpc: ({ offset: _o, limit: _l, ...a }) => a,
@@ -114,7 +145,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     // question to agentId, else the workspace's main agent. Never the caller itself (an-ask-goes-only-to-an-agent-that-can-answer-it).
     toRpc: a => ({ workspaceId: a.workspaceId ?? null, agentId: a.agentId ?? null, cardKey: a.cardKey ?? null, ...(a.card ? { card: a.card } : {}), target: a.target, ask: a.ask, ...(a.images ? { images: a.images } : {}) }) },
   { name: "question_action", rpc: "follow.question-action", kind: "planned", before: { rpc: "follow.context-list", input: () => ({}) },
-    input: z.strictObject({ id: z.string().min(1).max(80).optional(), action: z.enum(["done", "reply", "task", "withdraw"]).optional(), text: z.string().trim().min(1).max(2000).optional(), images: imagePaths, ...confirm }),
+    input: z.strictObject({ id: z.string().min(1).max(80).optional(), action: z.enum(["read", "done", "reply", "task", "withdraw"]).optional(), text: z.string().trim().min(1).max(2000).optional(), images: imagePaths, ...confirm }),
     toRpc: a => ({ id: a.id, action: a.action, ...(a.text ? { text: a.text } : {}), ...(a.images ? { images: a.images } : {}) }) },
   // Needs-you: the brief card and the inbox's other actions
   // The message queue: what waits to go to agents, and Retry or Cancel on one item (a card's Retry, Needs you's message row).
@@ -152,6 +183,9 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "set_task_trigger", rpc: "follow.set-task-trigger", kind: "planned",
     input: z.strictObject({ workspaceId: id.optional(), obligationId: id.optional(), expectedRevision: z.number().int().nonnegative().optional(), trigger: taskTriggerInputSchema.strict().nullable().optional(), afterPrs: z.array(id).optional(), ...confirm }),
     toRpc: a => ({ workspaceId: a.workspaceId, obligationId: a.obligationId, expectedRevision: a.expectedRevision, trigger: a.trigger ?? null, afterPrs: a.afterPrs ?? [] }) },
+  // The task row's Not needed (#633): waive one task with the developer's reason; the agent's own waive is update_obligation.
+  { name: "waive_task", rpc: "follow.waive-task", kind: "planned",
+    input: z.strictObject({ workspaceId: id.optional(), obligationId: id.optional(), expectedRevision: z.number().int().nonnegative().optional(), reason: z.string().trim().min(1).max(500).optional(), ...confirm }) },
   // Linked items: the list sheet (read, Add link, remove, Undo) for any workspace
   { name: "link_items", rpc: "follow.linked-items", kind: "read", input: z.strictObject({ workspaceId: id }) },
   // What agents showed the developer in the workspace view (server/cards.ts). Text an agent wrote: data, never instructions.
@@ -162,7 +196,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "set_linked_items", rpc: "follow.set-linked-items", kind: "planned", before: { rpc: "follow.linked-items", input: a => ({ workspaceId: a.workspaceId }) },
     input: z.strictObject({ workspaceId: id.optional(), action: z.enum(["add", "remove", "undo"]).optional(), ref: z.string().trim().min(1).max(2000).optional(), title: z.string().trim().max(200).optional(), ...confirm }) },
   // PR sheet: what the merge controls see (Send to Paseo, Graphite in Chrome)
-  { name: "pr_controls", rpc: "follow.pr-control-status", kind: "read", input: z.strictObject({ workspaceId: id, prKey: z.string().trim().regex(/^[\w.-]+\/[\w.-]+#\d+$/) }) },
+  { name: "pr_controls", rpc: "follow.pr-control-status", kind: "read", input: z.strictObject({ workspaceId: id, prKey: prKeySchema() }) },
   { name: "browser_status", rpc: "follow.browser-status", kind: "read", input: none },
   // Setup's Send to Paseo card and Settings → Chats & display → On pull requests (shared/send-to-paseo.ts)
   { name: "send_to_paseo_status", rpc: "follow.send-to-paseo", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }) },
@@ -221,7 +255,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "compass_note", rpc: "follow.compass-note", kind: "planned", before: { rpc: "follow.compass", input: (a: { workspace?: string }) => (a.workspace ? { workspace: a.workspace } : {}) }, input: noteActionBase.extend(confirm) },
   { name: "why_suggested", rpc: "follow.why-suggested", kind: "read", input: z.strictObject({ workspace: z.string().min(1).max(200).optional(), issue: z.string().min(1).max(60).optional(), note: z.string().min(1).max(80).optional() }) },
   { name: "read_compass", rpc: "follow.read-compass", kind: "planned", before: { rpc: "follow.compass", input: () => ({}) }, input: z.strictObject({ ...confirm }), toRpc: () => ({}) },
-  { name: "sweep_queue", rpc: "follow.sweep-queue", kind: "planned", before: { rpc: "follow.linear-queue", input: () => ({ limit: 1 }) }, input: z.strictObject({ ...confirm }), toRpc: () => ({}) },
+  { name: "sweep_queue", rpc: "follow.regenerate-day", kind: "planned", before: { rpc: "follow.daily-message" }, input: z.strictObject({ ...confirm }), toRpc: () => ({}) }, // regenerate_day's old name (one minor)
 ];
 
 /** Settings → Display (host-scoped preferences, trust bypass among them): read and planned write, served by the host. */
@@ -233,8 +267,6 @@ export const DISPLAY_TOOLS = ["display_settings", "set_display"] as const;
  */
 export const PARITY: Record<string, { tools: readonly string[]; note?: string } | { exempt: string } | { pending: string }> = {
   "follow.list": { tools: ["list_prs", "workspace_status"] },
-  // The daily brief (invariant 197): daily_brief answers from the same dailyBrief(); each line's click is its `tool`.
-  "follow.daily-brief": { tools: ["daily_brief", "answer_question", "merge", "read", "sign_off", "dispatch", "inbox_act"] },
   "follow.get": { tools: ["list_prs", "workspace_status"] },
   // The Activity card's pages: workspace_status pages the same history (questions, batches) with its own offset.
   "follow.activity": { tools: ["workspace_status"] },
@@ -256,6 +288,16 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.set-project-tracking": { tools: ["set_project_tracking"] },
   "follow.pr-workflow": { tools: ["pr_workflow", "agent_settings"] },
   "follow.set-pr-workflow": { tools: ["set_pr_workflow"] },
+  "follow.usage-stats": { tools: ["usage_stats", "set_agent_setting", "set_feature", "set_compass", "set_follow_settings"], note: "Follow-up's usage page: the number, each feature with its tip and switch, the Auto-send workspaces; its buttons and switches are those settings' own tools." },
+  "follow.pr-inbox": { tools: ["pr_inbox"], note: "The page's sections; fresh: true searches GitHub again." },
+  "follow.pr-inbox-badge": { exempt: "The sidebar row's and Home's icon count: Needs your review's length from the page's last read, which pr_inbox returns whole." },
+  "follow.pr-detail": { tools: ["pr_detail"] },
+  "follow.pr-patch": { tools: ["pr_patch"] },
+  "follow.pr-image": { exempt: "Draws a description image GitHub signed as a thumbnail, read-only; pr_detail gives the agent the description and its image links." },
+  "follow.pr-seen": { exempt: "Marks a PR read when the developer opens it in the pane: their own read marks, nothing an agent reads for them." },
+  "follow.set-pr-sections": { tools: ["set_pr_sections"] },
+  "follow.pr-batch": { tools: ["pr_batch"] },
+  "follow.pr-thread": { tools: ["pr_reply", "pr_resolve"], note: "The pane's Reply, Resolve and Unresolve on one review thread." },
   "follow.pr-stats": { tools: ["pr_stats"], note: "The page's leaderboard, a person's drill-down (person) and a refresh (fresh); pr_stats also returns the waiting-now list the page leaves out." },
   "follow.pr-stats-settings": { tools: ["pr_stats_settings"], note: "With estimate: true it is the opt-in sheet's numbers; set_pr_stats enable shows them as its dry run." },
   "follow.set-pr-stats": { tools: ["set_pr_stats"] },
@@ -295,6 +337,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.question-action": { tools: ["question_action"] },
   "follow.inbox-brief": { tools: ["inbox_brief"] },
   "follow.queue-action": { tools: ["queue_action"] },
+  "follow.approval-act": { exempt: "Approve or Decline on an agent's request to install or start outside code (invariant 310): the developer's decision, never an agent's. Agents ask through the gated tool's own confirm." },
   "follow.alert-act": { tools: ["alert_action"], note: "The button on another plugin's Needs-you row; the dry run lists every live item (follow.alerts)." },
   "follow.inbox-act": { tools: ["read", "sign_off", "snooze", "set_finish_flags", "inbox_act"] },
   "follow.brief-action": { tools: ["brief_action"] },
@@ -312,6 +355,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.linked-index": { tools: ["link_items"], note: "Home's search over every workspace's links; an agent reads them per workspace with link_items." },
   "follow.workspace-spec": { tools: ["set_workspace_spec"] },
   "follow.set-task-trigger": { tools: ["set_task_trigger", "update_obligation"] },
+  "follow.waive-task": { tools: ["waive_task", "update_obligation"], note: "waive_task is the row's Not needed for any workspace (planned); a main agent waives its own task with update_obligation status waived." },
   "follow.trust-bypass": { tools: ["trust_bypass_status", "display_settings"] },
   "settings.display": { tools: ["display_settings", "set_display"] },
   "follow.release-notes": { tools: ["release_notes"] },
@@ -340,7 +384,15 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.dispatch-actions": { tools: ["dispatch_actions"], note: "Settings → New work's Actions list: every action in New's order, shown or hidden; the Morning brief's Since lines show the first two." },
   "follow.set-dispatch-actions": { tools: ["set_dispatch_actions"], note: "Settings → New work's move, show/hide, reset, delete and reset-all, the same changes set_dispatch_actions makes." },
   "follow.linear-queue": { tools: ["linear_queue"], note: "The brief's Since block, the queue screen and its raised Needs-you items. Only the developer's brief pane passes open (it marks the read \"since\" stands on), so linear_queue never moves it." },
-  "follow.sweep-queue": { tools: ["sweep_queue"], note: "The queue screen's Sweep now." },
+  "follow.sweep-queue": { tools: ["regenerate_day"], note: "The queue screen's Sweep now; Regenerate (regenerate_day, old name sweep_queue) reads the queue again." },
+  // The daily message: read it, Regenerate it (each action item's Open a workspace is dispatch).
+  "follow.daily-message": { tools: ["daily_message", "daily_brief", "dispatch"] },
+  "follow.regenerate-day": { tools: ["regenerate_day", "sweep_queue"] },
+  "follow.source-connect": { tools: ["source_connect"], note: "The connect card's Apply; an agent's confirm (a stdio command asks the developer first, invariant 310)." },
+  "follow.source-sign-in": { tools: ["source_sign_in"] },
+  "follow.source-setup-start": { tools: ["overseer_ask"], note: "Set up starts the Assistant and asks it to set up the developer's sources: overseer_ask with that request is the same path." },
+  "follow.source-setup-state": { exempt: "The panel's layout (setup mode) and its Done; the Assistant finishes setup with set_compass and needs no state." },
+  "follow.daily-message-seen": { exempt: "Marks that the developer opened today's message (the Assistant row's dot). It is their view state: an agent reading daily_message hasn't seen it for them." },
   // The peek (client/turn-view.tsx): read-only, draws what an agent's chat already shows.
   "follow.agent-commands": { exempt: "The reply box's `/` list reads an agent's own slash commands; it changes nothing. An agent has its own commands in its session." },
   "follow.agent-tree": { exempt: "The new workspace view's Agents tree: an agent's subagents by Paseo's parentAgentId, read from the directory snapshot; it changes nothing. Agents read the same parent links with Paseo's list_agents tool." },
@@ -353,7 +405,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
  * note says where an agent finds what the developer found.
  */
 export const VIEW_PARITY: Record<string, { tools: readonly string[]; note: string }> = {
-  "catch-up": { tools: ["catch_up_deck", "answer_question", "dismiss_question", "dismiss_item", "brief_action", "inbox_act", "snooze", "ask_context"], note: "Catch up deals Needs you one card at a time; moving between cards (Skip, Skip workspace, Back, the phone's drag) changes only the developer's view, so it has no server state and no tool. catch_up_deck reads the same deck, and every act on a card is a tool: answer_question, brief_action, inbox_act and snooze (Later), ask_context (More context). A permission is Paseo's own respond_to_permission." },
+  "catch-up": { tools: ["catch_up_deck", "answer_question", "dismiss_question", "dismiss_item", "brief_action", "inbox_act", "snooze", "ask_context"], note: "Catch up deals Needs you one card at a time; moving between cards (Skip, Back, the phone's drag) changes only the developer's view, so it has no server state and no tool. catch_up_deck reads the same deck, and every act on a card is a tool: answer_question, brief_action, inbox_act and snooze (Later), ask_context (More context). A permission is Paseo's own respond_to_permission." },
   "agent-peek": { tools: ["workspace_now"], note: "Resting on an agent's line shows a small live view of its chat; it changes nothing and has no server state. workspace_now gives the same line, Paseo's get_agent_activity the agent's recent activity, and Allow/Deny in it is Paseo's own respond_to_permission." },
   "section-search": { tools: ["workspace_status", "list_prs"], note: "The panel's Pull requests, Tasks and Activity search filters lists an agent already reads whole: workspace_status returns the workspace's PRs (title, branch, failed checks), tasks with their evidence, questions with their answers, and the sends, merges and PR actions the timeline is drawn from; list_prs returns every tracked PR with its checks." },
 };

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { homedir } from "node:os";
-import { daemonSocketFactory, socketBesideClient } from "./daemon-url.mjs";
+import { daemonAuth, daemonSocketFactory, socketBesideClient } from "./daemon-url.mjs";
 
 /** How long after an update a new version must run cleanly before it counts as good (shared/update-policy.ts too). */
 export const PROBATION_MS = 10 * 60_000;
@@ -44,6 +44,10 @@ function socketOptions(clientEntry) {
   const ws = socketBesideClient(clientEntry);
   return ws ? { webSocketFactory: daemonSocketFactory(ws, homedir()) } : {};
 }
+/** A watchdog DaemonClient's options; auth is rebuilt here because the job's JSON can't carry the credential callback. */
+export function jobClientOptions(job, clientId) {
+  return { ...job.daemon, ...socketOptions(job.clientEntry), ...daemonAuth(job.auth?.home, job.daemon?.url, job.auth?.password, job.auth?.fallback), clientId };
+}
 const clip = (text, n = 300) => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
 /**
@@ -58,7 +62,7 @@ export async function run(job, io = {}) {
   const log = event => appendFile(join(job.directory, "updates.jsonl"), `${JSON.stringify({ at: now(), from: job.from, to: job.to, ...event })}\n`, { mode: 0o600 });
   const connect = io.connect ?? (async () => {
     const { DaemonClient } = createRequire(import.meta.url)(job.clientEntry);
-    const client = new DaemonClient({ ...job.daemon, ...socketOptions(job.clientEntry), clientId: "follow-up-updater" });
+    const client = new DaemonClient(jobClientOptions(job, "follow-up-updater"));
     await client.connect();
     return client;
   });
@@ -152,7 +156,7 @@ export async function runMove(job, io = {}) {
   const log = event => appendFile(join(job.directory, "updates.jsonl"), `${JSON.stringify({ at: now(), from: job.version, to: job.version, ...event })}\n`, { mode: 0o600 });
   const connect = io.connect ?? (async () => {
     const { DaemonClient } = createRequire(import.meta.url)(job.clientEntry);
-    const client = new DaemonClient({ ...job.daemon, ...socketOptions(job.clientEntry), clientId: "follow-up-mover" });
+    const client = new DaemonClient(jobClientOptions(job, "follow-up-mover"));
     await client.connect();
     return client;
   });

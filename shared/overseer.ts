@@ -8,6 +8,7 @@ import { HOME_GROUPS, buildHome, type HomeGroupId, type PaseoWorkspaceLite, type
 import type { InboxRow } from "./inbox";
 import type { ListWorkspace as Workspace } from "./list";
 import type { Priority } from "./priorities";
+import { refOf, prRef } from "./forge";
 
 /**
  * The Overseer (1.4.0-beta.0): one long-lived agent the developer talks to about the work and the other agents.
@@ -17,14 +18,17 @@ import type { Priority } from "./priorities";
 
 /** The label Follow-up puts on the Overseer agent. Discovery, tracking and the inbox counts skip agents carrying it. */
 export const OVERSEER_LABEL = "follow-up.overseer";
-export const OVERSEER_TITLE = "Overseer";
+export const OVERSEER_TITLE = "Assistant";
+/** The title versions before 2.8.0 gave its Paseo agent and workspace: matched to rename them, never shown. */
+export const LEGACY_OVERSEER_TITLE = "Overseer";
 /** Prefix on every task the Overseer forwards, so the receiving agent knows whose words they are. */
-export const FORWARD_PREFIX = "From the developer via Overseer:";
+export const FORWARD_PREFIX = "From the developer via the Assistant:";
 /**
  * Every prefix a forwarded message has carried. An earlier one named the developer; old transcripts keep that spelling,
  * so anything that recognises a forward checks all of them (isForwarded).
  */
-export const FORWARD_PREFIXES = [FORWARD_PREFIX, "From Tom via Overseer:"] as const;
+/** Before 2.8.0 the Assistant was called the Overseer: messages already in chats keep the old prefixes, still read as forwards. */
+export const FORWARD_PREFIXES = [FORWARD_PREFIX, "From the developer via Overseer:", "From Tom via Overseer:"] as const;
 export const isForwarded = (text: string) => FORWARD_PREFIXES.some(p => text.trimStart().startsWith(p));
 
 export const overseerStateSchema = z.object({
@@ -150,7 +154,7 @@ const CHECK: Record<WorkstreamPr["checks"], string> = { passed: "✓", failed: "
 
 /** One compact digest line for a workstream (≈ 25–40 tokens). */
 export function digestLine(r: WorkstreamRow): string {
-  const prs = r.prs.filter(p => !["MERGED", "CLOSED"].includes(p.state)).slice(0, 3).map(p => `#${p.number}${CHECK[p.checks]}${p.threads ? ` ${p.threads}t` : ""}`);
+  const prs = r.prs.filter(p => !["MERGED", "CLOSED"].includes(p.state)).slice(0, 3).map(p => `${prRef(p.key)}${CHECK[p.checks]}${p.threads ? ` ${p.threads}t` : ""}`);
   const merged = r.prs.filter(p => p.state === "MERGED").length;
   return [
     `${clip(r.title, 60)}${r.branch ? ` [${clip(r.branch, 40)}]` : ""}`,
@@ -177,7 +181,7 @@ export function pageRows(rows: WorkstreamRow[], opts: { page?: number; size?: nu
   const filtered = searchRows(grouped, r => [
     { field: "name", text: r.title }, { field: "branch", text: r.branch ?? "" },
     { field: "project", text: r.project ?? "" }, { field: "ask", text: [r.ask, r.activity].filter(Boolean).join(" ") },
-    { field: "linked", text: r.keys.join(" ") }, { field: "pr", text: r.prs.map(p => `#${p.number}`).join(" ") },
+    { field: "linked", text: r.keys.join(" ") }, { field: "pr", text: r.prs.map(p => `${prRef(p.key)}`).join(" ") },
   ], q ?? "");
   const pages = Math.max(1, Math.ceil(filtered.length / size));
   const page = Math.min(Math.max(opts.page ?? 1, 1), pages);
@@ -242,7 +246,7 @@ export function scoreCandidates(ask: string, rows: WorkstreamRow[], now: number)
     const hitKeys = keys.filter(k => r.keys.includes(k));
     if (hitKeys.length) { score += 60; reasons.push(`key ${hitKeys.join(", ")}`); }
     const hitPrs = prNumbers.filter(n => r.prs.some(p => p.number === n));
-    if (hitPrs.length) { score += 60; reasons.push(`PR #${hitPrs.join(", #")}`); }
+    if (hitPrs.length) { score += 60; reasons.push(`PR ${r.prs.filter(p => hitPrs.includes(p.number)).map(p => prRef(p.key)).join(", ")}`); }
     if (r.branch && r.branch.length >= 4 && lowered.includes(r.branch.toLowerCase())) { score += 45; reasons.push(`branch ${r.branch}`); }
     else {
       const b = words(r.branch?.replace(/^[\w.-]+\//, "")).filter(w => tokens.has(w));
@@ -463,14 +467,20 @@ export function approvesNewWorkspace(message: string | null | undefined, proposa
  */
 export const OVERSEER_INVITE = "Ask about any workspace or agent";
 /** The pinned row's state and line, from the Overseer's status and its own inbox row. Null: the Overseer is off. */
-export function overseerRowState(status: { enabled: boolean; agentId: string | null; error: string | null } | null, row: Pick<InboxRow, "status" | "needs" | "snooze" | "brief"> | null):
-  { state: "start" | "idle" | "running" | "asks" | "error"; line: string } | null {
+/**
+ * The pinned Overseer row: its state, its line and the day's dot (invariant 323). While it's idle or not started yet
+ * the line is today's message title (`daySignal`, shared/daily-message.ts); running, an ask and an error keep their own
+ * lines. The dot (ink) shows until the developer opens today's message on any device.
+ */
+export function overseerRowState(status: { enabled: boolean; agentId: string | null; error: string | null } | null, row: Pick<InboxRow, "status" | "needs" | "snooze" | "brief"> | null, day: { line: string; dot: boolean } | null = null):
+  { state: "start" | "idle" | "running" | "asks" | "error"; line: string; dot: boolean } | null {
   if (!status?.enabled) return null;
-  if (!status.agentId) return { state: "start", line: OVERSEER_INVITE };
-  if (status.error) return { state: "error", line: `Couldn't bring it back: ${status.error}` };
-  if (row && ["running", "initializing"].includes(row.status)) return { state: "running", line: "Working on your ask…" };
-  if (row?.brief?.state === "open" && row.brief.kind === "decision" && row.needs && !row.snooze) return { state: "asks", line: `Asks you · ${row.brief.ask}` };
-  return { state: "idle", line: OVERSEER_INVITE };
+  const dot = !!day?.dot;
+  if (!status.agentId) return { state: "start", line: day?.line ?? OVERSEER_INVITE, dot };
+  if (status.error) return { state: "error", line: `Couldn't bring it back: ${status.error}`, dot };
+  if (row && ["running", "initializing"].includes(row.status)) return { state: "running", line: "Working on your ask…", dot };
+  if (row?.brief?.state === "open" && row.brief.kind === "decision" && row.needs && !row.snooze) return { state: "asks", line: `Asks you · ${row.brief.ask}`, dot };
+  return { state: "idle", line: day?.line ?? OVERSEER_INVITE, dot };
 }
 
 /**
@@ -479,8 +489,8 @@ export function overseerRowState(status: { enabled: boolean; agentId: string | n
  * query is about it ("over", "asks", words of its line), the way Home's search keeps the Overseer reachable through
  * its Ask row; anything else hides it, so a filtered list shows only what matches.
  */
-export function listOverseerRow(status: Parameters<typeof overseerRowState>[0], row: Parameters<typeof overseerRowState>[1], query: string): (NonNullable<ReturnType<typeof overseerRowState>> & { ranges?: [number, number][] }) | null {
-  const o = overseerRowState(status, row);
+export function listOverseerRow(status: Parameters<typeof overseerRowState>[0], row: Parameters<typeof overseerRowState>[1], query: string, day: Parameters<typeof overseerRowState>[2] = null): (NonNullable<ReturnType<typeof overseerRowState>> & { ranges?: [number, number][] }) | null {
+  const o = overseerRowState(status, row, day);
   if (!o || !overseerMatches(o, query)) return null;
   const ranges = overseerLineRanges(o.line, query);
   return ranges.length ? { ...o, ranges } : o;
@@ -494,10 +504,10 @@ export function overseerLineRanges(line: string, query: string): [number, number
   for (let i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + q.length)) out.push([i, i + q.length]);
   return out;
 }
-/** An empty query, or one found in "Overseer" plus the row's line. */
+/** An empty query, or one found in "Assistant" (or its old name, "Overseer") plus the row's line. */
 export function overseerMatches(o: { line: string }, query: string): boolean {
   const q = query.trim().toLowerCase();
-  return !q || `overseer ${o.line}`.toLowerCase().includes(q);
+  return !q || `assistant overseer ${o.line}`.toLowerCase().includes(q);
 }
 /** What selecting the pinned row does where the list opens chats: a live Overseer opens its chat; Start and a
  * failed restart open Home's Overseer pane, where those controls live. */

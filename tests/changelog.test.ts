@@ -6,9 +6,9 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { LEGACY_BASELINE, announcesUpdate, isRc, quietRelease, imageBlock, inlineRuns, notesFeed, notesSince, releasesUrl, releaseNoteSchema, notesVersion, parseChangelog, recentNotes, recentUpdate, whatsNew } from "../shared/changelog";
+import { LEGACY_BASELINE, announcesUpdate, isRc, versionReleaseUrl, quietRelease, imageBlock, inlineRuns, notesFeed, notesSince, releasesUrl, releaseNoteSchema, notesVersion, parseChangelog, recentNotes, recentUpdate, whatsNew } from "../shared/changelog";
 // @ts-expect-error plain ESM script without types
-import { CURATED_MAX_BULLETS, DRAFT_MARKER, featuresInPatch, fragmentBullets, isBeta, isMajor, lintBullet, nextVersion, notesVersion as scriptNotesVersion } from "../scripts/release-notes.mjs";
+import { CURATED_MAX_BULLETS, DRAFT_MARKER, featuresInPatch, fragmentBullets, handChangelogLink, isBeta, isMajor, lintBullet, nextVersion, notesVersion as scriptNotesVersion } from "../scripts/release-notes.mjs";
 
 const exec = promisify(execFile);
 const SAMPLE = `# Release notes
@@ -268,6 +268,15 @@ test("release:version picks the next stable from what it carries, never from the
   assert.equal(nextVersion(changelog, ["fix-a.md", "feat-rename.md"]).version, "2.1.0", "a feature makes a minor");
   assert.match(nextVersion(changelog, ["feat-rename.md"]).reason, /a minor: 1 of 1 pending note\(s\) are features \(feat-rename\.md\)/);
   assert.equal(nextVersion(changelog + "\n## 2.1.0-beta.3 (2026-11-20)\n\n- Beta.\n", ["fix-a.md"]).version, "2.0.2", "a beta's number is never the base");
+  // After X.Y.0-rc.N wrote `## X.Y.0`, the final release is that X.Y.0 (Tom approved its notes in the rc), not X.Y.1
+  // or X.(Y+1).0 counted from the rc's own section. It finds its rc by the vX.Y.0-rc.* tag.
+  const afterRc = "# R\n\n## 2.1.0 (2026-11-20)\n\n- New.\n\n" + changelog.slice("# R\n\n".length);
+  const rcTags = ["v2.0.0", "v2.0.1", "v2.1.0-beta.3", "v2.1.0-rc.9", "v2.1.0-rc.10"];
+  assert.equal(nextVersion(afterRc, [], rcTags).version, "2.1.0", "the final release after an rc is the rc's version");
+  assert.equal(nextVersion(afterRc, ["fix-a.md"], rcTags).version, "2.1.0", "a fix after the rc still ships in its final");
+  assert.match(nextVersion(afterRc, ["feat-b.md"], rcTags).reason, /final release of 2\.1\.0: v2\.1\.0-rc\.10/, "says why, naming the newest rc");
+  assert.equal(nextVersion(afterRc, ["fix-a.md"], [...rcTags, "v2.1.0"]).version, "2.1.1", "once X.Y.0 is tagged, count past it");
+  assert.equal(nextVersion(afterRc, ["fix-a.md"], ["v2.0.1"]).version, "2.1.1", "no rc tag: a section means a shipped stable");
   // The shipped CHANGELOG and changes/ give a version the release-notes rules accept.
   const shipped = await readFile("CHANGELOG.md", "utf8");
   const names = (await readdir("changes")).filter(n => n.endsWith(".md") && n !== "README.md");
@@ -353,12 +362,12 @@ test("changelog: a <details> archive below the notes never reaches What's new; i
     { kind: "image", text: "Home", url: "https://example.com/home.png", aspect: null, width: null }, { kind: "bullet", text: "Home." }] }]);
 });
 
-test("changelog: a curated section's ### headings and paragraphs reach What's new as blocks, inline markdown as text (bold as runs), images and rules as their own blocks", () => {
+test("changelog: a curated section's ### headings and paragraphs reach What's new as blocks, inline markdown as text (bold and links as runs), images and rules as their own blocks", () => {
   const text = "## 2.0.0 (2026-11-11)\n\nFollow-up is a [Paseo](https://paseo.sh) plugin\nthat keeps track of `workspaces`.\n\n![Home **list**](https://example.com/h.png#1600x1000)\n\n### One list\n\nHome lists **every** workspace.\n\n- A bullet\n  that wraps.\n\n---\n\nThanks.\n\n![relative](docs/x.png)\n\n<details><summary>Full changelog</summary>\n\n### Fixes\n\n- Hidden.\n\n</details>\n";
   const [note] = parseChangelog(text);
   assert.deepEqual(note!.items, ["A bullet that wraps."]);
   assert.deepEqual(note!.blocks, [
-    { kind: "text", text: "Follow-up is a Paseo plugin that keeps track of workspaces." },
+    { kind: "text", text: "Follow-up is a Paseo plugin that keeps track of workspaces.", runs: [{ text: "Follow-up is a " }, { text: "Paseo", url: "https://paseo.sh" }, { text: " plugin that keeps track of workspaces." }] },
     { kind: "image", text: "Home list", url: "https://example.com/h.png", aspect: 1.6, width: 1600 },
     { kind: "heading", text: "One list" },
     { kind: "text", text: "Home lists every workspace.", runs: [{ text: "Home lists " }, { text: "every", bold: true }, { text: " workspace." }] },
@@ -394,7 +403,7 @@ test("changelog: bold in a curated bullet or paragraph reaches What's new as bol
   assert.deepEqual(note!.blocks, [
     { kind: "text", text: "Intro with one lead.", runs: [{ text: "Intro with " }, { text: "one", bold: true }, { text: " lead." }] },
     { kind: "bullet", text: "Dispatch starts new work from a link or a sentence, twice.",
-      runs: [{ text: "Dispatch starts new work", bold: true }, { text: " from a link or a sentence, " }, { text: "twice", bold: true }, { text: "." }] },
+      runs: [{ text: "Dispatch starts new work", bold: true }, { text: " from a " }, { text: "link", url: "https://x.test" }, { text: " or a sentence, " }, { text: "twice", bold: true }, { text: "." }] },
     { kind: "bullet", text: "No bold here." },
   ]);
   for (const b of note!.blocks!) if (b.kind !== "image" && b.runs) assert.equal(b.runs.map(r => r.text).join(""), b.text, "runs read as the plain text");
@@ -414,6 +423,45 @@ test("changelog: bold in a curated bullet or paragraph reaches What's new as bol
     }
     for (const item of n.items) for (const r of inlineRuns(item)) assert.doesNotMatch(r.text, marker, `${n.version}: ${item}`);
   }
+});
+
+// release-notes-show-their-bold (invariant 120): a link the notes are written with is a link on screen. 2026-12-08, the
+// developer: "the 2.7.0 release notes say 'More in the full changelog', but where's the link?": the parser stripped
+// every [label](url) to its label, and the runs had no field to carry the address, so no surface could draw a link.
+test("changelog: a link in a curated paragraph or bullet reaches What's new as a link run, through the RPC schema", () => {
+  const [note] = parseChangelog("## 9.1.0 (2026-03-04)\n\nRead the [guide](https://example.com/guide) first.\n\n- **Faster** lists, see [the numbers](https://example.com/n).\n- A [relative](docs/x.md) and a [script](javascript:void) stay text.\n- Plain.\n");
+  assert.deepEqual(note!.blocks, [
+    { kind: "text", text: "Read the guide first.", runs: [{ text: "Read the " }, { text: "guide", url: "https://example.com/guide" }, { text: " first." }] },
+    { kind: "bullet", text: "Faster lists, see the numbers.", runs: [{ text: "Faster", bold: true }, { text: " lists, see " }, { text: "the numbers", url: "https://example.com/n" }, { text: "." }] },
+    { kind: "bullet", text: "A relative and a script stay text." },
+    { kind: "bullet", text: "Plain." },
+  ]);
+  assert.deepEqual(inlineRuns("**[bold link](https://example.com/b)** after"), [{ text: "bold link", bold: true, url: "https://example.com/b" }, { text: " after" }], "a bold link keeps both");
+  assert.deepEqual(inlineRuns("an ![image](https://example.com/i.png) inline"), [{ text: "an image inline" }], "an inline image is never a link");
+  assert.deepEqual(releaseNoteSchema.parse(note), note, "the schema carries a run's url, as it carries bold");
+});
+
+// every-version-links-its-full-changelog (invariant 313). 2026-12-08, the developer: "Maybe put that in every version
+// mechanically, so the user could go the the full release notes if he wanted".
+test("the notes feed: every version names the GitHub release that holds its full changelog, an rc's own while it runs or is offered", () => {
+  const log = parseChangelog(FEED_LOG);
+  assert.deepEqual(notesFeed(log, "2.4.2").map(n => [n.version, n.tag]), [["2.4.2", "2.4.2"], ["2.4.1", "2.4.1"], ["2.4.0", "2.4.0"], ["2.0.0", "2.0.0"]]);
+  assert.deepEqual(notesFeed(log, "2.0.0-rc.1").map(n => [n.version, n.tag]), [["2.0.0", "2.0.0-rc.1"]], "an rc's section links the rc's release: X.Y.Z's isn't out yet");
+  const pending = parseChangelog("## 2.5.0 (2026-11-27)\n\n- **New:** thing.\n");
+  assert.deepEqual(notesFeed(log, "2.4.2", pending, "2.5.0-rc.2").map(n => n.tag), ["2.5.0-rc.2", "2.4.2", "2.4.1", "2.4.0", "2.0.0"], "an rc on offer links its own release");
+  assert.deepEqual(notesFeed(log, "2.4.2", pending, "2.5.0").map(n => n.tag)[0], "2.5.0");
+  assert.equal(versionReleaseUrl("https://github.com/example/app/releases", "2.4.1"), "https://github.com/example/app/releases/tag/v2.4.1");
+  assert.equal(versionReleaseUrl("https://github.com/example/app/releases", "2.5.0-rc.2"), "https://github.com/example/app/releases/tag/v2.5.0-rc.2");
+  assert.equal(versionReleaseUrl(null, "2.4.1"), null, "no release pages known: no link");
+});
+
+test("check:notes: a hand-written full changelog line is refused, since What's new links every version's itself", () => {
+  for (const l of ["More in the [full changelog](https://github.com/example/app/releases/tag/v9.1.0).", "More in the full changelog.", "See the full changelog", "Details [here](https://github.com/example/app/releases/tag/v9.1.0-rc.0)."])
+    assert.equal(handChangelogLink(l), true, l);
+  for (const l of ["- **What's new is one scroll.** Each version's full changelog is one click away on GitHub.", "<details><summary>Full changelog since 9.0.0</summary>", "- See [the guide](https://example.com/guide)."])
+    assert.equal(handChangelogLink(l), false, l);
+  const shipped = readFileSync("CHANGELOG.md", "utf8");
+  for (const n of parseChangelog(shipped)) for (const b of n.blocks ?? []) if (b.kind !== "image") assert.ok(!handChangelogLink(b.text), `${n.version}: ${b.text}`);
 });
 
 // notes-read-like-one-feed (invariant 120). 2026-11-26, the developer: "make the release notes more like paseo's own,

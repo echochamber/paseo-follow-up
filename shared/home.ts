@@ -3,10 +3,10 @@ import { CHECKS_NOT_STARTED, PR_CHECKING_WORD, checksState } from "./pr-status";
 import { finishedTask } from "./finished";
 import type { ArchiveFacts } from "./row-menu";
 import { sendingOf, type Sending } from "./sending";
-import { activeNeeds, liveLine, workspaceNeeds, needsYou, prTone, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
+import { activeNeeds, liveLine, workspaceNeeds, needsYou, prTone, sendAsk, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
 import { activity, type Activity } from "./activity";
 import { followUpObligations, recoveryBatch } from "./follow-up";
-import { rowLine, rowWord, flagHeadline, FYI_KEYS, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
+import { rowLine, rowWord, flagAt, flagHeadline, FYI_KEYS, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
 import { agentRunning, flagFate, quietFinish, rowTitle, sectionOf, type InboxRow } from "./inbox";
 import { settled, summary } from "./model";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
@@ -21,6 +21,7 @@ import { ANSWER_TIER, type ContextRequest } from "./catch-up";
 import { questionLine, questionsByWorkspace } from "./your-questions";
 import { chipsSig, rowChips, type RowChips } from "./row-chips";
 import { prLink } from "./presentation";
+import { refOf, changeNoun, leadingRef } from "./forge";
 
 /**
  * Home (design §3): every workstream in one list, grouped by what it needs from the developer. Pure, so the
@@ -203,8 +204,9 @@ function prChecks(s: Pr["snapshot"]): ChipChecks | null {
  * is ambiguous: "✗ 4" counts PRs on a chip for many open PRs and checks on a chip for one.
  */
 export function prChipSpoken(pr: PrChip): string {
-  const [, number, more] = /^(#\d+)(?:\+(\d+))?$/.exec(pr.label) ?? [, pr.label, undefined];
-  const name = `Pull request ${number}${more ? ` and ${more} more` : ""}`;
+  const [, number, more] = /^([#!]\d+)(?:\+(\d+))?$/.exec(pr.label) ?? [, pr.label, undefined];
+  // forge-refs: "!41" is a GitLab merge request.
+  const name = `${number?.startsWith("!") ? "Merge request" : "Pull request"} ${number}${more ? ` and ${more} more` : ""}`;
   return pr.checks ? `${name}, ${pr.checks.spoken ?? pr.checks.text}` : name;
 }
 /** How bad an open PR's checks are, worst first: failing, open threads, unknown, running, draft, clear. */
@@ -232,18 +234,18 @@ export function prChip(w: Workspace | undefined): PrChip | null {
   const more = (open.length || ordered.length) - 1;
   if (open.length <= 1) {
     const pr: Pr = open[0] ?? ordered.at(-1)!;
-    return { label: `#${pr.number}${more > 0 ? `+${more}` : ""}`, tone: prTone(pr), checks: prChecks(pr.snapshot), url: pr.snapshot?.url ?? null };
+    return { label: `${refOf(pr.repo, pr.number)}${more > 0 ? `+${more}` : ""}`, tone: prTone(pr), checks: prChecks(pr.snapshot), url: pr.snapshot?.url ?? null };
   }
   const ranks = open.map(p => chipRank(p.snapshot));
   const worst = Math.min(...ranks);
   const at = open.filter((_, i) => ranks[i] === worst);
   const pr = worst < 5 ? at[0]! : open[0]!;
   const sum = (f: (s: NonNullable<Pr["snapshot"]>) => number) => at.reduce((n, p) => n + f(p.snapshot!), 0);
-  const checks: ChipChecks | null = worst === 0 ? { text: `✗ ${at.length}`, tone: "danger", spoken: `${plural(at.length, "PR")} with failed checks` }
+  const checks: ChipChecks | null = worst === 0 ? { text: `✗ ${at.length}`, tone: "danger", spoken: `${plural(at.length, changeNoun(at.map(p => p.repo)).short)} with failed checks` }
     : worst === 1 ? { text: plural(sum(s => s.threads?.length ?? 0), "thread"), tone: "warning" }
     : worst === 2 ? null
     : prChecks(pr.snapshot);
-  return { label: `#${pr.number}${more > 0 ? `+${more}` : ""}`, tone: prTone(pr), checks, url: pr.snapshot?.url ?? null };
+  return { label: `${refOf(pr.repo, pr.number)}${more > 0 ? `+${more}` : ""}`, tone: prTone(pr), checks, url: pr.snapshot?.url ?? null };
 }
 
 /**
@@ -256,12 +258,33 @@ export function prChip(w: Workspace | undefined): PrChip | null {
 const CHIP_CHAR_PX = 5.1;
 export function railKeeps(s: Pick<Workstream, "badges" | "pr">): number {
   const first = railChips(s)[0];
-  if (!first) return 0;
-  const px = first.kind === "badge" ? 12 + first.badge.text.length * CHIP_CHAR_PX
-    : 2 + 12 + 11 + 4 + first.pr.label.length * CHIP_CHAR_PX + (first.pr.checks ? 4 + first.pr.checks.text.length * CHIP_CHAR_PX : 0);
+  return first ? chipPx(first) : 0;
+}
+/** One chip's drawn width at 11 px, whole. */
+function chipPx(c: RailChip): number {
+  const px = c.kind === "badge" ? 12 + c.badge.text.length * CHIP_CHAR_PX
+    : 2 + 12 + 11 + 4 + prLabelText(c.pr.label).length * CHIP_CHAR_PX + (c.pr.checks ? 4 + c.pr.checks.text.length * CHIP_CHAR_PX : 0);
   // +8: the rail starts at this width, and a few pixels short clipped the chip's last mark ("#142+1 ✗…", r7 1280). Whole:
   // the first chip takes its width from the line (down to LINE_FLOOR), or drops into "+N", never cut.
   return Math.ceil(px) + 8;
+}
+/** A chip in a red state: a danger badge (Conflict, Budget reached) or a PR chip whose checks failed. */
+export const urgentChip = (c: RailChip): boolean => c.kind === "badge" ? c.badge.tone === "danger" : c.pr.checks?.tone === "danger";
+/**
+ * a-red-chip-never-folds (invariant 344): the width the rail holds whatever the line wants: every red chip whole (they
+ * lead `railChips`), with the rail's 10 px gaps between them. 0 for a row without one. The row's reserves leave it
+ * (`rowReserve`, `titleRoom`), so the line gives up its text before a red chip drops into "+N". 2026-12-08 renders at
+ * 1440: a finished row with a 37-character line drew its Conflict and its PR as "+2" while the line kept 33 characters.
+ */
+/**
+ * The rail's hold as CSS: `holds` while the row has `reserve` (the title's floor, the word, the mark, "+N", the
+ * gaps; never the line's) beside it, less below. The time column outranks a red chip (invariant 34): a row too narrow
+ * for both folds it into "+N". 2026-12-09 rowchips at list 320: a fixed floor pushed a "+2" onto its time.
+ */
+export const holdsCss = (holds: number, reserve: number): string => `min(${holds}px, max(0px, 100% - ${reserve}px))`;
+export function railHolds(s: Pick<Workstream, "badges" | "pr">): number {
+  const red = railChips(s).filter(urgentChip);
+  return red.length ? red.reduce((n, c) => n + chipPx(c), 0) + 10 * (red.length - 1) : 0;
 }
 
 /**
@@ -286,8 +309,8 @@ export const titleFloor = (title: string): number => Math.min(TITLE_KEEPS, Math.
  * at "+N", Send now, the gaps. The line's floor is LINE_FLOOR only while the row has that much beside it; below, it
  * gives way before the title's floor does, so in a 400 px list the line shortens instead of drawing over the time.
  */
-export function rowReserve(r: { title: string; word: string | null; mark: string | null; rail: boolean; sendNow: boolean; read: boolean }): number {
-  return 10 + titleFloor(r.title) + (r.word ? r.word.length * 7 : 0) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0) + 10;
+export function rowReserve(r: { title: string; word: string | null; mark: string | null; rail: boolean; sendNow: boolean; read: boolean; holds?: number }): number {
+  return 10 + titleFloor(r.title) + (r.word ? r.word.length * 7 : 0) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.holds ?? 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0) + 10;
 }
 /**
  * An update's Read pill on a wide row (client/home-list.tsx `ReadPill`): about 59 px drawn, its 8 px margin and the
@@ -296,8 +319,8 @@ export function rowReserve(r: { title: string; word: string | null; mark: string
  */
 export const READ_PX = 80;
 /** What a wide row's title leaves for the rest of its line (`titleMaxCss`): the word, the line's floor, the mark, "+N", Send now, Read, the gaps. */
-export function titleRoom(r: { word: string | null; line: string; mark: string | null; rail: boolean; sendNow: boolean; read: boolean }): number {
-  return 10 + (r.word ? r.word.length * 7 + 10 : 0) + lineFloor(r.line) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0);
+export function titleRoom(r: { word: string | null; line: string; mark: string | null; rail: boolean; sendNow: boolean; read: boolean; holds?: number }): number {
+  return 10 + (r.word ? r.word.length * 7 + 10 : 0) + lineFloor(r.line) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.holds ?? 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0);
 }
 /**
  * A wide row's running mark ("· ◌ 2 running") keeps its whole width while the row has `reserve` (the title's floor,
@@ -330,6 +353,15 @@ export function hiddenChips(boxes: readonly ({ x: number; y: number; width: numb
   return out;
 }
 
+/**
+ * The chips' boxes against their rail's, from live client rects (the web's `getBoundingClientRect`). A chip's onLayout
+ * fires only when its size changes, so a chip pushed out of a narrow rail kept its old x once the rail widened and
+ * stayed in "+N" beside free room (2026-12-09 rowchips: "#188 ✗ 1" folded beside ~100 px). Null: not mounted.
+ */
+export function boxesWithin(wrap: { left: number; top: number; width: number }, chips: readonly ({ left: number; top: number; width: number } | null)[]): ({ x: number; y: number; width: number } | null)[] {
+  return chips.map(b => b ? { x: b.left - wrap.left, y: b.top - wrap.top, width: b.width } : null);
+}
+
 /** One trailing chip on a desktop row: a semantic badge or the PR chip. */
 export type RailChip = { kind: "badge"; badge: Badge } | { kind: "pr"; pr: PrChip };
 const TONE_RANK: Record<BadgeTone, number> = { danger: 0, warning: 1, success: 2, merged: 2, muted: 3 };
@@ -344,6 +376,16 @@ export function railChips(s: Pick<Workstream, "badges" | "pr">): RailChip[] {
   // muted badge never outlasts it (2026-11-29 critique: "Merge ready" stayed while "#151 ✓" dropped).
   const rank = (c: RailChip) => c.kind === "badge" ? TONE_RANK[c.badge.tone] : c.pr.checks && c.pr.checks.tone !== "muted" ? TONE_RANK[c.pr.checks.tone] - 0.5 : 1.5;
   return chips.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map(x => x.c);
+}
+
+/**
+ * a-phone-row-says-what-the-desktop-row-says (invariant 342): what a narrow row's meta line draws, from the desktop
+ * rail's own list. A phone row ("touch") draws every chip the rail does, badges and the PR, in the rail's order; the
+ * sidebar view ("dense") keeps its one-line rows without badges, the PR alone. 2026-12-08 renders: a conflicting PR
+ * read "Conflict  #7311 ✓" at 1440 and "#7311 ✓" at 390, because the phone drew `s.pr` and Conflict is a badge.
+ */
+export function metaChips(s: Pick<Workstream, "badges" | "pr">, layout: "touch" | "dense"): RailChip[] {
+  return layout === "touch" ? railChips(s) : s.pr ? [{ kind: "pr", pr: s.pr }] : [];
 }
 
 /**
@@ -391,7 +433,7 @@ function sigOf(s: Omit<Workstream, "sig">): string {
 const sendNowOf = (s: Sending) => s.state === "queued" && s.canSendNow ? { batchId: s.batchId, count: s.count, what: s.what } : null;
 /** Where a review row's Open #N goes: the row's PR through prLink (Graphite or GitHub), like every row that names a PR. */
 function chipPrUrl(w: Workspace | undefined, pr: PrChip): string | null {
-  const n = Number(/^#(\d+)/.exec(pr.label)?.[1]);
+  const n = Number(leadingRef(pr.label)?.number);
   const found = w?.prs.find(p => p.number === n);
   return found ? prLink(found).url : pr.url;
 }
@@ -400,7 +442,7 @@ function chipsOf(key: HeadlineKey, agentId: string | null, w: Workspace | undefi
   const order = items.filter((i): i is Extract<NeedItem, { kind: "question" }> => i.kind === "question").map(i => i.questionId);
   const qs = (w?.questions ?? []).filter(q => questionOpen(q));
   const questions = [...order.map(id => qs.find(q => q.id === id)).filter(<T,>(q: T | undefined): q is T => !!q), ...qs.filter(q => !order.includes(q.id))];
-  return rowChips({ key, agentId, workspaceId: w?.id ?? null, brief: brief ?? null, questions: questions as never, liveItems: items, pr: pr ? { label: pr.label, url: chipPrUrl(w, pr) } : null });
+  return rowChips({ key, agentId, workspaceId: w?.id ?? null, brief: brief ?? null, questions: questions as never, liveItems: items, pr: pr ? { label: pr.label, url: chipPrUrl(w, pr) } : null, send: sendAsk(items) });
 }
 const make = (s: Omit<Workstream, "sig">): Workstream => ({ ...s, sig: sigOf(s) });
 const stripSig = ({ sig: _sig, ...s }: Workstream): Omit<Workstream, "sig"> => s;
@@ -680,7 +722,7 @@ function updateRow(base: Pick<Workstream, "key" | "agentId" | "workspaceId" | "t
   const done = h.key === "finished" && row.brief?.state === "open" && row.brief.kind === "done" && row.brief.source === "agent";
   const words = done ? row.brief!.ask.replace(DONE_PREFIX, "") : line === rowWord(h) ? "" : line;
   return make({ ...base, group: "updates", tier: tierOf(h.key), icon: done ? "CircleCheck" : HEADLINE_ICON[h.key], tone: "muted", word: done ? "Done" : rowWord(h),
-    line: words, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: row.needs!.since,
+    line: words, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: flagAt(row) ?? row.needs!.since,
     chips: row.agentId ? { target: { kind: "agent", agentId: row.agentId }, chips: [{ kind: "signoff" }] } : null });
 }
 
@@ -809,52 +851,14 @@ export function followUpLog(workspaces: Workspace[], since: number): LogLine[] {
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.key.localeCompare(b.key));
 }
 
-export type BriefPaneModel = {
-  headline: string;
-  /** The row the headline points at, so the pane can offer it as the first move. */
-  first: Workstream | null;
-  waiting: string | null;
-  cleared: string | null;
-  away: { count: number; top: LogLine[] };
-  counts: HomeCounts;
-};
-
-const MOVE: Partial<Record<HeadlineKey, string>> = {
-  permission: "It's waiting on a permission.", error: "It stopped on an error.", paused: "It's paused until you look.", blocked: "Follow-up is blocked on it.",
-  decision: "The agent is blocked on your answer.", question: "The agent is waiting on your answer.", merge: "It's approved and ready to merge.",
-  reviewers: "Its PR has no reviewers yet.", repairs: "Fixes are ready to send.", finish: "Its work is in: ask the main agent to check and declare Done.", review: "It has review feedback.", action: "It needs something only you can do.",
-  finished: "It finished; read it when you like.", pr_closed: "Its PR closed without merging.", pr_merged: "Its PR merged.",
-};
-const keyOfWord = (word: string | null): HeadlineKey | null => (Object.entries(HEADLINE_WORD).find(([, w]) => w === word)?.[0] as HeadlineKey | undefined) ?? null;
-
-/** Brief pane v0 (design §4): a headline that names the first move, the waiting note, what cleared, Done while away. */
-/** `counts`: Home's status counts as the list shows them (arrangedCounts), the one Needs-you number; absent, the model's own. */
-export function briefPane(input: { model: HomeModel; rows: InboxRow[]; tracked: Workspace[]; now: number; counts?: HomeCounts }): BriefPaneModel {
-  const { model, rows, tracked, now } = input;
-  const since = lastWorkdayEnd(now);
-  const get = (id: HomeGroupId) => model.groups.find(g => g.id === id)?.items ?? [];
-  const needs = get("needs"), sending = get("sending"), waiting = get("waiting");
-  // invariant 240: "N running" counts every workspace with a running agent, whichever group it's in.
-  const running = model.running ?? get("running").length;
-  const first = needs[0] ?? null;
-  let headline: string;
-  if (first) {
-    const key = keyOfWord(first.word);
-    // The one Needs-you number (invariant 249): the brief line beside this headline says the same count.
-    const total = input.counts?.needs ?? needs.length;
-    const more = total > 1 ? ` ${plural(total - 1, "other thing", "other things")} after that.` : "";
-    headline = `Start with ${first.title}. ${(key && MOVE[key]) ?? "It needs you."}${more}`;
-  } else headline = sending.length || running
-    ? `Nothing needs you. ${[running ? `${running} running` : "", sending.length ? `${sending.length} sending` : ""].filter(Boolean).join(", ")}.`
-    : "Nothing needs you.";
-  const oldestWait = waiting[0];
-  const waitingNote = oldestWait ? `${oldestWait.title}${oldestWait.pr ? ` (${oldestWait.pr.label})` : ""}: ${oldestWait.line || "waiting"}${waiting.length > 1 ? `, and ${waiting.length - 1} more waiting on others` : ""}.` : null;
-  const merged = tracked.flatMap(w => w.prs).filter(p => p.snapshot?.state === "MERGED" && p.snapshot.mergedAt && Date.parse(p.snapshot.mergedAt) >= since).length;
-  const signed = rows.filter(r => r.signedOffAt && Date.parse(r.signedOffAt) >= since).length;
-  const cleared = merged || signed ? [merged ? `${plural(merged, "PR")} merged` : "", signed ? `${signed} marked read` : ""].filter(Boolean).join(", ") : null;
-  const log = followUpLog(tracked, since);
-  return { headline, first, waiting: waitingNote, cleared, away: { count: log.length, top: log.slice(0, 4) },
-    counts: input.counts ?? homeCounts(model) };
+/**
+ * A Needs-you row with no workspace (another plugin's Home-level ask, an agent's request for approval, a raised issue):
+ * they head the Needs-you group, so the brief's headline starts with the first of them (invariant 311).
+ */
+export type RaisedLead = { title: string; urgent: boolean };
+/** Home-level rows as Needs you draws them: other plugins' asks (critical first, as given), then Nobody's on it. */
+export function raisedLeads(alerts: readonly { title: string; severity: string }[], nobody: readonly { title: string }[]): RaisedLead[] {
+  return [...alerts.map(a => ({ title: a.title, urgent: a.severity === "critical" })), ...nobody.map(n => ({ title: n.title, urgent: false }))];
 }
 
 /** "Mon 18:00": when "since you were away" starts, for the pane's labels. */

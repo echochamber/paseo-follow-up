@@ -7,6 +7,7 @@ import { Deployments } from "../server/deployments";
 import { POLL_IDLE_MS, TICK_MS, RECENT_CHANGE_MS, movingReason } from "../shared/poll";
 import { acmeDeploy, clock, pr } from "./fixtures";
 import { until } from "./support/until";
+import { checkedApi } from "./support/checked-graphql";
 
 // 2026-11-11 cpu-load REPORT.md §5: the live worker made ~40 gh calls/min (+6 gcloud) for ~30 PRs. Root causes:
 // ruleset checks were one REST call per base branch per minute (every stacked PR's base is a different branch), every
@@ -17,7 +18,7 @@ type Row = { missingRequired?: boolean; optionalRunning?: boolean; checksPending
 function fakeGithub(rows: Map<string, Row>, budget = { remaining: 5000, resetAt: "2026-01-01T11:00:00Z", limited: false }) {
   const calls = { points: 0, graphql: 0, rest: 0, restPaths: [] as string[], perRepo: new Map<string, number>() };
   const ruleNodes = { pageInfo: { hasNextPage: false }, nodes: [{ type: "REQUIRED_STATUS_CHECKS", repositoryRuleset: { enforcement: "ACTIVE" }, parameters: { requiredStatusChecks: [{ context: "ci" }] } }, { type: "REQUIRED_STATUS_CHECKS", repositoryRuleset: { enforcement: "EVALUATE" }, parameters: { requiredStatusChecks: [{ context: "trial" }] } }] };
-  const api: GithubApi = {
+  const api: GithubApi = checkedApi({
     async graphql(repo, query) {
       calls.graphql++; calls.perRepo.set(repo, (calls.perRepo.get(repo) ?? 0) + 1);
       const repository: Record<string, unknown> = { defaultBranchRef: { name: "main", branchProtectionRule: null, rules: ruleNodes } };
@@ -43,7 +44,7 @@ function fakeGithub(rows: Map<string, Row>, budget = { remaining: 5000, resetAt:
       return { data: { rateLimit, repository }, ...(errors.length ? { errors } : {}) };
     },
     async rest(_repo, path) { calls.rest++; calls.restPaths.push(path); return [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "ci" }] } }]; },
-  };
+  });
   return { api, calls };
 }
 /** N PRs spread over M repositories, each one stacked on the previous PR's branch (distinct base branches). */

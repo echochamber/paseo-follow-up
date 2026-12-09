@@ -28,7 +28,7 @@ import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
-import { openHome, homeRow } from "./ui-home.mjs";
+import { openHome, homeRow, CATCH_UP_ENTRY } from "./ui-home.mjs";
 import { harness } from "./harness.mjs";
 import { assertNoRealNames } from "./real-names.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
@@ -207,12 +207,12 @@ try {
   await client.connect();
   const call = (method, input) => client.invokePluginRpc("follow-up", method, input);
   const overseer = await call("follow.overseer-start", {});
-  if (!overseer.agentId) throw new Error(`the Overseer didn't start: ${JSON.stringify(overseer)}`);
+  if (!overseer.agentId) throw new Error(`the Assistant didn't start: ${JSON.stringify(overseer)}`);
   const scriptsFile = join(home, "fixture-scripts.json");
   const scripts = JSON.parse(await fs.readFile(scriptsFile, "utf8").catch(() => "{}"));
   scripts[`agent:${overseer.agentId}`] = [{ gate: "overseer" }, { item: { type: "assistant_message", text: ANSWER } }];
   await fs.writeFile(scriptsFile, JSON.stringify(scripts));
-  log(`fixture up on ${origin}; Overseer ${overseer.agentId}`);
+  log(`fixture up on ${origin}; Assistant ${overseer.agentId}`);
 
   // 3. The browser: light, 16:10 minus the caption band, real motion.
   const { chromium } = createRequire(join(process.env.PLAYWRIGHT_CORE, "package.json"))("playwright-core");
@@ -223,7 +223,7 @@ try {
   page.setDefaultTimeout(30000);
   await page.clock.setFixedTime(VIEW_TIME);
   await openHome(page, { origin, serverId });
-  const catchUp = visible(page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }));
+  const catchUp = visible(page.getByRole("button", { name: CATCH_UP_ENTRY }));
   await catchUp.waitFor();
   await visible(page.getByText("Ask about any workspace or agent")).waitFor({ timeout: 60000 });
   await page.waitForTimeout(1500); // fonts, avatars and the first PR chips settle before the first frame
@@ -284,11 +284,11 @@ try {
   await rest(page, 2300);
   // The Overseer, from Home's search.
   mark("overseer");
-  const search = visible(page.getByRole("textbox", { name: /^Search,? or ask the Overseer$/ }));
+  const search = visible(page.getByRole("textbox", { name: /^Search,? or ask the Assistant$/ }));
   await glideClick(page, search, { ms: 750, rest: 300, dx: 0.3 });
   await rest(page, 250);
   await scripted(() => search.pressSequentially(QUESTION, { delay: 38 }));
-  const askRow = visible(page.getByRole("button", { name: /^Ask the Overseer: / }));
+  const askRow = visible(page.getByRole("button", { name: /^Ask the Assistant: / }));
   await askRow.waitFor();
   await rest(page, 600);
   await glideClick(page, askRow, { ms: 600, rest: 450, dx: 0.35 });

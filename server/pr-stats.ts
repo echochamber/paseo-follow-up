@@ -11,6 +11,8 @@ import { StatsGate, type GateDeps, type RateLimit, type ReadOrigin } from "./pr-
 import { StatsStore, type RepoStats } from "./pr-stats-store";
 import { StatsSync } from "./pr-stats-sync";
 import { WriteBehind, type WriteHealth } from "./write-behind";
+import { cacheAge } from "../shared/cache-age";
+import { prUrl } from "../shared/forge";
 
 /**
  * PR statistics, the service (docs/pr-stats.md): `stats.json` (which repositories are on and how), the opt-in
@@ -189,7 +191,7 @@ export class PrStats {
 
   // ── Reads ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  private prUrl(repo: string, number: number): string { return this.d.graphite?.(repo) ? graphitePrUrl({ repo, number }) : `https://github.com/${repo}/pull/${number}`; }
+  private prUrl(repo: string, number: number): string { return this.d.graphite?.(repo) ? graphitePrUrl({ repo, number }) : prUrl(repo, number); }
   /** The page's and `pr_stats`'s model for one repository and period (records load for this read only, invariant 68, `stats-are-computed-on-read`). */
   async read(input: { repo?: string; period?: string; person?: string; clock?: "calendar" | "working"; fresh?: boolean }): Promise<PrStatsOutput> {
     const settings = await this.settings();
@@ -283,7 +285,7 @@ export class PrStats {
   private async readTeam(repo: string, own: StatsRepoSettings): Promise<StatsStatus["teamMembers"] | undefined> {
     if (own.team.kind !== "github") return own.status?.teamMembers ? null : undefined;
     const last = own.status?.teamMembers;
-    if (last && last.team === own.team.team && this.now() - last.at * 1000 < TEAM_READ_MS) return undefined;
+    if (last && last.team === own.team.team && cacheAge(this.now(), last.at * 1000) < TEAM_READ_MS) return undefined;
     const [org, slug] = own.team.team.split("/") as [string, string];
     const owner = repo.split("/")[0]!;
     try {

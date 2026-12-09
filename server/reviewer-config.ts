@@ -5,6 +5,7 @@ import { WriteBehind } from "./write-behind";
 import type { State } from "../shared/model";
 import { githubApi, type GithubApi } from "./github-api";
 import { cleanList, emptyReviewerConfig, isTeam, repoKey, reviewerConfigSchema, setReviewerConfig, type ReviewerConfig, type ReviewerEntry } from "../shared/reviewers";
+import { repoOfKey } from "../shared/forge";
 
 /**
  * The developer's reviewer lists, in their own small file next to state.json (`reviewers.json`). Mutations are
@@ -78,7 +79,7 @@ export function seedFromHistory(state: State): Record<string, ReviewerEntry[]> {
   for (const w of state.workspaces) for (const a of w.prActions) {
     if (a.kind !== "request_reviewers" || a.state !== "submitted" || !a.reviewers?.length) continue;
     for (const key of a.prs) {
-      const repo = repoKey(key.split("#")[0]);
+      const repo = repoKey(repoOfKey(key));
       const seen = latest.get(repo);
       if (!seen || a.createdAt > seen.at) latest.set(repo, { at: a.createdAt, logins: a.reviewers });
     }

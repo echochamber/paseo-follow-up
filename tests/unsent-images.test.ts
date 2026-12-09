@@ -105,7 +105,7 @@ test("a reply box's failed send keeps its words and images, even after it closes
   rpcCalls.length = 0; rpc.reply = supportOk;
   const sends: { text: string; images?: unknown[] }[] = [];
   let fail = true;
-  const box = () => createElement(ReplyBox, { theme, compact: false, agentName: "the Overseer", target: { kind: "overseer" },
+  const box = () => createElement(ReplyBox, { theme, compact: false, agentName: "the Assistant", target: { kind: "overseer" },
     onSend: async (text: string, images?: unknown[]) => { sends.push({ text, images }); if (fail) throw new Error("Paseo isn't reachable"); } });
   try {
     const first = await mount(box());
@@ -131,7 +131,7 @@ test("a reply box's failed send keeps its words and images, even after it closes
   } finally { rpc.reply = sentReply; }
 });
 
-test("Home's ask to the Overseer keeps its images until Paseo takes it", async () => {
+test("Home's ask to the Assistant keeps its images until Paseo takes it", async () => {
   const { keepUnsent, dropUnsent, OVERSEER_ASK_KEY } = await import("../client/unsent-images");
   keepUnsent(OVERSEER_ASK_KEY, [{ name: "chart.png", mimeType: "image/png", data: PNG }]);
   let seen = -1;

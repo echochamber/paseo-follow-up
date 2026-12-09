@@ -131,10 +131,10 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
     opens and closes with a tag, AGENTS.md instructions, command caveats).
   - `developer`: everything else, including Paseo's `kind="user-message"` quoting envelope.
 
-  Call sites: the Chat section and the Overseer's digest (`tailSteps`, `transcriptSteps`), Summary inputs (`tailLines`,
+  Call sites: the Chat section and the Assistant's digest (`tailSteps`, `transcriptSteps`), Summary inputs (`tailLines`,
   `readTranscript`), discovery's goal (`extractHistory`), linked items (`timelineRefs`), Needs-you clearing (`classify`)
-  and the Overseer's new-workspace gate (`lastDeveloperMessage`). Only `developer` shows as "You"; others show as
-  "From <agent>", "<agent> finished", "Follow-up batch" or "You, via Overseer", never with the raw envelope
+  and the Assistant's new-workspace gate (`lastDeveloperMessage`). Only `developer` shows as "You"; others show as
+  "From <agent>", "<agent> finished", "Follow-up batch" or "You, via the Assistant", never with the raw envelope
   (`senderViolations` in `shared/status-invariants.ts`, `tests/message-sender.test.ts`). Follow-up's own words never
   read as work: `followUpTextViolations` (`no-follow-up-text-as-work`, `tests/follow-up-text.test.ts`).
 - **Who started a turn** (`server/inbox-classifier.ts`):
@@ -305,6 +305,10 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
 - **Grouping** (`shared/home.ts`): every workstream in one list, grouped by what it needs (`HOME_GROUPS`: needs,
   sending, running, waiting, later, quiet). A tracked workspace's group comes from `trackedGroup`, which reads the
   status model ([workspaces.md](workspaces.md#status-model)).
+- **The brief counts and lists what Needs you lists** (invariant 311, `the-brief-counts-and-lists-what-needs-you-lists`):
+  the one Needs-you count takes the Home-level rows (`raisedLeads`: other plugins' asks, then issues nobody's on), so
+  it is never zero while Needs you lists one; the Assistant panel never says "Nothing needs you", and its Catch up says
+  the deck's number.
 - **One ask reads the same everywhere** (invariant 249, `one-ask-reads-the-same-everywhere`): every Home-level
   Needs-you number reads `useHomeCounts` (Display's filters applied); a running agent never hides its workspace's ask
   (an approved PR reads Merge with "· 1 running"); a finish after Ask again reads that the Done check is out
@@ -323,8 +327,11 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   or queued to go out on its own (clock glyph), never Running's spinner. `sendingOf` gives each row its line (count,
   then when and why, never the workspace's or agent's title), and Send now only where the server would take the
   developer's Send and the send doesn't wait on them; a send that waits on the developer is a Needs-you item only
-  (invariant `sending-never-waits-on-you`), said once: "Send · You haven't messaged this agent lately, so it waits for you", or with
-  Auto off "Send · 2 tasks ready · auto-send is off here", never the row's title. Send now is outlined: filled is only for what waits on the developer.
+  (invariant `sending-never-waits-on-you`), said once: "Send · This agent hasn't been in use lately, so it waits for you" (in use: the developer's message or the agent's own work, invariant 1), or with
+  Auto off "Send · 2 tasks ready · auto-send is off here", never the row's title. Wherever that item shows, so does
+  its Send (invariant 317, `a-send-that-waits-on-you-has-its-send`): `sendAsk` picks it, a row offers it as a Send
+  chip (Home, the sidebar view, phones, the new view's index) and a card or page as `SendButton`
+  (`client/send-control.tsx`: NeedsYouList, the new view's page), both through `useSendBatch`. Send now is outlined: filled is only for what waits on the developer.
   A queued message after a send the agent never acknowledged says "no reply to the last message, so they go again";
   a refused send says it tries again shortly. `autoSendHold` is the one machine-wide hold line (the resource
   governor), shown once at the top of Sending and only while it has rows (`HomeModel.hold`), the same words on every
@@ -335,7 +342,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   `needs-you-chips-read-before-you-pick`): one line under a Needs-you row answers its headline ask. A question's
   lettered options (the recommended one with a stronger disc and border and the card's thumb glyph, never coloured), then **Read**,
   which always ends the line; an action card's Done; Sign off on a finished, merged or closed row; Open #N on a review
-  row. Read opens the question card itself (`QuestionBody`: the whole text, context, links, task line, every option with
+  row; Send on a send that waits on you (invariant 317), held 6 s with Undo like a pick. Read opens the question card itself (`QuestionBody`: the whole text, context, links, task line, every option with
   its consequence, Something else, Add note, Send), never a copy: on desktop Home in the row's peek (`PeekHost`, the same
   one an agent row's turn uses; a question row peeks its question after a 350 ms rest or on focus, and Read pins it), on
   a phone and in the sidebar view as a sheet. One peek at a time, Esc closes it and focus goes back to the row. The card
@@ -368,7 +375,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   - `shared/attention.ts`: one colour language for the stack bar, rail nodes and overview bars.
 - **Client:** `client/home.tsx`, `client/home-list.tsx`, `client/home-chrome.tsx`, `client/home-view.ts`,
   `client/home-data.ts` ([client.md](client.md)).
-- **The Overseer** is pinned on Home. Its own inbox row (`overseer`) stays out of every count
+- **The Assistant** is pinned on Home. Its own inbox row (`overseer`) stays out of every count
   ([ai-roles.md](ai-roles.md)).
 - **Priority sort** reads `follow.priorities` ([ai-roles.md](ai-roles.md)).
 
@@ -385,24 +392,21 @@ Catch up deals Needs you one card at a time: act, next, act, next. Design and To
 - **The session** (`Session`, `startSession`, `settle`, `park`, `sync`, `nextPos`): pure, so the screen and the tests
   agree. A card that leaves Needs you elsewhere is `gone`, never pulled from under the developer; a new one joins at
   the end; Skip moves a card behind the rest (a second pass picks it up); done cards stay so Back can show them.
-- **Two skips** (view-only, no server state; `VIEW_PARITY`): the card's Skip names what it skips ("Skip question",
+- **Skip** (view-only, no server state; `VIEW_PARITY`): the card's Skip names what it skips ("Skip question",
   "Skip permission", "Skip merge", else "Skip card"), and its tooltip and accessible name say it comes back after the
-  rest. Skip workspace (`skipWorkspace`) skips every card of the workspace still to act on at once, each counted as one
-  skipped card, and moves to the next workspace; they come back on the second pass. It shows only while the workspace
-  has more than one card left (with one it equals Skip), as a quiet text button at the top right of the card, on the
-  line with the workspace title it skips, on phone and desktop alike (⇧J on desktop). Back right after it returns to
-  the card it was pressed on (`Session.back`).
+  rest. There is no Skip workspace: the deck deals one card per Needs-you row, so a workspace's group holds one card
+  and skipping it is Skip (2.7.1 removed the button, ⇧J and the drag's workspace wording).
 - **The phone drag**: the card follows the finger (translateX only), and the peek underneath says what the release does
-  ("Skip workspace · N cards", or "Skip question" with one card left, or "Back") and names the card it lands on. A drag
+  ("Skip question", "Skip card" and so on, or "Back") and names the card it lands on. A drag
   held halfway stays there. The direction locks in the first 8 px (`swipeLock`), so a vertical scroll stays
-  a scroll; on release, past 35 % of the width or a fling (`swipeOutcome`), left skips the workspace (`applySwipe`, the
-  same `skipWorkspace` as the button and ⇧J; the bar's Skip stays the way to skip one card) and right goes Back, otherwise it springs back. Reduced motion: no follow, just the move. Paseo's plugin UI
+  a scroll; on release, past 35 % of the width or a fling (`swipeOutcome`), left skips the card (`applySwipe`, the
+  same `settle(…, "skipped")` as Skip and J) and right goes Back, otherwise it springs back. Reduced motion: no follow, just the move. Paseo's plugin UI
   has no gesture primitive, so it is React Native's PanResponder and Animated (native driver off the web).
 - **Keys** (desktop web): every move has one, from the one list `CATCH_UP_KEYS` (`shared/catch-up.ts`) that the
   handler (`catchUpKey`), the hint line and the S sheet read. A–H pick, W writes your own answer, ⌘↵ sends, J/→ skip the card,
-  ⇧J skip the workspace, K/← back, M opens More context (1–4 pick an ask, ⌘↵ asks the agent), N adds a note, L Later,
+  K/← back, M opens More context (1–4 pick an ask, ⌘↵ asks the agent), N adds a note, L Later,
   O Open chat, R goes to the queue (↑/↓ move, Enter opens, R again returns), V dictates (when Paseo has dictation),
-  S shows the keys, X leaves. None is a combo
+  S shows the keys, X leaves. The sheet lists only keys that act (`every-catch-up-key-acts`, invariant 308). None is a combo
   Paseo binds (`PASEO_BOUND`): Paseo keeps ? (its shortcuts) and Esc (interrupt agent), so the sheet is S and leaving
   is X. Home's own keys are off while Catch up shows (`tests/catch-up-keys.test.ts`). The keys have one owner
   (`every-catch-up-key-works-wherever-focus-is`): a window capture-phase listener that acts when focus is inside the
@@ -428,8 +432,8 @@ Catch up deals Needs you one card at a time: act, next, act, next. Design and To
   who: the main agent is the only role with `context_reply`, so only it can answer on the card
   (`an-ask-goes-only-to-an-agent-that-can-answer-it`, `contextRecipient`); a contributor's or recovery agent's card
   asks the main agent too, and a workspace Follow-up doesn't track is refused with a way to its chat. `ask_context`
-  still accepts `target` and ignores it. 2.2.0-beta.3 could ask the Overseer, which can't reply on a card: such an ask
-  still open settles as `chat` on load, with Open Overseer on the card. "I don't get it" is the first suggestion. The ask is recorded (`server/context-requests.ts`,
+  still accepts `target` and ignores it. 2.2.0-beta.3 could ask the Assistant, which can't reply on a card: such an ask
+  still open settles as `chat` on load, with Open Assistant on the card. "I don't get it" is the first suggestion. The ask is recorded (`server/context-requests.ts`,
   `context.json`) and answered at once; the deck moves on to the next workstream, and every card of the asked one
   waits. When the answer arrives (`context_reply`), or the agent ends a turn without it (`chat`: read its chat), or
   the ask fails, the workstream comes back as the very next card, right after the one on screen and never in its
@@ -523,7 +527,7 @@ about a card (`cardKey`), a free question has `cardKey: null`. Design: `DESIGN.m
   or answered and not opened, waits; opened (`seen`) or Done or withdrawn is settled. The chat card shows the answer's
   first line (`answerLine`) and opens the whole answer in place, which reads it. The new workspace view has no Your
   questions card: each unread answer is a Needs-you row there (`needsEntries` `answers`, last, Home's look, counted in
-  every Needs-you number), the question with the answer's first line; it opens in the reader with Done · Reply · Make a
+  every Needs-you number), the question with the answer's first line; it opens in the reader with Read · Reply · Make a
   task · Open chat (`AnswerItem`) and is read on open. Everything else folds behind one "Your questions" row (not
   counted) that opens the whole card (ask field, asking, history) in the reader.
 - **Needs you** (Q172 C=a): an unread answer (`unreadAnswer`: answered, from its chat, or failed, not yet read) puts
@@ -543,7 +547,7 @@ about a card (`cardKey`), a free question has `cardKey: null`. Design: `DESIGN.m
   or "sent Nm ago" (`deliveredAt`), plus "· the agent is mid-turn" while Paseo's directory has the workspace running
   (`useWorkspaceRunning` over the store Home and the panel already keep; no read of its own). Where the pane docks a
   reply field (Home on a phone), the ask field is one "Ask the main agent…" row until tapped (`foldAsk`), so the pane
-  shows one text field. Done · Reply · Make a task · ⋯ stay on one row: "Task" on a narrow row, and Reply and Task
+  shows one text field. Read · Reply · Make a task · ⋯ stay on one row: "Task" on a narrow row, and Reply and Task
   (and Done) drop their icons below ~340 pt (a phone's panel). Catch up's `answer` card draws
   `AnswerView` and `AnswerActions` (D Done, W Reply, T Make a task, O Open chat, J Skip: `CATCH_UP_KEYS` `when:
   "answer"`); on a phone they are the thumb bar. `/ask` is an agent slash command (`index.client.tsx`).
@@ -582,14 +586,23 @@ card beside a question list.
   `briefAsks` (`shared/brief.ts`): a flagged row and a stated ask, never kind `done` ("Nothing needed"). A done brief
   on a row flagged for something else (a merged PR) leaves the block to that reason, and the flag's headline
   (`flagHeadline`: pill, sidebar row, Home row) reads it too (`doneBriefViolations` in `shared/status-invariants.ts`).
+- **A word's age is its event's time** (invariant 337, `a-word-s-age-is-its-event-s`). The pill's age and an update
+  row's time are the time of the reason the word names (`flagAt`), so "Finished 5m" never sits under a card that says
+  "Finished · now". Needs you's waiting order still reads `needs.since`.
 - **A brief without an ask never sits beside Needs you** (`a-brief-without-an-ask-never-sits-beside-needs-you`).
-  "No ask stated" or "Nothing needed" is drawn only while nothing in Needs you speaks for the row (`briefCardShown`,
+  A turn that stated nothing (source none) or "Nothing needed" is drawn only while nothing in Needs you speaks for the row (`briefCardShown`,
   `shared/brief.ts`); beside a question or an answer waiting to be sent it would say there's nothing to do.
   The flag's headline (`flagHeadline`: Home row, sidebar row, pill) follows the same rule: such a brief supplies the
   line only where its card would draw and only for the finish it came with. Beside drawn items the top item is the
-  line; for another flag the flag's own fact is (a merged PR's title), never "Merged · No ask stated".
+  line; for another flag the flag's own fact is (a merged PR's title), never "Merged" over the agent's last line.
+- **An update says what the agent said.** A finish whose turn stated nothing reads the agent's own last line (the
+  finish flag's detail) on its row, the sidebar, the pill and the new view's Updates ("Finished · Rebasing #7311 onto
+  main."), else "See its last message" (`NO_ASK_LINE`); the chat's card under the reply reads "It didn't say what it
+  needs from you. Its last message is right above." (`FALLBACK_ASK`, `shared/brief.ts`). Never Follow-up's own term
+  ("No ask stated" until 2.7.3: the renders of a repair's reply showed "No ask stated · finished" with a Read chip).
+  Guarded by `tests/update-row-says-what-it-said.test.ts`.
 - **The newest brief decides** (`newest-brief-decides`). An agent's needs_you kind=done is its newest word: it
-  resolves an older finish flag whose brief asked nothing ("No ask stated", source none) and replaces that brief
+  resolves an older finish flag whose brief asked nothing (source none) and replaces that brief
   (`resolveStaleFinish` in `shared/inbox.ts`, the quiet guard in `server/inbox.ts` `creator`). Only an ask the
   developer hasn't answered (`briefAsks`: a decision, action or review) outlives a later done (F7). Before this, an
   agent nobody messages kept its stale "No ask stated" flag for hours (2026-11-13). `rowViolations` checks it.
@@ -645,7 +658,7 @@ card beside a question list.
   is the PR's title, a review flag reads "2 threads to fix", and Home drops the chip's ref from the line (`sayNew`:
   "Merge conflict to fix", not "… on #240" beside a #240 chip). A ref the row doesn't show stays. It covers the lines
   Follow-up writes; a question's or decision's line is the agent's own words and isn't reworded.
-- **No "No ask stated" beside an open question:** the chat's fallback card says "Waiting on your answer to Q1".
+- **No stated-nothing line beside an open question:** the chat's fallback card says "Waiting on your answer to Q1".
 - **A blocked task names what it waits on** (`blockedLine`, `shared/task-status.ts`): "Blocked · waits for Q1", or the
   evidence's first sentence.
 - Home's chips and the composer pill stay pointers. Tests: `tests/question-once.test.ts`.
@@ -742,7 +755,7 @@ unknown-agent failures. The fix covers the proven append lifecycle gap without c
 
 An open outside run's asks are Needs-you questions with the owner's id ("Progress Q1") and the same answer flow, and its
 stuck items are `stuck` items ("Stuck · Ticket 04", "From Progress · …"). An ask answered in the owner's own UI counts
-nowhere; it lives on the agent line. The brief card and the finish flag count open outside asks, so "No ask stated" never
+nowhere; it lives on the agent line. The brief card and the finish flag count open outside asks, so the stated-nothing line never
 sits beside one. Send, the pre-send "Answered in Progress" check, the once-per-delivery comeback and Remove keyed by
 `askedAt`: [outside-runs.md](outside-runs.md#answers).
 
@@ -797,3 +810,22 @@ row is the plugin's.
 - **Agents.** `alert_action` (planned; its dry run lists every live item from `follow.alerts`) presses the button;
   `dismiss_item { alert }` or `{ workspaceId, key }` removes one. A workspace's items are in `workspace_status` and
   `catch_up_deck` like the rest.
+
+## An agent's request to install or start code
+
+Invariant `outside-code-waits-for-the-developer` (310). When an agent asks for an action that installs, updates or
+starts code from outside Follow-up (Send to Paseo's install or turn-on, installing a Follow-up version, turning on
+automatic or beta updates, the plugin-id move), its confirm runs nothing: Needs you shows a Home-level row, at the head
+with other plugins' rows, titled with what would run ("Install and start Send to Paseo?") and a line naming the agent
+leading with where the code comes from, then who asked ("send-to-paseo from npm · asked by “Release helper”"). It has **Approve** and **Decline** instead
+of a Remove. Approve runs the action once, as the asking agent; Decline drops it; a failed Approve says why on the row.
+Requests live in the worker's memory for a day and a reload drops them. The full list and the gate:
+[rpcs-and-tools.md](rpcs-and-tools.md#actions-that-install-or-start-outside-code).
+
+## Read
+
+Anything that only needs acknowledging (an answer to your question, an agent's update, a notice) has one dismiss,
+Read, on every surface (invariant 318, `a-read-only-item-has-one-read`, `shared/read.ts`). It leaves every list on
+the click: an answer reads as read in the client's store before the request (`withPendingReads`), an update is the
+inbox store's own patch, and a row's Read is never held for an Undo window. If the worker refuses, the item comes
+back with a toast. A task card's Done is not this: it tells the agent.

@@ -1,4 +1,5 @@
 import { agentActor, onBehalfLine } from "./actor";
+import { REF_SOURCE } from "./forge";
 // Questions agents ask the developer. The question modes, their rules and the
 // "big question" test are adapted from Progress (@stevecastaneda/paseo-progress,
 // MIT, © 2026 Steve Castaneda); see THIRD_PARTY_NOTICES.md.
@@ -600,7 +601,7 @@ export function pointedQuestions<Q extends Pick<Question, "id" | "answer" | "clo
   if (!call.ask || call.kind === "done" || call.decisions?.length || call.questions?.length) return [];
   const open = questionRefs(call.ask).flatMap(id => questions.filter(q => q.id === id && isOpen(q)));
   if (!open.length) return [];
-  const rest = call.ask.replace(/\bQ\d+\b/g, " ").replace(/#\d+\b/g, " ").toLowerCase().replace(/[’']/g, "").split(/[^a-z0-9]+/).filter(Boolean);
+  const rest = call.ask.replace(/\bQ\d+\b/g, " ").replace(new RegExp(REF_SOURCE, "g"), " ").toLowerCase().replace(/[’']/g, "").split(/[^a-z0-9]+/).filter(Boolean);
   return rest.every(w => POINTER_WORDS.has(w)) ? open : [];
 }
 

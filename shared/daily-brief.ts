@@ -1,13 +1,7 @@
-// The daily brief (docs/morning-brief.md#the-daily-brief): what the developer's day looks like and what needs them
-// today, in one model. Home's brief pane draws it and `daily_brief` returns it (invariant 197, the-brief-is-one-model):
-// the same function over the same inputs, so an agent reads exactly what the developer sees.
-//
-// Nothing here reads anything. The meetings are the ones the morning read already fetched (ranker.json `calendar`,
-// the-brief-has-one-timer); Needs you is Home's model; "Nobody's on it" is the worker's queue and Compass rows.
-import { HEADLINE_WORD, type HeadlineKey } from "./headline";
-import type { BriefPaneModel, HomeModel, Workstream } from "./home";
+// The day line (docs/morning-brief.md#the-daily-message): today's meetings on one line and a sentence about the day's
+// shape, which the daily message draws. Nothing here reads anything: the meetings are the ones the morning read
+// already fetched (ranker.json `calendar`, the-brief-has-one-timer).
 import { zoned } from "./linear-queue";
-import { nobodyRow, type NobodyNeed } from "./nobody";
 
 /** A meeting as the morning read kept it: an ISO start (or "HH:MM" from a text reply), maybe an end. */
 export type BriefMeetingInput = { title: string; start: string | null; end?: string | null; url: string | null };
@@ -28,42 +22,6 @@ export type DayLine = {
   longest: { from: number; to: number } | null;
 };
 
-/** Where a line goes: a Home row (its workspace or agent), or an issue nobody's on (Dispatch, Start…). */
-export type BriefOpen = { kind: "row"; key: string } | { kind: "issue"; key: string; url: string | null };
-export type TodayItem = {
-  id: string; kind: "needs" | "nobody";
-  title: string; why: string;
-  /** What the right side says: the workspace or PR it opens, or "Start…". */
-  where: string;
-  open: BriefOpen;
-  /** The agent tool that does what this line's click leads to (agent parity). */
-  tool: string;
-  /**
-   * The workspace view's card the line is about, for the view to open at (null: Dispatch, no workspace yet). The
-   * values are the redesigned view's `CardKey`s (`REGIONS`, shared/workspace-layout.ts): `needs` for Needs you,
-   * `work` for the PRs; switch the type to `CardKey` once that lands.
-   */
-  section: BriefSection | null;
-};
-export type DailyBrief = {
-  headline: string;
-  /** Null: no calendar read today (none connected, or the morning read hasn't run). */
-  day: DayLine | null;
-  today: TodayItem[];
-  /** Lines past the cap: "+N more in Needs you". */
-  more: number;
-  /**
-   * Already sorted: what cleared since the last workday ended, what Follow-up did on its own, and how many rows wait on
-   * others (Home's Waiting on others group, which the line opens: a count, not the group again).
-   */
-  sorted: { cleared: string | null; away: number; waiting: number };
-};
-
-/** The workspace view cards a line can open at: a subset of the redesigned view's `CardKey`s. */
-export type BriefSection = "needs" | "work";
-
-/** The list shows at most this many lines; the rest are Home's Needs you. */
-export const TODAY_MAX = 7;
 const DAY_FROM = 8 * 60, DAY_TO = 19 * 60, NOON = 12 * 60;
 /** A meeting with no end reads as half an hour. */
 const DEFAULT_LENGTH = 30;
@@ -141,44 +99,4 @@ export function dayHeadline(day: DayLine): string {
   if (lastEnd <= 13 * 60) return `${plural(m.length, "meeting")} before ${clock(lastEnd)}, then the day is yours.`;
   if (m[0].from >= NOON) return `Open until ${m[0].time}, then ${plural(m.length, "meeting")}.`;
   return longest ? `${plural(m.length, "meeting")}; ${clock(longest.from)} – ${clock(longest.to)} is the longest open stretch.` : `${plural(m.length, "meeting")}, close together.`;
-}
-
-const keyOf = (word: string | null): HeadlineKey | null =>
-  (Object.entries(HEADLINE_WORD).find(([, w]) => word === w || !!word?.startsWith(`${w} `))?.[0] as HeadlineKey | undefined) ?? null;
-/** The tool an agent uses for what this row's click leads to. Paseo's own respond_to_permission for a permission. */
-const TOOL: Partial<Record<HeadlineKey, string>> = {
-  question: "answer_question", decision: "answer_question", merge: "merge", reviewers: "add_reviewers", repairs: "send_repairs",
-  permission: "respond_to_permission", finished: "read", flagged: "read", finish: "declare_done", paused: "clear_hold", blocked: "clear_hold",
-};
-
-function needsItem(w: Workstream): TodayItem {
-  const key = keyOf(w.word);
-  const why = [w.word, w.line].filter(Boolean).join(" · ");
-  return { id: w.key, kind: "needs", title: w.title, why, where: w.pr?.label ?? w.project ?? "Open", open: { kind: "row", key: w.key }, tool: (key && TOOL[key]) ?? "inbox_act",
-    section: key === "merge" || key === "reviewers" || key === "review" ? "work" : "needs" };
-}
-
-function nobodyItem(n: NobodyNeed, now: number, timeZone: string): TodayItem {
-  const row = nobodyRow(n, now, timeZone);
-  return { id: `issue:${n.key}`, kind: "nobody", title: `${n.key}: ${n.title}`, why: `${row.word} · ${row.reason}`, where: "Start…", open: { kind: "issue", key: n.key, url: n.url }, tool: "dispatch", section: null };
-}
-
-/**
- * The brief: the day's headline and line, then one list of what needs the developer today in Home's order (issues
- * nobody's on head it, as they head Needs you), capped at TODAY_MAX, then what's already sorted.
- */
-export function dailyBrief(input: { model: HomeModel; pane: Pick<BriefPaneModel, "headline" | "cleared" | "away">; nobody: readonly NobodyNeed[];
-  meetings: readonly BriefMeetingInput[] | null; now: number; timeZone: string }): DailyBrief {
-  const { model, pane, nobody, meetings, now, timeZone } = input;
-  const day = meetings ? dayLine(meetings, now, timeZone) : null;
-  const group = (id: string) => model.groups.find(g => g.id === id)?.items ?? [];
-  const needs = group("needs");
-  const all = [...nobody.map(n => nobodyItem(n, now, timeZone)), ...needs.map(needsItem)];
-  return {
-    headline: day ? dayHeadline(day) : pane.headline,
-    day,
-    today: all.slice(0, TODAY_MAX),
-    more: Math.max(0, all.length - TODAY_MAX),
-    sorted: { cleared: pane.cleared, away: pane.away.count, waiting: group("waiting").length },
-  };
 }

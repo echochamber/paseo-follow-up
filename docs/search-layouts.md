@@ -22,7 +22,7 @@ A section search is a filter, so its hits keep the list's own order; ranked sear
 Physical capture is one hook in the shared `Field` (`onLayoutQuery`, `client/layout-capture.ts`); `usePhysicalQuery`
 keeps the rebuilt query with the value it was rebuilt for, so a query set any other way searches as typed.
 The `workstreams` and `list_prs` agent tools share the workspace matcher. Catch up and `inbox_list` have no workspace text filter.
-The Overseer ask keeps the words as typed; conversion only affects workspace results.
+The Assistant ask keeps the words as typed; conversion only affects workspace results.
 
 Desktop/web search captures `KeyboardEvent.code` while the field is focused and reconstructs US QWERTY positions
 regardless of the active layout. This supports any physical layout that emits ordinary character key events.

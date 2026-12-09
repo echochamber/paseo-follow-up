@@ -1,7 +1,9 @@
-import { readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { writeFileAtomic } from "./atomic-write";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { applyOnboarding, repairReopened, classifyGhError, holdsAutoSends, classifyInstall, ghCheck, initialOnboarding, offerVisible, onboardingFileSchema, onboardingView, providerChecks, toolsCheck,
   type Check, type Checks, type GhResult, type OnboardingAction, type OnboardingFile, type OnboardingStep, type OnboardingView, type ProviderInfo, type ProviderUse, type ToolsInput } from "../shared/onboarding";
+import { cacheAge } from "../shared/cache-age";
 
 /**
  * Getting started's progress, in `onboarding.json` beside state.json. Created the first time the worker starts with
@@ -14,11 +16,24 @@ export class OnboardingStore {
   constructor(readonly directory: string, private now = () => new Date()) {}
   private get path() { return join(this.directory, "onboarding.json"); }
 
+  private initing: Promise<OnboardingFile> | null = null;
   /**
    * Call once at worker start, before anything writes state.json: decides fresh or existing from what is on disk.
-   * Returns the file (created or as saved).
+   * Returns the file (created or as saved). Callers that ask at once share one decision (one-init-for-concurrent-
+   * callers): the worker's start asks from several places, and separate inits wrote one temp file, so all but one
+   * rejected (a fresh install's Sources default then read the kind as unknown), and a late one could read the data
+   * the worker had just written as an existing install. A failed first look is tried again by the next caller.
    */
   async init(present?: string[]): Promise<OnboardingFile> {
+    if (!this.initing) {
+      const first = this.firstLook(present);
+      this.initing = first;
+      first.catch(() => { if (this.initing === first) this.initing = null; });
+    }
+    const decided = await this.initing;
+    return (await this.load()) ?? decided;
+  }
+  private async firstLook(present?: string[]): Promise<OnboardingFile> {
     const saved = await this.load();
     if (saved) {
       // setup-never-shows-twice: a settled setup put back to its welcome page before reopens were recorded goes back
@@ -41,9 +56,7 @@ export class OnboardingStore {
     catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; this.cached = { ...initialOnboarding("existing", this.now()), status: "done", offerDismissed: true }; return this.cached; }
   }
   private async write(file: OnboardingFile) {
-    const tmp = `${this.path}.${process.pid}.tmp`;
-    await writeFile(tmp, JSON.stringify(file, null, 2), { mode: 0o600 });
-    await rename(tmp, this.path);
+    await writeFileAtomic(this.path, JSON.stringify(file, null, 2));
     this.cached = file;
   }
   private mutate(work: (file: OnboardingFile) => OnboardingFile): Promise<OnboardingFile> {
@@ -90,7 +103,7 @@ export class ReadinessChecks {
   constructor(private deps: CheckDeps, private ttlMs = 60_000) {}
   run(fresh = false): Promise<Checks> {
     const now = (this.deps.now ?? Date.now)();
-    if (!fresh && this.cache && now - this.cache.at < this.ttlMs) return this.cache.value;
+    if (!fresh && this.cache && cacheAge(now, this.cache.at) < this.ttlMs) return this.cache.value;
     const value = this.collect(now);
     this.cache = { at: now, value };
     return value;

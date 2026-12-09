@@ -31,7 +31,7 @@ import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
-import { openHome } from "./ui-home.mjs";
+import { openHome, CATCH_UP_ENTRY } from "./ui-home.mjs";
 import { harness } from "./harness.mjs";
 import { assertNoRealNames } from "./real-names.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
@@ -190,12 +190,12 @@ try {
   await client.connect();
   const call = (method, input) => client.invokePluginRpc("follow-up", method, input);
   const overseer = await call("follow.overseer-start", {});
-  if (!overseer.agentId) throw new Error(`the Overseer didn't start: ${JSON.stringify(overseer)}`);
+  if (!overseer.agentId) throw new Error(`the Assistant didn't start: ${JSON.stringify(overseer)}`);
   const scriptsFile = join(home, "fixture-scripts.json");
   const scripts = JSON.parse(await fs.readFile(scriptsFile, "utf8").catch(() => "{}"));
   scripts[`agent:${overseer.agentId}`] = [{ gate: "overseer" }, { item: { type: "assistant_message", text: ANSWER } }];
   await fs.writeFile(scriptsFile, JSON.stringify(scripts));
-  log(`fixture up on ${origin}; Overseer ${overseer.agentId}`);
+  log(`fixture up on ${origin}; Assistant ${overseer.agentId}`);
 
   const { chromium } = createRequire(join(process.env.PLAYWRIGHT_CORE, "package.json"))("playwright-core");
   browser = await launchBrowser(chromium, { executablePath: process.env.CHROMIUM, headless: true });
@@ -205,7 +205,7 @@ try {
   page.setDefaultTimeout(30000);
   await page.clock.setFixedTime(VIEW_TIME);
   await openHome(page, { origin, serverId });
-  const catchUp = visible(page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }));
+  const catchUp = visible(page.getByRole("button", { name: CATCH_UP_ENTRY }));
   await catchUp.waitFor();
   await visible(page.getByText("Ask about any workspace or agent")).waitFor({ timeout: 60000 });
   await page.waitForTimeout(1500);
@@ -215,7 +215,7 @@ try {
   // The Follow-up surface: the pane right of Paseo's sidebar that holds Home (the search's nearest ancestor as tall as
   // the view and reaching its right edge; Home's list column alone is as tall). The edit's zoomed framing is this pane
   // edge to edge, so a zoom's edges land on real UI bounds.
-  const surface = await page.getByRole("textbox", { name: /^Search,? or ask the Overseer$/ }).first().evaluate(el => {
+  const surface = await page.getByRole("textbox", { name: /^Search,? or ask the Assistant$/ }).first().evaluate(el => {
     for (let up = el.parentElement; up; up = up.parentElement) {
       const r = up.getBoundingClientRect();
       if (r.height >= innerHeight * 0.95 && r.right >= innerWidth - 2) return { x: r.x, y: r.y, width: r.width, height: r.height };
@@ -281,14 +281,14 @@ try {
   await rest(page, 2200);
   // Shot 4, Ask the Overseer: Home's search, then the Overseer's answer beside it.
   mark("overseer");
-  const search = visible(page.getByRole("textbox", { name: /^Search,? or ask the Overseer$/ }));
+  const search = visible(page.getByRole("textbox", { name: /^Search,? or ask the Assistant$/ }));
   await shot(page, "overseer", search);
   await glideClick(page, search, { ms: 750, rest: 300, dx: 0.3 });
   await rest(page, 250);
   const typeFrom = now();
   await scripted(() => search.pressSequentially(QUESTION, { delay: 45 }));
   typingLog.push([typeFrom, now()]);
-  const askRow = visible(page.getByRole("button", { name: /^Ask the Overseer: / }));
+  const askRow = visible(page.getByRole("button", { name: /^Ask the Assistant: / }));
   await askRow.waitFor();
   await rest(page, 600);
   await glideClick(page, askRow, { ms: 600, rest: 450, dx: 0.35 });
@@ -299,7 +299,7 @@ try {
   await answer.waitFor({ timeout: 30000 });
   // The Overseer's header names its provider: the fixture's test label must read as a real model on screen.
   const shown = await page.evaluate(() => document.body.innerText);
-  if (/test agent|Followup-fixture|Claude · Opus · /i.test(shown)) throw new Error("the Overseer's header still shows the fixture provider's label");
+  if (/test agent|Followup-fixture|Claude · Opus · /i.test(shown)) throw new Error("the Assistant's header still shows the fixture provider's label");
   await frame(visible(page.getByText(QUESTION)), answer);
   await glide(page, (await answer.boundingBox()).x + 120, (await answer.boundingBox()).y + 110, 900);
   await rest(page, 3000);
