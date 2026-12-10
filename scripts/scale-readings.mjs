@@ -6,7 +6,7 @@
 //     main's latest DRIFT_WINDOW readings against CI_IDLE_P50_MB (idleDriftVerdict); exits 1 when main drifted.
 //   node scripts/scale-readings.mjs --since 2026-11-30T05:38:00Z [--branch main|all] [--limit 200] [--write]
 //     every reading since then, with its commit, and the median and standard deviation a budget would take; --write
-//     puts the idle medians, in CI's order, in tests/fixtures/ci-idle-rss.txt (then set CI_IDLE_P50_MB/CI_IDLE_SD_MB).
+//     puts the idle medians, in CI's order, in tests/fixtures/ci-idle-rss.txt (then set CI_IDLE_P50_MB/CI_IDLE_UPPER_SD_MB/CI_IDLE_ROBUST_SD_MB).
 //
 // Re-deriving (scripts/scale-budget.mjs): from readings at main's current level only (start --since after the step),
 // at least MIN_READINGS of them. Main's own runs count; so do PR runs (--branch all: every branch but probe/*, whose
@@ -14,7 +14,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFile, writeFile } from "node:fs/promises";
-import { CI_IDLE_P50_MB, CI_IDLE_SD_MB, DRIFT_WINDOW, MIN_READINGS, idleDriftVerdict, isProbeBranch, peakDriftVerdict, median, runAttempts, scaleDiagReadings } from "./scale-budget.mjs";
+import { CI_IDLE_P50_MB, CI_IDLE_UPPER_SD_MB, CI_IDLE_ROBUST_SD_MB, robustSdMb, upperSpreadMb, DRIFT_WINDOW, MIN_READINGS, idleDriftVerdict, isProbeBranch, peakDriftVerdict, median, runAttempts, scaleDiagReadings } from "./scale-budget.mjs";
 
 const exec = promisify(execFile);
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -66,7 +66,7 @@ if (DRIFT) {
   console.log(`main's last ${v.readings} test:scale idle medians: median ${v.medianMb} MB, CI_IDLE_P50_MB ${v.p50Mb} (${v.shiftMb >= 0 ? "+" : ""}${v.shiftMb}, limit ±${v.limitMb})`);
   if (v.over) {
     const way = v.shiftMb > 0 ? "up" : "down";
-    console.error(`::error::main's test:scale idle level moved ${way} ${Math.abs(v.shiftMb)} MB from the budget's median (idle-budget-follows-main). The step is in the commits above. Find what ${v.shiftMb > 0 ? "grew and fix it" : "shrank"}, or, when it is an intended cost, re-derive: node scripts/scale-readings.mjs --since <after the step> --write, then CI_IDLE_P50_MB/CI_IDLE_SD_MB in scripts/scale-budget.mjs.`);
+    console.error(`::error::main's test:scale idle level moved ${way} ${Math.abs(v.shiftMb)} MB from the budget's median (idle-budget-follows-main). The step is in the commits above. Find what ${v.shiftMb > 0 ? "grew and fix it" : "shrank"}, or, when it is an intended cost, re-derive: node scripts/scale-readings.mjs --since <after the step> --write, then CI_IDLE_P50_MB/CI_IDLE_UPPER_SD_MB/CI_IDLE_ROBUST_SD_MB in scripts/scale-budget.mjs.`);
     process.exitCode = 1;
   }
   // peak-follows-main: the judged peak's level, the same way (main stepped 328 → 333 on 2026-12-06 unnoticed).
@@ -80,7 +80,7 @@ if (DRIFT) {
   for (const r of all) console.log(`${r.at} ${r.sha} idle ${r.idleMb} MB peak ${r.peakMb ?? "-"} MB${r.cpu ? ` (${r.cpu})` : ""}`);
   const mean = idle.reduce((n, x) => n + x, 0) / (idle.length || 1);
   const sd = Math.sqrt(idle.reduce((n, x) => n + (x - mean) ** 2, 0) / (idle.length || 1));
-  console.log(`${idle.length} readings: median ${median(idle)} MB, SD ${sd.toFixed(2)} (now CI_IDLE_P50_MB ${CI_IDLE_P50_MB}, CI_IDLE_SD_MB ${CI_IDLE_SD_MB})`);
+  console.log(`${idle.length} readings: median ${median(idle)} MB, SD ${sd.toFixed(2)}, spread above the median ${upperSpreadMb(idle).toFixed(2)}, robust SD ${robustSdMb(idle).toFixed(2)} (now CI_IDLE_P50_MB ${CI_IDLE_P50_MB}, CI_IDLE_UPPER_SD_MB ${CI_IDLE_UPPER_SD_MB}, CI_IDLE_ROBUST_SD_MB ${CI_IDLE_ROBUST_SD_MB})`);
   if (idle.length < MIN_READINGS) console.error(`fewer than MIN_READINGS (${MIN_READINGS}): not enough to derive a budget from`);
   if (process.argv.includes("--write")) {
     if (idle.length < MIN_READINGS) process.exitCode = 1;
