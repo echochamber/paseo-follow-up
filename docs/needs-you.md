@@ -269,8 +269,8 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
 - **Questions too.** `follow.answer-question` records the answer as `sending` and queues it (`Engine.answer`); the
   question shows the same states.
 - **A card trusts the live brief, not its row.** A chat card is a timeline row, a snapshot the server re-appends when the
-  brief changes (best-effort), and only until a later turn starts: then the brief is sealed and its row is never
-  written again (invariant 392, `a-brief-row-never-spans-turns`), since Paseo keeps a re-appended row at its first
+  brief changes (best-effort), and only until a later turn starts: then the brief is sealed (an id the Inbox keeps
+  in memory, not a brief field) and its row is never written again (invariant 392, `a-brief-row-never-spans-turns`), since Paseo keeps a re-appended row at its first
   position and the row would cover that turn in Paseo's paging. `shownBrief` (`shared/brief.ts`) decides what a card shows from `follow.inbox-brief`
   (one query per agent, `liveBriefKey`, only while a row still looks open). A card is actionable only when the live
   brief is that exact brief and open. A row whose brief moved on shows its recorded answer (from the questions it

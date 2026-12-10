@@ -9,7 +9,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { quiesce } from "./support/queue";
-import { briefStep, briefSchema, type Brief, type NeedsYouCall, type NeedsYouRecord } from "../shared/brief";
+import { briefStep, sealedStep, briefSchema, type Brief, type NeedsYouCall, type NeedsYouRecord } from "../shared/brief";
 import { Inbox, type AgentInfo, type Directory } from "../server/inbox";
 import { BriefTimeline } from "../server/brief-timeline";
 
@@ -56,7 +56,7 @@ async function service(timeline: Timeline) {
   };
   let current: Brief | null = null;
   // The real delivery: BriefTimeline in front of the timeline, the agent always loaded.
-  const delivery = new BriefTimeline({ loaded: async () => ({ status: "idle", activeTurn: null }), current: async () => current, append: async (_id, b) => { timeline.push("plugin", b.id); } });
+  const delivery = new BriefTimeline({ loaded: async () => ({ status: "idle", activeTurn: null }), current: async () => current, append: async (_id, b) => { timeline.push("plugin", b.id); }, sealed: (id, briefId) => inbox.sealed(id, briefId) });
   const inbox: Inbox = testStore(Inbox, dir, {
     enabled: async () => ({ enable_inbox: true, enable_inbox_pr_closed: true }), directory,
     sources: { ledger: async () => [], defer: async () => false, session: async () => false, schedule: async () => false },
@@ -123,12 +123,15 @@ test("invariant 392: an error card the next turn retires keeps its row where it 
   await s.done();
 });
 
-test("invariant 392: briefStep never asks to re-append a brief once a later turn has started (every event)", () => {
+test("invariant 392: sealedStep never asks to re-append a brief once a later turn has started (every event), and changes no stored brief", () => {
   const open = briefSchema.parse({ id: "brief:t1", turnId: "t1", kind: "decision", source: "agent", ask: "Pick a size", at: at(1), decisions: [{ id: "d1", question: "Which?", options: [{ letter: "A", label: "Option A" }, { letter: "B", label: "Option B" }] }], sourceLine: "Agent" });
   const err = { ...open, id: "brief:e1", kind: "error" as const, decisions: [] };
   for (const prev of [open, err]) {
     for (const started of [{ type: "turn_start" } as const, { type: "message", text: "Unrelated" } as const]) {
-      const after = briefStep(prev, started, at(2));
+      const after = sealedStep(prev, started, at(2), null);
+      // The seal lives beside the brief: the stored brief is exactly what briefStep alone gives.
+      assert.deepEqual(after.brief, briefStep(prev, started, at(2)).brief, `${prev.kind}: ${started.type} changed the stored brief`);
+      assert.equal(after.sealed, prev.id);
       assert.ok(!after.appends.some(b => b.id === prev.id), `${prev.kind}: ${started.type} re-appends ${prev.id}`);
       const later = after.brief ?? prev;
       for (const event of [
@@ -136,7 +139,7 @@ test("invariant 392: briefStep never asks to re-append a brief once a later turn
         { type: "reply" }, { type: "retry" }, { type: "option", decisionId: later.decisions[0]?.id ?? "d", choice: "A" },
         { type: "options", picks: [{ decisionId: later.decisions[0]?.id ?? "d", choice: "B" }] }, { type: "sign_off" }, { type: "done" },
       ] as never[]) {
-        const r = briefStep(later, event, at(3));
+        const r = sealedStep(later, event, at(3), after.sealed);
         assert.ok(!r.appends.some(b => b.id === prev.id), `${prev.kind}: ${(event as { type: string }).type} after a turn started re-appends ${prev.id}`);
       }
     }

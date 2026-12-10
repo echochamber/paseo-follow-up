@@ -9,7 +9,7 @@ export class BriefTimeline {
    * `enabled`: Display `enable_chat_cards` (off-means-fully-off). Off, no card is appended to any chat: a brief that
    * arrives is dropped, not held for later. Unknown is on (invariant 7).
    */
-  constructor(private o: { loaded(id: string): Promise<LoadSignals | null>; current(id: string): Promise<Brief | null>; append(id: string, brief: Brief): Promise<void>; enabled?(): Promise<boolean> }) {}
+  constructor(private o: { loaded(id: string): Promise<LoadSignals | null>; current(id: string): Promise<Brief | null>; append(id: string, brief: Brief): Promise<void>; enabled?(): Promise<boolean>; sealed?(id: string, briefId: string): boolean }) {}
   private async on(): Promise<boolean> { return this.o.enabled ? await this.o.enabled().catch(() => true) : true; }
 
   async sink(id: string, brief: Brief): Promise<void> {
@@ -43,9 +43,9 @@ export class BriefTimeline {
         // Turned off while it waited: nothing reaches the chat.
         if (!await this.on()) { this.pending.delete(id); return; }
         const row = replaced ? pending.brief : current!;
-        // Invariant 392: a sealed brief (a later turn started) keeps the row it has; rewriting it would make the row
+        // Invariant 392: a sealed brief (a later turn started, `Inbox.sealed`) keeps the row it has; rewriting it would make the row
         // cover that turn in Paseo's paging. The card reads the live brief for its state.
-        if (row.sealed) { if (this.pending.get(id) === pending) this.pending.delete(id); continue; }
+        if (this.o.sealed?.(id, row.id)) { if (this.pending.get(id) === pending) this.pending.delete(id); continue; }
         await this.o.append(id, row);
         if (this.pending.get(id) === pending) this.pending.delete(id);
       } catch {
