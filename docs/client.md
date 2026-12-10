@@ -779,6 +779,14 @@ both), parsed by `followChatItem` (`shared/moments.ts`) and drawn by `client/mom
 - **Skipped on purpose:** `register_pr` and `update_obligation` are frequent bookkeeping; a card would pull them out of
   the group, and PR chips already show on the created cards.
 
+## File links in agent text
+
+Invariant 360 (`a-file-link-is-a-chip`): a Markdown link to a local file (`[retry.ts](file:///work/app/src/retry.ts#L42)`)
+is a `file` span (`parseInline`, `shared/markdown.ts`), drawn by `FileRun` (`client/rich-text.tsx`) in every RichText
+and in agent cards: a monospace chip with the short name and lines (`retry.ts:42`), the full path on hover and to
+screen readers, and a click, tap, Enter or Space that copies the full path with its lines. In a `plain` line it is
+inert monospace text. It never opens as a URL.
+
 ## Images in agent text
 
 A message can carry an image as Markdown, `![alt](src)`: Paseo writes an image the developer attached, or one a tool
