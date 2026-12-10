@@ -3,7 +3,7 @@ import { Animated, Easing, View } from "react-native";
 import { useSettings } from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon, SettingsCard, SettingsSwitch, SidebarRow } from "@getpaseo/plugin/client/ui";
-import { Text } from "./text";
+import { Pressable, Text } from "./text";
 import { displayPreferences } from "../shared/display";
 import { displayValues } from "./display-store";
 import { subscribeDisplay } from "./display-store";
@@ -40,6 +40,18 @@ export function CountBadge({ theme, count, label }: { theme: PluginSidebarItemPr
   </View>;
 }
 
+/**
+ * Settings in one press from Follow-up's sidebar row. It sits in the row's trailing slot, so it presses on its own and
+ * never opens Home under it; a phone gets a larger target.
+ */
+export function SidebarGear({ theme, compact, onPress }: { theme: PluginSidebarItemProps["theme"]; compact: boolean; onPress: () => void }) {
+  const c = theme.colors;
+  return <Pressable accessibilityRole="button" accessibilityLabel="Follow-up settings" hitSlop={compact ? 10 : 4} onPress={onPress}
+    style={state => ({ alignItems: "center", justifyContent: "center", width: compact ? 28 : 20, height: compact ? 28 : 20, borderRadius: 4, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
+    <Icon name="Settings" size={compact ? 16 : 13} color={c.foregroundMuted} />
+  </Pressable>;
+}
+
 function CatchUpRow(sources: HomeSources, screenId: string, open: () => void) {
   return function FollowCatchUpRow({ currentScreen, theme }: PluginSidebarItemProps) {
     const count = useHomeCounts(sources).needs;
@@ -74,7 +86,7 @@ type RowKey = "home" | "catchUp" | "dispatch" | "prs";
 type Field = (typeof SIDEBAR_CARD_ROWS)[number]["field"];
 /** The card's words, one place (Settings search reads them from the switches, invariant 268). */
 export const ROW_HINTS = {
-  home: "Opens Home: Needs you first, then your workspaces.",
+  home: "Opens Home: Needs you first, then your workspaces. Its gear opens Settings.",
   catchUp: "What needs you, one card at a time. The count moves here while it's on.",
   dispatch: `Start work from an issue, a PR or your own words.`,
   dispatchOff: `${NEW_NAME} is off in Settings → ${NEW_NAME}.`,
@@ -86,7 +98,7 @@ export const SIDEBAR_ROWS_INFO = "Follow-up's rows at the top of Paseo's sidebar
 export const SIDEBAR_ROWS_PASEO = "To reorder these rows, or hide one on this device only: Paseo Settings → Sidebar.";
 
 /** One row of the picture: slides open and fades in when switched on, folds away when off. */
-function PreviewRow({ theme, on, icon, label, count, reduced }: { theme: Theme; on: boolean; icon: string | typeof FOLLOW_UP_ICON; label: string; count?: number; reduced: boolean }) {
+function PreviewRow({ theme, on, icon, label, count, gear, reduced }: { theme: Theme; on: boolean; icon: string | typeof FOLLOW_UP_ICON; label: string; count?: number; gear?: boolean; reduced: boolean }) {
   const c = theme.colors;
   const v = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => { Animated.timing(v, { toValue: on ? 1 : 0, duration: reduced ? 0 : 220, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); }, [on, reduced]);
@@ -97,6 +109,7 @@ function PreviewRow({ theme, on, icon, label, count, reduced }: { theme: Theme; 
       {typeof icon === "string" ? <Icon name={icon} size={15} color={c.foreground} /> : <Icon icon={icon} size={15} color={c.foreground} />}
       <Text numberOfLines={1} style={{ flex: 1, color: c.foreground, fontSize: 13, fontWeight: "500" }}>{label}</Text>
       {!!count && <View style={{ minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: c.statusWarning }}><Text style={{ color: c.surface0, fontSize: 10, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{count}</Text></View>}
+      {gear && <Icon name="Settings" size={12} color={c.foregroundMuted} />}
     </Animated.View>
   </Animated.View>;
 }
@@ -117,7 +130,7 @@ function SidebarPreview({ theme, on, needs, compact }: { theme: Theme; on: Recor
   const stub = (w: number, i: number) => <View key={i} style={{ height: 8, width: `${w}%` as `${number}%`, borderRadius: 4, backgroundColor: c.surface2, marginHorizontal: 10, marginTop: 10 }} />;
   return <View accessibilityLabel="Preview of the sidebar" style={{ width: compact ? "100%" : 220, borderRadius: 12, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, paddingVertical: 8, overflow: "hidden" }}>
     <PaseoRow theme={theme} icon="Plus" label="New workspace" />
-    <PreviewRow theme={theme} reduced={reduced} on={on.home} icon={FOLLOW_UP_ICON} label="Follow-up" count={counted === "home" ? needs : undefined} />
+    <PreviewRow theme={theme} reduced={reduced} on={on.home} icon={FOLLOW_UP_ICON} label="Follow-up" count={counted === "home" ? needs : undefined} gear />
     <PreviewRow theme={theme} reduced={reduced} on={on.catchUp} icon={ROW_ICONS.catchUp} label={MODE.name} count={counted === "catchUp" ? needs : undefined} />
     <PreviewRow theme={theme} reduced={reduced} on={on.dispatch} icon={ROW_ICONS.dispatch} label={NEW_NAME} />
     <PreviewRow theme={theme} reduced={reduced} on={on.prs} icon={ROW_ICONS.prs} label={PRS_NAME} />

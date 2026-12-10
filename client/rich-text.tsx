@@ -60,6 +60,18 @@ function LinkRun({ url, label, linkColor, open, children }: { url: string; label
 }
 
 /**
+ * A fenced code block's Copy: the whole block (a clamped block too), so a command an agent gives the developer (a card's
+ * context, a reply, a Needs-you row) is one press from the clipboard, on every surface RichText draws.
+ */
+function CopyCode({ text, c }: { text: string; c?: Colors }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel="Copy code" hitSlop={8}
+    onPress={() => { void copyText(text).then(() => notice("Copied"), () => undefined); }}
+    style={state => ({ position: "absolute", top: 4, right: 4, padding: 2, borderRadius: 4, backgroundColor: (state as { hovered?: boolean }).hovered && c ? c.surface2 : "transparent" })}>
+    <Icon name="Copy" size={13} color={c?.foregroundMuted ?? NEUTRAL} />
+  </Pressable>;
+}
+
+/**
  * Inline monospace chip for a local file:// link: shows short name + lines, hovers full path, clicks to copy. The one
  * file chip: RichText and agent cards (client/card-blocks.tsx) both draw it.
  */
@@ -356,8 +368,9 @@ function renderBlocks(blocks: MdBlock[], budget: number, p: MdProps, muted = fal
       case "code": {
         const all = b.text.split("\n");
         const shown = bounded ? all.slice(0, Math.max(1, left)) : all;
-        out.push(<View key={i} style={{ minWidth: 0, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: tintOf(c, 0.1), borderWidth: 1, borderColor: lineOf(c) }}>
+        out.push(<View key={i} style={{ minWidth: 0, borderRadius: 6, paddingLeft: 8, paddingRight: 28, paddingVertical: 6, backgroundColor: tintOf(c, 0.1), borderWidth: 1, borderColor: lineOf(c) }}>
           <Text selectable style={[c ? { color: c.foreground } : p.style, { fontFamily: monoFamily, fontSize: 12, lineHeight: 17 }, preWrap]}>{shown.join("\n") + (shown.length < all.length ? "\n…" : "")}</Text>
+          <CopyCode text={b.text} c={c} />
         </View>);
         if (shown.length < all.length) return { nodes: out, used: budget, cut: false }; // the block already says "…"
         left -= lines(b.text); break;
