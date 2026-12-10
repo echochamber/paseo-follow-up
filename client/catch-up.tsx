@@ -1,4 +1,5 @@
 import { FINISH_WORD } from "../shared/status";
+import { IMPORTANT_STAR } from "../shared/home";
 import { useText } from "./i18n";
 import { allQuestions } from "../shared/outside-run";
 import { useKept } from "./kept";
@@ -442,6 +443,8 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
         {/* one-age-per-ask: a question card is as old as its question, whatever its row's flag says. */}
         {[cardAt ? agoText(age(cardAt, Date.now())) : "", s.project].filter(Boolean).map(x => ` · ${x}`).join("")}
         {sameWorkspace.length > 1 ? ` · ${nth + 1} of ${sameWorkspace.length} here` : ""}
+        {/* Important (invariant 319): the same quiet star Home's rows wear, in words here. */}
+        {s.important ? <Text testID="follow-up-important" style={{ color: c.foregroundMuted }}>{` ·${IMPORTANT_STAR} Important`}</Text> : null}
       </Text>
     </View>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
