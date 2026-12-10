@@ -1,0 +1,1 @@
+- On the Pull requests page, the pane says checks once, a review you owe reads "Needs your review", Undo shows at once, a new section spins until searched, phone rows keep "after #N", and only known Linear teams get links.

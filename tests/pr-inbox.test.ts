@@ -125,7 +125,7 @@ test("each status glyph has its words, and the row label and the pane use the sa
   for (const g of glyphs) assert.ok(label.includes(g.words), `row label says "${g.words}"`);
   const facts = paneFacts(row);
   assert.equal(mergeState(row).text, "Conflicts with the base branch");
-  assert.deepEqual(facts.map(f => f.words), glyphs.filter(g => g.what !== "merge").map(g => g.words), "the pane reads the glyphs' own words, less the one its head says");
+  assert.deepEqual(facts.map(f => f.words), glyphs.filter(g => g.what === "review").map(g => g.words), "the pane reads the glyphs' own words, less the one its head says and the checks its Checks block says (fu-378)");
 });
 
 test("the pane says a review decision once, with who", () => {
@@ -145,7 +145,8 @@ test("the pane says a review decision once, with who", () => {
   assert.deepEqual(reviewersBesideWords(approved), []);
   const requiredSaid = said(13);
   assert.equal(requiredSaid.filter(w => /review/i.test(w)).length, 1, `once: ${JSON.stringify(requiredSaid)}`);
-  assert.ok(requiredSaid.includes("Review required from Kai"));
+  // kai-dev is the developer (ME), so the line says "your review", never their own name (fu-378).
+  assert.ok(requiredSaid.includes("Needs your review"), JSON.stringify(requiredSaid));
 });
 
 test("the section nav never needs to cut a name", () => {

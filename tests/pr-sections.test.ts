@@ -127,6 +127,37 @@ test("the server reads a refused alias as that section's error, and the rest of 
   await assert.rejects(inbox.setSections({ custom: [{ id: "x", name: "Drafts", filter: "label:x" }], prefs: {} }), /already a section/, "the server refuses what the page refuses");
 });
 
+test("a new filter reads again at once and the page keeps its last read time, never \"Not read yet\" (fu-378)", async t => {
+  const dir = await tempDir(t, "pr-sections-");
+  let now = NOW; let searches = 0;
+  const reply = () => { searches++; return { data: {
+    viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" },
+    open: { nodes: [node(4101)] }, merged: { nodes: [] }, requested: { nodes: [] }, c0: { nodes: [] },
+  } }; };
+  const d = {
+    dir, now: () => now, on: () => true, workspaceOf: async () => null,
+    repoApi: checkedApi({ graphql: async () => ({ data: {} }) }),
+    api: checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async () => reply() }),
+    act: async () => ({ state: "submitted", result: "ok" }),
+  } as PrInboxDeps;
+  const inbox = trackPersistence(dir, new PrInbox(d));
+  const first = await inbox.read({ wait: true, fresh: true });
+  const readAt = first.at;
+  now += 60_000;
+  await inbox.setSections({ custom: [{ id: "billing", name: "Billing", filter: "label:billing" }], prefs: {} });
+  const v = await inbox.read({});
+  assert.equal(v.at, readAt, "the last read's time stays until the new search lands");
+  assert.equal(v.reading, true, "the new filter's search started on this read");
+  const second = await inbox.read({ wait: true });
+  assert.equal(searches, 2);
+  // An action reads again too, the same way: the time stays until the read lands.
+  now += 60_000;
+  await inbox.batch("auto_merge", ["example/app#4101"]);
+  const after = await inbox.read({});
+  assert.ok(after.at !== null && after.at >= second.at!, `after an action the page still says when it last read, never "Not read yet": ${after.at}`);
+  assert.equal(after.reading, true, "and it reads again");
+});
+
 test("the page draws Add section, the gear and the refusal (source)", async () => {
   const src = await readFile("client/prs.tsx", "utf8");
   assert.match(src, /Add section/);
