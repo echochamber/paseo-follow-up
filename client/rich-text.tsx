@@ -2,11 +2,12 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { useOpenLink } from "./open-link";
 import { Platform, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon } from "@getpaseo/plugin/client/ui";
 import { linkify, type NumberedPr } from "../shared/links";
 import { highlightRuns, type Range } from "../shared/search";
 import { withAlpha, type Colors } from "./theme";
-import { hasImage, imageAt, looksLikeMarkdown, parseMarkdown, tableFits, taskGlyph, type MdAlign, type MdBlock, type MdSpan } from "../shared/markdown";
+import { notice } from "./toast-store";
+import { FILE_LINK, hasImage, imageAt, looksLikeMarkdown, parseMarkdown, tableFits, taskGlyph, type MdAlign, type MdBlock, type MdSpan } from "../shared/markdown";
 import { ImageChip, TextImage } from "./text-image";
 
 /** A search hit's words: the hit colour, semibold, on a light warning tint (Home's rows, the sidebar filter, section search). */
@@ -56,6 +57,32 @@ function LinkRun({ url, label, linkColor, open, children }: { url: string; label
     {...(Platform.OS === "web" ? { href: url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } : {})}
     onPress={(e: { preventDefault?: () => void; stopPropagation?: () => void }) => { e?.preventDefault?.(); e?.stopPropagation?.(); open(url); }}
     style={[{ textDecorationLine: "underline" }, linkColor ? { color: linkColor } : null]}>{children}</Text>;
+}
+
+/**
+ * Inline monospace chip for a local file:// link: shows short name + lines, hovers full path, clicks to copy. The one
+ * file chip: RichText and agent cards (client/card-blocks.tsx) both draw it.
+ */
+export function FileRun({ file, colors: c, codeSize, style, children }: { file: string; colors?: Colors; codeSize: number; style?: TextStyle; children: ReactNode }) {
+  const copy = (e?: { preventDefault?: () => void; stopPropagation?: () => void }) => {
+    e?.preventDefault?.(); e?.stopPropagation?.();
+    void copyText(file).then(() => notice(`Copied ${file}`), () => undefined);
+  };
+  const webProps = Platform.OS === "web"
+    ? {
+        title: file,
+        tabIndex: 0,
+        onKeyDown: (e: { key?: string; preventDefault?: () => void; stopPropagation?: () => void }) => {
+          if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") copy(e);
+        },
+      } as object
+    : {};
+  return <Text accessibilityRole="button" accessibilityLabel={`Copy path ${file}`} accessibilityHint="Copies the file path"
+    {...webProps}
+    onPress={copy}
+    style={[style, { fontFamily: monoFamily, fontSize: codeSize, backgroundColor: tintOf(c, 0.16), borderRadius: 3, ...(Platform.OS === "web" ? { paddingHorizontal: 3, cursor: "pointer" } as TextStyle : null) }]}>
+    {children}
+  </Text>;
 }
 
 /**
@@ -180,6 +207,9 @@ function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: {
       ...(s.code ? { fontFamily: monoFamily, fontSize: codeSize, backgroundColor: tintOf(c, 0.16), borderRadius: 3, ...(Platform.OS === "web" ? { paddingHorizontal: 3 } : null) } : null),
     };
     const shown = mark ? mark(s.text, i) : s.text;
+    if (s.file) return plain
+      ? <Text key={i} style={[look, { fontFamily: monoFamily, fontSize: codeSize }]}>{shown}</Text>
+      : <FileRun key={i} file={s.file} colors={c} codeSize={codeSize} style={look}>{shown}</FileRun>;
     if (plain) return Object.keys(look).length || mark ? <Text key={i} style={look}>{shown}</Text> : s.text;
     if (s.url) return <Text key={i} style={look}><LinkRun url={s.url} linkColor={linkColor} open={open}>{s.text}</LinkRun></Text>;
     const runs = s.code ? [{ text: s.text } as { text: string; url?: string; label?: string }] : linkify(s.text, prs);
@@ -220,7 +250,17 @@ function InlineMarkdown({ source, numberOfLines, accessibilityRole, tooltip, mar
   const spans = flatSpans(parseMarkdown(source), numberOfLines === 1 || !!p.plain ? " " : "\n");
   // Each span's words sit in the source in order (escapes aside), so a span's offset is where its words next appear.
   let at = 0;
-  const offsets = spans.map(s => { const o = s.image ? -1 : source.indexOf(s.text, at); if (o >= 0) at = o + s.text.length; return o; });
+  const offsets = spans.map(s => {
+    if (s.image) return -1;
+    if (s.file) {
+      const m = FILE_LINK.exec(source.slice(at));
+      if (m) at += m.index + m[0].length;
+      return -1;
+    }
+    const o = source.indexOf(s.text, at);
+    if (o >= 0) at = o + s.text.length;
+    return o;
+  });
   const mark = marks?.ranges.length ? (text: string, i: number) => offsets[i]! >= 0 ? marked(text, offsets[i]!, marks.ranges, marks.colors) : text : undefined;
   return <Text style={[p.style, wrap]} numberOfLines={numberOfLines} selectable={p.selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
     {trail ? <><Spans spans={spans} mark={mark} {...p} />{trail}</> : <Spans spans={spans} mark={mark} {...p} />}

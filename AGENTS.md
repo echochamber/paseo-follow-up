@@ -4373,6 +4373,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    through a symlinked home, the update watchdog saw itself as an import and never ran, and the worker's workspace text
    named the bridge unresolved while the hook's named it resolved, so every session start said it all again. Guarded by
    `tests/symlinked-paths.test.ts` (the watchdog run through a symlinked folder, a scan of every entry check).
+360. **A file link in text is a chip that copies its path** (`a-file-link-is-a-chip`). A Markdown link to a local file,
+   `[label](file:///path#L10-L20)` (Codex and Claude Code cite files this way), is never drawn as its raw link and never
+   opened as a URL (`SAFE_URL` stays http(s) and mailto). The parser (`parseInline`, `shared/markdown.ts`) makes it a
+   `file` span: the label, or the file's base name when the label is just the path, plus `:line` or `:from-to`; the
+   span keeps the decoded full path with its lines. One component draws it, `FileRun` (`client/rich-text.tsx`), in
+   every RichText and in agent cards (`client/card-blocks.tsx`): a monospace chip, the full path on hover and to screen
+   readers, a click, tap, Enter or Space copies the full path. A `plain` line draws it as inert monospace text. A list
+   item's wrapped lines rebuild the link from the span (`spansSource`), so a path with spaces, `%` or brackets reads
+   the same after a wrap. 2026-12-10, an outside contributor: agents' file citations showed as long `file:///` text.
+   Guarded by `tests/markdown.test.ts`.
 365. **One Linear key matcher for free text** (`one-linear-key-matcher`). Every place that reads Linear keys out of
    prose, a title, a card, a meeting, a plan or the developer's message goes through `linearKeyMatches` /
    `linearKeysIn` (`shared/about.ts`), and branch names through `keysFromBranch`; nothing scans text with its own
@@ -4384,6 +4394,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (#680): approvals read "SONNET-5" from a model name and "A9C1-4820" from an agent id as the only keys approved, and
    start_workspace refused the work the developer had just said yes to. A regex that checks one whole token (an RPC
    field, a pasted key) is not a scan and is listed with why. Guarded by `tests/linear-key-matcher.test.ts`.
+367. **An answered Done check is never a failed delivery** (`an-answered-done-check-is-never-a-failed-delivery`). The
+   main agent's answer to the Done check, `completed` or `blocked`, settles it `completed` with `doneCheckOutcome`
+   `acknowledged` (`Engine.acknowledge`): every surface reads Done not declared with the agent's reason and offers
+   Ask again, never "The Done check didn't go through" with Retry, and no answered check holds the queue. Once new
+   work is recorded the completion condition changes and the line leaves; the answer stays in Activity. A check is
+   blocked only when its acknowledgment was refused. `healBatches` turns a blocked answer an earlier release stored
+   into an answered check at start-up. The Done check's guidance (`acknowledge_batch`, the batch instructions) says to
+   answer "checked, not finished" `completed` with what remains, recorded as tasks. #659: three Retries resent the same
+   check to the same answer. Guarded by `tests/done-check.test.ts` and `shared/status-invariants.ts`.
 368. **Every Show item draws in every layout** (`show-means-shown`). Display › Show (Branch, Project, Pull request,
    Labels, Last activity) changes what a row draws on wide Home, in the sidebar view and on a phone alike; no layout
    offers an item it ignores. `rowDetail` (`shared/home-arrange.ts`) decides it once for every layout: narrow rows put
