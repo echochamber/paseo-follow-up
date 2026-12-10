@@ -31,10 +31,10 @@ test("providerCaps: one model says what each provider gets", () => {
   assert.deepEqual(caps("opencode"), { hooks: false, instructions: "system-prompt", turnEnd: "event", wait: "detached", guard: "session" });
   assert.deepEqual(caps("copilot"), { hooks: false, instructions: "tool", turnEnd: "event", wait: "detached", guard: null });
   // A generic ACP agent under the developer's own id is ACP by Paseo's config; an id that extends a guarded provider
-  // is not assumed guarded (its command can be anything).
+  // is that provider (provider-kind-from-extends, #688): its jobs run its own command under the same guard.
   const config = { agents: { providers: { "acme-acp": { extends: "acp" }, "acme-oc": { extends: "opencode" } } } };
   assert.equal(caps("acme-acp", config).instructions, "tool");
-  assert.equal(caps("acme-oc", config).guard, null);
+  assert.equal(caps("acme-oc", config).guard, "session");
   assert.deepEqual(["claude", "codex", "pi", "opencode", "copilot", "omp", "kimi"].filter(guardedProvider), ["claude", "codex", "pi", "opencode"]);
 });
 

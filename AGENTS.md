@@ -177,7 +177,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      readings at the new level, with the probe that shows the old code moved too.
      **Seed dates are ages** (`seed-dates-are-ages`): every date the harness seeds (merged PRs, review comments, due
      dates) is an age from the run's start, never a fixed day, or the measured cold start moves with the calendar.
-     **`REALISTIC_IDLE_BUDGET_MB` idle RSS** (248.1: CI's median 231 plus `IDLE_SPREAD_SDS` (3) standard deviations, `scripts/scale-budget.mjs`, checked against `tests/fixtures/ci-idle-rss.txt`).
+     **`REALISTIC_IDLE_BUDGET_MB` idle RSS** (248.8: CI's median 238 plus `IDLE_SPREAD_SDS` (3) times the readings' spread above it, `scripts/scale-budget.mjs`, checked against `tests/fixtures/ci-idle-rss.txt`).
+     **The idle budget measures the side it guards** (`idle-budget-measures-the-side-it-guards`): the gate fails only
+     high readings, and a settle in or just before the window only pulls one down (40-60 MB), so the budget's spread is
+     the readings' RMS distance above their median (`upperSpreadMb`), never the plain SD, and the drift limit's is
+     1.4826 × MAD (`robustSdMb`). 2026-12-10: settled runs widened main's plain SD 5.7 → 7.6 while the high side
+     tightened (4.6 → 3.6); the plain rule would have raised the budget to 261, where a +20 MB regression fails 1 run
+     in 10. Guarded by `tests/scale-budget.test.ts` (10 % more settled runs move the budget under 1 MB; the plain rule
+     15).
      **Readings count every attempt** (`readings-count-every-attempt`, `runAttempts`): a re-run replaces the attempt
      GitHub shows, so reading only the latest dropped the very attempts that failed (2026-12-04: #492's 248 hid behind
      its re-run's 236) and the derived spread never saw its own tail. **The idle reading names its settles**
@@ -186,8 +193,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      low reading can be told from a settled one.
      **The idle budget follows main** (`idle-budget-follows-main`): CI's `scale-drift` job (every push to main,
      `scripts/scale-readings.mjs --drift`) fails when the median of main's latest `DRIFT_WINDOW` (15) idle readings
-     sits over `DRIFT_LIMIT_MB` (5) from `CI_IDLE_P50_MB`, either way (`idleDriftVerdict`). Then find what grew, or, for
+     sits over `DRIFT_LIMIT_MB` (5.7: 3 standard errors of a 15-reading median, 1.25 × `CI_IDLE_ROBUST_SD_MB` / √15) from
+     `CI_IDLE_P50_MB`, either way (`idleDriftVerdict`). Then find what grew, or, for
      an intended cost, re-derive from readings after the step (`scale-readings.mjs --since <date> --write`).
+     2026-12-10: main crept 231 → 238 with no code step: paired probes read the 12-04 tree the same as main on the same
+     day's runners (236 vs 236 in verify's context, 12 each) while the peak followed the code; re-derived from main's
+     43 readings since 2026-12-09 10:18 UTC.
      2026-11-25 to 12-01: main stepped 217 → 222 (the seed's Progress runs) → 230 (agent cards), each step under one
      run's noise, and PRs that changed nothing failed the 235.4 budget by chance (236-238),
      both read with the daemon on the live host's allocator env (`LIVE_MALLOC_ENV`, the `MALLOC_*` lines of Paseo's env
@@ -4385,6 +4396,24 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    item's wrapped lines rebuild the link from the span (`spansSource`), so a path with spaces, `%` or brackets reads
    the same after a wrap. 2026-12-10, an outside contributor: agents' file citations showed as long `file:///` text.
    Guarded by `tests/markdown.test.ts`.
+361. **A rename's length limits are one setting** (`rename-limits-are-one-setting`). Rename title with AI's longest
+   name, in words (4 to 10, linked issue keys not counted) and characters (20 to 120), is one pair saved on Summaries'
+   role (`renameWords`, `renameChars` in `agents.json`; Settings → Agents → Summaries' More, agents through
+   `set_agent_setting`). `nameLimits` (`shared/rename.ts`) reads it, holding a missing or out-of-range value to its
+   bounds and defaults (8 words, 60 characters, so nothing changes until the developer picks), and every reader takes
+   that one value: the prompt's rule, `normalizeSuggestion`'s cut, `checkName` on the model's reply and on the
+   developer's edit, and the dialog's rule line and counter (`renameStatusSchema.limits`); the prompt's examples fit the
+   smallest pair, so no example breaks the rule it sits under. 2026-12-10, an outside
+   contributor: 8 words was too long for their workspace list. Guarded by `tests/rename.test.ts`.
+362. **A command for the developer is one press from the clipboard** (`a-code-block-copies`). Every fenced code
+   block RichText lays out (a card's context, a reply, a Needs-you row, the Chat section) has a Copy button that copies
+   the whole block, a clamped one too (`CopyCode`, `client/rich-text.tsx`); a `plain` line has none. An agent puts a
+   command the developer runs in `needs_you`'s `context` as a ```` ```sh ```` block (the tool's text says so), so the
+   card shows it copyable without a field of its own and without reading the agent's reply. The sync reminder stays:
+   the workspace text asks for `sync_workspace` before the final reply, so the hold rarely
+   continues a turn after its reply, and the reply Follow-up records is never the bookkeeping one (`finishedReply`).
+   2026-12-10, an outside contributor: commands in agents' replies had to be selected by hand. Guarded by
+   `tests/copyable-commands.test.ts`, `tests/markdown.test.ts` and `tests/follow-up-text.test.ts`.
 363. **The merged list acts through the owner** (`fleet-sources-route-to-the-owner`). In the merged sidebar list every
    action on a row reaches the host that owns it: the merged stores route anything about one workspace or agent to the
    copy that lists it (sign-off, Later, dismiss, undo, the workspace view, the side panel), and every RPC a surface of
@@ -4574,6 +4603,80 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    merge request doesn't name the commit a review was on, so there a push alone doesn't answer it; a re-request clears
    GitLab's own state. 2026-12-10, a developer's report: a PR marked Changes requested by someone else read as
    something to update while they were waiting on that reviewer. Guarded by `tests/pr-ownership.test.ts` and `INVARIANTS`.
+387. **A panel row tap shows its row** (`a-panel-row-tap-shows-its-row`). Every row of the Assistant panel that names a
+   Home row (Your main tasks, Since yesterday, What's moving, an action item's workspace button) hands its key to
+   `onRow`, and `onRow` always shows that row somewhere on screen (`panelRowOpener`, `client/panel-row.ts`): in Home's
+   detail pane beside the list, on a phone the row's own screen, and on the full-width Assistant page (`view=overseer`,
+   which draws the panel alone) Home with the row selected (`openItem` with `at`). Never a bare select on a page with no
+   detail pane. A key finds its row even after the row changed form (`resolveRow`: the day's message keeps the
+   `ws:<id>` it was built with while the row became `agent:<id>`), never the Assistant panel in its place. 2026-12-10,
+   live QA of 2.8.0-beta.0: on that page every such row did nothing on a desktop; the fix's render then opened Home with
+   the panel still drawn, for a stale key. Guarded by `tests/panel-row-shows-its-row.test.ts`.
+388. **A panel line reads as its row** (`a-panel-line-reads-as-its-row`). A main task's or What's moving's meta in the
+   Assistant panel is its Home row's line, clamped as the row clamps it (`META_LINES`, `shared/daily-message.ts`: one
+   line on a desktop, two on a phone); the whole line is the row's accessibility label. 2026-12-10, live QA of
+   2.8.0-beta.0: one main task's meta was a three-line paragraph about its workspace's agent, where Home's row shows one
+   line. Guarded by `tests/assistant-page-polish.test.ts`.
+389. **A source's error says its source once** (`a-source-error-says-its-source-once`). Every failure the day's message
+   collects (GitHub's review read, the chat read, the asks pick) goes through `sourceErrorLine`: the source named once,
+   the first line only, an HTTP status in plain words ("GitHub didn't answer (HTTP 504)"). Never a hand-built
+   "Label: raw" line. 2026-12-10, live QA of 2.8.0-beta.0: the warning line read "<source>: <source> HTTP 5xx".
+   Guarded by `tests/assistant-page-polish.test.ts`.
+390. **A row click never does nothing** (`a-row-click-never-does-nothing`). A sidebar-view row whose key the model no
+   longer has (it left between the draw and the click) opens what its key names (`rowTarget`, `shared/row-target.ts`:
+   its workspace's view or its agent), else shows "That row isn't on your list anymore." Never a silent return.
+   Guarded by `tests/assistant-page-polish.test.ts`.
+391. **A turn costs its own delta** (`a-turn-costs-its-own-delta`). Paseo's agent snapshot carries
+   `lastUsage.totalCostUsd`, a running total for the agent's query, so a turn Follow-up started costs the change across
+   it: the total read at the turn's start (one snapshot read, only for a turn `turnCause` says Follow-up started) taken
+   from the one at its end (`turnRow`, `server/turn-usage.ts`; the row says `costFrom: "delta"`). No total at either
+   end, a smaller one at the end (a resumed or compacted query restarts it) or no change: uncosted, never $0. An
+   agent-turn row without the mark is from before and reads as uncosted (`parseUsageLine`); its total also held turns
+   Follow-up didn't start, so nothing is back-filled. An uncosted call never reads as $0: every dollar total covers
+   priced calls and says how many it covers ("$1.20 at API prices for 3 of 5 calls", `priceWords`), and the 5-hour
+   share leaves them out and reads "At least N%". 2026-12-10, live QA of 2.8.0-beta.0: the usage page priced agent
+   turns about a thousand times too high. Guarded by `tests/turn-cost-delta.test.ts` and `tests/usage-stats.test.ts`.
+392. **A brief row never spans turns** (`a-brief-row-never-spans-turns`). Once a later turn starts (any turn start,
+   or the developer's message), the brief then stored is sealed and its chat row is never re-appended: `sealedStep`
+   (`shared/brief.ts`) drops it from a step's appends and `BriefTimeline` (`server/brief-timeline.ts`) drops a held
+   update for it (`Inbox.sealed`). The seal is an id the Inbox keeps per agent in memory, never a field on the brief,
+   so the stored brief, what the card shows and every guard that compares them are unchanged, and sealing costs no
+   store write or broadcast; after a worker restart the next turn start seals again. Paseo replaces a re-appended timeline id in place but keeps the row's first position, so a
+   row re-written after the next turn started covered that turn; covered turns joined into one span, and every
+   whole-turn page Paseo reads (its agent tab, `<AgentChat>`) widened to the whole history. 2026-12-10, a 0.20.3
+   harness daemon: the chat's opening read (40 items, whole turns) returned 661 of 632 items' rows (248 KB) against
+   45 without whole turns, every brief row from seq 0, so each chat Paseo opened for a tracked agent loaded its whole
+   history. The card shows a sealed brief's later state from the live brief (`shownBrief`, "A card trusts the live
+   brief, not its row", [needs-you](docs/needs-you.md)); a sealed card that never reached the chat stays out of it
+   (Needs you still shows it). Guarded by `tests/brief-row-spans.test.ts` (the real Inbox and BriefTimeline through a
+   model of Paseo's paging: superseded, answered on the card and error cards across later turns, and every
+   `sealedStep` event after a turn start) and `tests/compaction-turn.test.ts` (a superseded card reads superseded from
+   the live brief, with no second row).
+394. **Whose PRs never depend on the active gh account** (`whose-prs-never-depend-on-the-active-gh-account`). No
+   GitHub read or write follows whichever account `gh auth switch` last made active. The Pull requests page (and the
+   review requests that share its search) searches as every signed-in account; an account whose search fails keeps
+   its rows and login from its last answer and the page says part of it is from the last read; a `gh auth status`
+   that lists no account is not an answer (the last list stands, or the read fails keeping its rows), and the one
+   ambient search (`[null]`) happens only with an explicit token. A repository owner the account map doesn't name,
+   with several accounts signed in, is read as them in a fixed order (`ownerOrder`: the login equal to the owner, then
+   by name), the first that can see it kept for that owner; a kept account that is denied heals (the owner is probed again in
+   order, at most once per `PIN_REPROBE_MS`); gh CLI writes carry that same token (`tokenFor`,
+   `ghWriteEnvironment`), and onboarding's GitHub check names every account. 2026-12-10, on 2.8.0-beta.0: the page
+   showed another account's PRs from one read to the next; a failed account's rows vanished and an empty status fell
+   back to the active account. Guarded by `tests/gh-account-independent.test.ts` (the active account flips under each
+   reader). Not covered: `viewerDidAuthor` (a workspace PR's `mine`, a thread's `own`) is relative to the account that
+   read the owner, so a PR by your other account reads as someone else's there.
+396. **A custom provider is the provider it extends** (`provider-kind-from-extends`). Every check of what a provider
+   gets (the hook, turn-end checks, instructions, Wait, the read-only job guard, the Codex hook check, the job session
+   lock) reads the built-in provider that provider's `extends` chain in Paseo's config reaches (`baseProvider`,
+   `providerKinds`, `shared/provider-support.ts`), never the id alone: an agent on `{ "extends": "claude" }` is Claude
+   Code. The worker reads it whenever it reads Paseo's config (`setProviderKinds`), and Settings' catalog carries each
+   provider's `base` for the client's rows. Two exceptions follow from the config: one whose env points Claude Code or
+   Codex at another config home has no Follow-up hook there, so its turn-end checks come from the turn-end event; and
+   its jobs run its own `command` and `env` under the same guard (`defaultRunner`, `server/ai-jobs.ts`), so a job uses
+   its account, never the built-in CLI's. 2026-12-10, an outside report (#688): agents on a provider extending
+   `claude` got every turn-end check twice (the Stop hook and a visible chat message), and Compass refused to run on
+   it. Guarded by `tests/provider-extends.test.ts`.
 
 ## Bugs
 

@@ -118,7 +118,9 @@ test("usage: the share of the 5-hour limit is weighted by API price, and absent 
   assert.equal(l.ourPct, 15); // $2 of $8 is a quarter of the 60%
   assert.equal(l.uncosted, 1);
   const s = stats(rows, { window: w, machineWindowCostUsd: 8 });
-  assert.equal(headline(s).big, "About 15% of your 5-hour limit");
+  // One call has no price, so the share is a floor (invariant 391).
+  assert.equal(headline(s).big, "At least 15% of your 5-hour limit");
+  assert.equal(headline(stats(rows.map(r => ({ ...r, costUsd: r.costUsd ?? 0.01 })), { window: w, machineWindowCostUsd: 8 })).big.startsWith("About "), true);
   assert.equal(headline(s).tone, "warning");
   assert.equal(headline(stats(rows, { window: w })).big, "2k tokens");
 });

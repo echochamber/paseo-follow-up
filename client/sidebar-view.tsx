@@ -4,6 +4,8 @@ import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/clie
 import { Component, useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { assignHostSections, FLEET_CONTRACT, hostOfflineLine, newestCopy, type SidebarHost } from "../shared/sidebar-hosts";
 import { createFleetSources, setFleetRouter, type FleetCopy, type PlainWorkspace } from "./fleet";
+import { useToast } from "@getpaseo/plugin/client/ui";
+import { ROW_GONE, rowTarget } from "../shared/row-target";
 import { AlertRows } from "./alert-rows";
 import { Platform, View } from "react-native";
 import { displayValues } from "./display-store";
@@ -128,6 +130,7 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
       const all = [...full.byKey.values()];
       return all.find(s => activeAgent && s.agentId === activeAgent)?.key ?? all.find(s => activeWorkspace && s.workspaceId === activeWorkspace)?.key ?? null;
     }, [full, activeAgent, activeWorkspace, overseer, overseerAgent]);
+    const toast = useToast();
     const onSelect = useCallback((key: string) => {
       if (key === OVERSEER_KEY) {
         // The Overseer panel, full width on Follow-up's screen (invariant 338): today's message, What's moving and the
@@ -135,16 +138,20 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
         openOverseer();
         return;
       }
-      const s = full.byKey.get(key);
-      // An archived hit (as on Home's search): no live row, so its workspace's Follow-up view.
-      if (!s && key.startsWith("ws:")) { const workspace = workspaceRef.get(key.slice(3)); if (workspace) view.navigation.openWorkspace(workspace); openView(key.slice(3)); return; }
-      const agent = s?.agentId ? agentRef.get(s.agentId) : undefined;
-      const workspace = s?.workspaceId ? workspaceRef.get(s.workspaceId) : undefined;
-      if (!s) return;
+      // A row the model no longer has still opens what its key names, else says it's gone (invariant 390): a click
+      // never does nothing.
+      const target = rowTarget(key, k => full.byKey.has(k));
+      // An archived hit (as on Home's search), or a workspace row that left: its workspace's Follow-up view.
+      if (target.kind === "workspace") { const workspace = workspaceRef.get(target.id); if (workspace) view.navigation.openWorkspace(workspace); openView(target.id); return; }
+      if (target.kind === "agent") { const agent = agentRef.get(target.id); if (agent) view.navigation.openAgent(agent); else toast.show(ROW_GONE); return; }
+      if (target.kind === "gone") { toast.show(ROW_GONE); return; }
+      const s = full.byKey.get(target.key)!;
+      const agent = s.agentId ? agentRef.get(s.agentId) : undefined;
+      const workspace = s.workspaceId ? workspaceRef.get(s.workspaceId) : undefined;
       const steps = rowOpenSteps({ agentId: agent ? s.agentId : null, workspaceId: s.workspaceId }, displayValues()?.open_workspace_on, modifiedPick(), touch, dockBesideChat());
       if (steps.length) runOpenSteps(steps, { agent: () => agent && view.navigation.openAgent(agent), workspace: () => workspace && view.navigation.openWorkspace(workspace), view: openView, side: dockSide });
       else if (workspace) view.navigation.openWorkspace(workspace);
-    }, [full, agentRef, workspaceRef, view.navigation, overseer, overseerAgent, touch]);
+    }, [full, agentRef, workspaceRef, view.navigation, overseer, overseerAgent, touch, toast]);
     // The row menu, as on Home (rename among it). No omnibox here, so no Ask; Open and Answer go to the chat.
     const openKey = (s: Workstream) => onSelect(s.key);
     const menu = useRowMenu({ sources, openFull: openKey, openQuestion: openKey, overseerOn: false });

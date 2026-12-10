@@ -1,0 +1,1 @@
+- Follow-up's sidebar row has a gear that opens Settings in one click.

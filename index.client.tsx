@@ -194,7 +194,7 @@ export default function contribute(host: PluginClientContext) {
   };
   // The Overseer panel alone, full width (client/overseer-panel.tsx): the sidebar's Overseer row and the day card.
   const openOverseer = () => client.openScreen({ screenId: OVERVIEW, params: { view: "overseer", n: String(Date.now()) } });
-  const openItem = (key: string, extra: { question?: string } = {}) => client.openScreen({ screenId: OVERVIEW, params: { item: key, ...(extra.question ? { question: extra.question } : {}) } });
+  const openItem = (key: string, extra: { question?: string; at?: string } = {}) => client.openScreen({ screenId: OVERVIEW, params: { item: key, ...(extra.question ? { question: extra.question } : {}), ...(extra.at ? { at: extra.at } : {}) } });
   const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openQueue, openCatchUp, openStats, openPrs, openUsage, openHome: openOverview, openGroup, openItem, briefDeps, searchKey, newKey };
   // The Pull requests page (client/prs.tsx): its list, or Stats under its header switch.
   const PrsScreen = (props: PluginScreenProps) => {

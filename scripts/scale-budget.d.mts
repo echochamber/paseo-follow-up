@@ -20,7 +20,10 @@ export function burstBaselineMb(settles: readonly { s: number; after: number }[]
 export function burstReturnVerdict(gapsMb: readonly (readonly number[])[], opts?: number | { baselineMb?: number | null; growthBudgetMb?: number; budgetMb?: number }): BurstReturn;
 export function busyVerdict(samplesMb: readonly number[], budgetMb: number): { firstMb: number; lastMb: number; growthMb: number; peakMb: number; over: boolean };
 export const CI_IDLE_P50_MB: number;
-export const CI_IDLE_SD_MB: number;
+export const CI_IDLE_UPPER_SD_MB: number;
+export const CI_IDLE_ROBUST_SD_MB: number;
+export function upperSpreadMb(xs: readonly number[]): number;
+export function robustSdMb(xs: readonly number[]): number;
 export const SPREAD_SDS: number;
 export const IDLE_SPREAD_SDS: number;
 export const DRIFT_WINDOW: number;

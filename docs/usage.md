@@ -14,6 +14,11 @@ Every row of the usage record (`usage.jsonl`, invariant 203): Follow-up's own jo
   none reads "—" or "N not reported by the provider", never 0.
 - Held calls (`ok: false`, reason `ceiling`, `usage` or `paced`) spent nothing: not counted, one quiet line each.
 - `byItself`: `background`, `schedule` and `agent` triggers ran on their own; `developer` and `open` are clicks.
+- Price (invariant 391, `a-turn-costs-its-own-delta`): a job's cost is its own; an agent turn's is the change in the
+  agent's running total across the turn (Paseo's `lastUsage.totalCostUsd` is a running total, not the turn's). A change
+  Follow-up can't know is uncosted, and agent-turn rows from before the delta read as uncosted. An uncosted call is
+  never $0: a dollar total covers priced calls and says "for N of M calls" (`priceWords`), and the share of the limit
+  leaves them out and reads "At least N%".
 
 ## The page
 

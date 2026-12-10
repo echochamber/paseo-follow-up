@@ -1,0 +1,3 @@
+- The Assistant's page shows each main task's and What's moving's status on one line, as Home's rows do, and a failed read says plainly what went wrong, such as "GitHub didn't answer".
+- Clicking a sidebar row that just left your list now opens its workspace or agent, or says it's gone, instead of doing nothing.
+- The Assistant's intro now says its workspace stays off Follow-up's lists; Paseo's own sidebar still shows it.

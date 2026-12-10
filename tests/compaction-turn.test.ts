@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { quiesce } from "./support/queue";
 import type { Brief, NeedsYouCall, NeedsYouRecord } from "../shared/brief";
+import { shownBrief } from "../shared/brief";
 import { compactionOnly } from "../server/inbox-classifier";
 import { Inbox, type AgentInfo, type Directory } from "../server/inbox";
 import { TurnEnd } from "../server/turn-end";
@@ -98,7 +99,10 @@ test("after the compaction, the agent's next real ask is a normal new brief and 
   await s.turn("t3", [{ type: "user_message", text: "Continue from the summary." }, { type: "assistant_message", text: "Two ways to clean up." }], decision);
   const e = await s.entry();
   assert.equal(e.brief?.id, "brief:t3"); assert.equal(e.brief?.kind, "decision"); assert.equal(e.brief?.state, "open");
-  assert.deepEqual(s.appended.map(b => [b.id, b.state]), [["brief:t1", "open"], ["brief:t1", "superseded"], ["brief:t3", "open"]]);
+  // Invariant 392: t1's row is never re-appended once a later turn started (it would span t2 and t3 in Paseo's paging);
+  // its card reads superseded from the live brief, which is t3's now.
+  assert.deepEqual(s.appended.map(b => [b.id, b.state]), [["brief:t1", "open"], ["brief:t3", "open"]]);
+  assert.equal(shownBrief(s.appended[0]!, { brief: e.brief }).brief.state, "superseded", "t1's card shows superseded");
   await s.done();
 });
 

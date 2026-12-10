@@ -1,0 +1,1 @@
+- Rename title with AI lets you choose how long names can be: 4 to 10 words and a character limit, in Settings → Agents → Summaries.

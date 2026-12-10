@@ -7,7 +7,7 @@
 - **Workspace panels:** `PANEL` (`follow-up`, the right side panel) and `VIEW` (`follow-up-view`, the workspace view
   as a main-area tab). Both draw the workspace view (invariant 135).
 - **Header button:** one per workspace.
-- **Sidebar rows** ([below](#sidebar-rows)): Follow-up (Home), Catch up, Dispatch and Pull requests, each optional.
+- **Sidebar rows** ([below](#sidebar-rows)): Follow-up (Home, with a gear that opens Settings), Catch up, Dispatch and Pull requests, each optional.
 - **Command Center items:** open (the view tab), open in the side panel, spec, Home, Search, Done while you were away, settings, Set up
   again, and Ask the Assistant.
 - **Slash command:** `/follow-up`.
@@ -69,7 +69,8 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
   quotes, rules; never HTML, nothing dropped; invariant 187), linking bare URLs and PR refs inside each span. Short
   text (`plain`, a search hit's `marks`, `numberOfLines` of 3 or fewer) stays one `<Text>`: marks styled, blocks run
   inline. Longer text, and any given `markdown={colors}` (the theme's code and quote tints; without it a neutral
-  grey), lays out its blocks, and `numberOfLines` bounds the whole block. Card text reads its marks with the same
+  grey), lays out its blocks, and `numberOfLines` bounds the whole block. A laid-out fenced code block has a Copy
+  button that copies the whole block, a clamped one too (`CopyCode`, invariant 362). Card text reads its marks with the same
   `parseInline` (`tests/markdown.test.ts`). The `style` a caller passes is text props for the words and layout for
   the outer element once (`splitStyle`, invariant 192): pass `flex: 1` or a `paddingLeft` freely, it never reaches a
   list marker or a block inside.

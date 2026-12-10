@@ -2,6 +2,7 @@ import { GUARDED_PHRASE, guardedProvider } from "./provider-support";
 import { z } from "zod";
 import { waitStatusSchema } from "./wait";
 import { NEW_NAME, NEW_WORK } from "./new-name";
+import { NAME_CHARS, NAME_WORDS } from "./rename";
 
 /**
  * Which agent each of Follow-up's special roles uses (Settings → Agents), kept in `agents.json` next to state.json.
@@ -54,6 +55,9 @@ export const savedRoleSchema = z.object({
   dailyCap: z.number().int().min(0).max(500).optional(),
   maxPromptChars: z.number().int().min(4000).max(200_000).optional(),
   cadenceMinutes: z.number().int().min(5).max(24 * 60).optional(),
+  /** Summaries only: Rename title with AI's longest name, in words (issue keys not counted) and characters. */
+  renameWords: z.number().int().min(NAME_WORDS.min).max(NAME_WORDS.max).optional(),
+  renameChars: z.number().int().min(NAME_CHARS.min).max(NAME_CHARS.max).optional(),
 });
 export type SavedRole = z.infer<typeof savedRoleSchema>;
 /** `enable_wait`: Wait for background jobs (shared/wait.ts); absent means on. */
@@ -75,16 +79,19 @@ export type RoleConfig = {
   dailyCap: number | null;
   maxPromptChars: number | null;
   cadenceMinutes: number | null;
+  /** Summaries only: Rename title with AI's name limits (shared/rename.ts nameLimits). */
+  renameWords: number | null;
+  renameChars: number | null;
   /** True when nothing saved differs from the default. */
   isDefault: boolean;
 };
 
 export const ROLE_DEFAULTS: Record<AgentRole, Omit<RoleConfig, "role" | "isDefault">> = {
-  about: { provider: "claude", model: "haiku", thinking: null, mode: null, same: false, dailyCap: 60, maxPromptChars: 40_000, cadenceMinutes: null },
-  overseer: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: false, dailyCap: null, maxPromptChars: null, cadenceMinutes: null },
-  recovery: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null },
-  ranker: { provider: "claude", model: "sonnet", thinking: null, mode: null, same: false, dailyCap: 24, maxPromptChars: 60_000, cadenceMinutes: 60 },
-  dispatch: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null },
+  about: { provider: "claude", model: "haiku", thinking: null, mode: null, same: false, dailyCap: 60, maxPromptChars: 40_000, cadenceMinutes: null, renameWords: NAME_WORDS.default, renameChars: NAME_CHARS.default },
+  overseer: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: false, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
+  recovery: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
+  ranker: { provider: "claude", model: "sonnet", thinking: null, mode: null, same: false, dailyCap: 24, maxPromptChars: 60_000, cadenceMinutes: 60, renameWords: null, renameChars: null },
+  dispatch: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
 };
 
 /** Each job's name and what it does: the one copy setup's step, Settings → Agents and agent tools share. */
@@ -145,9 +152,11 @@ export function resolveRole(file: AgentSettingsFile | null | undefined, role: Ag
     dailyCap: jobs ? saved.dailyCap ?? base.dailyCap : null,
     maxPromptChars: jobs ? saved.maxPromptChars ?? base.maxPromptChars : null,
     cadenceMinutes: role === "ranker" ? saved.cadenceMinutes ?? base.cadenceMinutes : null,
+    renameWords: role === "about" ? saved.renameWords ?? base.renameWords : null,
+    renameChars: role === "about" ? saved.renameChars ?? base.renameChars : null,
     isDefault: false,
   };
-  out.isDefault = (["provider", "model", "thinking", "mode", "same", "dailyCap", "maxPromptChars", "cadenceMinutes"] as const).every(k => out[k] === base[k]);
+  out.isDefault = (["provider", "model", "thinking", "mode", "same", "dailyCap", "maxPromptChars", "cadenceMinutes", "renameWords", "renameChars"] as const).every(k => out[k] === base[k]);
   return out;
 }
 
@@ -179,7 +188,7 @@ export function roleSummary(c: RoleConfig, labels?: { provider?: string | null; 
 
 /** What the Settings screen gets from the live provider catalog. */
 export type CatalogModel = { id: string; label: string; isDefault: boolean; description?: string; thinking: { id: string; label: string; isDefault: boolean }[] };
-export type CatalogProvider = { id: string; label: string; available: boolean; reason: string | null; models: CatalogModel[]; modes: { id: string; label: string }[]; defaultMode: string | null; acp?: boolean };
+export type CatalogProvider = { id: string; label: string; available: boolean; reason: string | null; models: CatalogModel[]; modes: { id: string; label: string }[]; defaultMode: string | null; acp?: boolean; base?: string };
 export type Catalog = { providers: CatalogProvider[]; error: string | null; fetchedAt: string | null };
 /** Paseo's reasons for a provider that isn't there at all; any other reason means it's there and hasn't answered yet. */
 const ABSENT = /not installed|turned off|disabled|not found|doesn't have/i;
@@ -191,11 +200,13 @@ export const providerSettling = (p: { available: boolean; reason: string | null 
 
 export const roleConfigSchema = z.object({
   role: z.enum(AGENT_ROLES), provider: z.string(), model: z.string().nullable(), thinking: z.string().nullable(), mode: z.string().nullable(), same: z.boolean(),
-  dailyCap: z.number().nullable(), maxPromptChars: z.number().nullable(), cadenceMinutes: z.number().nullable(), isDefault: z.boolean(),
+  dailyCap: z.number().nullable(), maxPromptChars: z.number().nullable(), cadenceMinutes: z.number().nullable(),
+  // Optional so an older worker's reply still parses.
+  renameWords: z.number().nullable().default(null), renameChars: z.number().nullable().default(null), isDefault: z.boolean(),
 });
 const catalogModelSchema = z.object({ id: z.string(), label: z.string(), isDefault: z.boolean(), description: z.string().optional(), thinking: z.array(z.object({ id: z.string(), label: z.string(), isDefault: z.boolean() })) });
 export const catalogSchema = z.object({
-  providers: z.array(z.object({ id: z.string(), label: z.string(), available: z.boolean(), reason: z.string().nullable(), models: z.array(catalogModelSchema), modes: z.array(z.object({ id: z.string(), label: z.string() })), defaultMode: z.string().nullable(), acp: z.boolean().optional() })),
+  providers: z.array(z.object({ id: z.string(), label: z.string(), available: z.boolean(), reason: z.string().nullable(), models: z.array(catalogModelSchema), modes: z.array(z.object({ id: z.string(), label: z.string() })), defaultMode: z.string().nullable(), acp: z.boolean().optional(), base: z.string().optional() })),
   error: z.string().nullable(), fetchedAt: z.string().nullable(),
 });
 /** Settings → Agents: every role as used, which saved entries were invalid, and (when asked) the live catalog. */

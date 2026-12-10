@@ -45,6 +45,7 @@ import { StatsPage, type StatsParams } from "./pr-stats";
 import { QuestionSheet } from "./questions";
 import { isDoneOnly } from "../shared/questions";
 import { DismissReveal } from "./dismiss";
+import { panelRowOpener, resolveRow } from "./panel-row";
 import { Age, BadgeView, glyphColor, HomeList, OVERSEER_KEY, PrChipView, PrSummaryText, type OverseerRowState } from "./home-list";
 import { overseerRowState } from "../shared/overseer";
 import type { OmniboxItem } from "../shared/search";
@@ -122,8 +123,11 @@ export type HomeDeps = {
   openHome(): void;
   /** Home's list filtered to one group (`?group=`): a phone's brief is its own screen, so its Waiting line goes back here. */
   openGroup?(group: HomeGroupId): void;
-  /** Phones: open one Home item as its own screen, so the host's ← (and Android back) returns to the list. */
-  openItem?(key: string, extra?: { question?: string }): void;
+  /**
+   * One Home item: on a phone its own screen, so the host's ← (and Android back) returns to the list; on a desktop Home
+   * with it selected. `at` makes the same item twice a second request on an already-open Home.
+   */
+  openItem?(key: string, extra?: { question?: string; at?: string }): void;
   briefDeps: BriefDeps;
   /** The search-from-anywhere key (client/search-key.ts), for the search field's chip. */
   searchKey?: SearchKey;
@@ -217,8 +221,10 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const peekQuestion = useMemo(() => livePeekQuestion(deps.sources.live), [deps.sources.live]);
   const onChip = useRowChipActions(inbox, useCallback((s: ChipRow) => onSelect(s.key), [onSelect]));
   // A key names a row (`ws:…`, an agent row) or, from a ⌘K or chat link, an agent (`agent:<id>`): one lookup for both.
-  const resolve = (key: string | null) => key ? model.byKey.get(key) ?? (key.startsWith("agent:") ? [...model.byKey.values()].find(x => x.agentId === key.slice(6)) ?? null : null) : null;
+  const resolve = (key: string | null) => resolveRow(model.byKey, key);
   const current = resolve(selected);
+  // The list marks the row the pane shows: a key that changed form (resolveRow) marks its row now, the Assistant stays.
+  const shownKey = current?.key ?? selected;
   const tracked = useSyncExternalStore(deps.sources.live.subscribe, deps.sources.live.version, deps.sources.live.version);
   const rows = useInbox(inbox, () => inbox.rows());
   // Catch up's count is its cards, one per Needs-you row the strip counts (arranged, invariant 249), the deck it opens on.
@@ -362,7 +368,10 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
 
   // The Overseer panel (invariant 338, one-overseer-panel): the Overseer row selected, and nothing selected (today's
   // message with What's moving and the conversation replace the old brief pane).
-  const panel = <OverseerPanel catchUp={deps.openCatchUp && deckSize > 0 ? { count: deckSize, onPress: deps.openCatchUp } : null} theme={theme} compact={compact} o={overseer} model={model} onRow={onSelect} focus={replyFocus} pending={pendingAsk}
+  // A row in the panel shows that row (client/panel-row.ts, invariant 387): in Home's detail pane beside the list, or,
+  // drawn alone (`view=overseer`), on Home with it selected.
+  const panelRow = panelRowOpener({ alone: params.view === "overseer", route, select: setSelected, openItem: deps.openItem ? key => deps.openItem!(key, { at: String(Date.now()) }) : null });
+  const panel = <OverseerPanel catchUp={deps.openCatchUp && deckSize > 0 ? { count: deckSize, onPress: deps.openCatchUp } : null} theme={theme} compact={compact} o={overseer} model={model} onRow={panelRow} focus={replyFocus} pending={pendingAsk}
     agentId={overseerStatus?.agentId ?? null} agentModel={overseerStatus?.model ?? null} restartWith={overseerStatus?.restartWith ?? null} configured={overseerStatus?.configured ?? null} deps={deps} navigation={navigation} onBack={compact && !route ? () => setSelected(null) : undefined}
     opened={params.view === "overseer" || selected === OVERSEER_KEY} />;
   const detail = current
@@ -383,7 +392,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   };
   openRef.current = openKey;
   // S: Home's keys (desktop web), from the one list (shared/home-keys.ts).
-  const list = <HomeList model={model} theme={theme} dense={compact} touch={compact} selectedKey={selected} onSelect={onSelect}
+  const list = <HomeList model={model} theme={theme} dense={compact} touch={compact} selectedKey={shownKey} onSelect={onSelect}
     keys={{ mode: "select", onOpen: openKey, onKeys: () => setKeysOpen(v => !v), scope: homeRef, claimBody: true,
       onExtra: e => { if (homeKey(e, false, !!openPrs) !== "prs" || e.repeat) return false; openPrs!(); return true; } }}
     results={omnibox.results} activeResult={omnibox.active} onResult={item => void pick(item)} filter={filter} arranged={arranged} view={view} facts={facts} overseer={overseer} asking={asking} menu={rowMenu} onSendNow={sendNow} onChip={onChip}

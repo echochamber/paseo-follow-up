@@ -1,0 +1,2 @@
+- Fixed: Follow-up's usage page priced the agent turns it started far too high, which also inflated its share of your 5-hour limit. Each turn now costs only what it added; turns recorded before this show no price.
+- A total that leaves out calls with no price says so, such as "for 3 of 5 calls", and the limit share then reads "At least".
