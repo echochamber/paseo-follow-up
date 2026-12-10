@@ -8,7 +8,7 @@ import { allQuestions, answerTextOf } from "../shared/outside-run";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, Modal, ScrollView, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { activityRpc, answerQuestionRpc } from "../shared/contracts";

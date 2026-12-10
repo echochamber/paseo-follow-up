@@ -1,0 +1,1 @@
+- Needs your review no longer lists a pull request someone else already approved: it moves to Waiting for author, says who approved, and leaves the sidebar count.

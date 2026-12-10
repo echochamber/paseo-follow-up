@@ -275,12 +275,37 @@ export function stacksOf(prs: readonly InboxPr[]): Map<string, Stack> {
 export const changesAsk = (p: Pick<InboxPr, "decision" | "answered">) => p.decision === "changes" && !p.answered;
 
 /** The section a lone PR takes (a stack then takes its lowest open PR's, buildInbox). Null: nothing asks the developer. */
+const isLogin = (logins: readonly string[], login: string) => logins.some(l => l.toLowerCase() === login.toLowerCase());
+/** Someone other than the developer approved it (their latest review), named as the review words name them. */
+const othersApproved = (p: InboxPr, logins: readonly string[]) => p.reviewers.filter(r => r.state === "approved" && !isLogin(logins, r.login));
+
+/**
+ * Its review requirement is met without the developer (invariant 399): GitHub says approved, or the repository asks for
+ * no review and someone else approved with no change request open. Two approvals or a code owner still owed keep
+ * GitHub's decision at required, so it stays.
+ */
+export function reviewMet(p: InboxPr, logins: readonly string[]): boolean {
+  if (p.decision === "approved") return true;
+  return p.decision === "none" && othersApproved(p, logins).length > 0 && !p.reviewers.some(r => r.state === "changes");
+}
+
+/**
+ * Someone else's open PR asks the developer's review now (invariant 399, one rule for every reader: the page's Needs
+ * your review, the sidebar's and Home's count, pr_inbox, and the review requests of invariant 373): they are asked,
+ * it isn't a draft, they haven't reviewed since its last push, and its review requirement isn't met yet.
+ */
+export function needsYourReview(p: InboxPr, logins: readonly string[]): boolean {
+  if (p.state !== "OPEN" || !p.requested || p.draft) return false;
+  if (p.yourReview && p.yourReview.at >= p.pushedAt) return false;
+  return !reviewMet(p, logins);
+}
+
 export function sectionOf(p: InboxPr, logins: readonly string[], now: number): SectionId | null {
   if (p.state === "MERGED") return p.mergedAt && now - p.mergedAt <= RECENT_MS && mineOf(p, logins) ? "merging" : null;
   if (!mineOf(p, logins)) {
-    const reviewedSincePush = !!p.yourReview && p.yourReview.at >= p.pushedAt;
-    if (p.requested && !p.draft && !reviewedSincePush) return "review";
-    if (p.yourReview) return "author";
+    if (needsYourReview(p, logins)) return "review";
+    // Reviewed, or its requirement met without the developer: it waits on its author.
+    if (p.yourReview || p.requested && !p.draft && reviewMet(p, logins)) return "author";
     return null;
   }
   if (changesAsk(p) || p.threads.fromOthers && p.threads.total > p.threads.resolved) return "returned";
@@ -339,7 +364,7 @@ function stackedWord(p: InboxPr, parent: InboxPr): { text: string; tone: Tone } 
 }
 
 /** The row's word, in its tone; empty when the section's name already says it (red to fix, amber needs you, green approved, purple merged). */
-export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, now: number): { text: string; tone: Tone } {
+export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, now: number, logins: readonly string[] = []): { text: string; tone: Tone } {
   if (p.state === "MERGED") return { text: `Merged ${ago(now - (p.mergedAt ?? now))} ago`, tone: "merged" };
   if (section === "merging") return { text: p.inQueue ? "In merge queue" : "Auto-merge on", tone: "muted" };
   if (section === "review") return p.checks.state === "failed" ? { text: "Checks failed", tone: "danger" } : { text: p.requested && p.requested !== "you" ? `via ${p.requested}` : "", tone: "warning" };
@@ -352,6 +377,9 @@ export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, n
   if (section === "noreviewers") return parent ? { text: `No reviewers · after ${refOf(parent.repo, parent.number)}`, tone: "muted" } : { text: "", tone: "muted" };
   if (section === "author") {
     const r = p.yourReview;
+    // Its requirement met by others since the developer last looked (invariant 399): who approved.
+    const by = othersApproved(p, logins).map(firstName);
+    if (by.length && (!r || r.at < p.pushedAt)) return { text: `Approved by ${by.slice(0, 2).join(", ")}${by.length > 2 ? ` and ${by.length - 2} more` : ""}`, tone: "approved" };
     return { text: `${r?.state === "changes" ? "You asked for changes" : r?.state === "approved" ? "You approved" : "You commented"} · ${ago(now - (r?.at ?? now))}`, tone: "muted" };
   }
   if (section === "drafts") return { text: "", tone: "muted" };
@@ -450,7 +478,7 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     const key = prKey(p);
     // Only a PR Add reviewers can take gets whom it would ask (the developer's own, open, ready, with nobody on it).
     const preset = mineOf(p, logins) && p.state === "OPEN" && !p.draft && !p.reviewers.length && canAsk(p) ? reviewerPreset({ pr: p, prs, logins, config: reviewers, lastAsked }) : null;
-    const word = section === "noreviewers" && !parent ? { text: !canAsk(p) ? ONLY_MAINTAINERS_ASK : preset ? presetWords(preset) : NO_PRESET, tone: "muted" as const } : wordOf(p, section, parent, now);
+    const word = section === "noreviewers" && !parent ? { text: !canAsk(p) ? ONLY_MAINTAINERS_ASK : preset ? presetWords(preset) : NO_PRESET, tone: "muted" as const } : wordOf(p, section, parent, now, logins);
     rows.set(key, {
       key, pr: p, section, mine: mineOf(p, logins), stack, parent, me: logins, preset,
       word, primary: primaryOf(section, p, n, !!preset), restful: RESTFUL.includes(section),
