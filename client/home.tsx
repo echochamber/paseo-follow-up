@@ -45,6 +45,7 @@ import { StatsPage, type StatsParams } from "./pr-stats";
 import { QuestionSheet } from "./questions";
 import { isDoneOnly } from "../shared/questions";
 import { DismissReveal } from "./dismiss";
+import { panelRowOpener } from "./panel-row";
 import { Age, BadgeView, glyphColor, HomeList, OVERSEER_KEY, PrChipView, PrSummaryText, type OverseerRowState } from "./home-list";
 import { overseerRowState } from "../shared/overseer";
 import type { OmniboxItem } from "../shared/search";
@@ -122,8 +123,11 @@ export type HomeDeps = {
   openHome(): void;
   /** Home's list filtered to one group (`?group=`): a phone's brief is its own screen, so its Waiting line goes back here. */
   openGroup?(group: HomeGroupId): void;
-  /** Phones: open one Home item as its own screen, so the host's ← (and Android back) returns to the list. */
-  openItem?(key: string, extra?: { question?: string }): void;
+  /**
+   * One Home item: on a phone its own screen, so the host's ← (and Android back) returns to the list; on a desktop Home
+   * with it selected. `at` makes the same item twice a second request on an already-open Home.
+   */
+  openItem?(key: string, extra?: { question?: string; at?: string }): void;
   briefDeps: BriefDeps;
   /** The search-from-anywhere key (client/search-key.ts), for the search field's chip. */
   searchKey?: SearchKey;
@@ -362,7 +366,10 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
 
   // The Overseer panel (invariant 338, one-overseer-panel): the Overseer row selected, and nothing selected (today's
   // message with What's moving and the conversation replace the old brief pane).
-  const panel = <OverseerPanel catchUp={deps.openCatchUp && deckSize > 0 ? { count: deckSize, onPress: deps.openCatchUp } : null} theme={theme} compact={compact} o={overseer} model={model} onRow={onSelect} focus={replyFocus} pending={pendingAsk}
+  // A row in the panel shows that row (client/panel-row.ts, invariant 387): in Home's detail pane beside the list, or,
+  // drawn alone (`view=overseer`), on Home with it selected.
+  const panelRow = panelRowOpener({ alone: params.view === "overseer", route, select: setSelected, openItem: deps.openItem ? key => deps.openItem!(key, { at: String(Date.now()) }) : null });
+  const panel = <OverseerPanel catchUp={deps.openCatchUp && deckSize > 0 ? { count: deckSize, onPress: deps.openCatchUp } : null} theme={theme} compact={compact} o={overseer} model={model} onRow={panelRow} focus={replyFocus} pending={pendingAsk}
     agentId={overseerStatus?.agentId ?? null} agentModel={overseerStatus?.model ?? null} restartWith={overseerStatus?.restartWith ?? null} configured={overseerStatus?.configured ?? null} deps={deps} navigation={navigation} onBack={compact && !route ? () => setSelected(null) : undefined}
     opened={params.view === "overseer" || selected === OVERSEER_KEY} />;
   const detail = current

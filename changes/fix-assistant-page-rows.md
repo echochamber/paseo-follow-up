@@ -1,0 +1,1 @@
+- Fixed: on the Assistant's full page, opened from the sidebar or the day's card in its chat, your main tasks, Since yesterday, What's moving and an action item's workspace button now open that workspace on Home. Before, clicking them did nothing on a desktop.
