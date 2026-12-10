@@ -3,8 +3,9 @@ import type { Obligation, Workspace } from "./model";
 import type { ListObligation, ListWorkspace } from "./list";
 import { deployState } from "./follow-up";
 import { blockedOnDeveloper, taskQuestion, waitsOnDeveloper } from "./questions";
-import { pendingAt } from "./task-trigger";
 import { refOf } from "./forge";
+// Type only: task-trigger reads dueLabel from here, so a value import back would make a cycle (invariant 357).
+import type { TaskTrigger } from "./task-trigger";
 
 // ---------- due by fact (invariant due-by-fact) ----------
 //
@@ -200,3 +201,6 @@ export function pruneBlocked(w: Workspace, id: string): boolean {
   if (w.batches.some(b => !b.settledAt && b.tasks.some(t => t.target === id))) return true;
   return (w.questions ?? []).some(q => q.taskId === id && !q.answer && !q.closed);
 }
+
+/** An at trigger still waiting to go out: not sent and not refused. */
+export function pendingAt(t: TaskTrigger | null | undefined): t is TaskTrigger & { at: string } { return t?.event === "at" && !!t.at && !t.queuedAt && !t.sentAt && !t.notSent; }

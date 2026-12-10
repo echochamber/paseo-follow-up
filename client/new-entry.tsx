@@ -11,7 +11,7 @@ import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plug
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { useNewOpen } from "./new";
 import type { NewKey } from "./search-key";
-import { subscribeDisplay } from "./display";
+import { subscribeDisplay } from "./display-store";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { ROW_ICONS, ownedTitle } from "../shared/sidebar-rows";
 import { NEW_NAME } from "../shared/new-name";

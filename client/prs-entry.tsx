@@ -4,7 +4,7 @@ import { SettingsSection, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { text, type Theme } from "./kit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Text } from "./text";
-import { subscribeDisplay } from "./display";
+import { subscribeDisplay } from "./display-store";
 import { FeatureBody, FeatureSwitch, featureOnNow, useFeatureOn } from "./features";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { PRS_ROW_POINTER, ROW_ICONS, ownedTitle } from "../shared/sidebar-rows";

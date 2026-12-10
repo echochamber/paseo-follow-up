@@ -8,11 +8,11 @@ import { SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSel
 import { useKeyBadge } from "./key-badge";
 import { NEW_ACTION, SEARCH_ACTION } from "./anywhere-actions";
 import { isMac, searchShortcutHint, searchShortcutOf, searchShortcutOptions, type SearchShortcut , isDesktopApp, newShortcutHint, newShortcutOptions, newShortcutPreset, type NewShortcut} from "../shared/search-key";
-import { useEffect, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import { useEffect, type ReactElement, type ReactNode } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { Text } from "./text";
 import { sharedRead } from "./shared-read";
-import { BRIEF_NUDGE_HINT, DEFAULT_OPEN_WORKSPACE_ON, headerButtonOpens, type HeaderButtonOpens, displayPreferences, displayRpc, newViewOn, trustCountText, type OpenWorkspaceOn } from "../shared/display";
+import { BRIEF_NUDGE_HINT, DEFAULT_OPEN_WORKSPACE_ON, headerButtonOpens, type HeaderButtonOpens, displayPreferences, displayRpc, trustCountText, type OpenWorkspaceOn } from "../shared/display";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { SidebarRowsCard, SIDEBAR_ROWS_INFO, SIDEBAR_ROWS_PASEO } from "./sidebar-rows";
 import { appVisible, onVisible } from "./visibility";
@@ -21,6 +21,7 @@ import { isLanguageChoice, languageOptions, languageRowShown, localesNow, SAME_A
 import { useAppLocale, useText } from "./i18n";
 import { recallLastKnown, registerLastKnown } from "./last-known";
 import { ACTIVE_LABEL, ACTIVE_WINDOWS, activeWindows, type ActiveWindow } from "../shared/home-arrange";
+import { type Display, subscribeDisplay, publishDisplay, type DisplayDoc, publishDisplayDoc, displayDoc, forgetDisplayDoc } from "./display-store";
 
 /** Where the keys change on Paseo 0.20+. */
 export const PASEO_SHORTCUTS_HINT = "Change the key in Paseo's Settings → Shortcuts.";
@@ -35,50 +36,6 @@ const KeyRow = SettingsRow;
 
 /** Settings' Active rows say what Display → Active says on each list. */
 const ACTIVE_HINT = { home: "Also in Home's Display menu. Workspaces that need you, are working or sending, snoozed or pinned always show.", sidebar: "Also in the sidebar's Display menu, set separately from Home." };
-
-type Display = import("zod").infer<typeof displayPreferences.schema>;
-const listeners = new Set<(values: Display) => void>();
-export function subscribeDisplay(listener: (values: Display) => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
-/** The last Display values this client read (null until the first read): for choices made on a click, like where to open a workspace. */
-let latest: Display | null = null;
-listeners.add(values => { latest = values; });
-export const displayValues = (): Display | null => latest;
-/** Hands Display values to every follower (the settings screen's read, the feed, tests). */
-export function publishDisplay(values: Display) { for (const listener of listeners) listener(values); }
-/**
- * Display enable_cards as this client last read it, live: false only once a read said off (unknown is on, invariant 7).
- * Every place that draws an agent's card, or a link to one, asks this, so off draws none (docs/cards.md).
- */
-/** The workspace view as the index and reader (invariant 220): only while Display enable_workspace_view_beta is on. */
-export function useNewView(): boolean {
-  return useSyncExternalStore(subscribeDisplay, () => newViewOn(latest), () => false);
-}
-export function useCardsOn(): boolean {
-  return useSyncExternalStore(subscribeDisplay, () => latest?.enable_cards !== false, () => true);
-}
-/**
- * Display enable_summaries, live (off-means-fully-off): false only once a read said off. Off, no surface asks the worker
- * for a Summary, draws one or offers Rewrite.
- */
-export function useSummariesOn(): boolean {
-  return useSyncExternalStore(subscribeDisplay, () => latest?.enable_summaries !== false, () => true);
-}
-/**
- * Display enable_chat_cards as this client last read it (off-means-fully-off): false only once a read said off. Every
- * timeline transformer and renderer Follow-up adds to a chat asks this, so off leaves Paseo's own rows.
- */
-export const chatCardsOn = (): boolean => latest?.enable_chat_cards !== false;
-export function useChatCardsOn(): boolean {
-  return useSyncExternalStore(subscribeDisplay, chatCardsOn, () => true);
-}
-/**
- * The Display document as it arrives (the feed's push or a read), for Home's order (client/home-view.ts): one
- * follow.display-feed per client, the Display store's (invariant 142). A late follower gets the last document at once.
- */
-type DisplayDoc = { status: string; values?: unknown };
-let latestDoc: DisplayDoc | null = null;
-const docFollowers = new Set<(doc: DisplayDoc) => void>();
-export function followDisplayDoc(follower: (doc: DisplayDoc) => void) { docFollowers.add(follower); if (latestDoc) follower(latestDoc); return () => { docFollowers.delete(follower); }; }
 
 /** R2's measurement, where it's cheap to look: how often agents stated what they need on a flagged turn. */
 export function briefShareText(stats: { days: number; total: number; tool: number; structured: number; fallback: number } | undefined): string {
@@ -249,7 +206,7 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
   let pending = false;
   let generation = 0;
   const update = (values: Display) => { generation += 1; sidebar.set(values.showSidebar); };
-  listeners.add(update);
+  const offUpdate = subscribeDisplay(update);
   const refresh = async () => {
     if (disposed || pending) return;
     pending = true;
@@ -263,7 +220,7 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
   };
   const apply = (result: DisplayDoc) => {
       if (!disposed && result.status === "ready") {
-        latestDoc = result; for (const follower of docFollowers) follower(result);
+        publishDisplayDoc(result);
         const parsed = displayPreferences.schema.safeParse(result.values);
         if (parsed.success) { sidebar.set(parsed.data.showSidebar); publishDisplay(parsed.data); }
       }
@@ -279,14 +236,14 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
   // (the header button and pill wait on these values); the feed's first event replaces it.
   const kept = recallLastKnown("display", displayFeed.event);
   if (kept) apply(kept);
-  const offKeep = registerLastKnown("display", () => latestDoc);
+  const offKeep = registerLastKnown("display", displayDoc);
   const feed = openFeed(client, displayFeed, {}, { event: doc => { generation += 1; apply(doc); }, down: pollDisplay, up: stopPoll });
   if (!feed) pollDisplay();
   const offVisible = onVisible(() => { if (!feed?.live) void refresh(); });
   return () => {
     disposed = true; offKeep(); feed?.stop();
     if (timer) clearInterval(timer); offVisible();
-    listeners.delete(update); latestDoc = null;
+    offUpdate(); forgetDisplayDoc();
     sidebar.dispose();
   };
 }

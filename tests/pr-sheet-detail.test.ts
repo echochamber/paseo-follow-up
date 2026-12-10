@@ -20,7 +20,7 @@ type Node = { type: unknown; props: Record<string, any>; children: unknown[]; pa
 type Rendered = { root: Node & { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Rendered; act: (f: () => Promise<void> | void) => Promise<void> };
 const { PrSheet } = await import("../client/pr-sheet");
-const { publishDisplay } = await import("../client/display");
+const { publishDisplay } = await import("../client/display-store");
 const { rpc, rpcCalls } = await import("./support/native/plugin-client.mjs" as string) as { rpc: { reply: (name: string, input: unknown) => unknown }; rpcCalls: { name: string; input: unknown }[] };
 const colors = new Proxy({}, { get: () => "#888888" });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

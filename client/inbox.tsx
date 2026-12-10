@@ -9,7 +9,7 @@ import { Button, focusSoon, rowDomId, type Theme } from "./kit";
 import { raised } from "./theme";
 import type { InboxStore } from "./inbox-store";
 import { textNow } from "./i18n";
-import { subscribeDisplay } from "./display";
+import { subscribeDisplay } from "./display-store";
 import type { Tr } from "../shared/i18n";
 
 

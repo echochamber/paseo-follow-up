@@ -1,4 +1,5 @@
-import { prTone, sendAsk, stackOrder, type NeedItem, type PrTone } from "./attention";
+import { sendAsk, stackOrder, type NeedItem } from "./attention";
+import { prTone, type PrTone } from "./pr-tone";
 import type { Pr, Workspace } from "./model";
 import { subagentsOf, type InboxRow, type SubagentCounts } from "./inbox";
 import { workspaceNow, type NowRow } from "./now";

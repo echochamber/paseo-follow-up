@@ -12,7 +12,8 @@ import { mainClosed } from "./main-closed";
 import { waitingOn, workingLine } from "./task-status";
 import { owedTask } from "./task-view";
 import { taskDue } from "./task-due";
-import { clockLabel, pendingAt } from "./task-trigger";
+import { clockLabel } from "./task-trigger";
+import { pendingAt } from "./task-due";
 import { followUpObligations, recoveryBatch } from "./follow-up";
 import { orderedStacks, prLink, settledForDisplay, type PrLink } from "./presentation";
 import { downstackScan, forgeName, githubApproved, graphiteReady, forgeMerges, mergeBlockers, prActionBlocks, realPrError } from "./pr-actions";
@@ -25,20 +26,7 @@ import { flagFate, sectionOf, type InboxRow } from "./inbox";
 import { alertLive, alertNeedKey, alertOrder, type Alert } from "./alerts";
 import { fixHandled, shownTone } from "./overview-waits";
 import { numberOfKey, refOf, prRef, changeNoun, refsIn, hasRef, dropRepoFromRefs } from "./forge";
-
-/** One colour language for the stack bar, rail nodes and overview bars. */
-export type PrTone = "merged" | "approved" | "danger" | "warning" | "pending" | "draft" | "closed" | "unknown";
-
-export function prTone(pr: Pr): PrTone {
-  const s = pr.snapshot;
-  if (!s?.complete) return "unknown";
-  if (s.state === "MERGED") return "merged";
-  if (s.state === "CLOSED") return "closed";
-  if (s.conflict || s.failedChecks?.length) return "danger";
-  if (s.threads?.length || s.reviewDecision === "CHANGES_REQUESTED" || s.otherFailedChecks?.length) return "warning";
-  if (s.draft) return "draft";
-  return s.reviewDecision === "APPROVED" ? "approved" : "pending";
-}
+import { type PrTone, prTone } from "./pr-tone";
 
 /** PRs that still need repairs from the agent: conflicts, required checks or review feedback. */
 export function needsRepair(pr: Pr): boolean {

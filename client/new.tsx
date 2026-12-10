@@ -1,6 +1,6 @@
 import { featureOnNow, useFeatureOn } from "./features";
 import { useStartSetup } from "./source-setup";
-import { PriorityLine } from "./home-chrome";
+import { PriorityLine } from "./priority-line";
 import { RichText } from "./rich-text";
 import { useKept } from "./kept";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";

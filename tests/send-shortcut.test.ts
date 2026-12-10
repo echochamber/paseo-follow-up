@@ -71,15 +71,15 @@ test("IME composition and auto-repeat never send, whatever the setting", async (
 test("every box that sends a message uses SubmitScope's message rule, and none handles Enter itself", async () => {
   const read = (f: string) => readFile(join(import.meta.dirname, "..", "client", f), "utf8");
   const boxes: [string, RegExp][] = [
-    ["home.tsx", /export function ReplyBox[\s\S]*?<SubmitScope message compact=\{compact\}/], // Recent steps, the Overseer
+    ["reply-box.tsx", /export function ReplyBox[\s\S]*?<SubmitScope message compact=\{compact\}/], // Recent steps, the Overseer
     ["your-questions.tsx", /<SubmitScope message compact=\{compact\}[^>]*>\s*<View \{\.\.\.PRIMARY_FORM\}[^>]*>\s*<AgentField[^>]*label="Your reply"/],
     ["your-questions.tsx", /<SubmitScope message compact=\{compact\}[^>]*>\s*<View \{\.\.\.PRIMARY_FORM\}[^>]*>\s*<AgentField[^>]*label="Ask the main agent"/],
     ["questions.tsx", /<SubmitScope message compact=\{compact\}/], // Something else and every answer field
     ["brief.tsx", /<SubmitScope message compact=\{compact\}/], // the chat's brief card answers
   ];
   for (const [file, shape] of boxes) assert.match(await read(file), shape, file);
-  const home = await read("home.tsx");
-  const reply = home.slice(home.indexOf("export function ReplyBox"), home.indexOf("// ---------- brief pane"));
+  const box = await read("reply-box.tsx");
+  const reply = box.slice(box.indexOf("export function ReplyBox"), box.indexOf("export const IMAGES_STAY_HERE"));
   assert.doesNotMatch(reply, /onKeyPress/, "the reply box has no key handler of its own");
   assert.doesNotMatch(await read("questions.tsx"), /<SubmitScope (?!message)/, "every question form is a message box");
 });

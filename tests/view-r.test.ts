@@ -45,7 +45,7 @@ test("220 new-view-is-an-opt-in-beta: every client and agent surface reads the v
   for (const file of ["client/display.tsx", "index.client.tsx", "client/panel.tsx", "server/mcp.mjs", "server/mcp-source.ts", "shared/settings-index.mjs"]) {
     assert.doesNotMatch(readFileSync(join(root, file), "utf8"), /enable_new_workspace_view|use_previous_workspace_view/, `${file} names an old key`);
   }
-  assert.match(readFileSync(join(root, "client/display.tsx"), "utf8"), /newViewOn\(latest\), \(\) => false/, "useNewView reads newViewOn; unknown is off");
+  assert.match(readFileSync(join(root, "client/display-store.ts"), "utf8"), /newViewOn\(latest\), \(\) => false/, "useNewView reads newViewOn; unknown is off");
   assert.match(readFileSync(join(root, "index.client.tsx"), "utf8"), /newViewOn\(displayValues\(\)\)/, "a chat card's open reads newViewOn");
   assert.match(readFileSync(join(root, "client/display.tsx"), "utf8"), /label="New workspace view \(beta\)"[^>]*enable_workspace_view_beta/);
 });
