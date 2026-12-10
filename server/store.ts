@@ -338,9 +338,14 @@ export class Store {
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
     const path = join(this.directory, "worker.lock");
     const token = `${process.pid}:${randomUUID()}`;
+    // a-written-claim-is-released (invariant 380): the store owns its release from before the claim is written, so a
+    // stop that starts between the write and lock() returning (the caller hasn't got the release yet) still frees it.
+    this.claim = { path, token };
     const claim = async () => {
       const file = await open(path, "wx", 0o600);
       try { await file.writeFile(token); } finally { await file.close(); }
+      // A claim that lands after close() began is given back at once: stop may already be past its release.
+      if (this.closing) { this.releaseLock(); throw stopping(); }
     };
     const started = Date.now();
     for (;;) {
@@ -377,14 +382,22 @@ export class Store {
         if (await readFile(path, "utf8").catch(() => null) === prior) await unlink(path);
       } finally { await recovery.close(); await unlink(`${path}.recovery`); }
     }
-    // Mandatory ownership cleanup, even after the save deadline expires: do not queue filesystem callbacks
-    // that stop could abandon just before process.exit(). Only remove this claim, never a replacement.
-    return async () => {
-      let held: string;
-      try { held = readFileSync(path, "utf8"); }
-      catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return; throw error; }
-      if (held === token) unlinkSync(path);
-    };
+    return async () => this.releaseLock();
+  }
+  /** This store's worker.lock claim, known from before it is written (invariant 380). */
+  private claim: { path: string; token: string } | null = null;
+  /**
+   * Gives back this store's lock claim, whether or not lock() has returned yet (invariant 380). Mandatory ownership
+   * cleanup, even after the save deadline expires: synchronous, so no filesystem callback queues behind it that stop
+   * could abandon just before process.exit() (invariant 40). Only removes this claim, never a replacement.
+   */
+  releaseLock(): void {
+    const claim = this.claim;
+    if (!claim) return;
+    let held: string;
+    try { held = readFileSync(claim.path, "utf8"); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return; throw error; }
+    if (held === claim.token) unlinkSync(claim.path);
   }
   /** A wait between lock attempts that close() cuts short; it never keeps the process alive on its own. */
   private lockPause(ms: number): Promise<void> {
