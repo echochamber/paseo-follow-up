@@ -81,4 +81,8 @@ test("draft open PRs report honest draft status instead of Waiting on review and
   assert.equal(liveLine(workspace({ prs: [pr({ number: 12, snapshot: snapshot({ draft: true, failedChecks: [], checksPending: false, checksRunning: false }) })] }), clock).text, "#12 is a draft · checks passed");
   assert.equal(liveLine(workspace({ prs: [pr({ number: 12, snapshot: snapshot({ draft: true, checksPending: true, checksRunning: false }) })] }), clock).text, "#12 is a draft");
   assert.equal(liveLine(workspace({ prs: [pr({ number: 12, snapshot: snapshot({ draft: true }) }), pr({ key: "acme/app#13", number: 13, snapshot: snapshot({ draft: true }) })] }), clock).text, "2 draft PRs");
+  // forge-refs: a GitLab merge request is "!12" and an MR, never "#12" or a PR.
+  const GL = "gitlab.acme.dev/platform/app";
+  assert.equal(liveLine(workspace({ prs: [pr({ repo: GL, key: `${GL}!12`, number: 12, snapshot: snapshot({ draft: true, checksPending: true, checksRunning: false }) })] }), clock).text, "!12 is a draft");
+  assert.equal(liveLine(workspace({ prs: [pr({ repo: GL, key: `${GL}!12`, number: 12, snapshot: snapshot({ draft: true }) }), pr({ repo: GL, key: `${GL}!13`, number: 13, snapshot: snapshot({ draft: true }) })] }), clock).text, "2 draft MRs");
 });

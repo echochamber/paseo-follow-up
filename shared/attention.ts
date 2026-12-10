@@ -686,9 +686,10 @@ export function liveLine(w: Workspace, now = Date.now()): { icon: LiveIcon; text
       const p = open[0]!;
       const checks = checksState(p.snapshot!);
       const detail = checks === "passed" ? "checks passed" : null;
-      return { icon: "waiting", text: detail ? `#${p.number} is a draft · ${detail}` : `#${p.number} is a draft`, since: null };
+      const ref = refOf(p.repo, p.number);
+      return { icon: "waiting", text: detail ? `${ref} is a draft · ${detail}` : `${ref} is a draft`, since: null };
     }
-    return { icon: "waiting", text: `${open.length} draft PRs`, since: null };
+    return { icon: "waiting", text: `${open.length} draft ${changeNoun(open.map(p => p.repo)).shorts}`, since: null };
   }
   // Every open PR is one only its repository's maintainers can merge: say who it waits on (a-pr-you-cant-merge-never-asks-you).
   if (open.length && open.every(p => whoMerges(p) === "maintainers")) return { icon: "waiting", text: maintainersWait(open.map(p => p.repo)), since: null };
