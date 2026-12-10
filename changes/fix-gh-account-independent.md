@@ -1,0 +1,2 @@
+- The Pull requests page no longer changes whose pull requests it shows when an account's search fails or `gh auth status` answers nothing: each signed-in account keeps its rows, and the page says when part of it is from the last read.
+- Reads and writes for a repository owner the account map doesn't name no longer follow whichever gh account is active.

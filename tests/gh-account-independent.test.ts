@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { tempDir } from "./support/store-temp-dir";
 import { httpApi, ghTokens, ghAccountToken } from "../server/github-api";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
+import { ghWriteEnvironment } from "../server/github";
 
 // Invariant 394 whose-prs-never-depend-on-the-active-gh-account: every account, fixture data only.
 const NOW = Date.parse("2026-04-02T12:00:00Z");
@@ -47,6 +48,18 @@ test("an unmapped owner only one account can read is found by trying the account
     const { reply } = await ownerRead({ login }, "pine-labs/site", { "pine-labs": ["tok-oak"] });
     assert.deepEqual(reply, { data: { ok: true } }, `read with ${login} active`);
   }
+});
+
+test("a gh CLI write acts as the account the repository's reads use, whichever gh account is active", async () => {
+  const sent: string[] = [];
+  for (const login of ["ivy-home", "oak-work"]) {
+    const run = gh({ login });
+    const api = httpApi({ tokens: ghTokens(ENV, run), accountToken: ghAccountToken(ENV, run), status: async () => STATUS, env: ENV });
+    const env = await ghWriteEnvironment("pine-labs/site", repo => api.tokenFor(repo), ENV);
+    assert.equal(env.GH_REPO, "pine-labs/site");
+    sent.push(env.GH_TOKEN!);
+  }
+  assert.equal(sent[0], sent[1], "the write's token doesn't follow the active account");
 });
 
 test("a gh auth status that lists no account is not an answer: the last list stands, nothing falls to the active account", async () => {
