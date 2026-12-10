@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { emptyReviewerConfig, reviewerConfig, setReviewerConfig } from "../shared/reviewers";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
@@ -119,6 +120,9 @@ test("prs-undo-takes-it-back: through follow.pr-batch, Auto-merge then its Undo 
 test("prs-undo-takes-it-back: Add reviewers answers who it asked, and remove_reviewers takes back that list only", async t => {
   const dir = await tempDir(t, "pr-undo-");
   const acts: unknown[][] = [];
+  // The row's Add reviewers asks whom the page names (invariant 395): here the repository's saved list.
+  const before = reviewerConfig(); t.after(() => setReviewerConfig(before));
+  setReviewerConfig({ ...emptyReviewerConfig(), repos: { "example/app": [{ login: "rin-q", name: null }] } });
   const inbox = trackPersistence(dir, new PrInbox(deps(dir, acts, ["rin-q"])));
   const added = await inbox.batch("add_reviewers", ["example/app#4130"]);
   assert.deepEqual(added.results[0]!.reviewers, ["rin-q"]);

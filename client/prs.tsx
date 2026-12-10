@@ -40,7 +40,7 @@ import { subjectOfInbox } from "../shared/pr-subject";
 /** Kept here too for tests that import it from the page (tests/pr-copy-line.test.ts). */
 export { CodeText } from "./pr-detail";
 import {
-  ago, age, batchOf, forgeActs, buildInbox, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railPill, refusedLine,
+  ago, age, batchOf, forgeActs, buildInbox, inboxInputOf, sectionAsks, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railPill, refusedLine,
   editLink,
   rowLabel, CUSTOM_MAX, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrInboxView, type PrSections, type Row, type Section, type SectionPref, type Tone,
@@ -130,7 +130,8 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const range = useRef<{ anchor: string; base: string[] } | null>(null);
   const rootRef = useRef<View>(null);
   const v = query.data;
-  const inbox = useMemo(() => buildInbox({ prs: v?.prs ?? [], logins: v?.logins ?? [], now, seen: v?.seen, repo, sections: v?.sections, customKeys: v?.customKeys, customErrors: v?.customErrors }), [v, now, repo]);
+  // The worker's read carries whom Add reviewers asks (invariant 395), so the row names who the click asks.
+  const inbox = useMemo(() => buildInbox(v ? { ...inboxInputOf(v, now), repo } : { prs: [], logins: [], now, repo }), [v, now, repo]);
   useEffect(() => { if (v) notePrsNoun(inbox.noun); }, [v === undefined, inbox.noun.Many]);
   const outcomes = useMemo(() => {
     const out: Record<string, Outcome> = {};
@@ -601,6 +602,7 @@ function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Secti
         {section.custom && <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, fontFamily: MONO, marginLeft: 4 }}>{section.custom.filter}</Text>}
       </Pressable>
       {!folded && section.sort !== "updated" && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{SORTS[section.sort]}</Text>}
+      {section.id === "noreviewers" && <AskAll ctx={ctx} section={section} />}
       <GearButton ctx={ctx} section={section} />
     </View>
     {!folded && section.custom && !section.count && <CustomState ctx={ctx} section={section} />}
@@ -610,6 +612,16 @@ function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Secti
         row={(r, i) => wide ? <WideRow key={r.key} ctx={ctx} row={r} first={i === 0} cols={cols} widths={widths} hoverAction={hoverAction} section={section.id} /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} />} />
     </>}
   </View>;
+}
+
+/**
+ * No reviewers yet's own button (invariant 395): asks every row on the card that names someone, each its own people,
+ * in one click through follow.pr-batch (one Undo toast for all). Shown from two such rows; one row has its own button.
+ */
+function AskAll({ ctx, section }: { ctx: RowCtx; section: Section }) {
+  const keys = sectionAsks(section).filter(k => ctx.outcomes[k]?.phase !== "running" && !ctx.outcomes[k]);
+  if (keys.length < 2) return null;
+  return <SmallButton theme={ctx.theme} compact={ctx.compact} title={ctx.compact ? `Add all ${keys.length}` : `Add reviewers to all ${keys.length}`} icon={ctx.compact ? undefined : "UserPlus"} onPress={() => ctx.act("add_reviewers", keys)} />;
 }
 
 // Wide columns (px). The title takes the free width; a column no visible section fills is left out (pageColumns).
@@ -672,6 +684,8 @@ const PRIMARY_ICON: Partial<Record<Action, string>> = { merge: "GitMerge", appro
 /** Runs a row's primary: Open opens the PR on its forge, every other one goes through follow.pr-batch. */
 function runPrimary(ctx: RowCtx, row: Row, action: Action) {
   if (action === "open") { ctx.openLink(row.pr.url); return; }
+  // Nobody to suggest (invariant 395): the button reads Pick reviewers… and opens the picker in this PR's pane.
+  if (action === "add_reviewers" && !row.preset) { ctx.setPicking(row.key); ctx.openRow(row.key); return; }
   if (action === "auto_merge" && row.pr.autoMerge) { ctx.act("auto_merge_off", [row.key]); return; }
   ctx.act(action, [row.key]);
 }
@@ -985,7 +999,7 @@ function BatchBar({ ctx, onClear }: { ctx: RowCtx; onClear: () => void }) {
     {/* A phone keeps the count and Clear on one line and the actions on the next, so Clear never wraps alone. */}
     {(() => {
       const count = <Text style={{ color: c.foreground, fontSize: compact ? 14 : 13, fontWeight: "600", fontVariant: ["tabular-nums"], marginRight: 4 }}>{`${selected.length} selected`}</Text>;
-      const buttons = actions.map((a, i) => <SmallButton key={a.action} theme={theme} compact={compact} title={a.label} kind={i === 0 ? "primary" : "secondary"} icon={a.action === "merge" ? "GitMerge" : a.action === "approve" ? "Check" : "Clock"}
+      const buttons = actions.map((a, i) => <SmallButton key={a.action} theme={theme} compact={compact} title={a.label} kind={i === 0 ? "primary" : "secondary"} icon={a.action === "merge" ? "GitMerge" : a.action === "approve" ? "Check" : a.action === "add_reviewers" ? "UserPlus" : "Clock"}
         disabled={!a.keys.length} onPress={() => { ctx.act(a.action, a.keys); onClear(); }} />);
       const clear = <Button theme={theme} compact={compact} kind="ghost" title="Clear" onPress={onClear} />;
       if (compact) return <>
@@ -1063,7 +1077,11 @@ function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
   if (row.section === "review") add("approve", { title: "Approve", icon: "Check", primary: true, run: () => ctx.act("approve", [row.key]) });
   // Auto-merge is the Status block's "Merge when ready" switch, never a second button here.
   if (row.section === "ready" && row.primary?.action === "merge") add("merge", { title: row.primary.label, icon: "GitMerge", primary: true, run: () => ctx.act("merge", [row.key]) });
-  if (row.section === "noreviewers") add("add_reviewers", { title: "Add reviewers", icon: "UserPlus", primary: true, run: () => ctx.act("add_reviewers", [row.key]) });
+  if (row.section === "noreviewers" && row.primary?.action === "add_reviewers") {
+    add("add_reviewers", { title: row.primary.label, icon: "UserPlus", primary: true, run: () => runPrimary(ctx, row, "add_reviewers") });
+    // Someone else than whom the row names: the picker, one click away beside it.
+    if (row.preset) add("add_reviewers", { title: "Pick others…", run: () => ctx.setPicking(row.key) });
+  }
   if (row.section === "drafts") add("ready", { title: "Ready for review", primary: true, run: () => ctx.act("ready", [row.key]) });
   return b;
 }
