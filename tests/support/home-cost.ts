@@ -2,6 +2,8 @@
 // HomeList, before (no chip line) and after (chips, Read, the question host), and what Read's open costs. A Text drawn
 // is a unit of render work, an RPC a read. Run directly for the numbers: npx tsx tests/support/home-cost.ts [root].
 import { createElement } from "react";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { testQueryClient } from "./query-client";
 import { bundleClient, newProbe, type ViewProbe } from "./view-probe";
@@ -66,7 +68,8 @@ export async function measureHome(root: string, tag: string, layout: "wide" | "t
   return { rows: model.groups.find(g => g.id === "needs")?.items.length ?? 0, before: before.cost, after: after.cost, fit, read: opened, again: again.cost, againFit, fields, rpcNames: { ...probe.rpcs } };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Resolved on both sides, so a symlinked checkout runs it (invariant 359).
+if ((() => { try { return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })()) {
   const root = process.argv[2] ?? process.cwd();
   for (const layout of ["wide", "touch"] as const) console.log(layout, JSON.stringify(await measureHome(root, `home-cost-${layout}`, layout)));
 }

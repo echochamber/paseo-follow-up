@@ -29,7 +29,7 @@ import { homeGroupOpen, writeHomeGroupOpen } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
 import { usePeekLine } from "./turn-view";
 import { linePress, questionPeekId } from "../shared/peek";
-import { DEFAULT_HOME_VIEW, rowTitle, type ArrangedHome, type HomeView } from "../shared/home-arrange";
+import { DEFAULT_HOME_VIEW, rowDetail, rowTitle, type ArrangedHome, type RowDetail, type HomeView } from "../shared/home-arrange";
 import type { PaseoWorkspaceLite } from "../shared/home";
 import { CurrentMark, CurrentWaypoint, useCurrentRow } from "./current-row";
 import { currentIndex } from "../shared/current-row";
@@ -488,23 +488,6 @@ export function marks(text: string, ranges: Range[] | null | undefined, c: Color
  * passes `hit`: the matched words are highlighted where they already are (title, "› agent", the ask line), and a match
  * in a field the row doesn't show replaces line 2 with "<Field> · excerpt", so a result is exactly as tall as the row.
  */
-/**
- * What a row draws beside Follow-up's line, from Display's Title and Show: the title (or the branch), and Paseo's
- * detail line (branch, project, PR, labels) under it, as Paseo's sidebar rows have. Narrow rows only (the sidebar view
- * and phones); wide Home rows keep their chip rail, where Show decides the PR chip and the time.
- */
-export type RowDetail = { title: string; branch: string | null; project: string | null; pr: boolean; labels: string[]; time: boolean; meta: boolean; sig: string };
-export function rowDetail(s: Workstream, view: HomeView, facts: HomeListProps["facts"], narrow: boolean): RowDetail {
-  const f = s.workspaceId ? facts?.(s.workspaceId) : undefined;
-  const title = rowTitle(s, view, id => facts?.(id));
-  const branch = narrow && view.show.branch ? f?.branch ?? null : null;
-  const project = narrow && view.show.project ? s.project : null;
-  const labels = narrow && view.show.labels ? f?.labels ?? [] : [];
-  const pr = view.show.pr;
-  const meta = narrow && (!!branch || !!project || labels.length > 0 || (pr && !!s.pr));
-  return { title, branch, project, pr, labels, time: view.show.time, meta, sig: [title, branch, project, pr, labels.join(","), view.show.time].join("|") };
-}
-
 /** The words a desktop row's line draws, as plain text: " · " and the lead, the line, or a search's "<Field> · excerpt". */
 const lineText = (s: Workstream, hit: RowHit | null): string => hit?.via ? `${FIELD_LABEL[hit.via.field]} · ${hit.via.text}`.slice(0, 60)
   : [s.lead && [s.lead.text, s.lead.position].filter(Boolean).join(" "), s.word && !leads(s.group) ? s.word : null, s.line].filter(Boolean).join(" · ") + (s.word && leads(s.group) && s.line ? " · " : "");
@@ -617,7 +600,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       {!detail && !!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={11} lines={2} />}
       {detail?.meta && <MetaLine d={detail} chips={metaChips(rail, "dense")} c={c} touch={false} dim={older} />}
       {chips && <ChipLine s={s} theme={theme} layout="dense" onChip={onChip!} anchor={anchor} top={4} above={18 + (via || s.word || s.line || s.lead ? 17 : 0)} hover={!touch} />}
-    </View> : <View style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: why ? 4 : 0, ...(chips ? { paddingTop: 6, paddingBottom: 5 } : {}) }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+    </View> : <View style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: why || detail?.meta ? 4 : 0, ...(chips ? { paddingTop: 6, paddingBottom: 5 } : {}) }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       {/* The title keeps its width (up to 55 %) and the chips yield; beside Send now, which can't, it shrinks. It also
           gives way last, once the line is at its floor and the rail is down to "+N", so nothing runs onto the time. Its
           title never flex-shrinks (beside Send now it does): its max-width is the room the rest of the row leaves
@@ -646,8 +629,9 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       <ChipRail s={rail} c={c} dim={older} reserve={rowReserve({ title: titleText, word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: true, sendNow: !!sendNow, read: !!readChip })} />
       {sendNow}
       {readChip && <ReadPill c={c} label={`Mark read: ${titleText}`} onPress={() => onChip!(s, readChip)} />}
-    </View>{!!why && <View style={{ paddingRight: 40 }}><PriorityLine reason={why.reason} source={why.source} c={c} /></View>}
-      {chips && !readChip && <ChipLine s={s} theme={theme} layout="wide" onChip={onChip!} anchor={anchor} top={4} above={16} hover={!touch} />}</View>}
+    </View>{detail?.meta && <View style={{ paddingRight: 40 }}><MetaLine d={detail} chips={[]} c={c} touch={false} dim={older} /></View>}
+      {!!why && <View style={{ paddingRight: 40 }}><PriorityLine reason={why.reason} source={why.source} c={c} /></View>}
+      {chips && !readChip && <ChipLine s={s} theme={theme} layout="wide" onChip={onChip!} anchor={anchor} top={4} above={16 + (detail?.meta ? 17 : 0)} hover={!touch} />}</View>}
     {!touch && !dense && showTime && <RowTime s={s} c={c} size={12} top={chips ? 7 : 0} />}
   </Pressable>;
 }, (a, b) => a.sig === b.sig && a.selected === b.selected && a.theme === b.theme && a.dense === b.dense && a.touch === b.touch && a.onSelect === b.onSelect && a.onOpen === b.onOpen && a.onMenu === b.onMenu && a.menuOpen === b.menuOpen && sameHit(a.hit, b.hit) && a.onSendNow === b.onSendNow && a.selectedBg === b.selectedBg && a.detailSig === b.detailSig && a.onChip === b.onChip);

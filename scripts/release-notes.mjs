@@ -15,6 +15,7 @@
 // version's section still carries the marker. Curating means rewriting the draft and deleting the marker line.
 import { readFile, readdir, writeFile, unlink } from "node:fs/promises";
 import { join, dirname } from "node:path";
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
@@ -303,7 +304,8 @@ export async function release(version, date, allowEmpty, { since = null, allowFe
   return { version: target, date, bullets: bullets.length, draft: bullets.length > 0, fragments: pending.map(f => f.name) };
 }
 
-const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+// Resolved on both sides: import.meta.url is the real path, argv[1] the path as typed (a symlinked folder differs).
+const isMain = (() => { try { return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })();
 if (isMain) {
   const args = process.argv.slice(2);
   try {

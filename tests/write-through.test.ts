@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, symlink, lstat, readFile, readdir } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, symlink, lstat, readFile, readdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { writeThrough, backupOnce } from "../server/write-through";
@@ -24,7 +24,7 @@ test("every server module that writes a user config file goes through write-thro
   assert.deepEqual(offenders, []);
 });
 test("writeThrough and backupOnce keep a symlinked directory and file intact and change the target", async () => {
-  const root = await mkdtemp(join(tmpdir(), "follow-write-through-"));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "follow-write-through-")));
   try {
     await mkdir(join(root, "real")); await writeFile(join(root, "real/a.json"), "old");
     await symlink(join(root, "real"), join(root, "dir")); await symlink("a.json", join(root, "real/link.json"));

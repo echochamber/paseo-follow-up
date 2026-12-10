@@ -1,5 +1,6 @@
 import { chmod, copyFile, lstat, mkdir, readlink, realpath, rename, unlink, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { realpathSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 
 /**
@@ -10,14 +11,32 @@ import { randomUUID } from "node:crypto";
  * link and its target changes. A dangling link is refused: Follow-up never creates a missing dotfile target or
  * replaces the link. tests/write-through.test.ts keeps every user-config writer on this module.
  */
+/**
+ * `path` with its deepest existing folder resolved, symlinks and all; the rest is joined on as written. realpath alone
+ * fails on a path that doesn't exist yet, and the unresolved fallback names a different place from a resolved one
+ * wherever a symlink sits above it (macOS: the temp dir under /var is /private/var).
+ */
+export function realpathNearest(path: string): string {
+  const full = resolve(path);
+  const rest: string[] = [];
+  for (let at = full; ; at = dirname(at)) {
+    try { return join(realpathSync(at), ...rest.reverse()); }
+    catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") return full;
+    }
+    if (dirname(at) === at) return full;
+    rest.push(basename(at));
+  }
+}
+
 export async function writeTarget(path: string): Promise<string> {
   try { return await realpath(path); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
   if ((await lstat(path).catch(() => null))?.isSymbolicLink()) {
     throw new Error(`${path} is a dangling symlink (to ${await readlink(path)}); Follow-up won't create its target or replace the link. Restore the target or remove the link.`);
   }
-  // A new file: still resolve its directory, so a symlinked config dir is written through too.
-  const parent = await realpath(dirname(path)).catch(() => dirname(path));
-  return join(parent, basename(path));
+  // A new file: still resolve its directory (even one not made yet), so a symlinked config dir is written through too.
+  return realpathNearest(path);
 }
 
 /** Atomically replace the file `path` resolves to. Returns the path written. */

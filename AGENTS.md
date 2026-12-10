@@ -713,7 +713,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 37. **A new worker starts once the old one exits** (`a-new-worker-starts-once-the-old-one-exits`). A worker that
    starts while the previous one is still shutting down waits for it and starts the moment it exits; a transient
    start-up failure never becomes a permanent load error. `Store.lock` (`server/store.ts`) waits while
-   `worker.lock`'s owner is a live worker (`workerOwner`: a running pid whose /proc cmdline is Paseo's plugin process
+   `worker.lock`'s owner is a live worker (`workerOwner`: a running pid whose command line, from /proc or on macOS `ps` (`psFacts`), is Paseo's plugin process
    and that started no later than the lock was written, so a pid reused by anything, another plugin's worker
    included, is stale): every second for the first minute, then every 30 s, with no cap, and `close()` ends the wait.
    Clearing a stale lock is claimed too (`worker.lock.recovery`, holding the clearer's pid); a claim whose holder
@@ -3638,8 +3638,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`scripts/harness.mjs`) is also listed with a small reaper shell in its own session that reads the group ids on a
    pipe from the script; the kernel closes the pipe however the script ends, and the reaper sends the groups still
    listed SIGTERM, then SIGKILL after 5 s. Under `npm test` and `tsx --test`, `tests/hermetic-env.mjs` watches the
-   run's launchers (every ancestor below the session leader, matched by start time): once one is gone the runner stops
-   through its own SIGTERM path and a test file exits. 2026-12-06 15:17Z: systemd-oomd killed all of Paseo at 28.7 GB
+   run's launchers (every ancestor below the session leader, matched by start time; Linux reads them from /proc, macOS
+   from one `ps` call a second): once one is gone the runner stops through its own SIGTERM path and a test file exits. 2026-12-06 15:17Z: systemd-oomd killed all of Paseo at 28.7 GB
    with 360 node and 259 esbuild processes alive; a killed launcher had left test runners going through every
    remaining file and detached daemon groups running. Guarded by `tests/harness.test.ts` (SIGKILL) and
    `tests/test-run-ends.test.ts`.
@@ -4361,6 +4361,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `PRS_NAME` from `client/prs-entry.tsx`, which reached back to it, and a test that loaded the pair the other way
    round threw "Cannot access 'PRS_NAME' before initialization". Guarded by `tests/import-cycles.test.ts`, which
    builds the static graph from the source imports and names each cycle with the modules tangled in it.
+359. **Paths compare resolved** (`paths-compare-resolved`). A path Follow-up compares with one Node or another process
+   resolved (a script's `import.meta.url`, the agent hook's own directory, the temp dir, a settings file's target) is
+   resolved on both sides, symlinks and all, so a symlinked Paseo home, data dir or checkout (macOS: `/var` is
+   `/private/var`) names one place. A path that may not exist yet resolves its deepest existing folder
+   (`realpathNearest`, `server/write-through.ts`). A script's entry check compares `realpathSync(process.argv[1])` with
+   `fileURLToPath(import.meta.url)`, never the path as typed. 2026-12-09, an outside contributor on macOS: started
+   through a symlinked home, the update watchdog saw itself as an import and never ran, and the worker's workspace text
+   named the bridge unresolved while the hook's named it resolved, so every session start said it all again. Guarded by
+   `tests/symlinked-paths.test.ts` (the watchdog run through a symlinked folder, a scan of every entry check).
 365. **One Linear key matcher for free text** (`one-linear-key-matcher`). Every place that reads Linear keys out of
    prose, a title, a card, a meeting, a plan or the developer's message goes through `linearKeyMatches` /
    `linearKeysIn` (`shared/about.ts`), and branch names through `keysFromBranch`; nothing scans text with its own
@@ -4372,6 +4381,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (#680): approvals read "SONNET-5" from a model name and "A9C1-4820" from an agent id as the only keys approved, and
    start_workspace refused the work the developer had just said yes to. A regex that checks one whole token (an RPC
    field, a pasted key) is not a scan and is listed with why. Guarded by `tests/linear-key-matcher.test.ts`.
+368. **Every Show item draws in every layout** (`show-means-shown`). Display › Show (Branch, Project, Pull request,
+   Labels, Last activity) changes what a row draws on wide Home, in the sidebar view and on a phone alike; no layout
+   offers an item it ignores. `rowDetail` (`shared/home-arrange.ts`) decides it once for every layout: narrow rows put
+   branch, project, the PR and labels on Paseo's detail line; wide Home rows keep the PR chip on their rail and draw
+   branch, project and labels on a detail line under the row's first line, above the reason line. Under Grouping ›
+   Project the section head already names the project, so no row repeats it. 2026-12-10 (#655): on wide Home rows
+   Branch, Project and Labels moved only their checkmark. Guarded by `tests/show-means-shown.test.ts`, which toggles
+   each Show item in each layout and fails when a row draws the same with it on and off.
 369. **The Assistant starts the agent the developer asked for** (`start-workspace-picks-the-agent`). `start_workspace`
    takes `provider`, `model` and `thinking`, the choices Dispatch's Agent chip offers, and passes them as the dispatch's
    own `agent` through the same Create PR, dry run and confirm; `dispatch` lists `agent` too. Every agent pick, the

@@ -1,0 +1,1 @@
+- Resolve symlinked paths (`realpathNearest` / `realpathSync`) across hooks, watchdog, scripts, and temp-dir tests so symlinked `/var` (`/private/var`) and `PASEO_HOME` paths match on macOS.

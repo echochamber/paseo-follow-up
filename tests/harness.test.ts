@@ -8,6 +8,8 @@ import { rm } from "./support/store-temp-dir";
 
 // scripts/harness.mjs: machine-wide slots shared with the harness-slot shell wrapper, and no orphaned daemons.
 const helper = resolve("scripts/harness.mjs");
+/** Slots are flock(1) locks (util-linux). macOS has none unless installed (brew install flock): tests that take a slot skip. */
+const slots = (await import("node:child_process")).spawnSync("flock", ["--version"]).error ? "needs flock(1) on PATH (macOS: brew install flock)" : false;
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 /** A fake `paseo` CLI in its own directory that prints `version`. */
 async function fakePaseo(dir: string, name: string, version: string) {
@@ -39,7 +41,7 @@ process.stdin.resume(); process.stdin.on("end", () => process.exit(0));\n`);
   return { dir, env, run };
 }
 
-test("a second script waits for the slot with one line, then runs when the first ends; speech is off for harness daemons", async t => {
+test("a second script waits for the slot with one line, then runs when the first ends; speech is off for harness daemons", { skip: slots }, async t => {
   const f = await fixture(t);
   const a = f.run(); await until(() => a.out.stdout.includes("slot 1"), "first takes the slot");
   assert.match(a.out.stdout, /speech false\/false/);
@@ -51,7 +53,7 @@ test("a second script waits for the slot with one line, then runs when the first
   await until(() => b.out.stdout.includes("slot 1"), "second runs after the first ends");
 });
 
-test("the shell wrapper and the scripts share lock files; a script inside the wrapper's slot doesn't take another", async t => {
+test("the shell wrapper and the scripts share lock files; a script inside the wrapper's slot doesn't take another", { skip: slots }, async t => {
   const f = await fixture(t);
   await import("node:fs/promises").then(fs => fs.mkdir(f.env.HARNESS_SLOT_DIR, { recursive: true }));
   // Like harness-slot: flock holds slot1 while it runs its command.
@@ -64,7 +66,7 @@ test("the shell wrapper and the scripts share lock files; a script inside the wr
 
 // SIGKILL: 2026-12-06 a kill no handler sees (an agent's tool timeout, `timeout -k`, the OOM killer) left every
 // daemon group behind; hundreds of node and esbuild processes piled up until systemd-oomd killed all of Paseo.
-for (const signal of ["SIGINT", "SIGTERM", "SIGKILL"] as const) test(`${signal} (Ctrl+C, a timeout, a kill no handler sees) kills the script's daemon and frees the slot`, async t => {
+for (const signal of ["SIGINT", "SIGTERM", "SIGKILL"] as const) test(`${signal} (Ctrl+C, a timeout, a kill no handler sees) kills the script's daemon and frees the slot`, { skip: slots }, async t => {
   const f = await fixture(t);
   const a = f.run(["daemon"]); await until(() => /daemon \d+/.test(a.out.stdout), "daemon started");
   const pid = Number(/daemon (\d+)/.exec(a.out.stdout)![1]);
@@ -102,7 +104,7 @@ test("every script that starts the fake GitHub closes it, so the run exits and f
   }
 });
 
-test("HARNESS_SLOT_HELD runs at once, like the wrapper's re-entry; a held slot exports it to children", async t => {
+test("HARNESS_SLOT_HELD runs at once, like the wrapper's re-entry; a held slot exports it to children", { skip: slots }, async t => {
   const f = await fixture(t);
   const a = f.run(); await until(() => a.out.stdout.includes("slot 1"), "first takes the only slot");
   const { spawnSync } = await import("node:child_process");
@@ -116,7 +118,7 @@ test("HARNESS_SLOT_HELD runs at once, like the wrapper's re-entry; a held slot e
   assert.equal(fresh.stdout.trim(), "held 1", "a script that takes a slot exports HARNESS_SLOT_HELD to what it starts");
 });
 
-test("no slot while Paseo's working set is over 75% of its cap; reclaimable cache doesn't count", async t => {
+test("no slot while Paseo's working set is over 75% of its cap; reclaimable cache doesn't count", { skip: slots }, async t => {
   const f = await fixture(t);
   const { mkdir } = await import("node:fs/promises");
   const cgroup = join(f.dir, "no-cgroup"); await mkdir(cgroup, { recursive: true });
@@ -129,7 +131,7 @@ test("no slot while Paseo's working set is over 75% of its cap; reclaimable cach
   await until(() => a.out.stdout.includes("slot 1"), "runs at 68%, the cache being reclaimable");
 });
 
-test("a paseo CLI on PATH below the plugin's floor stops the run before it takes a slot; a good one is printed once", async t => {
+test("a paseo CLI on PATH below the plugin's floor stops the run before it takes a slot; a good one is printed once", { skip: slots }, async t => {
   const f = await fixture(t);
   const { slotCount, paseoFloor } = await import(helper) as { slotCount: (env: object) => number; paseoFloor: () => string };
   assert.equal(slotCount({}), 2, "two slots by default, like the wrapper");
