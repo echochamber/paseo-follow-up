@@ -67,3 +67,26 @@ test("the mounted view draws each host's section: Follow-up hosts their own list
     assert.deepEqual(opened, [{ hostId: "srv-beta", id: "wks_b1", kind: "workspace", key: "srv-beta/wks_b1" }], "a plain row opens its workspace on its own host");
   } finally { await act(() => { r?.unmount(); }); off(); }
 });
+
+test("an unreachable host's section never says it has no workspaces; only an online, loaded, empty one does", async () => {
+  const { hostListNote, HOST_EMPTY, HOST_UNREACHABLE, LIST_SETTLE_MS } = await import("../shared/sidebar-hosts");
+  for (const status of ["offline", "connecting", "error", "idle"]) assert.equal(hostListNote(status, 0, 60_000), HOST_UNREACHABLE, status);
+  assert.equal(hostListNote("online", 0, 0), HOST_UNREACHABLE, "just online: its list may not have arrived");
+  assert.equal(hostListNote("online", 0, LIST_SETTLE_MS), HOST_EMPTY, "online long enough and still empty: empty");
+  assert.equal(hostListNote("online", 2, 0), null, "rows: no line");
+  assert.equal(hostListNote("offline", 2, 0), null, "rows it still knows: drawn, no line");
+
+  stand.refHost.set({ hosts: [hosts[0]!, { serverId: "srv-gamma", label: "spare-box", status: "offline" }], workspaces: [], titles: {} });
+  const Body = ({ hostId }: { hostId: string | null }) => createElement(Text, null, `follow-up list for ${hostId}`);
+  const off = registerSidebarSection({ workspaceIds: () => [], subscribe: () => () => undefined, knownHost: () => "srv-alpha", Body: Body as never });
+  const colors = new Proxy({}, { get: () => "#888888" });
+  const view = { theme: { colors } as never, layout: { compact: false } as never, active: { workspace: null, agent: null }, dismiss() {},
+    navigation: { openWorkspace() {}, openAgent() {}, openTerminal() {}, openProject() {} } };
+  let r: ReturnType<typeof create> | undefined;
+  try {
+    await act(() => { r = create(createElement(HostSections, view)); });
+    const texts = r!.root.findAll(n => n.type === "Text" || n.type === Text).map(n => [n.props.children].flat().join(""));
+    assert.ok(texts.includes("Can't reach this host right now."), `the offline host says it can't be reached: ${texts.join(" | ")}`);
+    assert.ok(!texts.includes("No workspaces on this host."), "never that it has none");
+  } finally { await act(() => { r?.unmount(); }); off(); }
+});
