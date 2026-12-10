@@ -291,7 +291,8 @@ all read it (`agentCard` stays as a pure helper for the invariants; the panel no
   and unloaded wait on you: Needs you offers Send (`waits-on-you-means-needs-you`).
 - The Done check uses one wording everywhere (`FINISH_WORD`, `FINISH_ASK`, `FINISH_LINE`) and its own icon, never
   a wrench or a green check. A stuck Done check reads "The Done check didn't go through", never "repairs"
-  (`stuckLine`).
+  (`stuckLine`). Only a refused acknowledgment leaves it stuck: the agent's own answer, `blocked` included, settles
+  it as Done not declared with the reason (invariant 367).
 - A Done with an unconfirmed deploy says so in the header and live line, and both cards use `unconfirmedNote`.
 
 The invariants in `shared/status-invariants.ts` check these over a grid of states

@@ -27,7 +27,7 @@ import { sideWidth } from "./split";
 import { withLiveStatus } from "./agent-load";
 import { freshPriorities, type Priority } from "./priorities";
 import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from "./status";
-import { conditionId, isCapped, mainWait, NO_PROGRESS_CAP, personHeld, personPart, sendDecision, stuckRepair, taskGone } from "./send-decision";
+import { agentAnswered, conditionId, isCapped, mainWait, NO_PROGRESS_CAP, personHeld, personPart, sendDecision, stuckRepair, taskGone } from "./send-decision";
 import { messageStrip, obligationDelivery, repairRows } from "./task-rows";
 import { followUpObligations } from "./follow-up";
 import { PRESENCE, claimsWorking, taskStatus, waitedAgent } from "./task-status";
@@ -614,6 +614,13 @@ export const INVARIANTS: Invariant[] = [
       if (trackedGroup(w, now) !== "sending") return null;
       const v = batchView(w, now);
       return v && (v.phase === "sent" || v.phase === "queued" && v.kind === "repairs" && v.waitingOn !== "you" && w.enable_auto_sends) ? null : `sending with ${v ? `${v.kind}/${v.phase}/${v.waitingOn}` : "no batch"}`;
+    },
+  },
+  {
+    id: "an-answered-done-check-is-never-a-failed-delivery",
+    why: "The agent's answer to the Done check, whatever its outcome, is Done not declared with its reason, never a stuck batch with Retry (invariant 367).",
+    check(w) {
+      return w.batches.some(b => completionCheck(b) && agentAnswered({ acknowledgmentError: null, ...b }) && !b.movedOn) ? "An answered Done check reads as a failed delivery" : null;
     },
   },
   {

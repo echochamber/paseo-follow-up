@@ -1,0 +1,1 @@
+- When the main agent checks and finds work left, Needs you says Done wasn't declared and why, with Ask again, instead of a failed delivery with Retry.
