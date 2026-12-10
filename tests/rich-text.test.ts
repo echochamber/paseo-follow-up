@@ -54,6 +54,7 @@ const AGENT_FIELDS = [
   /\btitleText\b/, /\bs\.title\b/, // PR titles
   /\bws\.title\b/, // workspace titles (an agent renames them)
   /\br\.text\b/, // Activity's timeline lines ("Task done · <the agent's title>"), turn rows
+  /\bissue\.title\b/, // a PR's linked issues (invariant 376): an agent's link_item may set the title
 ];
 
 /** Matches that hold Follow-up's own copy or already-parsed runs: file, the snippet's field, why. */

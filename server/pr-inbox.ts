@@ -8,14 +8,15 @@ import { changeNoun, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../
 import type { Pr } from "../shared/model";
 import { checkSections } from "../shared/pr-sections";
 import {
-  BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, prSectionsSchema, threadRefusal, threadWhere,
-  type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type PrFile, type PrPatch, type ReviewThread, type ThreadAction, type ThreadPlan,
+  BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, prKey, prSectionsSchema, threadRefusal, threadWhere,
+  type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type PrFile, type PrPatch, type PrCheck, type ReviewThread, type ThreadAction, type ThreadPlan,
 } from "../shared/pr-inbox";
 import type { ReviewComments } from "../shared/pr-workflow";
 import type { Actor } from "../shared/actor";
 import { WriteBehind } from "./write-behind";
 import { afterWrite, writeSlot, WRITE_KEEP_MS } from "../shared/pr-undo";
 import type { InboxAction } from "./pr-actions";
+import { PR_ISSUES_MAX, prIssueLinks, type LinkedFile, type PrIssueLink } from "../shared/linked";
 
 /**
  * The Pull requests page's reads (docs/prs.md#the-pull-requests-page). One GraphQL request per gh account holds every
@@ -62,9 +63,38 @@ const KEY_FIELDS = "nodes { ... on PullRequest { number repository { nameWithOwn
  * query, never a variable: `RepoApi.graphql` sends every variable as a string (`gh api -f`, and the REST client the
  * same values), and GitHub refuses "631" for an `Int!`.
  */
-export const detailQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { body bodyHTML headRefOid
+export const detailQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { body bodyHTML headRefOid headRefName
   reviewThreads(first: ${THREADS_PAGE}) { ${THREAD_FIELDS} }
-  files(first: ${FILES_PAGE}) { ${FILE_FIELDS} } } } }`;
+  files(first: ${FILES_PAGE}) { ${FILE_FIELDS} }
+  ${FACT_FIELDS} } } }`;
+/** Checks the pane reads at most; the rest are a count and View all opens the forge's Checks tab. */
+export const CHECKS_PAGE = 100;
+/**
+ * The facts column's fields (invariant 376): assignees, the issues the PR closes and up to CHECKS_PAGE checks on its head. They
+ * ride the pane's request, which still costs 1 point (measured 12-09 with rateLimit { cost }: 1 before, 1 after).
+ */
+const FACT_FIELDS = `assignees(first: 10) { nodes { login name } }
+  closingIssuesReferences(first: ${PR_ISSUES_MAX}) { nodes { number title url state repository { nameWithOwner } } }
+  commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: ${CHECKS_PAGE}) { totalCount nodes {
+    __typename ... on CheckRun { name status conclusion detailsUrl } ... on StatusContext { context state targetUrl } } } } } } }`;
+
+/** The facts the pane's read carries (invariant 376), in the shapes PrDetail keeps. */
+export function factsOf(pr: Node): Pick<PrDetail, "assignees" | "checks" | "checksTotal"> & { closing: PrIssueLink[] } {
+  const assignees = (pr.assignees?.nodes ?? []).filter((a: Node) => a?.login).map((a: Node) => ({ login: String(a.login), ...(a.name ? { name: String(a.name) } : {}) }));
+  const closing: PrIssueLink[] = (pr.closingIssuesReferences?.nodes ?? []).filter((i: Node) => i?.repository?.nameWithOwner && i.number).map((i: Node) => ({
+    kind: "issue" as const, key: prKeyOf(String(i.repository.nameWithOwner), Number(i.number)), title: i.title ? String(i.title) : null, url: i.url ? String(i.url) : null,
+    status: i.state === "CLOSED" ? "Closed" : "Open", tone: i.state === "CLOSED" ? "done" as const : "active" as const,
+  }));
+  const rollup = pr.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts;
+  const checks: PrCheck[] = (rollup?.nodes ?? []).map((c: Node) => {
+    const state = c.__typename === "StatusContext" ? c.state : c.status !== "COMPLETED" ? "PENDING" : c.conclusion;
+    const kind: PrCheck["state"] = state === "PENDING" || state === "EXPECTED" || state === "QUEUED" || state === "IN_PROGRESS" || state === "WAITING" || state === "REQUESTED" ? "running"
+      : FAILED.has(state) ? "failed" : state === "SKIPPED" || state === "NEUTRAL" ? "skipped" : "passed";
+    const url = c.detailsUrl ?? c.targetUrl;
+    return { name: String(c.name ?? c.context ?? "check"), state: kind, url: typeof url === "string" && /^https:\/\//.test(url) ? url : null };
+  });
+  return { assignees, closing, checks, checksTotal: Number(rollup?.totalCount) || checks.length };
+}
 
 /** The one request: open PRs, merged ones since `since`, the review-requested keys and each custom section's keys. */
 export function searchQuery(customs: readonly { id: string; filter: string }[]): string {
@@ -183,6 +213,8 @@ export type PrInboxDeps = {
    * GitLab's merge requests (invariant 347): the GitLab hosts the developer works on, and one host's list. The worker
    * loads the reader (server/gitlab.ts) on the first `list`, so a host with no GitLab never loads it (invariant 335).
    */
+  /** linked.json (shared/linked.ts), for the pane's Linked (invariant 376): read only, never written here. */
+  linkedFile?: () => Promise<LinkedFile>;
   gitlab?: { hosts(): readonly string[] | Promise<readonly string[]>; list(host: string, since: number): Promise<{ login: string | null; prs: InboxPr[]; bodies: Record<string, string> }> };
 };
 
@@ -201,7 +233,7 @@ export class PrInbox {
   /** The pane's reads, kept per head and per the list's update time (a new comment moves it), and updated by a write. */
   /** GitLab descriptions from the last list (the pane's read for a merge request: no request of its own). */
   private bodies = new Map<string, string>();
-  private details = new Map<string, { head: string; updatedAt: number; at: number; value: PrDetail }>();
+  private details = new Map<string, { head: string; updatedAt: number; at: number; value: PrDetail; branch: string; closing: PrIssueLink[] }>();
   /** Patches read when a file opens, by REST page, kept for the head they were read at (invariant 331). */
   private patches = new Map<string, { head: string; pages: Map<number, Map<string, string | null>> }>();
   private seenStore: WriteBehind<Record<string, number>> | null = null;
@@ -396,9 +428,9 @@ export class PrInbox {
   }
 
   /** What one batch action would do with these keys, from the last read. */
-  async plan(action: BatchKind, keys: readonly string[]): Promise<BatchPlan> {
+  async plan(action: BatchKind, keys: readonly string[], reviewers?: readonly string[]): Promise<BatchPlan> {
     const v = await this.read({ wait: true });
-    return batchPlan(action, keys, buildInbox({ prs: this.withWrites(v.prs), logins: v.logins, now: this.now() }));
+    return batchPlan(action, keys, buildInbox({ prs: this.withWrites(v.prs), logins: v.logins, now: this.now() }), reviewers);
   }
   /**
    * Runs a batch: each run in order (a merge's stack base first), one stack after another; a failure stops only its
@@ -410,7 +442,7 @@ export class PrInbox {
     if (action === "remove_reviewers" && !reviewers?.length) throw new Error("remove_reviewers takes reviewers: the logins whose review request to take back.");
     const v = await this.read({ wait: true });
     const inbox = buildInbox({ prs: this.withWrites(v.prs), logins: v.logins, now: this.now() });
-    const plan = batchPlan(action, keys, inbox);
+    const plan = batchPlan(action, keys, inbox, reviewers);
     const results: { key: string; state: string; result: string; reviewers?: string[] }[] = [];
     const failedStacks = new Set<string>();
     // A merge acts once per stack, on the top PR it reaches: the chain base→top merges in one githubExecute.
@@ -447,20 +479,40 @@ export class PrInbox {
   async detail(key: string): Promise<PrDetail> {
     const lab = parsePrKey(key);
     // A merge request's pane is its description from the list; threads and files are GitHub's only for now (absent).
-    if (lab && !isGithubRepo(lab.repo)) return { key, body: this.bodies.get(key) ?? "", images: {}, threads: [], threadsTotal: 0, threadsCursor: null, files: [], filesTotal: 0, filesCursor: null };
+    if (lab && !isGithubRepo(lab.repo)) {
+      // GitLab: what the list already gave (its assignees), and the branch's and workspace's issues; checks are a count.
+      const mr = this.cache?.prs.find(p => prKey(p) === key);
+      return { key, body: this.bodies.get(key) ?? "", images: {}, threads: [], threadsTotal: 0, threadsCursor: null, files: [], filesTotal: 0, filesCursor: null,
+        assignees: (mr?.assignees ?? []).map(login => ({ login })), linked: await this.linkedOf(key, mr?.headRef ?? "", []), checks: [], checksTotal: 0 };
+    }
     const ref = this.githubRef(key);
     const known = this.cache?.prs.find(p => p.repo === ref.repo && p.number === ref.number);
     const kept = this.details.get(key);
     // A PR the list doesn't show (opened by its link) keeps its read for the page's own cadence.
-    if (kept && (known ? kept.head === known.headSha && kept.updatedAt === known.updatedAt : cacheAge(this.now(), kept.at) < OPEN_MS)) return kept.value;
+    // A check finishing moves neither the head nor the PR's update time, so a read holding a running check is kept only
+    // for the page's cadence (OPEN_MS); a settled one is kept until the head or update time moves (invariant 376).
+    const fresh = kept && cacheAge(this.now(), kept.at) < OPEN_MS;
+    const settled = kept && !kept.value.checks.some(c => c.state === "running");
+    if (kept && (known ? kept.head === known.headSha && kept.updatedAt === known.updatedAt && (settled || fresh) : fresh)) return { ...kept.value, linked: await this.linkedOf(key, kept.branch, kept.closing) };
     const reply = await this.d.repoApi.graphql(ref.repo, detailQuery(ref.number), ref.vars);
     const pr = reply?.data?.repository?.pullRequest;
     if (!pr) throw new Error(`${changeNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
     const threads = threadsOf(pr.reviewThreads);
-    const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...threads, ...filesOf(pr.files) };
-    this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value });
+    const { closing, ...facts } = factsOf(pr);
+    const branch = String(pr.headRefName ?? known?.headRef ?? "");
+    const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...threads, ...filesOf(pr.files), ...facts, linked: await this.linkedOf(key, branch, closing) };
+    this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value, branch, closing });
     if (this.details.size > 50) this.details.delete(this.details.keys().next().value!);
     return value;
+  }
+  /**
+   * The pane's Linked (invariant 376): the issues the PR closes, its branch's Linear keys and its workspace's linked
+   * issues, from linked.json (a file read, never a request). Read on every pane read, so a link made since shows.
+   */
+  private async linkedOf(key: string, branch: string, closing: PrIssueLink[]): Promise<PrIssueLink[]> {
+    const file = await this.d.linkedFile?.().catch(() => null) ?? null;
+    const workspace = await this.d.workspaceOf(key).catch(() => null);
+    return prIssueLinks({ file, workspace, branch, closing });
   }
   /** The next page of a PR's review threads, on ask only (the pane's "Show more", pr_detail's threads_after). */
   async threadsPage(key: string, after: string): Promise<Pick<PrDetail, "threads" | "threadsTotal" | "threadsCursor">> {
