@@ -50,6 +50,7 @@ import { actionPlanSchema, actionResultSchema, browserCommandSchema, browserExch
 import { agentCommandSchema, COMMAND_SOURCES } from "./agent-commands";
 import { alertSchema, attentionSetInput, attentionSetOutput } from "./alerts";
 import { GITHUB_REPO, prKeySchema, repoSchema } from "./forge";
+import { AVATARS_PER_READ, avatarKeySchema } from "./avatars";
 /** Each workspace's first live Compass note as one line (shared/compass.ts noteLines). */
 const compassLinesSchema = z.record(z.string(), z.string().max(200));
 
@@ -458,6 +459,8 @@ export const prPatchRpc = defineRpc({ name: "follow.pr-patch", input: z.object({
 const threadInput = { key: prKeyInput, thread: z.string().trim().min(1).max(200), action: z.enum(THREAD_ACTIONS), body: z.string().max(REPLY_MAX).optional() };
 export const prThreadPlanRpc = defineRpc({ name: "follow.pr-thread-plan", input: z.object(threadInput), output: threadPlanSchema });
 export const prThreadRpc = defineRpc({ name: "follow.pr-thread", input: z.object(threadInput), output: z.object({ thread: reviewThreadSchema }) });
+/** Faces (invariant 393): each person's forge picture as a data: URL, or null to keep the initials. */
+export const avatarsRpc = defineRpc({ name: "follow.avatars", input: z.object({ keys: z.array(avatarKeySchema).max(AVATARS_PER_READ) }), output: z.object({ avatars: z.record(z.string(), z.string().nullable()) }) });
 export const prImageRpc = defineRpc({ name: "follow.pr-image", input: z.object({ url: z.string().url().max(4000) }), output: z.object({ dataUrl: z.string() }) });
 export const prSeenRpc = defineRpc({ name: "follow.pr-seen", input: z.object({ key: prKeyInput, updatedAt: z.number() }), output: z.object({ ok: z.boolean() }) });
 export const prSectionsRpc = defineRpc({ name: "follow.pr-sections", input: z.object({}), output: prSectionsSchema });
