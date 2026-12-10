@@ -1,0 +1,1 @@
+- On the Pull requests page, a stacked PR that still needs review no longer reads as "Ready" in green: it says "Needs review" or "Checks failed", then the PR it sits on.
