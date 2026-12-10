@@ -71,8 +71,8 @@ export function useCurrentRow({ data, currentKey, off, listRef, rootRef }: { dat
     if (Platform.OS === "web") {
       const root = rootRef.current as { querySelector?(s: string): { getBoundingClientRect(): { top: number; bottom: number } } | null } | null;
       const scroller = (listRef.current as unknown as { getScrollableNode?(): { getBoundingClientRect(): { top: number; bottom: number } } | null } | null)?.getScrollableNode?.();
-      const id = rowDomId(l.data[at].type === "overseer" ? l.data[at].key : l.currentKey);
-      const row = root?.querySelector?.(`#${id}`);
+      const key = l.data[at].type === "overseer" ? l.data[at].key : l.currentKey;
+      const row = root?.querySelector?.(`#${rowDomId(key)}`);
       if (row && scroller) { const v = scroller.getBoundingClientRect(); if (v.bottom > v.top) return { side: sideOfBox(row.getBoundingClientRect(), v), known: true }; }
     }
     return { side: currentSide(l.data, l.currentKey, l.visible), known: l.visible.length > 0 };
