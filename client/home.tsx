@@ -223,6 +223,8 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // A key names a row (`ws:…`, an agent row) or, from a ⌘K or chat link, an agent (`agent:<id>`): one lookup for both.
   const resolve = (key: string | null) => resolveRow(model.byKey, key);
   const current = resolve(selected);
+  // The list marks the row the pane shows: a key that changed form (resolveRow) marks its row now, the Assistant stays.
+  const shownKey = current?.key ?? selected;
   const tracked = useSyncExternalStore(deps.sources.live.subscribe, deps.sources.live.version, deps.sources.live.version);
   const rows = useInbox(inbox, () => inbox.rows());
   // Catch up's count is its cards, one per Needs-you row the strip counts (arranged, invariant 249), the deck it opens on.
@@ -390,7 +392,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   };
   openRef.current = openKey;
   // S: Home's keys (desktop web), from the one list (shared/home-keys.ts).
-  const list = <HomeList model={model} theme={theme} dense={compact} touch={compact} selectedKey={selected} onSelect={onSelect}
+  const list = <HomeList model={model} theme={theme} dense={compact} touch={compact} selectedKey={shownKey} onSelect={onSelect}
     keys={{ mode: "select", onOpen: openKey, onKeys: () => setKeysOpen(v => !v), scope: homeRef, claimBody: true,
       onExtra: e => { if (homeKey(e, false, !!openPrs) !== "prs" || e.repeat) return false; openPrs!(); return true; } }}
     results={omnibox.results} activeResult={omnibox.active} onResult={item => void pick(item)} filter={filter} arranged={arranged} view={view} facts={facts} overseer={overseer} asking={asking} menu={rowMenu} onSendNow={sendNow} onChip={onChip}

@@ -54,4 +54,6 @@ test("a row key that changed form since the message was built still finds its ro
 test("Home resolves its selection through resolveRow", () => {
   const home = readFileSync(new URL("../client/home.tsx", import.meta.url), "utf8");
   assert.match(home, /const resolve = \(key: string \| null\) => resolveRow\(model\.byKey, key\)/);
+  assert.match(home, /const shownKey = current\?\.key \?\? selected;/);
+  assert.match(home, /<HomeList [^>]*selectedKey=\{shownKey\}/, "the list marks the row the pane shows, not the stale key");
 });
