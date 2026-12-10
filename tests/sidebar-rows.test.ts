@@ -119,3 +119,19 @@ test("332: one row lit at a time: Catch up's view lights Catch up's row, not Fol
   assert.equal(followUpRowActive({ screenId: "settings" }, "overview", true), false);
   assert.match(await read("client/live.tsx"), /active=\{followUpRowActive\(currentScreen, screenId, catchUpRowOn\(display\)\)\}/);
 });
+
+test("332: every row Follow-up registers in the sidebar is in the one card, under an owned title", async () => {
+  const rows = ((await import("../shared/sidebar-rows")) as { SIDEBAR_CARD_ROWS?: readonly { id: string; field: string }[] }).SIDEBAR_CARD_ROWS ?? [];
+  const files = (await readdir(join(root, "client"))).filter(f => /\.tsx?$/.test(f)).map(f => `client/${f}`);
+  const registered: { id: string; title: string; file: string }[] = [];
+  for (const f of files) for (const m of (await read(f)).matchAll(/addSidebarHeaderItem\(\{ id: "([^"]+)", title: ([^,]+),/g)) registered.push({ id: m[1]!, title: m[2]!, file: f });
+  assert.ok(registered.length >= 3, `the scan finds the rows: ${registered.map(r => r.id).join(", ")}`);
+  const card = new Map(rows.map(r => [r.id, r.field]));
+  for (const r of registered) {
+    assert.ok(card.has(r.id), `the "${r.id}" row (${r.file}) is in the sidebar but not in Settings → Chats & display → In the sidebar`);
+    assert.match(r.title, /^ownedTitle\(/, `the "${r.id}" row's title names Follow-up in Paseo's Settings → Sidebar`);
+  }
+  assert.ok(card.has("follow-up-overview"), "Follow-up's own row (registered by index.client.tsx) is in the card");
+  const src = await read("client/sidebar-rows.tsx");
+  for (const [id, field] of card) assert.ok(src.includes(`save("${field}"`), `the card has a switch for "${id}" (${field})`);
+});
