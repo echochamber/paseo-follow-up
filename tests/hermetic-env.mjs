@@ -34,6 +34,8 @@ if (process.env.NODE_TEST_CONTEXT?.startsWith("child")) {
   const proc = (() => { try { readFileSync("/proc/self/stat"); return true; } catch { return false; } })();
   const ps = (fields, pids) => {
     const r = spawnSync("ps", ["-o", fields, "-p", pids.join(",")], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" }, timeout: 5_000 });
+    if (r.error || r.signal || (r.status !== 0 && r.status !== 1)) return null;
+    if (r.status === 1 && (r.stderr ?? "").trim() !== "") return null;
     return (r.stdout ?? "").split("\n").map(l => l.trim()).filter(Boolean);
   };
   /** { ppid, leader, start } for a live pid; null if it's gone or can't be read. */
@@ -42,13 +44,16 @@ if (process.env.NODE_TEST_CONTEXT?.startsWith("child")) {
       try { const s = readFileSync(`/proc/${pid}/stat`, "utf8"); const f = s.slice(s.lastIndexOf(")") + 2).split(" "); return { ppid: Number(f[1]), leader: Number(f[3]) === pid, start: f[19] }; }
       catch { return null; }
     }
-    const m = /^(\d+)\s+(\S+)\s+(.+)$/.exec(ps("ppid=,state=,lstart=", [pid])[0] ?? "");
+    const lines = ps("ppid=,state=,lstart=", [pid]);
+    const m = lines ? /^(\d+)\s+(\S+)\s+(.+)$/.exec(lines[0] ?? "") : null;
     return m ? { ppid: Number(m[1]), leader: m[2].includes("s"), start: m[3] } : null;
   };
-  /** Each listed pid's start, by pid; a gone one is missing. */
+  /** Each listed pid's start, by pid; a gone one is missing. Returns null if the probe itself failed. */
   const starts = pids => {
     if (proc) return new Map(pids.flatMap(pid => { const s = stat(pid); return s ? [[pid, s.start]] : []; }));
-    return new Map(ps("pid=,lstart=", pids).flatMap(l => { const m = /^(\d+)\s+(.+)$/.exec(l); return m ? [[Number(m[1]), m[2]]] : []; }));
+    const lines = ps("pid=,lstart=", pids);
+    if (!lines) return null;
+    return new Map(lines.flatMap(l => { const m = /^(\d+)\s+(.+)$/.exec(l); return m ? [[Number(m[1]), m[2]]] : []; }));
   };
   const ancestors = [];
   for (let pid = process.ppid; pid > 1 && ancestors.length < 16;) {
@@ -57,6 +62,7 @@ if (process.env.NODE_TEST_CONTEXT?.startsWith("child")) {
   }
   if (ancestors.length) setInterval(() => {
     const now = starts(ancestors.map(a => a.pid));
+    if (!now) return;
     const gone = ancestors.find(a => now.get(a.pid) !== a.start);
     if (!gone) return;
     process.stderr.write(`[tests] the process that started this run (pid ${gone.pid}) is gone, so this run was killed: stopping instead of running on as an orphan.\n`);

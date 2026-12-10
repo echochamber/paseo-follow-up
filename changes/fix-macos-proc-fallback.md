@@ -1,1 +1,1 @@
-- Add `ps` fallbacks for worker lock ownership (`workerOwner`) and test launcher watching on macOS where `/proc` is absent, and skip Linux-only `flock`/`/proc/self/io` test assertions cleanly.
+- Fixed worker lock recovery on macOS so a stale lock left behind by an exited worker is detected and cleared automatically.

@@ -26,7 +26,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const agent = (id: string, workspaceId: string, patch: Partial<Agent> = {}): Agent => ({ id, workspaceId, provider: "claude", cwd: "/fixture", createdAt: iso(clock - DAY), status: "idle", activeTurn: null, labels: {}, lastUserMessageAt: iso(clock - 60_000), pendingPermissions: [], ...patch } as Agent);
 /** Bytes this process has read (Linux /proc/self/io); null elsewhere (macOS has no per-process read count), where the
  * byte budgets below aren't checked and the rest of each test still runs. CI runs Linux. */
-const rchar = async () => { try { return Number(/rchar: (\d+)/.exec(await readFile("/proc/self/io", "utf8"))![1]); } catch { return null; } };
+const rchar = async () => { if (process.platform !== "linux") return null; return Number(/rchar: (\d+)/.exec(await readFile("/proc/self/io", "utf8"))![1]); };
 /** Live-sized foreign files with a synthetic shape: N pauses / compaction items for agents that aren't ours. */
 async function foreignFiles() {
   await mkdir(join(home, "plugin-data/session-guard"), { recursive: true }); await mkdir(join(home, "plugin-data/smart-session"), { recursive: true });
