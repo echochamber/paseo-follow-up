@@ -555,8 +555,10 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
   const asking = planNow?.where.how === "ambiguous";
 
   // Desktop keys: one capture listener while the dialog is open (web).
-  const live = useRef({ rows, selected, bar, row, busy });
-  live.current = { rows, selected, bar, row, busy };
+  // The listener is bound once, so it reaches this render's actions through the ref: a captured start would send the
+  // source and choices on screen when the dialog opened.
+  const live = useRef({ rows, selected, bar, row, busy, start, search, openWorkspace });
+  live.current = { rows, selected, bar, row, busy, start, search, openWorkspace };
   useEffect(() => {
     if (Platform.OS !== "web" || compact) return;
     const doc = (globalThis as { document?: { addEventListener(t: string, f: (e: DomKey) => void, cap: boolean): void; removeEventListener(t: string, f: (e: DomKey) => void, cap: boolean): void } }).document;
@@ -570,10 +572,10 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
       e.preventDefault(); e.stopPropagation();
       if (k === "down" || k === "up") setPicked(moveSelection(s.rows, s.selected, k === "down" ? 1 : -1));
       else if (k === "instructions") setInstructions(v => !v);
-      else if (k === "primary" && s.row?.kind === "search") search();
+      else if (k === "primary" && s.row?.kind === "search") s.search();
       else if (k === "primary" && s.row?.kind === "fold") setFoldOpen(v => !v);
-      else if (k === "primary") { if (s.bar.kind === "existing") openWorkspace(s.bar.workspaceId); else if (s.bar.primary && !s.bar.disabled) void start(s.bar.primary.id); }
-      else { const id = barKeyAction(s.bar, k); if (id) void start(id); }
+      else if (k === "primary") { if (s.bar.kind === "existing") s.openWorkspace(s.bar.workspaceId); else if (s.bar.primary && !s.bar.disabled) void s.start(s.bar.primary.id); }
+      else { const id = barKeyAction(s.bar, k); if (id) void s.start(id); }
     };
     doc.addEventListener("keydown", onKey, true);
     return () => doc.removeEventListener("keydown", onKey, true);
