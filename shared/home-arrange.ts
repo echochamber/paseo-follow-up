@@ -172,6 +172,25 @@ export const rowTitle = (s: Workstream, view: HomeView, workspaces: (id: string)
   view.title === "branch" && s.workspaceId ? workspaces(s.workspaceId)?.branch || s.title : s.title;
 
 /**
+ * What a row draws beside Follow-up's line, from Display's Title and Show: the title (or the branch), and Paseo's
+ * detail line (branch, project, labels) under it, as Paseo's sidebar rows have. Every layout draws what Show turns on
+ * (show-means-shown, invariant 368): narrow rows (the sidebar view, phones) put the PR on that line too; wide Home rows
+ * keep the PR chip on their rail and draw the rest on the detail line. Under Grouping › Project the section head
+ * already names the project, so no row repeats it.
+ */
+export type RowDetail = { title: string; branch: string | null; project: string | null; pr: boolean; labels: string[]; time: boolean; meta: boolean; sig: string };
+export function rowDetail(s: Workstream, view: HomeView, facts: ((id: string) => Facts | undefined) | undefined, narrow: boolean): RowDetail {
+  const f = s.workspaceId ? facts?.(s.workspaceId) : undefined;
+  const title = rowTitle(s, view, id => facts?.(id));
+  const branch = view.show.branch ? f?.branch ?? null : null;
+  const project = view.show.project && view.grouping !== "project" ? s.project : null;
+  const labels = view.show.labels ? f?.labels ?? [] : [];
+  const pr = view.show.pr;
+  const meta = !!branch || !!project || labels.length > 0 || (narrow && pr && !!s.pr);
+  return { title, branch, project, pr, labels, time: view.show.time, meta, sig: [title, branch, project, pr, labels.join(","), view.show.time, narrow].join("|") };
+}
+
+/**
  * Each status group's count as the list shows it under Display's filters (pinned rows counted in their group, raised
  * issues in Needs you): what the sidebar's status badges and Home's strip read, so a count equals the rows its tap lists.
  */

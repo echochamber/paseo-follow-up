@@ -4,6 +4,7 @@ import type { ListBatch as Batch, ListPr, ListWorkspace as Workspace } from "./l
 import { finishedTask } from "./finished";
 import { recoveryBatch } from "./follow-up";
 import { refOf } from "./forge";
+import { developersPr, reviewAsks } from "./pr-ownership";
 
 /** How long a new batch waits before it goes out on its own, so tasks that land together go in one message. */
 export const SETTLE_MS = 60_000;
@@ -288,19 +289,18 @@ function conditionKnown(w: Pick<Workspace, "prs">, t: Pick<Task, "kind" | "targe
   return !pr || !!pr.snapshot?.complete && !realPrError(pr.error);
 }
 
-/** A PR Follow-up repairs: GitHub answered in full and it is open and not a draft (server/tasks.ts tasksFor). */
-export const repairable = (pr: Pick<ListPr, "snapshot" | "error">) => !!pr.snapshot?.complete && !realPrError(pr.error) && pr.snapshot.state === "OPEN" && !pr.snapshot.draft;
 /**
- * The review asks for something: open threads, or a change request the PR hasn't answered yet. A change request with
- * no open thread is answered once the head moved past the commit its review was on (invariant 305,
- * an-answered-change-request-is-handled): GitHub keeps CHANGES_REQUESTED until the reviewer reviews again, which a bot
- * may never do. Unknown is not off: a snapshot without the review's commit still asks.
+ * A PR Follow-up repairs: GitHub answered in full, it is open and not a draft, and it is the developer's own
+ * (invariant 381, `developersPr`): someone else's PR is never repair work for an agent, whoever can push to it.
+ * server/tasks.ts tasksFor and taskGone both read this one check.
  */
-export const reviewAsks = (s: Pick<NonNullable<ListPr["snapshot"]>, "threads" | "reviewDecision"> & Partial<Pick<NonNullable<ListPr["snapshot"]>, "head" | "changesRequested">>) =>
-  !!s.threads?.length || s.reviewDecision === "CHANGES_REQUESTED" && !pushedSinceReview(s);
-/** The head is a commit after the one the newest change request reviewed (invariant 305). */
-export const pushedSinceReview = (s: Partial<Pick<NonNullable<ListPr["snapshot"]>, "head" | "changesRequested">>) =>
-  !!s.changesRequested?.commit && !!s.head && s.head !== s.changesRequested.commit;
+export const repairable = (pr: Pick<ListPr, "snapshot" | "error">) => !!pr.snapshot?.complete && !realPrError(pr.error) && pr.snapshot.state === "OPEN" && !pr.snapshot.draft && developersPr(pr.snapshot);
+/**
+ * The review asks for something (shared/pr-ownership.ts): an open thread that is the agent's to fix, or a change
+ * request the developer hasn't answered (invariants 305 and 383). GitHub keeps CHANGES_REQUESTED until the reviewer
+ * reviews again, which a bot may never do. Unknown is not off: a snapshot without the review's commit still asks.
+ */
+export { reviewAsks, pushedSinceReview, threadsToFix } from "./pr-ownership";
 /**
  * A change request with no open thread (the review task carries no `parts`): the agent's acknowledged answer to it
  * settles it for good, since GitHub shows nothing an agent could move until a newer review, which is a new fingerprint

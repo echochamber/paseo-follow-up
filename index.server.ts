@@ -11,6 +11,7 @@ import { stopWorker } from "./server/teardown";
 import { Alerts } from "./server/alerts";
 import { AgentApprovals } from "./server/approvals";
 import { rpcBridge as makeRpcBridge } from "./server/rpc-bridge";
+import { realpathNearest } from "./server/write-through";
 import { pluginCaller } from "./server/call-plugin/index";
 import { parseAlertId } from "./shared/alerts";
 import { WriteHealth } from "./server/write-behind";
@@ -221,7 +222,9 @@ export default function contribute(server: PluginServerContext) {
   const directory = dataDirs(paseoHome).directory;
   const timeZonePath = join(directory, "client-time-zone.json");
   let clientTimeZone: string | null = (() => { try { const z = JSON.parse(readFileSync(timeZonePath, "utf8")).timeZone; return isTimeZone(z) ? z : null; } catch { return null; } })();
-  const bridge = join(directory, "mcp.mjs");
+  // Resolved, as the agent hook names it (its own import.meta.url): the workspace text in the system prompt and the
+  // hook's must be the same words, or every session start says it all again under a symlinked Paseo home.
+  const bridge = realpathNearest(join(directory, "mcp.mjs"));
   /**
    * Native tools live in this process: a reload or update drops them from every open session (Paseo 0.15.2 re-attaches
    * only when a session reopens, which it does before that agent's next prompt). Each worker gets an instance id and each
@@ -1629,7 +1632,7 @@ export default function contribute(server: PluginServerContext) {
     return { view: parseHomeView((settings as { home_view?: unknown }).home_view), facts: (id: string) => byId.get(id) };
   };
   const overseerOn = () => gate("overseer:run");
-  overseer = new Overseer({ directory, store, inbox, titles: renameDaemon(withDaemon as never, () => gateway.directory.markDirty()), renameAgent: (agentId, name) => withDaemon(c => c.updateAgent(agentId, { name })), enqueue: enqueueMessage, sources: senderSources, priorities: priorityStore, workspaces: paseoWorkspaces, enabled: overseerOn, linearTeams: async () => knownTeams(await linkedStore.read()), paseoHome, tight: async () => !governor.allowsBackground(),
+  overseer = new Overseer({ directory, store, inbox, titles: renameDaemon(withDaemon as never, () => gateway.directory.markDirty()), renameAgent: (agentId, name) => withDaemon(c => c.updateAgent(agentId, { name })), enqueue: enqueueMessage, sources: senderSources, priorities: priorityStore, workspaces: paseoWorkspaces, enabled: overseerOn, linearTeams: async () => knownTeams(await linkedStore.read()), catalog: () => providerCatalog.read(), paseoHome, tight: async () => !governor.allowsBackground(),
     windowMs: async () => activeWindowMs(await store.snapshot()), agent: () => agentSettings.role("overseer"),
     // Compass's digest block (compass-without-the-overseer): built only with the digest, only when a note is live.
     focus: async () => focusOf((await focusNow()).view)?.name ?? null,
@@ -2063,6 +2066,7 @@ export default function contribute(server: PluginServerContext) {
       baseCache.set(projectId, { at: Date.now(), value });
       return value;
     },
+    catalog: () => providerCatalog.read(),
     // The action's own agent, else New's default: Settings → Agents → New work, which is the Overseer's agent until
     // someone picks one ("Same as the Overseer").
     agent: async action => {
@@ -3025,7 +3029,7 @@ export default function contribute(server: PluginServerContext) {
     workspace: async (agentId, native) => {
       const entry = scopes(await store.snapshot(), w => prWorkflow.agentWorkflow(workspaceRepo(w), touchedRepos(w)))[agentId];
       if (!entry || entry.role === "recovery") return null;
-      return agentText.workspaceText({ contributor: entry.role === "contributor", workflow: entry.workflow, native, clientEntry: clientEntry(), bridge: join(directory, "mcp.mjs"), off: agentText.featuresOff(await inboxSettings()) });
+      return agentText.workspaceText({ contributor: entry.role === "contributor", workflow: entry.workflow, native, clientEntry: clientEntry(), bridge, off: agentText.featuresOff(await inboxSettings()) });
     },
     record: async (agentId, hash) => {
       if (/^[\w-]+$/.test(agentId)) await writeFile(join(directory, promptRecordPath(agentId)), JSON.stringify({ hash, at: Date.now() } satisfies PromptRecord), { mode: 0o600 });

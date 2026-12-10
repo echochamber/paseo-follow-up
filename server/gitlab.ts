@@ -195,14 +195,23 @@ export function reviewDecision(mr: Node, approvals: Node | null): string {
   if (Number(approvals.approvals_left) > 0) return "REVIEW_REQUIRED";
   return "";
 }
-/** Unresolved resolvable discussions, as threads (id, when their last note changed). */
-export function threadsOf(discussions: Node[], observedAt: string): Snapshot["threads"] {
+/**
+ * Unresolved resolvable discussions, as threads (id, when their last note changed). With the signed-in username (`me`),
+ * also who started each and whether the developer did, or wrote its newest note (invariant 382); without it, unknown.
+ */
+export function threadsOf(discussions: Node[], observedAt: string, me?: string | null): Snapshot["threads"] {
+  const user = (n: Node | undefined) => typeof n?.author?.username === "string" ? n.author.username as string : null;
+  const isMe = (n: Node | undefined) => !!me && user(n)?.toLowerCase() === me.toLowerCase();
   return discussions.flatMap(d => {
     const notes: Node[] = Array.isArray(d.notes) ? d.notes : [];
     const resolvable = notes.filter(n => n.resolvable);
     if (!resolvable.length || resolvable.every(n => n.resolved)) return [];
     const at = notes.map(n => n.updated_at ?? n.created_at).filter((t): t is string => typeof t === "string").sort().at(-1);
-    return [{ id: String(d.id), updatedAt: at ?? observedAt }];
+    const people = notes.filter(n => !n.system);
+    const first = people[0]; const last = people.at(-1);
+    return [{ id: String(d.id), updatedAt: at ?? observedAt,
+      ...(user(first) ? { by: user(first)! } : {}),
+      ...(me && isMe(first) ? { own: true } : {}), ...(me && isMe(last) ? { answered: true } : {}) }];
   });
 }
 /** The head pipeline's jobs as checks. Results for a pipeline on another commit count as nothing reported on the head yet. */
@@ -232,7 +241,7 @@ export function reviewersOf(mr: Node, approvals: Node | null): Snapshot["reviewe
   return { author: name(mr.author), requested: asked.filter((u: string) => !reviewed.some((r: string) => r.toLowerCase() === u.toLowerCase())), teams: [], reviewed, complete: Array.isArray(mr.reviewers) && !!approvals };
 }
 /** One merge request as a Snapshot. `complete`: every list came back whole, and GitLab knew whether it can merge. */
-export function parseMr(mr: Node, parts: { trunk: string; approvals: Node | null; threads: Snapshot["threads"]; jobs: Node[]; whole: boolean; observedAt: string }): Snapshot {
+export function parseMr(mr: Node, parts: { trunk: string; approvals: Node | null; threads: Snapshot["threads"]; jobs: Node[]; whole: boolean; observedAt: string; me?: string | null }): Snapshot {
   const state = STATE[mr.state] ?? "OPEN";
   const mergeStateStatus = mergeState(mr);
   const open = state === "OPEN";
@@ -245,6 +254,8 @@ export function parseMr(mr: Node, parts: { trunk: string; approvals: Node | null
     mergeCommit: mr.merge_commit_sha ?? mr.squash_commit_sha ?? null, mergedAt: mr.merged_at ?? null, closedAt: mr.closed_at ?? mr.merged_at ?? null,
     complete: parts.whole && (!open || mergeStateStatus !== "UNKNOWN"), observedAt: parts.observedAt,
     prWorkflow: "gitlab", mergeStateStatus,
+    // Invariant 381: the developer opened it when its author is the signed-in user; unknown when glab didn't say.
+    ...(parts.me && typeof mr.author?.username === "string" ? { mine: mr.author.username.toLowerCase() === parts.me.toLowerCase() } : {}),
   };
 }
 /**
@@ -300,6 +311,8 @@ export class Gitlab {
   /** The last full read of each MR: its print, when, and the parts a lone MR read can't see. */
   private full = new Map<string, { notes: string; pipe: string; at: number; approvals: Node | null; threads: Snapshot["threads"]; whole: boolean; jobs: Node[]; jobsWhole: boolean }>();
   private trunks = new Map<string, { until: number; branch: Promise<string> }>();
+  /** The signed-in username per host (`user`), read once per TRUNK_TTL_MS; null when glab didn't say (invariant 381). */
+  private users = new Map<string, { until: number; login: Promise<string | null> }>();
   /**
    * glab calls made, for tests and the poll-cost harness. `reused`: MRs whose lone read settled them; `held`: due MRs the
    * host's pace held back to a later tick.
@@ -430,6 +443,20 @@ export class Gitlab {
     }
     return { items, whole: false };
   }
+  /**
+   * Who is signed in at the merge request's host: one `user` read per host per TRUNK_TTL_MS, a failure included (unknown
+   * until then, which reads as before: shared/pr-ownership.ts), so a host that refuses it never costs a call per read.
+   */
+  private me(repo: string): Promise<string | null> {
+    const host = gitlabParts(repo).host;
+    const hit = this.users.get(host);
+    if (hit && hit.until > this.now()) return hit.login;
+    // Counted as a call, but outside the MR reads' pace: once an hour per host is not what a pace is for.
+    this.stats.calls++;
+    const login = this.api(host, "user").then(u => typeof (u as Node)?.username === "string" ? (u as Node).username as string : null, () => null);
+    this.users.set(host, { until: this.now() + TRUNK_TTL_MS, login });
+    return login;
+  }
   private trunk(repo: string, spend?: Spend): Promise<string> {
     const hit = this.trunks.get(repo);
     if (hit && hit.until > this.now()) return hit.branch;
@@ -521,19 +548,20 @@ export class Gitlab {
       if (keep) {
         const reread = before!.threads.length > 0 || fresh;
         const [approvals, discussions] = await Promise.all([approvalsRead, reread ? this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions"), spend) : Promise.resolve(null)]);
-        const threads = discussions ? threadsOf(discussions.items, askedAt) : before!.threads;
+        const me = await this.me(p.repo);
+        const threads = discussions ? threadsOf(discussions.items, askedAt, me) : before!.threads;
         const whole = discussions ? discussions.whole : before!.whole;
         if (!jobsMoved && !reread) this.stats.reused++;
         this.full.set(p.key, { ...before!, pipe, approvals, threads, whole, jobs: jobs.items, jobsWhole: jobs.whole });
-        return { snapshot: parseMr(mr, { trunk: last!.snapshot!.trunk, approvals, threads, jobs: jobs.items, whole: whole && jobs.whole, observedAt: askedAt }), error: null };
+        return { snapshot: parseMr(mr, { trunk: last!.snapshot!.trunk, approvals, threads, jobs: jobs.items, whole: whole && jobs.whole, observedAt: askedAt, me }), error: null };
       }
-      const [trunk, approvals, discussions] = await Promise.all([
-        this.trunk(p.repo, spend), approvalsRead, this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions"), spend),
+      const [trunk, approvals, discussions, me] = await Promise.all([
+        this.trunk(p.repo, spend), approvalsRead, this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions"), spend), this.me(p.repo),
       ]);
-      const threads = threadsOf(discussions.items, askedAt);
+      const threads = threadsOf(discussions.items, askedAt, me);
       // Notes moved but the pipeline didn't: its jobs stand, and so does the full read's age (the backstop still comes).
       this.full.set(p.key, { notes, pipe, at: jobsMoved ? this.now() : before!.at, approvals, threads, whole: discussions.whole, jobs: jobs.items, jobsWhole: jobs.whole });
-      return { snapshot: parseMr(mr, { trunk, approvals, threads, jobs: jobs.items, whole: discussions.whole && jobs.whole, observedAt: askedAt }), error: null };
+      return { snapshot: parseMr(mr, { trunk, approvals, threads, jobs: jobs.items, whole: discussions.whole && jobs.whole, observedAt: askedAt, me }), error: null };
     } catch (error) {
       const e = error as GlabError;
       if (e?.status === 429) { this.limit(hostOf(p), e.retryAfterMs); return this.waiting(p); }

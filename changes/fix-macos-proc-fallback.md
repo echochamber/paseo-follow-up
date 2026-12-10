@@ -1,0 +1,1 @@
+- Fixed worker lock recovery on macOS so a stale lock left behind by an exited worker is detected and cleared automatically.

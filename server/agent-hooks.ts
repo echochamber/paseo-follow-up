@@ -1,10 +1,10 @@
 import { writeFileAtomic } from "./atomic-write";
 import { HOOK_MARKER, LEGACY_HOOK_MARKER, withRuntimePrelude } from "../shared/legacy";
-import { mkdir, readFile, writeFile, rename, rm, realpath } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rename, rm } from "node:fs/promises";
 import { join, relative, isAbsolute } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { hookSource } from "./hook-source";
-import { backupOnce, writeTarget, writeThrough } from "./write-through";
+import { backupOnce, realpathNearest, writeTarget, writeThrough } from "./write-through";
 import { dueByAgent, pickNudges, type NudgeReceipt } from "../shared/task-due";
 import { dueBlock } from "../shared/turn-checks.mjs";
 import type { Workspace } from "../shared/model";
@@ -60,8 +60,8 @@ const inside = (parent: string, child: string) => { const r = relative(parent, c
  */
 async function install(path: string, script: string | null, directory: string, own: string = join(directory, "agent-hook.mjs")): Promise<void> {
   const target = await writeTarget(path);
-  const temp = await realpath(tmpdir()).catch(() => tmpdir());
-  if (inside(temp, await realpath(directory).catch(() => directory)) && !inside(temp, target)) {
+  const temp = realpathNearest(tmpdir());
+  if (inside(temp, realpathNearest(directory)) && !inside(temp, target)) {
     console.warn(`[follow-up] not writing ${path}: this Follow-up runs from a temp data dir (${directory}), so it's a harness or test, and the settings file is outside the temp dir.`);
     return;
   }

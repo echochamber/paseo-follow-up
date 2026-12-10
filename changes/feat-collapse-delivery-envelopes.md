@@ -1,0 +1,1 @@
+- In an agent's chat, an answer Follow-up delivered reads as the answer you gave. Show original shows the whole message the agent got.

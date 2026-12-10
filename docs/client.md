@@ -233,7 +233,8 @@ the active one. The line under the results says "Searching all workspaces" ("pas
 is on; `searchFooter` in `shared/search.ts`). It never says "Search" or takes a shortcut, because Paseo's own sidebar
 Search opens the Command Center (⌘K). The Display menu (`DisplayMenu`, the same one as Home's, Paseo's Settings2 icon
 and menu shape) holds Grouping (Status, Project, None), Sort, Title (title or branch name), Show (branch, project, pull
-request, labels, last activity), Focus (the Project and Labels filter as one page, [needs-you.md](needs-you.md#focus))
+request, labels, last activity; each draws in every layout, wide Home rows put branch, project and labels on a
+line under the row, invariant `show-means-shown`), Focus (the Project and Labels filter as one page, [needs-you.md](needs-you.md#focus))
 and Show background. It is one Display field, `home_view` (`shared/home-arrange.ts`), shared with Home; a focus on puts
 a neutral dot on the icon and one "Focus: acme/app · 2 need you elsewhere · End" line above the list. Paseo's pins (`pinnedAt`) are the Pinned section on top, the Assistant
 first; a host without pins draws none (invariant `sidebar-view-is-paseo-s-sidebar-plus-follow-up-s-line`). Under the
@@ -493,6 +494,10 @@ The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-
 - **Scroll back.** Show earlier messages at the top reads one more turn back (`follow.agent-turn` with `turns`, or a
   longer live tail; at most `MAX_TURNS`), never waking the agent, and keeps what was on screen where it was. How far
   back is kept per agent for the session.
+- **An answer reads as its answer.** A message Follow-up delivered with the developer's answer (one question, or
+  several decisions at once) shows its answer line (`answerLine`, `shared/overseer.ts`: "Answered: B · Wait for
+  review"), as the developer's own rows do; the full view adds Show original, which shows the message as the agent got
+  it.
 - **Open the chat.** The header line's expand button (`Open <agent>'s chat`, a hover tooltip on desktop) opens the agent's
   own tab through the surface's `openAgent`, on every surface that has one, phones included.
 - **Not beside its own chat.** In the side panel next to Paseo's view of the same agent, the card leaves Chat out and
@@ -773,6 +778,14 @@ both), parsed by `followChatItem` (`shared/moments.ts`) and drawn by `client/mom
 - **Off switches:** Agent cards off and Questions you ask in chat off drop their item in the transform and at render.
 - **Skipped on purpose:** `register_pr` and `update_obligation` are frequent bookkeeping; a card would pull them out of
   the group, and PR chips already show on the created cards.
+
+## File links in agent text
+
+Invariant 360 (`a-file-link-is-a-chip`): a Markdown link to a local file (`[retry.ts](file:///work/app/src/retry.ts#L42)`)
+is a `file` span (`parseInline`, `shared/markdown.ts`), drawn by `FileRun` (`client/rich-text.tsx`) in every RichText
+and in agent cards: a monospace chip with the short name and lines (`retry.ts:42`), the full path on hover and to
+screen readers, and a click, tap, Enter or Space that copies the full path with its lines. In a `plain` line it is
+inert monospace text. It never opens as a URL.
 
 ## Images in agent text
 

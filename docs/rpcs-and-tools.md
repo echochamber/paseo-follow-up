@@ -271,7 +271,7 @@ Only in the Assistant's session, through `follow.overseer-act` (`server/overseer
 | `agent_digest` | One agent's last steps. Reads the transcript on disk when the agent isn't loaded. |
 | `route_candidates` | Scores workspaces for an ask. |
 | `send_to_agent` | Forwards the developer's words to the agent that owns the work. |
-| `start_workspace` | Starts a new workspace as Dispatch's Create PR (an alias of `dispatch`, with the Assistant's new-workspace gate). Dry run, then confirm. |
+| `start_workspace` | Starts a new workspace as Dispatch's Create PR (an alias of `dispatch`, with the Assistant's new-workspace gate). `provider`, `model`, `thinking`: the new agent (invariant 369). Dry run, then confirm. |
 | `rerank` | Re-ranks Home's Priority sort. |
 
 The Assistant also lists its setup actions directly (`SETUP_ACTIONS` in `server/mcp.mjs`: `sources_scan`, `source_test`,
