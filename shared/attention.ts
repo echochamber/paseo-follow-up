@@ -680,6 +680,17 @@ export function liveLine(w: Workspace, now = Date.now()): { icon: LiveIcon; text
   if (failing.length) return { icon: "failing", text: failing.length === 1 ? `Checks failed on ${refOf(failing[0]!.repo, failing[0]!.number)}` : `Checks failed on ${failing.length} ${changeNoun(failing.map(p => p.repo)).shorts}`, since: null };
   if (w.prs.some(p => p.snapshot?.state === "OPEN" && checksState(p.snapshot) === "running")) return { icon: "waiting", text: "Checks are running", since: null };
   const open = w.prs.filter(p => p.snapshot?.state === "OPEN");
+  // Every open PR is a draft: it is not waiting on review or merges yet.
+  if (open.length && open.every(p => p.snapshot?.draft)) {
+    if (open.length === 1) {
+      const p = open[0]!;
+      const checks = checksState(p.snapshot!);
+      const detail = checks === "passed" ? "checks passed" : null;
+      const ref = refOf(p.repo, p.number);
+      return { icon: "waiting", text: detail ? `${ref} is a draft · ${detail}` : `${ref} is a draft`, since: null };
+    }
+    return { icon: "waiting", text: `${open.length} draft ${changeNoun(open.map(p => p.repo)).shorts}`, since: null };
+  }
   // Every open PR is one only its repository's maintainers can merge: say who it waits on (a-pr-you-cant-merge-never-asks-you).
   if (open.length && open.every(p => whoMerges(p) === "maintainers")) return { icon: "waiting", text: maintainersWait(open.map(p => p.repo)), since: null };
   if (open.length) return { icon: "waiting", text: "Waiting on review and merges", since: null };
