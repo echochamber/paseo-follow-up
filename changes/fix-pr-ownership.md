@@ -1,0 +1,2 @@
+- Follow-up no longer sends your agent work for someone else's pull request, even when you can push to its branch, and your own review comments are never treated as something to fix.
+- A pull request marked Changes requested now reads as waiting on the reviewer once you have answered: pushed a fix, asked them to review again, or replied on their comments.

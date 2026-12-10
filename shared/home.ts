@@ -1,6 +1,7 @@
 import { finishLine } from "./status";
 import { CHECKS_NOT_STARTED, PR_CHECKING_WORD, checksState } from "./pr-status";
 import { finishedTask } from "./finished";
+import { threadsToCount } from "./pr-ownership";
 import type { ArchiveFacts } from "./row-menu";
 import { sendingOf, type Sending } from "./sending";
 import { activeNeeds, liveLine, workspaceNeeds, needsYou, sendAsk, stackOrder, workspaceSnoozed, type NeedItem } from "./attention";
@@ -201,7 +202,7 @@ function prChecks(s: Pr["snapshot"]): ChipChecks | null {
     : checksState(s) === "running" ? { text: PR_CHECKING_WORD, tone: "muted" }
     : checksState(s) === "not-started" ? { text: CHECKS_NOT_STARTED.toLowerCase(), tone: "muted" }
     : s.draft ? { text: "draft", tone: "muted" }
-    : s.threads?.length ? { text: plural(s.threads.length, "thread"), tone: "warning" }
+    : threadsToCount(s).length ? { text: plural(threadsToCount(s).length, "thread"), tone: "warning" }
     : { text: "✓", tone: "success", spoken: "checks passed" };
 }
 /**
@@ -220,7 +221,7 @@ function chipRank(s: Pr["snapshot"]): number {
   // A failed check read before a partial read is still a failure: the chip counts it as the live line does.
   if (s?.failedChecks?.length) return 0;
   if (!s?.complete) return 2;
-  return s.threads?.length ? 1 : s.checksPending ? 3 : s.draft ? 4 : 5;
+  return threadsToCount(s).length ? 1 : s.checksPending ? 3 : s.draft ? 4 : 5;
 }
 /** A PR summary as a row draws it: "#2143 +5", the count apart from the number (the label keeps "#2143+5"). */
 export const prLabelText = (label: string): string => label.replace(/\+(\d)/, " +$1");
@@ -248,7 +249,7 @@ export function prChip(w: Workspace | undefined): PrChip | null {
   const pr = worst < 5 ? at[0]! : open[0]!;
   const sum = (f: (s: NonNullable<Pr["snapshot"]>) => number) => at.reduce((n, p) => n + f(p.snapshot!), 0);
   const checks: ChipChecks | null = worst === 0 ? { text: `✗ ${at.length}`, tone: "danger", spoken: `${plural(at.length, changeNoun(at.map(p => p.repo)).short)} with failed checks` }
-    : worst === 1 ? { text: plural(sum(s => s.threads?.length ?? 0), "thread"), tone: "warning" }
+    : worst === 1 ? { text: plural(sum(s => threadsToCount(s).length), "thread"), tone: "warning" }
     : worst === 2 ? null
     : prChecks(pr.snapshot);
   return { label: `${refOf(pr.repo, pr.number)}${more > 0 ? `+${more}` : ""}`, tone: prTone(pr), checks, url: pr.snapshot?.url ?? null };

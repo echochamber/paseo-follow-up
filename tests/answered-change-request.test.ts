@@ -128,7 +128,7 @@ const node = (author: { __typename: string; login: string }, reviews: any[] = [{
 test("a bot's change request and a person's read the same: the requesting review's time and commit", () => {
   for (const author of [{ __typename: "Bot", login: "acme-review-bot" }, { __typename: "User", login: "acme-reviewer" }]) {
     const s = parsePr(node(author), "main", new Date(clock).toISOString(), []);
-    assert.deepEqual(s.changesRequested, { at: REVIEW_AT, commit: "first-head" }, author.__typename);
+    assert.deepEqual(s.changesRequested, { at: REVIEW_AT, commit: "first-head", by: author.login }, author.__typename);
     const w = workspace({ prs: [pr({ snapshot: s })] });
     assert.deepEqual(tasksFor(w).map(t => t.kind), [], `${author.__typename}: the head moved past it`);
   }
@@ -142,7 +142,7 @@ test("the newest change request decides, whoever wrote it", () => {
     { state: "CHANGES_REQUESTED", submittedAt: "2026-01-01T09:30:00Z", commit: { oid: "second-head" }, author: { __typename: "Bot", login: "acme-review-bot" } },
     { state: "APPROVED", submittedAt: "2026-01-01T10:00:00Z", commit: { oid: "second-head" }, author: { __typename: "User", login: "acme-lead" } },
   ]), "main", "", []);
-  assert.deepEqual(s.changesRequested, { at: "2026-01-01T09:30:00Z", commit: "second-head" });
+  assert.deepEqual(s.changesRequested, { at: "2026-01-01T09:30:00Z", commit: "second-head", by: "acme-review-bot" });
   assert.deepEqual(tasksFor(workspace({ prs: [pr({ snapshot: s })] })).map(t => t.kind), ["review"], "the bot's request is on the head: it still asks");
 });
 
