@@ -21,6 +21,10 @@ export class ReviewRequestError extends Error { constructor(message: string, rea
 export function ghEnvironment(repo: string, environment = process.env): NodeJS.ProcessEnv {
   return { ...environment, GH_REPO: repo };
 }
+/** A gh CLI write's environment: the token the repository's reads use, never whichever gh account is active (invariant 394). */
+export async function ghWriteEnvironment(repo: string, tokenFor: (repo: string) => Promise<string>, environment = process.env): Promise<NodeJS.ProcessEnv> {
+  return { ...ghEnvironment(repo, environment), GH_TOKEN: await tokenFor(repo) };
+}
 
 const METHODS = { SQUASH: "squash", MERGE: "merge", REBASE: "rebase" } as const;
 /** The repository's merge settings from the same query. Missing fields (older fixtures, GHES) read as unknown/none. */
@@ -221,7 +225,7 @@ export class Github {
    * a test injects one.
    */
   constructor(run?: (args: string[], repo: string) => Promise<string>, private graphite?: Pick<Graphite, "observe" | "status">, private deployments?: Pick<Deployments, "observe">, api?: GithubApi, private now = Date.now) {
-    this.run = run ?? (async (args, repo) => (await exec("gh", args, { env: ghEnvironment(repo), timeout: 25_000, maxBuffer: 4 * 1024 * 1024 })).stdout);
+    this.run = run ?? (async (args, repo) => (await exec("gh", args, { env: await ghWriteEnvironment(repo, r => githubApi().tokenFor(r)), timeout: 25_000, maxBuffer: 4 * 1024 * 1024 })).stdout);
     this.api = api ?? (run ? cliApi(run) : githubApi());
     this.setup = api || run ? null : githubSetup();
   }
