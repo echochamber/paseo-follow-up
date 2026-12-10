@@ -13097,6 +13097,8 @@ async function prsMarkdownShots({ shoot, call }) {
       await visible(page.getByRole("button", { name: new RegExp(title) })).click();
     }
     await visible(page.getByText("Query log, before and after")).waitFor({ timeout: 60_000 });
+    // The description's image loads after the text (follow.pr-image): wait until it draws in place of its link.
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="follow-up-pr-pane"] img')].some(i => i.src.startsWith("data:image/") && i.getBoundingClientRect().width > 0), null, { timeout: 10_000 }).catch(() => undefined);
     await page.waitForTimeout(900);
   };
   const state = page => page.evaluate(() => {
