@@ -1,0 +1,1 @@
+- Display › Show › Branch, Project and Labels now show on wide Home rows too, on a line under the row. Under Grouping › Project rows no longer repeat their project.
