@@ -30,6 +30,12 @@ export const usageRowSchema = z.object({
   cachedInputTokens: tokens,
   outputTokens: tokens,
   costUsd: z.number().nonnegative().nullable(),
+  /**
+   * An agent turn's cost is the change in the agent's running total across the turn (invariant 391,
+   * `a-turn-costs-its-own-delta`). Rows written before that recorded the running total itself, so an agent-turn row
+   * without this mark reads as uncosted (`parseUsageLine`).
+   */
+  costFrom: z.literal("delta").optional(),
   durationMs: z.number().int().nonnegative(),
   /** The prompt's size, for the ceiling when a provider reports no tokens (chars / 4). */
   promptChars: z.number().int().nonnegative().nullable().optional(),
@@ -80,5 +86,10 @@ const within = (r: UsageRow, now: number) => { const at = Date.parse(r.at); retu
 
 /** One line of the record, or null for anything that isn't a valid row (an old ai-jobs line, a torn write). */
 export function parseUsageLine(line: string): UsageRow | null {
-  try { const r = usageRowSchema.safeParse(JSON.parse(line)); return r.success ? r.data : null; } catch { return null; }
+  try {
+    const r = usageRowSchema.safeParse(JSON.parse(line));
+    if (!r.success) return null;
+    // Invariant 391: an agent turn's cost from before the delta was the agent's running total, never the turn's.
+    return r.data.kind === "agent-turn" && r.data.costFrom !== "delta" && r.data.costUsd !== null ? { ...r.data, costUsd: null } : r.data;
+  } catch { return null; }
 }

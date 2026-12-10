@@ -115,6 +115,10 @@ provider id of its own.
   system prompt yet, so the same text is a tool, `follow_session_instructions` (`instructionsTool`), whose description
   tells the agent to read it first and after compaction; no `FOLLOW_UP_SYSTEM_PROMPT` claim. Which providers are ACP
   comes from Paseo's config (`isAcp`): a built-in ACP id, or any provider whose `extends` chain reaches one.
+- **A custom provider** (`agents.providers.<id>` with `extends`) gets what the built-in provider its chain reaches gets
+  (`baseProvider`, invariant 396): one extending `claude` has the hook and the Stop hook's turn-end checks, never a
+  second chat message, and runs read-only jobs with its own command and env. One whose env sets another
+  `CLAUDE_CONFIG_DIR` or `CODEX_HOME` has no Follow-up hook in that home, so its checks come from the turn-end event.
 - **Turn-end checks** (`turnEnd: "event"`, also a Codex that won't run the Stop hook, [above](#when-codex-doesnt-run-the-hooks)): the Stop hook's checks (sync after a turn that changed something, the
   `needs_you` nudge, due tasks) run from Paseo's turn-end event instead (`server/turn-end.ts`), with the hook's own
   words and the same decision (`turnEndDecision`, [one turn-end decision](#one-place-for-the-words-one-turn-end-decision)). An event can't block a

@@ -4600,6 +4600,30 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    longer has (it left between the draw and the click) opens what its key names (`rowTarget`, `shared/row-target.ts`:
    its workspace's view or its agent), else shows "That row isn't on your list anymore." Never a silent return.
    Guarded by `tests/assistant-page-polish.test.ts`.
+391. **A turn costs its own delta** (`a-turn-costs-its-own-delta`). Paseo's agent snapshot carries
+   `lastUsage.totalCostUsd`, a running total for the agent's query, so a turn Follow-up started costs the change across
+   it: the total read at the turn's start (one snapshot read, only for a turn `turnCause` says Follow-up started) taken
+   from the one at its end (`turnRow`, `server/turn-usage.ts`; the row says `costFrom: "delta"`). No total at either
+   end, a smaller one at the end (a resumed or compacted query restarts it) or no change: uncosted, never $0. An
+   agent-turn row without the mark is from before and reads as uncosted (`parseUsageLine`); its total also held turns
+   Follow-up didn't start, so nothing is back-filled. An uncosted call never reads as $0: every dollar total covers
+   priced calls and says how many it covers ("$1.20 at API prices for 3 of 5 calls", `priceWords`), and the 5-hour
+   share leaves them out and reads "At least N%". 2026-12-10, live QA of 2.8.0-beta.0: the usage page priced agent
+   turns about a thousand times too high. Guarded by `tests/turn-cost-delta.test.ts` and `tests/usage-stats.test.ts`.
+394. **Whose PRs never depend on the active gh account** (`whose-prs-never-depend-on-the-active-gh-account`). No
+   GitHub read or write follows whichever account `gh auth switch` last made active. The Pull requests page (and the
+   review requests that share its search) searches as every signed-in account; an account whose search fails keeps
+   its rows and login from its last answer and the page says part of it is from the last read; a `gh auth status`
+   that lists no account is not an answer (the last list stands, or the read fails keeping its rows), and the one
+   ambient search (`[null]`) happens only with an explicit token. A repository owner the account map doesn't name,
+   with several accounts signed in, is read as them in a fixed order (`ownerOrder`: the login equal to the owner, then
+   by name), the first that can see it kept for that owner; a kept account that is denied heals (the owner is probed again in
+   order, at most once per `PIN_REPROBE_MS`); gh CLI writes carry that same token (`tokenFor`,
+   `ghWriteEnvironment`), and onboarding's GitHub check names every account. 2026-12-10, on 2.8.0-beta.0: the page
+   showed another account's PRs from one read to the next; a failed account's rows vanished and an empty status fell
+   back to the active account. Guarded by `tests/gh-account-independent.test.ts` (the active account flips under each
+   reader). Not covered: `viewerDidAuthor` (a workspace PR's `mine`, a thread's `own`) is relative to the account that
+   read the owner, so a PR by your other account reads as someone else's there.
 395. **Add reviewers is one click everywhere on the Pull requests page** (`add-reviewers-is-one-click-everywhere`).
    A row that can take Add reviewers knows whom its click asks before it is pressed (`reviewerPreset`,
    `shared/reviewer-preset.ts`: the repository's saved list, the default list, then whoever was last asked on that
@@ -4611,6 +4635,17 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2026-12-10, the developer: "for PRs with no reviewers assigned, make sure I can add (and bulk add) reviewers in one
    click"; the row's click sent no names and failed on every repository without a saved list. Guarded by
    `tests/reviewer-preset.test.ts` and `tests/pr-inbox-server.test.ts`.
+396. **A custom provider is the provider it extends** (`provider-kind-from-extends`). Every check of what a provider
+   gets (the hook, turn-end checks, instructions, Wait, the read-only job guard, the Codex hook check, the job session
+   lock) reads the built-in provider that provider's `extends` chain in Paseo's config reaches (`baseProvider`,
+   `providerKinds`, `shared/provider-support.ts`), never the id alone: an agent on `{ "extends": "claude" }` is Claude
+   Code. The worker reads it whenever it reads Paseo's config (`setProviderKinds`), and Settings' catalog carries each
+   provider's `base` for the client's rows. Two exceptions follow from the config: one whose env points Claude Code or
+   Codex at another config home has no Follow-up hook there, so its turn-end checks come from the turn-end event; and
+   its jobs run its own `command` and `env` under the same guard (`defaultRunner`, `server/ai-jobs.ts`), so a job uses
+   its account, never the built-in CLI's. 2026-12-10, an outside report (#688): agents on a provider extending
+   `claude` got every turn-end check twice (the Stop hook and a visible chat message), and Compass refused to run on
+   it. Guarded by `tests/provider-extends.test.ts`.
 
 ## Bugs
 
