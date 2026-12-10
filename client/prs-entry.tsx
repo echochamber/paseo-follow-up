@@ -19,8 +19,8 @@ export const PRS_KEY = ["follow-up", "prs"];
 const BADGE_KEY = ["follow-up", "prs-badge"];
 /** The badge reads the worker's copy at most this often (the worker reads GitHub for it only after the page was opened). */
 const BADGE_MS = 10 * 60_000;
-/** The page's name before any read, and in Settings (the feature's own name; the settings index reads static labels). */
-export const PRS_NAME = "Pull requests";
+export { PRS_NAME } from "../shared/pr-inbox";
+import { PRS_NAME } from "../shared/pr-inbox";
 
 // The page's noun from its newest read (pageNoun): the screen's title and ⌘K's item follow it, so a GitLab-only
 // setup reads "Merge requests" there too. Before any read it is GitHub's.

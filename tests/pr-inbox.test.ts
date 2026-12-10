@@ -265,7 +265,7 @@ test("the page's noun follows the repositories it lists: GitLab alone reads merg
       .filter(([, l]) => !/^\s*(\/\/|\*|\/\*)/.test(l) && /(["`>])[^"`<]*\b(PRs?|MRs?|[Pp]ull requests?|[Mm]erge requests?|GitLab|GitHub)\b/.test(l))
       // Settings name the feature (the settings index reads static labels). The meta line's wait is GitHub's search
       // reserve and its unnamed error GitHub's (a GitLab host's error names its host), so those two name GitHub.
-      .filter(([, l]) => !/PRS_NAME = "Pull requests"|SettingsSection title="Pull requests"|label="Pull requests in the sidebar"|`GitHub limit low · |`Couldn't read GitHub: /.test(l));
+      .filter(([, l]) => !/PRS_NAME = "Pull requests"|SettingsSection title="Pull requests"|`GitHub limit low · |`Couldn't read GitHub: /.test(l));
     assert.deepEqual(fixed, [], `${file} names a change without the page's noun`);
   }
 });

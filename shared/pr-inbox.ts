@@ -11,6 +11,9 @@ import { z } from "zod";
 import { PAGE } from "./paged";
 import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
 
+/** The page's name before any read, and in Settings (the feature's own name; the settings index reads static labels). */
+export const PRS_NAME = "Pull requests";
+
 export type ReviewState = "approved" | "changes" | "waiting" | "commented";
 export type Reviewer = { login: string; name?: string; team?: boolean; bot?: boolean; state: ReviewState };
 export type ChecksState = "passed" | "failed" | "running" | "none";

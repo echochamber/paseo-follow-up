@@ -15,7 +15,7 @@ import { FOLLOW_UP_ICON } from "./follow-up-icon";
 import { NEW_NAME } from "../shared/new-name";
 import { MODE } from "../shared/catch-up";
 import { ROW_ICONS, SIDEBAR_CARD_ROWS, catchUpRowOn, countRow, ownedTitle } from "../shared/sidebar-rows";
-import { PRS_NAME } from "./prs-entry";
+import { PRS_NAME } from "../shared/pr-inbox";
 import type { Theme } from "./kit";
 
 /**
