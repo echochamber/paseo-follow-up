@@ -1,7 +1,9 @@
+import { realPrError } from "./pr-error";
 import { z } from "zod";
 import { briefAsks, briefSchema, cardHoldsRow, BRIEF_KINDS, BRIEF_SOURCES, BRIEF_STATES, reviewersBriefPr, reviewersBriefWithdrawn } from "./brief";
 export { reviewersBriefPr, reviewersBriefWithdrawn };
 import { agentMergesKey, developerMerges } from "./pr-workflow";
+import { numberOfKey, parsePrKey, refOf, prRef, KEY_PREFIX_SOURCE } from "./forge";
 
 /**
  * The "Needs you" inbox: one flag per root agent that only the developer clears, by signing it off or
@@ -189,7 +191,7 @@ function add(e: Entry, reason: Reason, detail: string, dedupeKey: string, at: st
 }
 /** A PR flag's dedupe key ("owner/repo#7:<head>:checks", "…#7:MERGED"), split into its PR, flag kind and state. */
 export function prNotice(key: string): { pr: string; kind: string; value: string } | null {
-  const m = /^([^:\s]+#\d+):(.+)$/.exec(key);
+  const m = new RegExp(`^(${KEY_PREFIX_SOURCE}):(.+)$`).exec(key);
   if (!m) return null;
   const [, pr, rest] = m;
   if (rest === "MERGED" || rest === "CLOSED") return { pr, kind: "end", value: rest };
@@ -557,7 +559,9 @@ export function resolveUntil(until: string, now: Date, timeZone?: string | null)
   const u = until.trim().toLowerCase();
   if (u === "1h" || u === "hour") return snoozeUntil("hour", now);
   if (u === "tonight" || u === "tomorrow" || u === "next-event") return snoozeUntil(u, now, timeZone);
-  if (/^pr:[\w.-]+\/[\w.-]+#\d+$/i.test(until.trim())) return until.trim();
+  // The key as validated (parsePrKey trims), so the stored `pr:<key>` matches the merge's key exactly and wakes it.
+  const key = u.startsWith("pr:") ? until.trim().slice(3).trim() : "";
+  if (key && parsePrKey(key)) return `pr:${key}`;
   return /^\d{4}-\d{2}-\d{2}T/.test(until.trim()) && Number.isFinite(Date.parse(until)) ? new Date(until).toISOString() : null;
 }
 
@@ -568,7 +572,7 @@ export function resolveUntil(until: string, now: Date, timeZone?: string | null)
 export function wakeShort(until: string | null | undefined, now: number): string {
   if (!until) return "";
   if (until === "next-event") return "next event";
-  if (until.startsWith("pr:")) return `#${until.split("#")[1]} merges`;
+  if (until.startsWith("pr:")) return `${prRef(until)} merges`;
   const at = Date.parse(until);
   if (!Number.isFinite(at)) return "";
   const m = Math.ceil((at - now) / 60_000);
@@ -587,7 +591,7 @@ export function backLabel(until: string, now: number): string {
 
 export function wakeLabel(snooze: Snooze, now: number): string {
   if (snooze.until === "next-event") return "next event";
-  if (snooze.until.startsWith("pr:")) return `when #${snooze.until.split("#")[1]} merges`;
+  if (snooze.until.startsWith("pr:")) return `when ${prRef(snooze.until)} merges`;
   const at = new Date(snooze.until);
   if (!Number.isFinite(at.getTime())) return "";
   const sameDay = new Date(now).toDateString() === at.toDateString();
@@ -712,10 +716,11 @@ export function sectionRows(rows: InboxRow[], section: Section, now: number): In
 /**
  * "Sign off & next" opens the top of Needs you, never the row below, so it can't walk past a permission. Only a row
  * Home shows is next (briefs-from-closed-agents): a row `flagFate` drops or folds into Older never is. `archived` holds
- * the archived workspaces' ids, as Home reads them from tracked state.
+ * the archived workspaces' ids, as Home reads them from tracked state. `keep` is Focus (shared/focus.ts): next never
+ * leaves it, so "& next" opens the focus's next ask, never a row the list hides.
  */
-export function nextAfter(rows: InboxRow[], currentAgentId: string | null, now: number, archived: ReadonlySet<string> = new Set()): InboxRow | null {
-  return sectionRows(rows, "needs", now).find(r => r.agentId !== currentAgentId && flagFate(r, now, !!r.workspaceId && archived.has(r.workspaceId)) === "show") ?? null;
+export function nextAfter(rows: InboxRow[], currentAgentId: string | null, now: number, archived: ReadonlySet<string> = new Set(), keep: (r: InboxRow) => boolean = () => true): InboxRow | null {
+  return sectionRows(rows, "needs", now).find(r => r.agentId !== currentAgentId && flagFate(r, now, !!r.workspaceId && archived.has(r.workspaceId)) === "show" && keep(r)) ?? null;
 }
 
 /**
@@ -738,7 +743,7 @@ export function prEndEvent(pr: { key: string; repo: string; number: number; agen
   const s = pr.snapshot;
   if (!s?.complete || (s.state !== "MERGED" && s.state !== "CLOSED")) return null;
   const merged = s.state === "MERGED";
-  return { type: "pr_closed", dedupeKey: `${pr.key}:${s.state}`, detail: `#${pr.number} ${merged ? "merged" : "closed"}`, prKey: pr.key, merged, ...(s.title ? { title: s.title } : {}), ...(merged && !developerMerges(pr) ? { quiet: true } : {}) };
+  return { type: "pr_closed", dedupeKey: `${pr.key}:${s.state}`, detail: `${refOf(pr.repo, pr.number)} ${merged ? "merged" : "closed"}`, prKey: pr.key, merged, ...(s.title ? { title: s.title } : {}), ...(merged && !developerMerges(pr) ? { quiet: true } : {}) };
 }
 
 /**
@@ -751,7 +756,7 @@ export function endedPrs(workspaces: readonly { enable_tracking: boolean; archiv
   for (const w of workspaces) {
     if (!w.enable_tracking || w.archived) continue;
     for (const pr of w.prs) {
-      if (pr.error || !prEndEvent(pr)) { unknownOrOpen.add(pr.key); continue; }
+      if (realPrError(pr.error) || !prEndEvent(pr)) { unknownOrOpen.add(pr.key); continue; }
       ended.set(pr.key, Math.max(ended.get(pr.key) ?? -Infinity, Date.parse(pr.snapshot?.closedAt ?? "") || -Infinity));
     }
   }

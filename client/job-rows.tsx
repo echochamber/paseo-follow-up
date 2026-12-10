@@ -37,7 +37,7 @@ export function useAgentSettings() {
       cache.setQueryData(agentSettingsKey, value);
       void cache.invalidateQueries({ queryKey: ["follow-up", "about"] });
       const r = value.roles.find(x => x.role === input.role);
-      if (r && !input.quiet) toast.show(input.role === "overseer" ? `Overseer: ${r.summary}. Restart it from Home to switch.` : `${ROLE_INFO[input.role].title}: ${r.summary}`, { variant: "success" });
+      if (r && !input.quiet) toast.show(input.role === "overseer" ? `Assistant: ${r.summary}. Restart it from Home to switch.` : `${ROLE_INFO[input.role].title}: ${r.summary}`, { variant: "success" });
     },
     onError: error => toast.error(errorText(error)),
   });
@@ -91,7 +91,7 @@ export function JobRows({ theme, compact, order, extra, preselect = false, brief
         await change.mutateAsync({ role: row.role, entry: recommendedEntry(roles[i], row.rec), quiet: true });
         if (row.role === "overseer") overseer = true;
       }
-      toast.show(overseer ? "Using the recommended models. A running Overseer switches when you restart it from Home." : "Using the recommended models.", { variant: "success" });
+      toast.show(overseer ? "Using the recommended models. A running Assistant switches when you restart it from Home." : "Using the recommended models.", { variant: "success" });
     } catch { /* the mutation's toast says why */ } finally { setBulk(false); }
   };
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { REPO, repoKey } from "./reviewers";
+import { repoKey } from "./reviewers";
+import { forgeOf, repoSchema } from "./forge";
 import {
   BUILTIN_REVIEW_FIX, commandName, deployConfigSchema, isOwnRepo, MERGE_METHOD_SHORT, mergeMethodSchema, PR_WORKFLOW_LABELS, prWorkflowSchema,
   prWorkflowSettingSchema, REVIEW_COMMENTS_LABELS, REVIEW_MODE_LABELS, reviewCommentsSchema, reviewFixSchema, reviewModeSchema, reviewRules, workflowName,
@@ -309,7 +310,7 @@ const patchFields = {
 };
 export const setPrWorkflowInputSchema = z.strictObject({
   /** A repository to change: with `workflow` its pick (null: back to the rule); with a field, a move to a workflow with that change. */
-  repo: z.string().regex(REPO).optional(),
+  repo: repoSchema.optional(),
   /** With repo: the workflow (id or name) it uses; null puts it back on the rule. */
   workflow: workflowRef.nullable().optional(),
   /** A new workflow: a copy of `from` (default: the rule's for other repositories) with these settings. */
@@ -365,6 +366,8 @@ export function workflowSummary(w: WorkflowView): string {
 /** A repository's line under its picker: why it's on its workflow and what it ships with. */
 export function repoWorkflowLine(row: RepoWorkflowView): string {
   const why = row.workflowFrom === "repo" ? "Picked here" : row.workflowFrom === "own" ? "Your own repo, by the rule" : "By the rule";
+  // A GitLab project merges through GitLab whatever its ship setting says; the rest of the workflow (review, merge method, review comments) applies.
+  if (forgeOf(row.repo) === "gitlab") return `${why} · ships with GitLab · Graphite, merge queues and deploy checks aren't on GitLab yet`;
   return `${why} · ships with ${workflowName(row.effective)}`;
 }
 /** The rule's sentence: whose repositories count as your own. */
@@ -373,8 +376,9 @@ export function ruleHint(logins: readonly string[]): string {
 }
 /** "3 GitHub · 2 Graphite". */
 export function reposShippingSummary(rows: readonly RepoWorkflowView[]): string {
-  const gh = rows.filter(r => r.effective === "github").length, gt = rows.length - gh, picked = rows.filter(r => r.workflowFrom === "repo").length;
-  return [gh ? `${gh} GitHub` : "", gt ? `${gt} Graphite` : "", picked ? `${picked} picked here` : ""].filter(Boolean).join(" · ") || "None yet";
+  const lab = rows.filter(r => forgeOf(r.repo) === "gitlab").length;
+  const gh = rows.filter(r => r.effective === "github" && forgeOf(r.repo) !== "gitlab").length, gt = rows.length - gh - lab, picked = rows.filter(r => r.workflowFrom === "repo").length;
+  return [gh ? `${gh} GitHub` : "", gt ? `${gt} Graphite` : "", lab ? `${lab} GitLab` : "", picked ? `${picked} picked here` : ""].filter(Boolean).join(" · ") || "None yet";
 }
 /** Settings' line for the default shipping tool: "Auto · GitHub in 5 repositories, Graphite in 3". */
 export function shippingSummary(view: Pick<PrWorkflowView, "default" | "repos">): string {

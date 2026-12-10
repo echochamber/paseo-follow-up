@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { CheckWatches, type WatchAgent } from "../server/check-watches";
 import { rm, trackPersistence, tempDir } from "./support/store-temp-dir";
 import { testQueue } from "./support/queue";
+import { checkedApi } from "./support/checked-graphql";
 
 // Invariant checks-belong-to-the-current-head (152): a pass, a failure or a conflict is reported only for results read
 // for the PR's current head. 2026-11-28 01:15Z, example/app#375 shape: the head moved h1 -> h2, GitHub's
@@ -16,7 +17,7 @@ import { testQueue } from "./support/queue";
 
 type Row = { head: string; checksOn: string; status: "IN_PROGRESS" | "COMPLETED"; conclusion: string | null; nodes?: { name: string; status: string; conclusion: string | null }[]; required?: string[] };
 function fakeGithub(row: Row, hooks: { beforeAnswer?: () => void } = {}) {
-  const api: GithubApi = {
+  const api: GithubApi = checkedApi({
     async graphql(repo, query) {
       const repository: Record<string, unknown> = { defaultBranchRef: { name: "main", branchProtectionRule: null, rules: { pageInfo: { hasNextPage: false }, nodes: [] } } };
       for (const [, alias, number] of query.matchAll(/(p\d+):pullRequest\(number:(\d+)\)/g)) {
@@ -37,7 +38,7 @@ function fakeGithub(row: Row, hooks: { beforeAnswer?: () => void } = {}) {
       return { data: { rateLimit: { cost: 1, remaining: 4000, resetAt: "2099-01-01T00:00:00Z", limit: 5000 }, repository } };
     },
     async rest() { return []; },
-  };
+  });
   return api;
 }
 const T0 = Date.parse("2026-11-28T01:10:00Z");

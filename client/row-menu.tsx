@@ -177,7 +177,7 @@ function Sheet({ menu, theme, expanded, confirm, setConfirm, choose: pick, close
               <MenuRow item={item} theme={theme} touch open={expanded === item.key} onPress={() => choose(item)} />
               {/* Later's times as one row of chips: one row of height instead of four, Home's density. */}
               {expanded === item.key && item.children && <View role="group" aria-label={item.label} style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingLeft: 46, paddingRight: 16, paddingBottom: 10 }}>
-                {item.children.map(ch => <Button key={ch.key} theme={theme} compact kind="secondary" title={ch.label.replace(/^In 1 hour$/, "1 hour")} accessibilityLabel={`Later: ${ch.label}`} onPress={() => choose(ch)} />)}
+                {item.children.map(ch => <Button key={ch.key} theme={theme} compact kind={ch.current ? "primary" : "secondary"} title={ch.label.replace(/^In 1 hour$/, "1 hour")} accessibilityLabel={`${item.label}: ${ch.label}${ch.current ? ", current" : ""}`} onPress={() => choose(ch)} />)}
               </View>}
             </View>)}
           </View>)}
@@ -202,7 +202,7 @@ function MenuRow({ item, theme, touch, child = false, open = false, active = fal
       // The keyboard's focus ring: a 2px ring at 3:1 or better, only while keys drive the menu.
       ...(ring ? { boxShadow: `inset 0 0 0 2px ${withAlpha(c.foreground, 0.55)}` } as object : {}),
       ...(web ? { outlineStyle: "none" } as object : {}) })}>
-    <MenuItemContent theme={theme} touch={touch} glyph={child ? null : item.icon} quietGlyph label={item.label} hint={item.hint}
+    <MenuItemContent theme={theme} touch={touch} glyph={child ? (item.current ? "Check" : null) : item.icon} quietGlyph label={item.label} hint={item.hint}
       trailing={item.children && <Icon name={open ? "ChevronDown" : "ChevronRight"} size={touch ? 16 : 13} color={c.foregroundMuted} />} />
   </Pressable>;
 }

@@ -46,18 +46,18 @@ function fitsRoom(props: Record<string, unknown>, width: number, fontScale: numb
 test("a-placeholder-never-wraps: Home's phone search, large font, half width: the hint fits its one line", async () => {
   // Home's dense field: 44 px high, 15 px text. Beside + Filters Stats Settings a 360 px phone leaves its input ~130 px.
   setFontScale(1.3);
-  const el = createElement(QueryField as never, { theme, value: "", onChange: () => {}, placeholder: ["Search or ask the Overseer", "Search or ask", "Search"], icon: "Search", dense: true, inputRef: { current: null }, slashHint: false } as never);
+  const el = createElement(QueryField as never, { theme, value: "", onChange: () => {}, placeholder: ["Search or ask the Assistant", "Search or ask", "Search"], icon: "Search", dense: true, inputRef: { current: null }, slashHint: false } as never);
   const props = await laidOut(el, 130);
   const fit = fitsRoom(props, 130, 1.3);
   assert.ok(fit.fits, `"${fit.text}" (~${Math.round(fit.width)} px) fits the field's ${fit.room} px`);
-  assert.equal(props.accessibilityLabel, "Search or ask the Overseer", "a screen reader still hears the full hint");
+  assert.equal(props.accessibilityLabel, "Search or ask the Assistant", "a screen reader still hears the full hint");
   assert.equal(props.numberOfLines, 1);
   setFontScale(1);
 });
 
 test("a-placeholder-never-wraps: Home's hint, a plain string, fits too (the field cuts it with …)", async () => {
   setFontScale(1.3);
-  const el = createElement(Field as never, { placeholder: "Search or ask the Overseer", style: { flex: 1, fontSize: 15, paddingVertical: 0 } } as never);
+  const el = createElement(Field as never, { placeholder: "Search or ask the Assistant", style: { flex: 1, fontSize: 15, paddingVertical: 0 } } as never);
   const props = await laidOut(el, 130);
   const fit = fitsRoom(props, 130, 1.3);
   assert.ok(fit.fits, `"${fit.text}" fits ${fit.room} px`);
@@ -66,7 +66,7 @@ test("a-placeholder-never-wraps: Home's hint, a plain string, fits too (the fiel
 });
 
 test("a-placeholder-never-wraps: every width and font scale a phone has, every one-line field's hint fits", async () => {
-  const wordings = [["Search or ask the Overseer", "Search or ask", "Search"], ["Search workspaces, branches, PRs", "Search workspaces", "Search"], ["Filter workspaces", "Filter"],
+  const wordings = [["Search or ask the Assistant", "Search or ask", "Search"], ["Search workspaces, branches, PRs", "Search workspaces", "Search"], ["Filter workspaces", "Filter"],
     "Filter, or paste a link or key", "Search 140 workspaces", "Another repository: owner/repo", "Automatic: this device's zone"];
   for (const scale of [0.85, 1, 1.15, 1.3, 1.5, 2]) for (const width of [40, 80, 130, 180, 260, 360]) for (const placeholder of wordings) {
     setFontScale(scale);
@@ -79,9 +79,9 @@ test("a-placeholder-never-wraps: every width and font scale a phone has, every o
 
 test("a-placeholder-never-wraps: a field with room keeps its full hint; a multi-line field is never cut", async () => {
   setFontScale(1);
-  const wide = await laidOut(createElement(Field as never, { placeholder: ["Search or ask the Overseer", "Search"], style: { fontSize: 15 } } as never), 360);
-  assert.equal(wide.placeholder, "Search or ask the Overseer");
-  assert.equal(wide.accessibilityLabel, "Search or ask the Overseer", "one name whatever the width shows");
+  const wide = await laidOut(createElement(Field as never, { placeholder: ["Search or ask the Assistant", "Search"], style: { fontSize: 15 } } as never), 360);
+  assert.equal(wide.placeholder, "Search or ask the Assistant");
+  assert.equal(wide.accessibilityLabel, "Search or ask the Assistant", "one name whatever the width shows");
   const named = await laidOut(createElement(Field as never, { placeholder: "Search", accessibilityLabel: "Search workspaces", style: { fontSize: 15 } } as never), 40);
   assert.equal(named.accessibilityLabel, "Search workspaces", "a field's own label rules");
   const multi = await laidOut(createElement(Field as never, { multiline: true, placeholder: "Tell the agent something about this long enough to wrap", style: { fontSize: 15 } } as never), 60);
@@ -101,7 +101,7 @@ test("fitPlaceholder: the first wording that fits, else the last cut after a who
 
 test("a-placeholder-never-wraps: before its width is known a phone field shows its shortest wording", async () => {
   let r!: { root: { findAll(f: (n: { type: unknown }) => boolean): { props: Record<string, unknown> }[] } };
-  await act(() => { r = create(createElement(Field as never, { placeholder: ["Search or ask the Overseer", "Search or ask", "Search"], style: { fontSize: 15 } } as never)) as never; });
+  await act(() => { r = create(createElement(Field as never, { placeholder: ["Search or ask the Assistant", "Search or ask", "Search"], style: { fontSize: 15 } } as never)) as never; });
   assert.equal(r.root.findAll(n => n.type === "TextInput")[0]!.props.placeholder, "Search");
 });
 

@@ -97,7 +97,7 @@ test("every place that starts a model call is recorded or names why it isn't", a
     "server/rename.ts": "its runner is claudeRunner, run through AiJobs",
     "server/ranker.ts": "the plan reader's runner is claudeRunner, run through AiJobs",
     "server/job-agent.ts": "AiJobs' generic runner: the job's row (tokens unknown, estimated from the prompt)",
-    "server/overseer.ts": "the Overseer's turns are agent-turn rows (turnCause)",
+    "server/overseer.ts": "the Assistant's turns are agent-turn rows (turnCause)",
     "server/daemon.ts": "the recovery agent's turns are agent-turn rows (turnCause)",
     "server/dispatch.ts": "Dispatch starts the developer's own work agent, on their click: their work, not Follow-up's",
     "server/report-send.ts": "a report handed to a new agent on the developer's click: their work, not Follow-up's",

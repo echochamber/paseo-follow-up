@@ -1,6 +1,7 @@
 import type { State, Workspace } from "../shared/model";
 import { buildHome, GROUP_TITLE, HOME_GROUPS, type BadgeTone, type HomeGroupId, type Workstream } from "../shared/home";
 import { isLive } from "../shared/agent-load";
+import { isGithubRepo } from "../shared/forge";
 
 /** Duplicate claims are ambiguous. Never route by recency or by PR title. */
 export function prOwner(state: State, repo: string, number: number) {
@@ -14,7 +15,7 @@ export function prOwner(state: State, repo: string, number: number) {
 export function browserRepositories(state: State): string[] {
   return [...new Set(state.workspaces.filter(w => w.enable_tracking && !w.archived)
     .flatMap(w => w.prs.map(p => p.repo.toLowerCase())))]
-    .filter(repo => repo.length <= 201 && /^[\w.-]+\/[\w.-]+$/.test(repo) && repo.split("/").every(p => p !== "." && p !== ".."))
+    .filter(repo => repo.length <= 201 && isGithubRepo(repo))
     .sort().slice(0, 100);
 }
 

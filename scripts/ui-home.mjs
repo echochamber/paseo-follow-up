@@ -13,7 +13,7 @@ export const homeUrl = (origin, serverId) => `${origin.replace(/\/$/, "")}/h/${s
 
 // Only Home renders these, on desktop and phone: the status strip and the search field (client/home-chrome.tsx).
 // The "Home" heading is desktop-only; phones use the host's header.
-const SEARCH = /^(Search, or ask the Overseer|Search or ask the Overseer|Search workspaces, branches, PRs)$/;
+const SEARCH = /^(Search, or ask the Assistant|Search or ask the Assistant|Search workspaces, branches, PRs)$/;
 const anchors = page => ({ status: page.getByRole("toolbar", { name: "Status", exact: true }), search: page.getByRole("textbox", { name: SEARCH }) });
 
 async function fail(page, failShot, why) {
@@ -95,7 +95,7 @@ export async function openHomeRow(page, title, options) {
  * ("Catch up on what needs you, one at a time"). Every script opens Catch up through `openCatchUp`, never its own pattern:
  * eight copies of the numbered pattern missed the plain button and timed out on every desktop Catch up (2026-12-07).
  */
-export const CATCH_UP_ENTRY = /^Catch up on (\d+ asks? that need you|what needs you), one at a time$/;
+export const CATCH_UP_ENTRY = /^Catch up on (\d+ asks? that need you|\d+ that needs? you|what needs you), one at a time$/;
 
 /**
  * Clicks Catch up's entry on Home and waits for Catch up's heading. Fails within `timeout` naming the step and what it

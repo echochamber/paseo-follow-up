@@ -99,7 +99,7 @@ test("askSource: a model that proposes only refused reads, or a failed read, is 
   const bad = await askSource({ tools: dir, jobs: new AiJobs({ runner: fakeModel({ calls: [{ tool: "drop_tables", args: {} }] }, { items: [] }).runner }), role }, FAKE_SERVERS.db, { since: now, now, timeZone: "UTC", plan: null });
   assert.match(bad.error!, /refused: drop_tables isn't one of the server's read tools/);
   const down = await askSource({ tools: dir, jobs: new AiJobs({ runner: fakeModel({ calls: [{ tool: "list_tables", args: {} }] }, { items: [] }).runner }), role }, FAKE_SERVERS.db, { since: now, now, timeZone: "UTC", plan: null });
-  assert.equal(down.error, "mcpproxy couldn't run its reads: dial timeout");
+  assert.equal(down.error, "Its reads didn't run: dial timeout");
 });
 
 test("an Ask source is off by default, turns on only after a preview, and its morning items reach the ranker (fails on main: no Ask)", async () => {

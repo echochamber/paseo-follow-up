@@ -1,5 +1,6 @@
 import { Reporter, environment, manualIssueLink, type Diagnostics, type DiagnosticsSection, type ReportKind, type ReportPluginConfig } from "./report-issue";
 import type { LogRing } from "./report-issue/diagnostics";
+import { reportPrompt as kitReportPrompt } from "./report-issue/session";
 import type { RestSend } from "./github-api";
 import { summary, type State, type Workspace } from "../shared/model";
 import { checksState } from "../shared/pr-status";
@@ -8,6 +9,8 @@ import type { UpdatesView } from "../shared/updates";
 import { agentView } from "../shared/history";
 import { finishedAgent } from "../shared/finished";
 import { PAGE, TOOL_BUDGET } from "../shared/paged";
+import { httpStatusOf } from "./http-status";
+import { fullRefOf } from "../shared/forge";
 
 /**
  * Follow-up's adapter for the shared Report-an-issue module (server/report-issue/): its repository, its tool name,
@@ -117,8 +120,8 @@ const count = <T>(list: readonly T[], key: (x: T) => string) => {
   return [...m].map(([k, n]) => `${n} ${k}`).join(", ") || "none";
 };
 const age = (iso: string | undefined, now: number) => { const t = iso ? Date.parse(iso) : NaN; return Number.isFinite(t) ? `${ago(Math.max(0, now - t))} ago` : "unknown"; };
-/** An error's code, never its words: "RATE_LIMIT", "HTTP 502", else "error". */
-const errorCode = (e: string) => /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/.exec(e)?.[0] ?? /\bHTTP \d{3}\b|\b[45]\d\d\b/.exec(e)?.[0] ?? "error";
+/** An error's code, never its words: "RATE_LIMIT", "HTTP 502" (read the one way GitLab's reader does, server/http-status.ts), else "error". */
+const errorCode = (e: string) => { const status = httpStatusOf(e); return /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/.exec(e)?.[0] ?? (status ? `HTTP ${status}` : "error"); };
 
 /**
  * A report about one workspace (subject-is-structural-only, invariant 154). `local` is Follow-up's view of it for the
@@ -164,7 +167,7 @@ function workspaceLocal(w: Workspace, agents: ReportAgent[], logs: string[], now
     ...head,
     prs: v.prs.map(p => {
       const g = p as typeof p & { glance?: true; snapshot: (typeof p.snapshot & { failedChecksCount?: number }) | null };
-      return { pr: `${p.repo}#${p.number}`, title: p.snapshot?.title ?? null, state: p.snapshot?.state ?? "unknown", draft: p.snapshot?.draft ?? null,
+      return { pr: fullRefOf(p.repo, p.number), title: p.snapshot?.title ?? null, state: p.snapshot?.state ?? "unknown", draft: p.snapshot?.draft ?? null,
         checks: !p.snapshot ? "unknown" : g.glance ? (g.snapshot?.failedChecksCount ? "failed" : "not read here") : checksState(p.snapshot),
         conflict: p.snapshot?.conflict ?? null, review: p.snapshot?.reviewDecision ?? null, error: p.error, observed: age(p.snapshot?.observedAt, now) };
     }),
@@ -239,19 +242,10 @@ export function followUpReporter(d: FollowUpReportDeps) {
 }
 
 /**
- * What a report agent starts with. The words name the tool so the agent takes it from there. `session`: it runs in a
- * report workspace of its own, where the developer isn't watching, so it asks through the question card.
+ * What a report agent starts with: the kit's `reportPrompt` in Follow-up's words. `session`: it runs in a report
+ * workspace of its own, where the developer isn't watching, so it asks through the question card.
  */
 export function reportPrompt(kind: ReportKind, text: string, error?: string | null, workspaceId?: string | null, o: { session?: boolean } = {}): string {
-  const what = kind === "bug" ? "a bug" : kind === "feature" ? "a feature request" : "feedback";
-  const lines = [
-    `Report ${what} about Follow-up for me: ${text.trim() || "(I'll describe it when you ask.)"}`,
-    ...(error ? [``, `The error I saw: ${error.trim()}`] : []),
-    ``,
-    ...(workspaceId ? [`It's about the Follow-up workspace ${workspaceId}. Pass workspace_id="${workspaceId}" on every follow_report_issue call: the first reply gives you Follow-up's view of it to diagnose with. That view stays local; the public issue gets only its structural rows.`, ``] : []),
-    `Use the follow_report_issue tool (call it with kind="${kind}"${workspaceId ? `, workspace_id="${workspaceId}"` : ""} and a one-line summary first; it returns the steps). ${o.session
-      ? "Follow-up opened this workspace for this one report and I'm not watching this chat: ask me anything with follow_ask_question, show me the exact issue the same way, and file it only after my yes. When it's filed or I say no, stop; Follow-up archives this workspace."
-      : "Ask me for anything it needs, and show me the exact issue before filing it."}`,
-  ];
-  return lines.join("\n");
+  return kitReportPrompt(REPORT_PROMPT_NAMES, kind, text, error, workspaceId, o);
 }
+const REPORT_PROMPT_NAMES = { name: "Follow-up", toolName: `follow_${REPORT_TOOL}`, askTool: "follow_ask_question", subject: { param: "workspace_id", noun: "workspace" } };

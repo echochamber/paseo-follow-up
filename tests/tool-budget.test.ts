@@ -119,7 +119,7 @@ const SCAN: Record<string, { env: Record<string, string>; scope?: object; role: 
   "tracked main, stdio": { env: { FOLLOW_UP_TOOLS: "stdio", FOLLOW_UP_ROOT: "1", FOLLOW_UP_BRIEF: "claude", FOLLOW_UP_BACKGROUND_WORK: "1" }, scope: { role: "main", workspaceId: "w1" }, role: "main" },
   "contributor, native": { env: { FOLLOW_UP_TOOLS: "native", FOLLOW_UP_ROOT: "1", FOLLOW_UP_WAIT: "1" }, scope: { role: "contributor", workspaceId: "w1" }, role: "contributor", wait: true },
   "untracked root, native": { env: { FOLLOW_UP_TOOLS: "native", FOLLOW_UP_ROOT: "1", FOLLOW_UP_BRIEF: "claude" }, role: "untracked" },
-  "Overseer, native": { env: { FOLLOW_UP_TOOLS: "native", FOLLOW_UP_ROOT: "1", FOLLOW_UP_OVERSEER: "1", FOLLOW_UP_BRIEF: "claude" }, role: "untracked", overseer: true },
+  "Assistant, native": { env: { FOLLOW_UP_TOOLS: "native", FOLLOW_UP_ROOT: "1", FOLLOW_UP_OVERSEER: "1", FOLLOW_UP_BRIEF: "claude" }, role: "untracked", overseer: true },
 };
 // A recovery session gets no session text (the hook returns first; tests/session-prompt.test.ts), so it isn't scanned.
 // Named, not told: needs_you's text names ask_question only to say a question asked with it is already open.

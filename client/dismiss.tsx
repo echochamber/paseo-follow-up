@@ -145,7 +145,9 @@ const clickCount = (e: PressEvent) => e?.nativeEvent?.detail ?? e?.detail ?? 0;
  * design: the muted foreground at 14 px (16 on phones), no fill until hovered, never the size or colour of an action.
  * Armed (the first click), it is a quiet "Keep" and a red "Remove" in the same place; Remove calls `onPress`.
  */
-export function DismissX({ theme, compact, label, onPress, disabled = false }: { theme: Theme; compact: boolean; label: string; onPress: () => void; disabled?: boolean }) {
+export function DismissX({ theme, compact, label, onPress, disabled = false, onArmed }: { theme: Theme; compact: boolean; label: string; onPress: () => void; disabled?: boolean;
+  /** Told when this x arms or disarms, for a row that clears room for the pair (the sources invite hides its Set up). */
+  onArmed?: (armed: boolean) => void }) {
   const c = theme.colors;
   const reveal = useContext(DismissReveal);
   const hovered = useContext(Hovered);
@@ -178,6 +180,7 @@ export function DismissX({ theme, compact, label, onPress, disabled = false }: {
   useEffect(() => { if (Platform.OS === "web" && !armed) dom(tip)?.setAttribute?.("title", `Remove: ${DISMISS_HINT}`); }, [armed]);
   // Gone (removed, the card moved on) or disabled: never leave an armed x behind.
   useEffect(() => () => disarm(), []);
+  useEffect(() => { onArmed?.(armed); }, [armed]);
   useEffect(() => { if (disabled) disarm(); }, [disabled, armed]);
   // Armed: focus lands on Keep (the safe default: a second Enter or Space keeps). Disarmed: the pair is gone, so its
   // focus is too, unless Esc or Keep hands it back to the x.

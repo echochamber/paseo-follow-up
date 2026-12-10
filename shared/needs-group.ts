@@ -14,6 +14,7 @@
  * reviewers and 18 "Add reviewers to #N" rows naming the same two people.
  */
 import type { NeedItem } from "./attention";
+import { prRef } from "./forge";
 
 type Member = Exclude<NeedItem, { kind: "group" }>;
 type Of<K extends Member["kind"]> = Extract<Member, { kind: K }>;
@@ -21,7 +22,7 @@ type Of<K extends Member["kind"]> = Extract<Member, { kind: K }>;
 /** One grouping rule: what makes two items the same ask (null: this one never groups), and the group's words. */
 type GroupRule<K extends Member["kind"]> = { key: (i: Of<K>) => string | null; title: (members: readonly Of<K>[]) => string; detail: (members: readonly Of<K>[]) => string };
 
-const numbers = (ms: readonly { number: number }[]) => ms.map(m => `#${m.number}`).join(", ");
+const numbers = (ms: readonly { prKey: string }[]) => ms.map(m => prRef(m.prKey)).join(", ");
 
 /**
  * The kinds that group. Kinds left out, and why:

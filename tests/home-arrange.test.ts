@@ -33,17 +33,17 @@ test("Paseo's pins are Pinned: newest pin first, lifted out of their group, whic
   assert.ok(!out.sections.some(s => s.group === "running"), "a group whose rows were all pinned draws no header");
 });
 
-test("a host without pins (no pinnedAt on its descriptors) has no Pinned section; the Overseer stays on top", () => {
+test("a host without pins (no pinnedAt on its descriptors) has no Pinned section; the Assistant stays on top", () => {
   const out = arrangeHome(model(rows), view(), facts({ a: {}, b: {} }));
   assert.equal(out.pinned, null);
-  const entries = listEntries({ model: model(rows), closed: new Set(), openProjects: new Set(), pages: {}, briefLine: undefined, results: null, hits: null, filter: null, overseer: true, touch: false, afterNeeds: false, arranged: out });
+  const entries = listEntries({ model: model(rows), closed: new Set(), openProjects: new Set(), pages: {}, results: null, hits: null, filter: null, overseer: true, touch: false, afterNeeds: false, arranged: out });
   assert.equal(entries[0]!.type, "overseer");
   assert.ok(!entries.some(e => e.type === "section" && e.title === "Pinned"));
 });
 
-test("with pins, the Overseer is the first row of Pinned", () => {
+test("with pins, the Assistant is the first row of Pinned", () => {
   const out = arrangeHome(model(rows), view(), facts({ e: { pinnedAt: "2026-11-01T00:00:00Z" } }));
-  const entries = listEntries({ model: model(rows), closed: new Set(), openProjects: new Set(), pages: {}, briefLine: undefined, results: null, hits: null, filter: null, overseer: true, touch: false, afterNeeds: false, arranged: out });
+  const entries = listEntries({ model: model(rows), closed: new Set(), openProjects: new Set(), pages: {}, results: null, hits: null, filter: null, overseer: true, touch: false, afterNeeds: false, arranged: out });
   assert.deepEqual(entries.slice(0, 3).map(e => e.key), ["h:pinned", "overseer", "ws:e"]);
 });
 
@@ -52,7 +52,7 @@ test("Grouping › Project keeps the sort inside each project, projects in order
   assert.deepEqual(byProject.sections.map(s => [s.title, keys(s.items)]), [["acme/app", ["a", "c", "e"]], ["acme/api", ["b", "d"]]]);
   const flat = arrangeHome(model(rows), view({ grouping: "none" }), facts({}));
   assert.deepEqual(flat.sections.map(s => keys(s.items)), [["a", "b", "c", "d", "e"]]);
-  const entries = listEntries({ model: model(rows), closed: new Set(["project:acme/api"]), openProjects: new Set(), pages: {}, briefLine: undefined, results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false, arranged: byProject });
+  const entries = listEntries({ model: model(rows), closed: new Set(["project:acme/api"]), openProjects: new Set(), pages: {}, results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false, arranged: byProject });
   assert.deepEqual(entries.map(e => e.key), ["h:project:acme/app", "ws:a", "ws:c", "ws:e", "h:project:acme/api"], "a folded project shows its header only");
 });
 
@@ -64,13 +64,13 @@ test("Project and Labels filters and Show background narrow both lists; an empti
   assert.deepEqual(keys(arrangeHome(model(rows), view({ labels: ["docs"] }), f).sections.flatMap(s => s.items)), ["b"]);
   assert.ok(arrangeHome(model(rows), view({ show_background: true }), f).sections.some(s => s.items.some(i => i.workspaceId === "c")));
   const none = arrangeHome(model(rows), view({ labels: ["nope"] }), f);
-  const entries = listEntries({ model: model(rows), closed: new Set(), openProjects: new Set(), pages: {}, briefLine: undefined, results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false, arranged: none });
+  const entries = listEntries({ model: model(rows), closed: new Set(), openProjects: new Set(), pages: {}, results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false, arranged: none });
   assert.deepEqual(entries.map(e => e.key), ["l:filtered"]);
 });
 
 test("the status strip's one-group filter and a search ignore the arrangement", () => {
   const out = arrangeHome(model(rows), view({ grouping: "project" }), facts({ a: { pinnedAt: "2026-11-01T00:00:00Z" } }));
-  const entries = listEntries({ model: model(rows), closed: new Set(), openProjects: new Set(), pages: {}, briefLine: undefined, results: null, hits: null, filter: "needs", overseer: true, touch: false, afterNeeds: false, arranged: out });
+  const entries = listEntries({ model: model(rows), closed: new Set(), openProjects: new Set(), pages: {}, results: null, hits: null, filter: "needs", overseer: true, touch: false, afterNeeds: false, arranged: out });
   assert.deepEqual(entries.map(e => e.key), ["h:needs", "ws:a", "ws:b"]);
 });
 
