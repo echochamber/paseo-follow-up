@@ -67,6 +67,9 @@ with plain GitHub; Graphite is optional.
 Type in Home's search box and an agent that knows all your workspaces passes your question to the one doing the work.
 Optionally, Follow-up orders the list by what your Linear issues, Slack mentions and review requests say matters most.
 
+To keep a workspace on top, right-click its row and pick **Mark important**. Its rows then come first in Needs you,
+right after anything that's blocked on you, and wear a small star. **Not important** puts it back.
+
 On Paseo 0.16 or newer, Follow-up can also be your sidebar: pick **Follow-up: Needs you** in Settings → Sidebar →
 View. Follow-up 2.0 still runs on Paseo 0.15; there it simply doesn't offer the view.
 
@@ -76,6 +79,16 @@ off with **Follow-up: Done** in the sidebar's Show menu. Older Paseo versions ge
 <img alt="Paseo 0.16's sidebar showing Follow-up's view: workspaces grouped by what they need from you, each with its status, beside the selected workspace's chat" src="screenshots/follow-up-sidebar.png" width="600">
 
 <img alt="The workspace panel beside the agent's chat: 1 of 3 PRs merged, a stack bar, a question to answer, a failed check for the agent to fix and a task waiting on a deploy" src="screenshots/follow-up-panel.png">
+
+### Focus on one project
+
+To see only one project's work, right-click one of its rows (long-press on a phone) and pick **Focus on app**, or
+pick it in Display → **Focus** (the sliders icon over Home and the sidebar view), which also takes labels and several
+picks. Home, the sidebar view, Follow-up's sidebar badge, the right pane and Catch up then show only that work, and
+"Sign off & next" stays inside it. Everything else keeps running. One line above the list says **Focus: app**, how many
+need you elsewhere, and **End**; tap the count to see everything on that screen until **Back to focus**. The focus is
+saved on the host, so your phone follows it. Paseo's own sidebar and its notifications aren't Follow-up's and still
+show everything.
 
 ### Answer a question
 
@@ -200,7 +213,7 @@ Settings (the gear on Home, or ⌘K → **Follow-up: settings**) has seven categ
   agents do while a question waits, and, on Paseo 0.15, Wait for background jobs.
 - Dispatch: Dispatch in the sidebar, the actions it offers (order, show or hide, reset to built-in), which project each Linear team's work
   goes to, and the base branch per project.
-- Chats & display: what Follow-up adds to your chats (the pill, cards in chats, agent cards, questions you ask in chat, the nudge to state what they need), where it shows (the sidebar item, header button, Needs-you inbox) and the keys.
+- Chats & display: what Follow-up adds to your chats (the pill, cards in chats, agent cards, questions you ask in chat, the nudge to state what they need), which rows Follow-up adds to the sidebar (Follow-up, Catch up, Dispatch), where it shows (header button, Needs-you inbox) and the keys.
 - Morning brief: this week's plan, its sources and the Linear queue.
 
 ## Report a bug or request a feature

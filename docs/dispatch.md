@@ -125,7 +125,7 @@ sidebar's **Dispatch** row, ⌘K **Follow-up: Dispatch…** (its title names the
 `new_shortcut` (⌘⇧N, ⌘⇧O or None). Unset, the key is ⌘⇧N in Paseo's desktop app and ⌘⇧O in a browser tab, because
 Chrome keeps Ctrl/Cmd+Shift+N for a new incognito window and never hands it to a page (`newShortcutPreset`,
 `shared/search-key.ts`); a pick wins everywhere. The key shares Search from anywhere's one capture listener
-(`client/search-key.ts`), and pressing it again closes Dispatch. The Home on screen shows the dialog in place; with none on
+(`client/search-key.ts`), and pressing it again closes Dispatch. On Paseo 0.20+ it is a Paseo action instead, "Follow-up: New…" in Settings → Shortcuts, where the developer changes the key; the pick above is its default (`client/anywhere-actions.ts`, AGENTS.md invariant 33). The Home on screen shows the dialog in place; with none on
 screen (a chat in front, or only a Home Paseo keeps mounted behind) the request waits and Home opens with
 `?new=<nonce>`, whose host shows it (`enterNew`, `index.client.tsx`). Which Home shows it is the host slot's rule
 (`client/host-slot.tsx`, invariant 96 `new-opens-where-you-are`): the one showing it keeps it, else the newest host on
@@ -209,7 +209,7 @@ RPCs the agent tools `set_dispatch_actions` and `set_dispatch_settings` run.
   rule, offered as "Make it a rule".
 - **Bases**: the base branch per project that can take a worktree; empty is the repository's default branch.
 - **Sidebar** (last, after the tab's real work): Dispatch in the sidebar, the Display switch
-  `enable_new_sidebar_row` (on by default), and while it's on, one line on hiding Paseo's own New workspace row ([below](#paseos-new-workspace)); agents change it with `set_display`.
+  `enable_new_sidebar_row` (on by default; the same switch as Chats & display → In the sidebar, which this section points to), and while it's on, one line on hiding Paseo's own New workspace row ([below](#paseos-new-workspace)); agents change it with `set_display`.
 
 The agent Dispatch starts for an action without its own is **Settings → Agents → Dispatch** (role `dispatch`). Its default
 is "Same as the Assistant": the Assistant's provider, model, mode and effort. A pick of its own is a normal row (provider,

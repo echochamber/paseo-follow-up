@@ -27,6 +27,17 @@ export type OpenWorkspaceOn = typeof OPEN_WORKSPACE_ON[number];
 export const DEFAULT_OPEN_WORKSPACE_ON: OpenWorkspaceOn = "view";
 
 /**
+ * What Follow-up's button in a workspace's header opens (Display `header_button_opens`, invariant 352): the workspace
+ * view as a tab in the main area ("view", the default when absent) or docked in the side panel beside the chat ("side").
+ */
+export const HEADER_BUTTON_OPENS = ["view", "side"] as const;
+export type HeaderButtonOpens = typeof HEADER_BUTTON_OPENS[number];
+export const DEFAULT_HEADER_BUTTON_OPENS: HeaderButtonOpens = "view";
+/** The saved choice, or the default for unset or unknown (invariant 7). */
+export const headerButtonOpens = (values: { header_button_opens?: unknown } | null | undefined): HeaderButtonOpens =>
+  values?.header_button_opens === "side" ? "side" : DEFAULT_HEADER_BUTTON_OPENS;
+
+/**
  * Where a picked row opens (Display `open_workspace_on`, invariant 135): a row with a workspace opens it on its
  * workspace view's tab (the default) or its agent's chat; Cmd/Ctrl-click opens the other one. A row with no workspace
  * opens its chat.
@@ -116,6 +127,9 @@ export const displayPreferences = defineSettings({
     // 2.4: the sidebar's New row (client/new-entry.tsx). Off removes the row; New stays on Home, in ⌘K and on its key
     // (new-row-is-optional). Settings → New work and setup's tour show it; set_display sets it.
     enable_new_sidebar_row: z.boolean().default(true),
+    // 2.8 (invariant 332): the sidebar's Catch up row (client/sidebar-rows.tsx). Off removes only the row, and the
+    // Needs-you count moves back to Follow-up's row (invariant 333). Settings → Chats & display → In the sidebar.
+    enable_catch_up_sidebar_row: z.boolean().default(true),
     // 2.7 (invariant 242, one-switch-per-big-feature, shared/features.mjs): Dispatch and Compass each have one switch,
     // at the top of their Settings tab. Off: none of the feature's background work, surfaces or tools; its settings and
     // records are kept. Set through follow.set-feature / set_feature (set_display takes them too).
@@ -128,6 +142,9 @@ export const displayPreferences = defineSettings({
     // 2.x (invariant 135): what opening a workspace from Follow-up's sidebar list (and Home's Open) shows: its
     // workspace view as a tab in the main area ("view", the default when absent) or its main agent's chat ("chat").
     open_workspace_on: z.enum(OPEN_WORKSPACE_ON).optional(),
+    // 2.8 (invariant 352): what the workspace header's Follow-up button opens: the workspace view's tab ("view", the
+    // default when absent) or the side panel ("side"). A second press toggles it (shared/header-press.ts).
+    header_button_opens: z.enum(HEADER_BUTTON_OPENS).optional(),
     // 2.6 (settings-turn-features-off): every chat Follow-up opens (a row, Home's Enter, Open chat) docks Follow-up in
     // the side panel beside it; off opens the chat alone.
     enable_dock_beside_chat: z.boolean().default(true),

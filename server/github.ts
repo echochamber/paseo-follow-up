@@ -247,7 +247,7 @@ export class Github {
    * The GitLab module for a write on a GitLab merge request (`glab api …/merge`, `glab mr update`), loaded on demand like its reader
    * (invariant 335): every write funnels through here, so pr-actions never imports GitLab code. Tests replace it.
    */
-  gitlabWriter: () => Promise<Pick<Gitlab, "merge" | "autoMerge" | "retarget" | "requestReviewers">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));
+  gitlabWriter: () => Promise<Pick<Gitlab, "merge" | "autoMerge" | "retarget" | "requestReviewers" | "removeReviewers">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));
   /**
    * Merge one PR in a plain-GitHub repository, or a GitLab merge request. `method` null: GitHub's squash default; on
    * GitLab, no strategy flag, so the project's own squash setting applies.
@@ -269,7 +269,9 @@ export class Github {
     return this.write(["pr", "ready", String(pr.number), ...(undo ? ["--undo"] : [])], pr.repo, "GitHub did not confirm the draft change. Check state before trying again.");
   }
   /** Take review requests back (Undo of Add reviewers on the Pull requests page). */
-  removeReviewers(pr: Pick<Pr, "repo" | "number">, reviewers: string[]): Promise<void> {
+  async removeReviewers(pr: Pick<Pr, "repo" | "number">, reviewers: string[]): Promise<void> {
+    if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).removeReviewers(pr, reviewers);
+    if (!reviewers.length || reviewers.some(login => !USER_LOGIN.test(login) && !TEAM_SLUG.test(login))) throw new Error("No eligible reviewers selected.");
     const { users, teams } = splitReviewers(reviewers);
     return this.write(["api", "--method", "DELETE", `repos/${pr.repo}/pulls/${pr.number}/requested_reviewers`, ...users.flatMap(login => ["-f", `reviewers[]=${login}`]), ...teams.flatMap(slug => ["-f", `team_reviewers[]=${slug}`])], pr.repo, "GitHub did not confirm removing the review request. Check state before trying again.");
   }

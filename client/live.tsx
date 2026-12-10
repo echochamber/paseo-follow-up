@@ -11,6 +11,8 @@ import type { Workspace } from "../shared/model";
 import { activeNeeds, needsYou } from "../shared/attention";
 import { useSidebarViewActive } from "./inbox";
 import { useHomeCounts, type HomeSources } from "./home-data";
+import { CountBadge, useDisplayNow } from "./sidebar-rows";
+import { catchUpRowOn, followUpRowActive } from "../shared/sidebar-rows";
 import { onVisible, whileVisible } from "./visibility";
 import { FOLLOW_UP_ICON, NEED_DOT, needDotBox } from "./follow-up-icon";
 import { WhatsNewGate } from "./release-notes";
@@ -211,12 +213,11 @@ export function sidebarItem(sources: HomeSources, screenId: string, links: { ope
     // The same count as Home's status strip, group header and brief line (useHomeCounts, invariant 249).
     const count = useHomeCounts(sources).needs;
     const inSidebarView = useSidebarViewActive();
-    const c = theme.colors;
-    const shown = count > 0 && !inSidebarView;
+    const display = useDisplayNow();
+    // The count shows once (invariant 333): on Catch up while its row is on.
+    const shown = count > 0 && !inSidebarView && !catchUpRowOn(display);
     // What's new and setup's popup mount here too (the sidebar is always there), so they show even if you live in agent chats.
-    return <><ViewSync /><WhatsNewGate surface="sidebar" theme={theme} compact={layout.compact} /><SetupGate surface="sidebar" theme={theme} compact={layout.compact} deps={{ openSettings: links.openSettings, openHome: () => openScreen({ screenId }) }} /><ToastHost theme={theme} compact={layout.compact} /><SidebarRow icon={FOLLOW_UP_ICON} active={currentScreen?.screenId === screenId} onPress={() => openScreen({ screenId, params: { section: "needs" } })}
-      trailing={shown ? <View accessibilityLabel={`${count} need${count === 1 ? "s" : ""} you`} style={{ minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: c.statusWarning }}>
-        <Text style={{ color: c.surface0, fontSize: 11, lineHeight: 14, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{count}</Text>
-      </View> : undefined} /></>;
+    return <><ViewSync /><WhatsNewGate surface="sidebar" theme={theme} compact={layout.compact} /><SetupGate surface="sidebar" theme={theme} compact={layout.compact} deps={{ openSettings: links.openSettings, openHome: () => openScreen({ screenId }) }} /><ToastHost theme={theme} compact={layout.compact} /><SidebarRow icon={FOLLOW_UP_ICON} active={followUpRowActive(currentScreen, screenId, catchUpRowOn(display))} onPress={() => openScreen({ screenId, params: { section: "needs" } })}
+      trailing={shown ? <CountBadge theme={theme} count={count} label={`${count} need${count === 1 ? "s" : ""} you`} /> : undefined} /></>;
   };
 }

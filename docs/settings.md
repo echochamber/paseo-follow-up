@@ -4,7 +4,7 @@
 
 | Setting | Stored in | Code |
 | --- | --- | --- |
-| Display (header button, sidebar item, Dispatch's sidebar row, composer pill, cards in chats, inbox, closed-PR flags, brief nudge, Summaries, Assistant, ranker, trust bypass, Home's order) | Paseo host settings document `display` (`displayPreferences`). It's host-scoped and keeps older saved sidebar values. | `shared/display.ts`, `client/display.tsx` |
+| Display (header button, the sidebar rows: Follow-up, Catch up, Dispatch and Pull requests, composer pill, cards in chats, inbox, closed-PR flags, brief nudge, Summaries, Assistant, ranker, trust bypass, Home's order) | Paseo host settings document `display` (`displayPreferences`). It's host-scoped and keeps older saved sidebar values. | `shared/display.ts`, `client/display.tsx`, `client/display-store.ts` |
 | Question mode | host settings `questionPreferences` | `shared/questions.ts` |
 | Following, projects, per-workspace exceptions; its Advanced section: the active window (`activeWindowDays`) and repairs at once (`maxAutoSends`) | `state.json` | `shared/settings.ts`; RPCs `follow.follow-settings`, `follow.set-follow-settings`, `follow.project-settings`, `follow.set-project-tracking` |
 | Agents (incl. Dispatch, role `dispatch`) and Wait | `agents.json` | [ai-roles.md](ai-roles.md), [wait.md](wait.md) |
@@ -29,10 +29,10 @@
   other. It hides only Waiting and Quiet rows last active before the window (`activeAt`: the newest agent turn, message
   to an agent or Paseo workspace activity, never Follow-up's own `updatedAt`); Needs you, Older, Sending, Working, Later
   and pinned rows always show (`keepsAnyway`), so badges and phone counts never move. The line above the list says how
-  many it hides, and Show all clears it. Search ignores it. `set_display` sets either key alone.
+  many it hides, and Show all clears it; under a focus it is the focus line's second part ([needs-you.md](needs-you.md#focus)). Search ignores it. `set_display` sets either key alone.
 - **How Home's list is arranged** is the Display field `home_view` (`shared/home-arrange.ts`): grouping
   (`status`, `project`, `none`), title (`title`, `branch`), show (`branch`, `project`, `pr`, `labels`, `time`),
-  `projects` and `labels` filters, and `show_background`. The Display menu on Home and in the sidebar view writes it;
+  `projects` and `labels` (Focus, [needs-you.md](needs-you.md#focus)), and `show_background`. The Display menu on Home and in the sidebar view writes it;
   `set_display` takes a partial one (`{ values: { home_view: { grouping: "project" } } }`). A saved `home_sort` of
   `project` (the old By project) is read as grouping Project with Priority and written back once.
 - **Home's right pane width** is the Display field `home_detail_fraction`: the pane's share of Home's width, 0.2 to
@@ -47,6 +47,13 @@
   main agent's chat; Cmd/Ctrl-click opens the other one (`rowOpens`, `shared/display.ts`). Enter on a Home row still
   opens the chat (invariant 57). Settings → Chats & display → Opening from the sidebar and Home picks it; `set_display` sets it with
   `{ values: { open_workspace_on: "chat" } }`.
+- **What the header button opens** is the Display field `header_button_opens` (invariant 352): `view` (the default
+  when absent) opens the workspace view as a tab in the main area, and `side` docks it in the side panel beside the
+  chat. A second press goes back to the tab that was in front, else the view's neighbour in its pane (`view`), or hides the side panel (`side`), as Paseo's own
+  side panel button does (`pressHeader`, `shared/header-press.ts`, on Paseo 0.19's workspace layout; older Paseo opens
+  on every press). Follow-up's list as Paseo's sidebar view isn't a choice: Paseo lets a plugin register a sidebar view
+  but not switch to it. Settings → Chats & display → Where it shows, under Workspace header button (greyed out while
+  the button is off); `set_display` sets it with `{ values: { header_button_opens: "side" } }`.
 - **Language** is the Display field `language` (invariant 199, [translations](translations.md)): `app`, Same as Paseo
   (the default when absent), or a language Follow-up ships, each listed in its own name. It changes only Follow-up's
   screens. Settings → General → Language picks it, a row shown only once Follow-up ships a second language (with
@@ -77,11 +84,11 @@
   (`ROLE_COST`): up to 6 short calls an hour and 60 a day.
 - **Cards in chats** is the Display field `enable_chat_cards` (default on), Settings → Chats & display → In your chats:
   the card at the end of an agent's turn (`BriefTimeline`'s append) and Follow-up's chat transformers (repairs,
-  answers, Done, created agents, tool rows; `chatCardsOn` in `client/display.tsx`). Off, the worker appends nothing and
+  answers, Done, created agents, tool rows; `chatCardsOn` in `client/display-store.ts`). Off, the worker appends nothing and
   chats show Paseo's own rows; a card a later feature adds to chats asks `chatCardsOn` too. `set_display` sets it.
 - **Settings → Chats & display is grouped by what a switch touches** (2.7): In your chats (Composer pill, Cards in
-  chats, Ask agents to state what they need, Agent cards, Questions you ask in chat), Where it shows (Sidebar item,
-  Workspace header button, Needs-you inbox, Flag merged and closed PRs), Opening from the sidebar and Home, Keyboard.
+  chats, Ask agents to state what they need, Agent cards, Questions you ask in chat), In the sidebar (2.8: the Follow-up, Catch up and Dispatch rows in one card,
+  [client.md](client.md#sidebar-rows)), Where it shows (Workspace header button, Needs-you inbox, Flag merged and closed PRs), Opening from the sidebar and Home, Keyboard.
   Jobs that spend model usage on their own are Settings → Agents, each with its switch and cost; Auto-send is Settings
   → Following.
 - **Search from anywhere** is the Display field `search_shortcut`: `mod-shift-k` (⌘⇧K on a Mac, Ctrl+Shift+K elsewhere; the
@@ -91,6 +98,11 @@
 - **Dispatch from anywhere** is the Display field `new_shortcut`: `mod-shift-n`, `mod-shift-o` or `none`. Unset means the
   host's default: ⌘⇧N (Ctrl+Shift+N) in Paseo's desktop app, ⌘⇧O (Ctrl+Shift+O) in a browser tab, where Chrome keeps
   Ctrl/Cmd+Shift+N for a new incognito window. A pick wins everywhere. It opens Dispatch ([dispatch.md](dispatch.md#the-dialog)).
+- **On Paseo 0.20+** both keys are Paseo actions: Settings → Chats & display → Keyboard shows each key as Paseo's badge
+  and says to change it in Paseo's Settings → Shortcuts; a key set to None keeps the picker, since Paseo lists an
+  action there only once it has a key. The two Display fields stay (agents still set
+  them) and are each action's default key; a key changed in Paseo wins (AGENTS.md invariant 33,
+  `keys-are-paseo-actions-on-0-20`).
 - **Display fields** are read and written by agents through `display_settings` and `set_display`
   (`DISPLAY_TOOLS` in `server/agent-parity.ts`, PARITY key `settings.display`).
 - **View state is per device; settings are per host** (invariant 22, `view-state-is-per-device-settings-are-per-host`).

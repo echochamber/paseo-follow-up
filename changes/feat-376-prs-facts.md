@@ -1,0 +1,1 @@
+- A pull request's pane shows its linked issue, assignees and every check, lets you add reviewers or refresh in place, and has Edit on your own description. On a narrow pane or a phone each fact opens in place.

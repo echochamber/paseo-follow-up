@@ -8,7 +8,7 @@ import type { Theme } from "./kit";
 import { fitInto } from "../shared/card-view";
 import type { MediaSource } from "../shared/cards";
 import { useMediaData } from "./card-data";
-import { BeforeAfter } from "./card-blocks";
+import { BeforeAfter } from "./before-after";
 
 /**
  * A card's images larger, inside Paseo (never a browser tab): the image fitted to the window over the dimmed app, at

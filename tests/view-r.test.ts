@@ -45,7 +45,7 @@ test("220 new-view-is-an-opt-in-beta: every client and agent surface reads the v
   for (const file of ["client/display.tsx", "index.client.tsx", "client/panel.tsx", "server/mcp.mjs", "server/mcp-source.ts", "shared/settings-index.mjs"]) {
     assert.doesNotMatch(readFileSync(join(root, file), "utf8"), /enable_new_workspace_view|use_previous_workspace_view/, `${file} names an old key`);
   }
-  assert.match(readFileSync(join(root, "client/display.tsx"), "utf8"), /newViewOn\(latest\), \(\) => false/, "useNewView reads newViewOn; unknown is off");
+  assert.match(readFileSync(join(root, "client/display-store.ts"), "utf8"), /newViewOn\(latest\), \(\) => false/, "useNewView reads newViewOn; unknown is off");
   assert.match(readFileSync(join(root, "index.client.tsx"), "utf8"), /newViewOn\(displayValues\(\)\)/, "a chat card's open reads newViewOn");
   assert.match(readFileSync(join(root, "client/display.tsx"), "utf8"), /label="New workspace view \(beta\)"[^>]*enable_workspace_view_beta/);
 });
@@ -294,7 +294,7 @@ test("281 the view's heading: 'Needs you N' over asks; an update alone titles th
   // counts the update row as an ask.
   const src = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
   assert.equal(src.match(/needsHeading\(/g)?.length, 2);
-  assert.match(src, /const asks = all\.filter\(r => r\.open\.kind !== "questions" && !isUpdateRow\(r\)\)/);
+  assert.match(src, /const asks = all\.filter\(r => !quietNeedsRow\(r\) && !isUpdateRow\(r\)\)/);
 });
 
 test("news-is-not-an-ask (281): the reader walks the asks and counts an update apart", () => {

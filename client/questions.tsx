@@ -26,7 +26,7 @@ import { Pager } from "./paged-list";
 import { Button, Card, CardRow, Chip, FoldRow, IconButton, SubmitScope, errorText, text, type Theme } from "./kit";
 import { Spinner } from "./motion";
 import { DictationField, useCaret, type FieldPad } from "./dictation";
-import { NoteLink } from "./brief";
+import { NoteLink } from "./note-link";
 import { QuestionContextBlock } from "./question-context";
 import { MoreContextButton } from "./more-context";
 import { PRIMARY_FORM } from "./dock";

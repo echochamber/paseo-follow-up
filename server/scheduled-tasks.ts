@@ -3,7 +3,8 @@ import type { MessageQueue, Resolution } from "./message-queue";
 import type { QueueItem } from "../shared/queue";
 import type { State, Workspace } from "../shared/model";
 import { followUpObligations } from "../shared/follow-up";
-import { pendingAt, scheduledText } from "../shared/task-trigger";
+import { scheduledText } from "../shared/task-trigger";
+import { pendingAt } from "../shared/task-due";
 
 /** What the channel needs to know about the agent when the message goes: nothing here loads it. */
 export type ScheduledAgent = { status: string; archived: boolean; workspaceId: string | null } | null;

@@ -9,7 +9,7 @@ import { errorText } from "../shared/errors";
 import { Button, text, type Theme } from "./kit";
 import { useReducedMotion } from "./motion";
 import { useTick } from "./home-data";
-import { useSummariesOn } from "./display";
+import { useSummariesOn } from "./display-store";
 
 export const aboutKey = (workspaceId: string) => ["follow-up", "about", workspaceId] as const;
 

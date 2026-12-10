@@ -46,3 +46,13 @@ export const translationHost = {
 let composersImpl = null;
 export const useComposers = selector => composersImpl ? composersImpl(selector) : [];
 export const composersHost = { set(fn) { composersImpl = fn; } };
+/**
+ * Paseo's host list and ref queries (tests/sidebar-every-host.test.ts): `refHost.set` hands the hosts, workspace refs
+ * and titles a rendered sidebar reads. Empty by default.
+ */
+let refState = { hosts: [], workspaces: [], titles: {} };
+export const refHost = { set(next) { refState = next; } };
+export const useHosts = () => refState.hosts;
+export const useWorkspaces = (query = {}) => query.hosts ? refState.workspaces.filter(r => query.hosts.includes(r.hostId)) : refState.workspaces;
+export const useWorkspace = ref => refState.titles[ref.id] != null ? { title: refState.titles[ref.id], name: refState.titles[ref.id] } : null;
+export const useAgents = () => [];

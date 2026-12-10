@@ -6,7 +6,7 @@ import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 import { glabApi, listMine, mineQueries, parseMrRow } from "../server/gitlab";
-import { FORGE_ACTIONS, LISTED_FORGES, buildInbox, forgeActs, pageNoun, paneFacts, refuseWhy, rowLabel, statusGlyphs, type InboxPr } from "../shared/pr-inbox";
+import { FORGE_ACTIONS, LISTED_FORGES, buildInbox, forgeActs, pageNoun, paneFacts, refuseWhy, refusedLine, rowLabel, statusGlyphs, type InboxPr } from "../shared/pr-inbox";
 import { prRef, prUrl } from "../shared/forge";
 
 // gitlab-mrs-on-the-pr-page (invariant 347): the Pull requests page lists the GitLab merge requests the developer is on,
@@ -47,7 +47,7 @@ const env = (file: string, log?: string) => ({ ...process.env, FOLLOW_UP_GLAB_BI
 
 test("gitlab-mrs-on-the-pr-page: the page lists GitLab too, and GitLab's merge requests act only where GitLab can", () => {
   assert.deepEqual(LISTED_FORGES, ["github", "gitlab"]);
-  assert.deepEqual([...FORGE_ACTIONS.gitlab].sort(), ["add_reviewers", "auto_merge", "auto_merge_off", "merge"]);
+  assert.deepEqual([...FORGE_ACTIONS.gitlab].sort(), ["add_reviewers", "auto_merge", "auto_merge_off", "merge", "remove_reviewers"]);
   assert.equal(forgeActs(REPO, "approve"), false, "approving through glab isn't built: absent, not a dead button");
   assert.equal(forgeActs(REPO, "ready"), false);
   assert.equal(forgeActs(REPO, "merge"), true);
@@ -116,7 +116,11 @@ test("a GitLab-only host gets the page, titled Merge requests, with refs that re
   assert.equal(page.rows.get(`${REPO}#41`)!.primary?.action, "open");
   assert.equal(page.rows.get(`${REPO}#43`)!.primary, null);
   assert.equal(page.rows.get(`${REPO}#42`)!.primary?.action, "merge");
-  assert.equal(refuseWhy("approve", page.rows.get(`${REPO}#41`)!), "not on GitLab yet");
+  // The refusal names what isn't built, so the batch bar reads "1 can't be approved: !41 is on GitLab, where Follow-up can't approve yet".
+  assert.equal(refuseWhy("approve", page.rows.get(`${REPO}#41`)!), "is on GitLab, where Follow-up can't approve yet");
+  assert.equal(refuseWhy("ready", page.rows.get(`${REPO}#43`)!), "is on GitLab, where Follow-up can't mark it ready yet");
+  assert.equal(refusedLine({ action: "approve", refused: [{ key: `${REPO}#41`, why: refuseWhy("approve", page.rows.get(`${REPO}#41`)!)! }] }),
+    "1 can't be approved: !41 is on GitLab, where Follow-up can't approve yet");
   assert.equal(refuseWhy("merge", page.rows.get(`${REPO}#42`)!), null);
   assert.ok(!paneFacts(page.rows.get(`${REPO}#41`)!).some(g => g.what === "checks"), "the pane never says No checks for a pipeline it didn't read");
   // The pane's read is the list's description: no request, and no threads or files (GitHub's only, for now).

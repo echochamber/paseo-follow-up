@@ -1,4 +1,4 @@
-import { GROUP_TITLE, groupLines, quietFolds, type HomeGroupId, type HomeModel, type Workstream } from "./home";
+import { GROUP_TITLE, HOME_GROUPS, groupLines, quietFolds, type HomeGroupId, type HomeModel, type Workstream } from "./home";
 import type { ArrangedHome } from "./home-arrange";
 import { rowHit, type OmniboxItem, type RowHit, type SearchHit, type WorkspaceItem } from "./search";
 
@@ -16,10 +16,16 @@ export const OVERSEER_KEY = "overseer";
 export type Entry =
   | { type: "overseer"; key: string; pinned?: boolean }
   /** `rows`: the Updates header's rows, for its Read all (each row's own Read). */
-  | { type: "header"; key: string; group: HomeGroupId; title: string; /** null: no number (Needs you holding only the invite, which counts nowhere). */ count: number | null; open: boolean; rows?: readonly Workstream[] }
+  | { type: "header"; key: string; group: HomeGroupId; title: string; /** null: no number (Needs you holding only the invite, which counts nowhere). */ count: number | null; open: boolean; rows?: readonly Workstream[];
+    /** Drawn only to hold the current row a filter hides (`here: "filtered"`): no count, nothing to fold. */
+    holds?: true }
   /** Pinned, or a project under Grouping › Project: a quiet header like Paseo's sidebar sections. */
   | { type: "section"; key: string; title: string; count: number | null; open: boolean; project: string | null }
-  | { type: "row"; key: string; s: Workstream; hit?: RowHit | null }
+  /**
+   * `here`: the current row where the list would otherwise hide it (the-current-row-is-always-drawn): "folded" under a
+   * closed group, project, Quiet fold, page or the backlog line; "filtered" where Display's filters drop it.
+   */
+  | { type: "row"; key: string; s: Workstream; hit?: RowHit | null; here?: "folded" | "filtered" }
   | { type: "fold"; key: string; project: string; count: number; archivable: number; open: boolean }
   | { type: "more"; key: string; project: string; left: number }
   | { type: "result"; key: string; item: WorkspaceItem; index: number; s: Workstream; hit: RowHit; archived: boolean }
@@ -64,9 +70,75 @@ export type ListEntriesInput = {
    * it, stays first above the results. Home's search has none (its ask row stands for the Overseer).
    */
   overseerInResults?: boolean;
+  /**
+   * The current row's key (the sidebar view: the open chat's row; Home: the selected row). The-current-row-is-always-
+   * drawn: a fold, a page, Updates' cap or Display's filters never hide it; it shows where it would sit, under its
+   * closed header or quietly among the rows a filter kept. A search's results and a status filter list only what was
+   * asked for, so neither adds it.
+   */
+  current?: string | null;
 };
-export function listEntries({ model, closed, openProjects, pages, results, hits, filter, overseer, touch, afterNeeds, suggested = false, arranged = null, overseerInResults = false }: ListEntriesInput): Entry[] {
+export function listEntries(input: ListEntriesInput): Entry[] {
+  const out = drawEntries(input);
+  const { current, model, results, hits, filter } = input;
+  if (!current || results || hits || filter) return out;
+  const s = model.byKey.get(current);
+  if (!s || out.some(e => e.type === "row" && e.key === current)) return out;
+  return placeFiltered(out, s, model, input.arranged ?? null);
+}
+
+/**
+ * Where a row Display's filters hide would sit: among its group's (or project's) rows in the list's order, under a
+ * header that holds it alone when the filters left its group empty. Grouping › None: among every row, in order.
+ */
+function placeFiltered(out: Entry[], s: Workstream, model: HomeModel, arranged: ArrangedHome | null): Entry[] {
+  const order = new Map(model.groups.flatMap(g => g.items).map((x, i) => [x.key, i] as const));
+  const mine = order.get(s.key) ?? Infinity;
+  const row: Entry = { type: "row", key: s.key, s, hit: null, here: "filtered" };
+  const list = [...out];
+  const grouping = arranged && arranged.sections.some(x => x.kind !== "group") ? arranged.sections.some(x => x.kind === "project") ? "project" : "none" : "status";
+  const isHead = (e: Entry) => e.type === "header" || (e.type === "section" && e.key !== "h:pinned");
+  const after = (e: Entry) => e.type === "row" && (order.get(e.key) ?? -1) > mine;
+  // Skip Pinned: its rows keep their own order and its section is no place for an unpinned row.
+  const start = (() => { const p = list.findIndex(e => e.key === "h:pinned"); if (p < 0) return 0; const next = list.findIndex((e, i) => i > p && isHead(e)); return next < 0 ? list.length : next; })();
+  if (grouping === "none") {
+    const at = list.findIndex((e, i) => i >= start && after(e));
+    list.splice(at < 0 ? list.length : at, 0, row);
+    return list;
+  }
+  // Quiet folds per project (quietFolds): its block is its project's fold, when the filters left that fold a row.
+  const fold = s.group === "quiet" && grouping === "status" ? list.findIndex(e => e.type === "fold" && e.project === (s.project ?? "Other")) : -1;
+  if (fold >= 0) {
+    const end = list.findIndex((e, i) => i > fold && (isHead(e) || e.type === "fold"));
+    const stop = end < 0 ? list.length : end;
+    const at = list.findIndex((e, i) => i > fold && i < stop && after(e));
+    list.splice(at < 0 ? (list[stop - 1]?.type === "more" ? stop - 1 : stop) : at, 0, row);
+    return list;
+  }
+  const headKey = grouping === "project" ? `h:project:${s.project ?? "Other"}` : `h:${s.group}`;
+  const head = list.findIndex(e => e.key === headKey);
+  if (head >= 0) {
+    const end = list.findIndex((e, i) => i > head && isHead(e));
+    const stop = end < 0 ? list.length : end;
+    const at = list.findIndex((e, i) => i > head && i < stop && after(e));
+    list.splice(at < 0 ? stop : at, 0, row);
+    return list;
+  }
+  const holder: Entry = grouping === "project"
+    ? { type: "section", key: headKey, title: s.project ?? "Other", count: null, open: true, project: null }
+    : { type: "header", key: headKey, group: s.group, title: GROUP_TITLE[s.group], count: 0, open: true, holds: true };
+  // Status groups keep Home's order; a project with nothing else shown goes last.
+  const rank = HOME_GROUPS.indexOf(s.group);
+  const before = grouping === "status" ? list.findIndex((e, i) => i >= start && e.type === "header" && HOME_GROUPS.indexOf(e.group) > rank) : -1;
+  list.splice(before < 0 ? list.length : before, 0, holder, row);
+  return list;
+}
+
+function drawEntries({ model, closed, openProjects, pages, results, hits, filter, overseer, touch, afterNeeds, suggested = false, arranged = null, overseerInResults = false, current = null }: ListEntriesInput): Entry[] {
   const out: Entry[] = [];
+  // the-current-row-is-always-drawn: a fold, page or cap that hides the current row still draws it.
+  const live = !results && !hits && !filter ? current : null;
+  const folded = (items: readonly Workstream[]) => { const s = live ? items.find(x => x.key === live) : undefined; if (s) out.push({ type: "row", key: s.key, s, hit: null, here: "folded" }); };
   if (results) {
     // Search ignores the sort and the groups: ranked by match, archived ones last under their own label.
     let archivedShown = false;
@@ -99,7 +171,7 @@ export function listEntries({ model, closed, openProjects, pages, results, hits,
     for (const x of arrange.sections) {
       const open = !!hits || !closed.has(x.key);
       if (x.kind === "project") out.push({ type: "section", key: `h:${x.key}`, title: x.title, count: x.count, open, project: x.title });
-      if (!open && x.kind === "project") continue;
+      if (!open && x.kind === "project") { folded(x.items); continue; }
       for (const s of x.items) out.push({ type: "row", key: s.key, s, hit: hitOf(s) });
     }
     if (hits && !out.some(e => e.type === "row")) out.push({ type: "label", key: "l:none", text: "No workspace matches." });
@@ -120,7 +192,7 @@ export function listEntries({ model, closed, openProjects, pages, results, hits,
     const extra = g.id === "needs" && !hits ? raised : 0;
     // Phones with one group filtered: the chip above already says "N Needs you ×"; no header repeating it.
     if (!(touch && filter)) out.push({ type: "header", key: `h:${g.id}`, group: g.id, title: g.title, count: g.id === "needs" && suggest && !(g.count + extra) ? null : g.count + extra, open, ...(g.id === "updates" ? { rows: g.items } : {}) });
-    if (!open) { if (g.id === "needs" && afterNeeds && !filter) out.push({ type: "slot", key: "s:afterNeeds" }); continue; }
+    if (!open) { folded(g.items); if (g.id === "needs" && afterNeeds && !filter) out.push({ type: "slot", key: "s:afterNeeds" }); continue; }
     if (extra) out.push({ type: "raised", key: "s:raised" });
     // One hold line per machine, once, at the top of Sending (the model has it only while Sending has rows).
     if (g.id === "sending" && model.hold) out.push({ type: "hold", key: "l:hold", text: model.hold });
@@ -133,11 +205,12 @@ export function listEntries({ model, closed, openProjects, pages, results, hits,
       // Updates fold after UPDATES_SHOWN ("N more") in the whole list; their own filter and a search list them all.
       const cap = g.id === "updates" && !filter && !hits && !pages[UPDATES_MORE] ? UPDATES_SHOWN : Infinity;
       for (const s of rows.slice(0, cap)) out.push({ type: "row", key: s.key, s, hit: hitOf(s) });
+      folded(rows.slice(cap));
       if (rows.length > cap) out.push({ type: "more", key: "m:updates", project: UPDATES_MORE, left: rows.length - cap });
       if (backlog.length) {
         const bopen = openProjects.has(BACKLOG_KEY);
         out.push({ type: "backlog", key: "b:backlog", repairs: backlog.reduce((n, s) => n + (s.backlog ?? 0), 0), workspaces: backlog.length, open: bopen });
-        if (bopen) for (const s of backlog) out.push({ type: "row", key: s.key, s, hit: null });
+        if (bopen) for (const s of backlog) out.push({ type: "row", key: s.key, s, hit: null }); else folded(backlog);
       }
       if (g.id === "needs" && suggest) out.push({ type: "suggested", key: "s:suggested" });
       if (g.id === "needs" && afterNeeds && !filter) out.push({ type: "slot", key: "s:afterNeeds" });
@@ -146,9 +219,10 @@ export function listEntries({ model, closed, openProjects, pages, results, hits,
     for (const f of quietFolds(g.items)) {
       const fopen = !!hits || openProjects.has(f.project);
       out.push({ type: "fold", key: `f:${f.project}`, project: f.project, count: f.items.length, archivable: f.archivable, open: fopen });
-      if (!fopen) continue;
+      if (!fopen) { folded(f.items); continue; }
       const shown = (pages[f.project] ?? 1) * QUIET_PAGE;
       for (const s of f.items.slice(0, shown)) out.push({ type: "row", key: s.key, s, hit: hitOf(s) });
+      folded(f.items.slice(shown));
       if (f.items.length > shown) out.push({ type: "more", key: `m:${f.project}`, project: f.project, left: f.items.length - shown });
     }
   }

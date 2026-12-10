@@ -11,7 +11,7 @@ import { text, type Theme } from "./kit";
 import { mergedColor } from "./theme";
 import { PrLinksProvider, RichText } from "./rich-text";
 import { QuestionMoreContext } from "./more-context";
-import { CardLinkRow } from "./shown-cards";
+import { CardLinkRow } from "./card-link";
 import { CardHere } from "./card-data";
 import { useContext, useState } from "react";
 import { questionText } from "../shared/questions";

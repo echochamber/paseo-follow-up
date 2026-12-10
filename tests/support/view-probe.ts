@@ -26,7 +26,7 @@ export function newProbe(): ViewProbe { return { texts: 0, views: 0, rpcs: {}, l
 
 /** WorkspaceView bundled for Node into `node_modules/.cache/<tag>`. Set `globalThis.__viewProbe` before rendering. */
 export async function bundleView(root: string, tag: string): Promise<{ WorkspaceView: (p: Record<string, unknown>) => unknown; display?: { publishDisplay?: (v: unknown) => void } }> {
-  return bundleClient(root, tag, `export { WorkspaceView } from "./client/panel";\nexport * as display from "./client/display";`) as never;
+  return bundleClient(root, tag, `export { WorkspaceView } from "./client/panel";\nexport * as display from "./client/display-store";`) as never;
 }
 
 /** Any client entry bundled the same way (Home's list cost, tests/home-cost.test.ts). */
