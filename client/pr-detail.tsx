@@ -324,12 +324,13 @@ export function CodeText({ text, code, cap, color }: { text: string; code: boole
  */
 function SentReviewCard({ ctx, s, review: r, description, shown }: { ctx: DetailCtx; s: PrSubject; review: SubmittedReview; description: string; shown: Record<string, string> }) {
   const { theme, compact, now } = ctx; const c = theme.colors; const tx = text(c, compact);
+  const who = reviewerName({ login: r.author, name: r.name }, s.me ?? []);
   const tone = r.state === "approved" ? c.statusSuccess : r.state === "changes_requested" ? c.statusDanger : c.foregroundMuted;
   const glyph = r.state === "approved" ? "CircleCheck" : r.state === "changes_requested" ? "FileDiff" : "MessageSquare";
-  return <View accessibilityLabel={`Review by ${r.name ?? r.author}, ${REVIEW_STATE_WORDS[r.state]}`} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" }}>
+  return <View accessibilityLabel={`Review by ${who}, ${REVIEW_STATE_WORDS[r.state]}`} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: c.surface1, borderBottomWidth: 1, borderBottomColor: c.border }}>
       <Disc theme={theme} name={r.name ?? r.author} login={r.author} repo={s.repo} size={20} />
-      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 13, fontWeight: "600" }}>{r.name ?? r.author}<Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` · ${ago(now - r.at)}`}</Text></Text>
+      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 13, fontWeight: "600" }}>{who}<Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` · ${ago(now - r.at)}`}</Text></Text>
       <Icon name={glyph} size={13} color={tone} />
       <Text style={{ color: tone, fontSize: 12, fontWeight: "600" }}>{REVIEW_STATE_WORDS[r.state].replace(/^./, m => m.toUpperCase())}</Text>
       {r.url ? <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${changeNoun([s.repo]).site}`} tooltip onPress={() => ctx.openLink(r.url)} /> : null}
@@ -368,7 +369,7 @@ function ThreadCard({ ctx, s, thread: t, onAct }: { ctx: DetailCtx; s: PrSubject
       {t.comments.map((m, i) => <View key={m.id} style={{ flexDirection: "row", gap: 8 }}>
         <Disc theme={theme} name={m.name ?? m.author} login={m.author} repo={s.repo} size={20} />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 13, fontWeight: "600" }}>{m.name ?? m.author}<Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` · ${ago(now - m.at)}`}</Text></Text>
+          <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 13, fontWeight: "600" }}>{reviewerName({ login: m.author, name: m.name }, s.me ?? [])}<Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` · ${ago(now - m.at)}`}</Text></Text>
           <RichText markdown={c} style={tx.body}>{bodyMarkdown(m.body)}</RichText>
           {i === 0 && t.more > 0 && <Pressable accessibilityRole="link" onPress={() => ctx.openLink(first!.url || s.url)} style={{ alignSelf: "flex-start", minHeight: compact ? 44 : 24, justifyContent: "center" }}>
             <Text style={{ color: c.foregroundMuted, fontSize: 12, textDecorationLine: "underline" }}>{`${t.more} more on ${site}`}</Text>

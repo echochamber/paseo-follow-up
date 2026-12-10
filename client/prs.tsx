@@ -1056,7 +1056,7 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
   const p = row.pr;
   const state = mergeState(row);
   const stack = inbox.stacks.get(row.key);
-  const subject = subjectOfInbox(p);
+  const subject = subjectOfInbox(p, row.me);
   const description = useDescription(subject);
   // The anchor line's jumps: each section's place in the window against the scroller's, plus how far it has scrolled.
   const scroll = useRef<Measured & { scrollTo(o: { y: number; animated?: boolean }): void }>(null);

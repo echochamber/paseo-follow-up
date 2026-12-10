@@ -611,7 +611,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   sections are drawn back (`reviewSections`, `ReviewBodyView`): a marked box on its image (its words without the "In the
   image above, …:" lead, GitHub's stand-in for the box; `drawnWords`), and a quote still in the
   description jumps to its place there; anything else is Markdown. `pr_detail` returns them as `reviews`. The request
-  stays at 1 point.
+  stays at 1 point. The developer's own reviews and thread comments read "You" (`reviewerName`, as on the reviewers
+  line), with the logins the inbox row already has (`subjectOfInbox(p, row.me)`), never a new read.
 - **Keys** (desktop web, invariant 370; `shared/prs-keys.ts`): J/K or ↑/↓ move a row cursor (Home/End jump), G jumps
   to the next section's first row, ↵ or O opens the row in the pane (with the pane open, the cursor carries it), X
   selects the row, ⇧J/⇧K and ⇧click select up or down from where the selection started, M merges and A approves the

@@ -13418,12 +13418,12 @@ async function prsReviewShots({ shoot, call }) {
         await visible(page.getByRole("button", { name: /^Submit(?! review)/ }).last()).click();
         await visible(page.getByText(/Commented on #2210 with 1 comment/)).waitFor({ timeout: 30_000 });
         const body = String(PRS_REVIEWS_SENT[sent]?.body ?? "");
-        await visible(page.getByLabel(/Review by Kai Doe/)).waitFor({ timeout: 30_000 });
-        await visible(page.getByLabel(/Review by Kai Doe/)).evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(600);
+        await visible(page.getByLabel(/Review by You/)).waitFor({ timeout: 30_000 });
+        await visible(page.getByLabel(/Review by You/)).evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(600);
         const s = await state(page);
         results.push({ shot: `prs-review-image-sent-1440-${theme}`, overflow: s.overflow, body, ok: !s.overflow && /<img src="https:\/\/github\.com\/user-attachments\/assets\/5c1f0e2a-2210" width="360" alt="Delivery log with retries">/.test(body)
           && /<!-- follow-up:box v1 image=1 x=0\.\d+ y=0\.\d+ w=0\.\d+ h=0\.\d+ -->/.test(body) && body.includes("**In the image above, right side, about a third of the width:**") && !/jwt=/.test(body)
-          && s.pane.includes("Rin Quill") && s.pane.includes(IMG_WORDS) && !s.pane.includes("In the image above, right side") });
+          && s.pane.includes("Rin Quill") && s.pane.includes(IMG_WORDS) && !s.pane.includes("In the image above, right side") && s.pane.includes("You · ") });
       }, { noWide: true });
       await reset();
       await shoot(`prs-review-phone-viewer-${theme}`, PHONE, theme, async page => {
