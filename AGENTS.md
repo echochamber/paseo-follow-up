@@ -4373,6 +4373,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    through a symlinked home, the update watchdog saw itself as an import and never ran, and the worker's workspace text
    named the bridge unresolved while the hook's named it resolved, so every session start said it all again. Guarded by
    `tests/symlinked-paths.test.ts` (the watchdog run through a symlinked folder, a scan of every entry check).
+361. **A rename's length limits are one setting** (`rename-limits-are-one-setting`). Rename title with AI's longest
+   name, in words (4 to 10, linked issue keys not counted) and characters (20 to 120), is one pair saved on Summaries'
+   role (`renameWords`, `renameChars` in `agents.json`; Settings → Agents → Summaries' More, agents through
+   `set_agent_setting`). `nameLimits` (`shared/rename.ts`) reads it, holding a missing or out-of-range value to its
+   bounds and defaults (8 words, 60 characters, so nothing changes until the developer picks), and every reader takes
+   that one value: the prompt's rule, `normalizeSuggestion`'s cut, `checkName` on the model's reply and on the
+   developer's edit, and the dialog's rule line and counter (`renameStatusSchema.limits`). 2026-12-10, an outside
+   contributor: 8 words was too long for their workspace list. Guarded by `tests/rename.test.ts`.
 365. **One Linear key matcher for free text** (`one-linear-key-matcher`). Every place that reads Linear keys out of
    prose, a title, a card, a meeting, a plan or the developer's message goes through `linearKeyMatches` /
    `linearKeysIn` (`shared/about.ts`), and branch names through `keysFromBranch`; nothing scans text with its own
