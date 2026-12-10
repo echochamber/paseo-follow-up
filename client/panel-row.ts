@@ -22,3 +22,18 @@ export function panelRowOpener(h: PanelRowHost): (key: string) => void {
   if (h.alone && h.openItem) return h.openItem;
   return h.select;
 }
+
+type RowLike = { key: string; agentId: string | null; workspaceId: string | null };
+/**
+ * Home's row for a key handed to it (invariant 387): the exact row, else the row now about the same agent or workspace.
+ * The day's message keeps the keys it was built with, and a workspace's row changes form (`ws:<id>` while nothing in it
+ * needs you, `agent:<id>` once its agent has a row), so a stored key must not stop finding its row.
+ */
+export function resolveRow<T extends RowLike>(byKey: ReadonlyMap<string, T>, key: string | null): T | null {
+  if (!key) return null;
+  const exact = byKey.get(key); if (exact) return exact;
+  const rows = [...byKey.values()];
+  if (key.startsWith("agent:")) return rows.find(x => x.agentId === key.slice(6)) ?? null;
+  if (key.startsWith("ws:")) return rows.find(x => x.workspaceId === key.slice(3)) ?? null;
+  return null;
+}

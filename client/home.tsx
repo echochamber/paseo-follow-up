@@ -45,7 +45,7 @@ import { StatsPage, type StatsParams } from "./pr-stats";
 import { QuestionSheet } from "./questions";
 import { isDoneOnly } from "../shared/questions";
 import { DismissReveal } from "./dismiss";
-import { panelRowOpener } from "./panel-row";
+import { panelRowOpener, resolveRow } from "./panel-row";
 import { Age, BadgeView, glyphColor, HomeList, OVERSEER_KEY, PrChipView, PrSummaryText, type OverseerRowState } from "./home-list";
 import { overseerRowState } from "../shared/overseer";
 import type { OmniboxItem } from "../shared/search";
@@ -221,7 +221,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const peekQuestion = useMemo(() => livePeekQuestion(deps.sources.live), [deps.sources.live]);
   const onChip = useRowChipActions(inbox, useCallback((s: ChipRow) => onSelect(s.key), [onSelect]));
   // A key names a row (`ws:…`, an agent row) or, from a ⌘K or chat link, an agent (`agent:<id>`): one lookup for both.
-  const resolve = (key: string | null) => key ? model.byKey.get(key) ?? (key.startsWith("agent:") ? [...model.byKey.values()].find(x => x.agentId === key.slice(6)) ?? null : null) : null;
+  const resolve = (key: string | null) => resolveRow(model.byKey, key);
   const current = resolve(selected);
   const tracked = useSyncExternalStore(deps.sources.live.subscribe, deps.sources.live.version, deps.sources.live.version);
   const rows = useInbox(inbox, () => inbox.rows());

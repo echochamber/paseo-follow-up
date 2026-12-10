@@ -4591,8 +4591,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `onRow`, and `onRow` always shows that row somewhere on screen (`panelRowOpener`, `client/panel-row.ts`): in Home's
    detail pane beside the list, on a phone the row's own screen, and on the full-width Assistant page (`view=overseer`,
    which draws the panel alone) Home with the row selected (`openItem` with `at`). Never a bare select on a page with no
-   detail pane. 2026-12-10, live QA of 2.8.0-beta.0: on that page every such row did nothing on a desktop. Guarded by
-   `tests/panel-row-shows-its-row.test.ts`.
+   detail pane. A key finds its row even after the row changed form (`resolveRow`: the day's message keeps the
+   `ws:<id>` it was built with while the row became `agent:<id>`), never the Assistant panel in its place. 2026-12-10,
+   live QA of 2.8.0-beta.0: on that page every such row did nothing on a desktop; the fix's render then opened Home with
+   the panel still drawn, for a stale key. Guarded by `tests/panel-row-shows-its-row.test.ts`.
 388. **A panel line reads as its row** (`a-panel-line-reads-as-its-row`). A main task's or What's moving's meta in the
    Assistant panel is its Home row's line, clamped as the row clamps it (`META_LINES`, `shared/daily-message.ts`: one
    line on a desktop, two on a phone); the whole line is the row's accessibility label. 2026-12-10, live QA of
