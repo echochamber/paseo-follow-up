@@ -12818,7 +12818,7 @@ async function prsImagePng(page) {
 /** prs-review: the sent reviews a PR's read carries (`submitted`): one from a teammate, then whatever Submit sent. */
 function prsSubmitted(number) {
   const nodes = number === 2210 && only.includes("prs-review") ? [{ id: "PRR_rin", body: "Ran it against the sandbox; the backoff timings match the doc.", state: "COMMENTED", url: "https://github.com/example/app/pull/2210#pullrequestreview-90", submittedAt: new Date(Date.now() - 50 * 60_000).toISOString(), author: { login: "rin-q", name: "Rin Quill" } }] : [];
-  for (const [i, r] of PRS_REVIEWS_SENT.entries()) if (String(r.pr) === `PR_${number}`) nodes.push({ id: `PRR_${i + 1}`, body: r.body, state: r.event === "COMMENT" ? "COMMENTED" : r.event === "APPROVE" ? "APPROVED" : "CHANGES_REQUESTED", url: `https://github.com/example/app/pull/${number}#pullrequestreview-${i + 1}`, submittedAt: new Date(Date.now() - 60_000).toISOString(), author: { login: "fixture-kai", name: "Kai Doe" } });
+  for (const [i, r] of PRS_REVIEWS_SENT.entries()) if (String(r.pr) === `PR_${number}`) nodes.push({ id: `PRR_${i + 1}`, body: r.body, state: r.event === "COMMENT" ? "COMMENTED" : r.event === "APPROVE" ? "APPROVED" : "CHANGES_REQUESTED", url: `https://github.com/example/app/pull/${number}#pullrequestreview-${i + 1}`, submittedAt: new Date(Date.now() - 60_000).toISOString(), author: { login: "kai-dev", name: "Kai Doe" } });
   return { nodes };
 }
 function prsHandle({ path, body }) {
@@ -13395,7 +13395,8 @@ async function prsReviewShots({ shoot, call }) {
       results.push({ shot: `prs-review-sent-1440-${theme}`, overflow: s.overflow, event: got?.event, body, ok: !s.overflow && PRS_REVIEWS_SENT.length === sent + 1 && got?.event === "APPROVE" && got?.commit === "7d1e2210a"
         && body.startsWith("Looks right overall") && body.includes("> every 30 min for a day") && body.indexOf("every 30 min") < body.indexOf("each attempt") && !s.text.includes("Submit review · 2") && /Needs your review\s*2\b/.test(s.text)
         // It moves to Waiting for author (invariant 326), and the developer is "You" on the reviewers line.
-        && /Waiting for author\s*2\b/.test(s.text) && s.text.includes("You approved") && !s.text.includes("Kai approved") });
+        // (3: #2217 already waits on its author, from #719's fixture.)
+        && /Waiting for author\s*3\b/.test(s.text) && s.text.includes("You approved") && !s.text.includes("Kai approved") });
     }, { noWide: true });
     // Part 2 (invariant 386): a box on the description's image, drawn in the viewer, sent, and read back in Conversation.
     if (!before) {
