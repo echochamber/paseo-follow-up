@@ -4,7 +4,7 @@
  * (`follow.pr-detail`, invariants 328, 329 and 331). This is what that detail needs to know about the PR, from either
  * side's own model. Pure.
  */
-import type { InboxPr } from "./pr-inbox";
+import { editLink, type InboxPr } from "./pr-inbox";
 import type { Pr } from "./model";
 import { prKeyOf } from "./forge";
 
@@ -39,3 +39,12 @@ export function subjectOfWorkspacePr(pr: Pr): PrSubject | null {
  * shows its status as before), and only for a PR Follow-up has read.
  */
 export const sheetReads = (pr: Pr | null, prsOn: boolean): boolean => prsOn && !!pr && subjectOfWorkspacePr(pr) !== null;
+
+/**
+ * Description's Edit in the sheet (`editLink`, invariant 376): a tracked workspace's PR is the developer's own work, so
+ * an open one with an address has Edit, the same as the pane's for their own PR.
+ */
+export const sheetEdit = (pr: Pr): { label: string; url: string } | null => {
+  const s = pr.snapshot;
+  return s?.state === "OPEN" && s.url ? editLink({ mine: true, pr: { state: "OPEN", url: s.url, repo: pr.repo } }) : null;
+};

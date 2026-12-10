@@ -12,7 +12,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { testQueryClient } from "./support/query-client";
 import { until } from "./support/until";
 import { pr, snapshot, workspace } from "./fixtures";
-import { sheetReads, subjectOfInbox, subjectOfWorkspacePr } from "../shared/pr-subject";
+import { sheetEdit, sheetReads, subjectOfInbox, subjectOfWorkspacePr } from "../shared/pr-subject";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 
 register("./support/native/hooks.mjs", import.meta.url);
@@ -34,6 +34,10 @@ const DETAIL = {
     comments: [{ id: "C1", author: "dana", name: "Dana Lee", body: "Cap the backoff at a minute?", at: Date.parse("2026-01-01T09:00:00Z"), url: "https://github.com/example/app/pull/41#c1" }] }],
   threadsTotal: 1, threadsCursor: null,
   files: [{ path: "server/hooks.ts", change: "modified", additions: 14, deletions: 3 }], filesTotal: 1, filesCursor: null,
+  // The facts only the detail read knows (invariant 376), and the checks the sheet's own status already says.
+  assignees: [{ login: "omar-x", name: "Omar Vance" }],
+  linked: [{ kind: "linear", key: "HOOK-7", title: "Webhooks drop on a slow consumer", url: "https://linear.app/example/issue/HOOK-7", status: "In Progress", tone: "active" }],
+  checks: [{ name: "unit-tests", state: "passed", url: null }], checksTotal: 1,
 };
 rpc.reply = name => name === "follow.pr-detail" ? DETAIL : null;
 const clients: QueryClient[] = [];
@@ -66,6 +70,14 @@ for (const compact of [false, true]) test(`the open sheet draws the PR detail: d
     assert.ok(all.includes("Cap the backoff at a minute?"), "the conversation");
     assert.ok(all.includes("server/") && all.includes("hooks.ts"), "the files");
     assert.ok(all.includes("1 unresolved review thread"), "the workspace's own facts stay");
+    // One place per fact: the detail adds Linked and Assignees; the checks and reviewers stay the sheet's own lines.
+    assert.ok(all.includes("HOOK-7") && all.includes("Webhooks drop on a slow consumer"), "Linked, from the detail read");
+    assert.ok(all.includes("Omar Vance"), "Assignees, from the detail read");
+    const heads = r.root.findAll(n => n.props.accessibilityRole === "header").map(textOf);
+    assert.ok(heads.includes("Linked") && heads.includes("Assignees"), `the detail's facts as blocks: ${heads.join(", ")}`);
+    assert.ok(!heads.includes("Checks") && !heads.includes("Reviewers") && !heads.includes("Status"), `no second Checks, Reviewers or Status: ${heads.join(", ")}`);
+    assert.ok(!all.includes("unit-tests") && !all.includes("View all"), "the pane's checks list stays the pane's");
+    assert.ok(all.includes("Edit on GitHub"), "Description's Edit, the developer's own open PR");
     assert.ok(r.root.findAll(n => n.props.testID === "follow-up-pr-detail").length > 0, "drawn by the one detail component");
     assert.deepEqual(detailReads().map(c => c.input), [{ key: KEY }], "one read, the page's own");
   } finally { r.unmount(); }
@@ -100,6 +112,12 @@ test("the subject: a workspace PR keys its read on its head and newest thread; n
   assert.equal(subjectOfInbox({ repo: "example/app", number: 7, url: "u", headSha: "h", updatedAt: 5, additions: 1, deletions: 2 } as never).key, "example/app#7");
 });
 
+test("the sheet's Edit: an open PR with an address, on its forge", () => {
+  assert.deepEqual(sheetEdit(w.prs[0]!), { label: "Edit on GitHub", url: "https://github.com/example/app/pull/41" });
+  assert.equal(sheetEdit(pr({ snapshot: snapshot({ state: "MERGED", url: "https://github.com/example/app/pull/41" }) })), null);
+  assert.equal(sheetEdit(pr({ snapshot: null })), null);
+});
+
 test("one component: the description, conversation and files live only in client/pr-detail.tsx, and both surfaces draw it", () => {
   const read = (f: string) => readFileSync(new URL(`../client/${f}`, import.meta.url), "utf8");
   for (const f of ["prs.tsx", "pr-sheet.tsx"]) {
@@ -107,5 +125,10 @@ test("one component: the description, conversation and files live only in client
     assert.match(src, /<PrDetailBody\b/, `${f} draws PrDetailBody`);
     for (const name of ["Conversation", "Files", "ThreadCard", "Patch", "useDescription"]) assert.doesNotMatch(src, new RegExp(`function ${name}\\b`), `${f} keeps no ${name} of its own`);
     assert.doesNotMatch(src, /useRpc\(prDetailRpc\)/, `${f} reads the detail only through useDescription`);
+    for (const name of ["Facts", "ChecksFacts", "ReviewersFacts", "LinkedFacts", "People"]) assert.doesNotMatch(src, new RegExp(`function ${name}\\b`), `${f} keeps no ${name} of its own: the facts column is the detail's`);
   }
+  // The sheet draws the detail-only facts, never the pane's Checks or Reviewers blocks (its own status says those).
+  const sheet = read("pr-sheet.tsx");
+  assert.match(sheet, /<DetailFacts\b/);
+  assert.doesNotMatch(sheet, /<(Facts|ChecksFacts|ReviewersFacts)\b/);
 });

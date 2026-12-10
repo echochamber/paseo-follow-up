@@ -5,8 +5,10 @@ import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PRS_KEY } from "./prs-entry";
 import { Pressable, Text } from "./text";
-import { Button, errorText, SubmitScope, text, focusRing, type Theme } from "./kit";
-import { isLight, withAlpha } from "./theme";
+import { Button, errorText, IconButton, SubmitScope, Switch, text, focusRing, type Theme } from "./kit";
+import { isLight, mergedColor, withAlpha, type Colors } from "./theme";
+import { usePagedList } from "./paged-list";
+import { ReviewerPicker } from "./reviewers";
 import { RichText } from "./rich-text";
 import { changeNoun, forgeOf } from "../shared/forge";
 import { prDetailRpc, prImageRpc, prPatchRpc, prThreadRpc } from "../shared/contracts";
@@ -14,6 +16,8 @@ import { Field } from "./field";
 import { useKept } from "./kept";
 import {
   ago, bodyMarkdown, conversation, conversationCount, initials, threadRefusal, threadWhere, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES,
+  canAddReviewers, checksInOrder, checksUrl, checksWords, foldedFacts, issueRef, paneFacts,
+  type BatchKind, type FoldedFact, type Outcome, type PrCheck, type PrIssue, type Row, type Tone,
   type PrDetail, type PrFile, type PatchLine, type Reviewer, type ReviewThread, type ThreadAction,
 } from "../shared/pr-inbox";
 import type { PrSubject } from "../shared/pr-subject";
@@ -42,14 +46,15 @@ const focused = (s: unknown) => (s as { focused?: boolean }).focused;
  * rail when there is one, then Description, Conversation and Files. Without a read (`description.enabled` false) it is
  * the facts alone. `anchors` marks each section for a caller's jump line.
  */
-export function PrDetailBody({ ctx, s, description, facts, rail, anchors, initialWidth = 0 }: { ctx: DetailCtx; s: PrSubject; description: Description; facts: (wide: boolean) => ReactNode; rail?: ReactNode; anchors?: DetailAnchors;
+export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, initialWidth = 0 }: { ctx: DetailCtx; s: PrSubject; description: Description; facts: (wide: boolean) => ReactNode; rail?: ReactNode; anchors?: DetailAnchors;
+  /** Description's Edit (`editLink`): the developer's own open PR on its forge. */ edit?: { label: string; url: string } | null;
   /** The box's width before it lays out (the pane's split), so a wide pane doesn't draw folded first. */ initialWidth?: number }) {
   const { theme, compact } = ctx; const c = theme.colors; const t = text(c, compact);
   const [w, setW] = useState(initialWidth);
   const wide = !compact && w >= WIDE_DETAIL;
   const github = forgeOf(s.repo) === "github";
   const reading = description.enabled ? <View style={{ flex: 1, minWidth: 0, maxWidth: 760, gap: 18 }}>
-    <View ref={anchors?.description} collapsable={false}><Block theme={theme} label="Description">
+    <View ref={anchors?.description} collapsable={false}><Block theme={theme} label="Description" action={edit ? <SmallButton theme={theme} compact={compact} title={edit.label} icon="Pencil" kind="secondary" onPress={() => ctx.openLink(edit.url)} /> : undefined}>
       {description.body ? <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
         : description.loading ? <Text style={[t.body, { color: c.foregroundMuted }]}>Reading the description…</Text>
         : description.error ? <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
@@ -344,10 +349,11 @@ function ThreadCard({ ctx, s, thread: t, onAct }: { ctx: DetailCtx; s: PrSubject
   </View>;
 }
 
-export function Block({ theme, label, children }: { theme: Theme; label: string; children: ReactNode }) {
+export function Block({ theme, label, children, action }: { theme: Theme; label: string; children: ReactNode; action?: ReactNode }) {
   const c = theme.colors;
+  const head = <Text accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>{label}</Text>;
   return <View style={{ gap: 8 }}>
-    <Text accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>{label}</Text>
+    {action ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 22 }}><View style={{ flex: 1 }}>{head}</View>{action}</View> : head}
     {children}
   </View>;
 }
@@ -363,4 +369,182 @@ export function Disc({ theme, name, size, mark, team }: { theme: Theme; name: st
   </View>;
 }
 
+/** What the pane's facts act through: the page's row actions, the reviewer picker and its fresh read (client/prs.tsx). */
+export type FactsCtx = DetailCtx & {
+  outcomes: Record<string, Outcome>; act: (action: BatchKind, keys: string[]) => void;
+  picking: string | null; setPicking: (key: string | null) => void;
+  pickReviewers: (key: string, reviewers: { login: string; name: string | null }[], remember: boolean) => void;
+  refresh: () => void; refreshing: boolean;
+};
 
+/**
+ * The facts only the detail read knows (Linked, Assignees), each a block when there is something to show. The pane
+ * draws them under its Checks and Reviewers; the workspace sheet draws them under its own status, which already says
+ * the checks and reviewers (one place per fact, invariant 377).
+ */
+export function DetailFacts({ ctx, detail }: { ctx: DetailCtx; detail: PrDetail | undefined }) {
+  const { theme, compact } = ctx; const t = text(theme.colors, compact);
+  return <>
+    {!!detail?.linked.length && <Block theme={theme} label="Linked"><LinkedFacts ctx={ctx} detail={detail} compact={compact} /></Block>}
+    {!!detail?.assignees.length && <Block theme={theme} label="Assignees"><People theme={theme} people={detail.assignees} t={t} /></Block>}
+  </>;
+}
+
+export const GLYPH_ICON: Record<string, string> = { approved: "CircleCheck", changes: "CircleAlert", required: "CircleDashed", none: "Minus", merged: "GitMerge", passed: "Check", failed: "X", running: "LoaderCircle", clean: "GitMerge", conflicts: "TriangleAlert", behind: "ArrowDown", blocked: "Lock" };
+
+export const toneInk = (c: Colors, t: Tone) => t === "danger" ? c.statusDanger : t === "warning" ? warnInk(c) : t === "approved" ? c.statusSuccess : t === "merged" ? mergedColor(c) : c.foregroundMuted;
+
+/** Amber text on a light page needs a darker ink to read (DESIGN.md's readable rule). */
+export const warnInk = (c: Colors) => isLight(c) ? "#a15c00" : c.statusWarning;
+
+export function SmallButton({ theme, compact, title, onPress, kind = "secondary", icon, spinning, disabled }: { theme: Theme; compact: boolean; title: string; onPress: () => void; kind?: "primary" | "secondary"; icon?: string; spinning?: boolean; disabled?: boolean }) {
+  const c = theme.colors;
+  const primary = kind === "primary";
+  const fg = primary ? c.accentForeground : c.foreground;
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!disabled, busy: !!spinning }} onPress={onPress} disabled={disabled}
+    style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, minHeight: compact ? 44 : 28, minWidth: compact ? 44 : undefined, paddingHorizontal: compact ? 12 : 10, borderRadius: 6,
+      backgroundColor: primary ? (hovered(state) ? withAlpha(c.accent, 0.9) : c.accent) : hovered(state) ? c.surface2 : c.surface1, borderWidth: primary ? 0 : 1, borderColor: c.border, opacity: disabled && !spinning ? 0.5 : 1 })}>
+    {spinning ? <Icon name="LoaderCircle" size={13} color={c.foregroundMuted} /> : icon ? <Icon name={icon} size={13} color={fg} /> : null}
+    <Text numberOfLines={1} style={{ color: spinning ? c.foregroundMuted : fg, fontSize: compact ? 14 : 12, fontWeight: "600" }}>{title}</Text>
+  </Pressable>;
+}
+
+/** The pane's facts (invariant 376). Status reads the row's three glyphs in the same words as their hover tips (paneFacts). */
+export function Facts({ ctx, row, state, compact, folded, detail }: { ctx: FactsCtx; row: Row; state: { text: string; tone: Tone }; compact: boolean; folded: boolean; detail: PrDetail | undefined }) {
+  const { theme } = ctx; const c = theme.colors; const t = text(c, compact);
+  const p = row.pr; const ck = p.checks;
+  const glyphs = paneFacts(row);
+  // Narrow pane and phone: the column folds into lines (invariant 376), each opening its block in place. Pick
+  // reviewers… from the row menu opens Reviewers, where the picker is.
+  const [opened, setOpened] = useKept<string | null>(`prs:${row.key}:fact`, null);
+  const showing = (id: string) => opened === id || (id === "reviewers" && ctx.picking === row.key);
+  const canAuto = p.state === "OPEN" && !p.draft && p.canMerge;
+  const statusLines = <View style={{ gap: compact ? 4 : 2 }}>
+    {glyphs.map(g => <View key={g.what} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 32 : 24 }}>
+      <Icon name={GLYPH_ICON[g.kind] ?? "Minus"} size={13} color={g.kind === "none" ? c.foregroundMuted : toneInk(c, g.tone)} />
+      <Text numberOfLines={2} style={[t.meta, { flex: 1, color: g.tone === "muted" ? c.foregroundMuted : toneInk(c, g.tone) }]}>{g.words}</Text>
+    </View>)}
+  </View>;
+  const blocks: Record<FoldedFact["id"], ReactNode> = {
+    checks: ck.state !== "none" ? <ChecksFacts ctx={ctx} row={row} detail={detail} compact={compact} /> : null,
+    reviewers: <ReviewersFacts ctx={ctx} row={row} detail={detail} compact={compact} folded={folded} />,
+    linked: <LinkedFacts ctx={ctx} detail={detail} compact={compact} />,
+    assignees: detail?.assignees.length ? <People theme={theme} people={detail.assignees} t={t} /> : null,
+  };
+  if (folded) return <View style={{ gap: 6 }}>
+    {statusLines}
+    <View style={{ borderTopWidth: 1, borderTopColor: c.border }}>
+      {foldedFacts(p, detail).map(f => {
+        const on = showing(f.id);
+        return <View key={f.id} style={{ borderBottomWidth: 1, borderBottomColor: c.border }}>
+          <Pressable accessibilityRole="button" aria-expanded={on} accessibilityState={{ expanded: on }} accessibilityLabel={`${f.label}: ${f.text}`}
+            onPress={() => { if (on && ctx.picking === row.key && f.id === "reviewers") ctx.setPicking(null); setOpened(on ? null : f.id); }}
+            style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 32, paddingHorizontal: 2, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
+            <Icon name={on ? "ChevronDown" : "ChevronRight"} size={13} color={c.foregroundMuted} />
+            <Text style={{ width: compact ? 82 : 76, color: c.foregroundMuted, fontSize: 11, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>{f.label}</Text>
+            <Text numberOfLines={1} style={[t.meta, { flex: 1, color: c.foreground }]}>{f.text}</Text>
+          </Pressable>
+          {on && <View style={{ paddingLeft: 23, paddingRight: 2, paddingBottom: 10, paddingTop: 2 }}>{blocks[f.id]}</View>}
+        </View>;
+      })}
+    </View>
+    {canAuto && <View style={{ alignSelf: "flex-start" }}><Switch theme={theme} compact={compact} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} /></View>}
+  </View>;
+  return <View style={{ gap: 18 }}>
+    <Block theme={theme} label="Status">
+      {statusLines}
+      {canAuto && <View style={{ alignSelf: "flex-start" }}><Switch theme={theme} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} hint={`${changeNoun([p.repo]).site} merges it once checks and reviews pass.`} /></View>}
+    </Block>
+    {blocks.checks && <Block theme={theme} label="Checks">{blocks.checks}</Block>}
+    <Block theme={theme} label="Reviewers" action={<IconButton theme={theme} icon="RefreshCw" label={`Read ${changeNoun([p.repo]).site} again`} tooltip spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}>{blocks.reviewers}</Block>
+    <DetailFacts ctx={ctx} detail={detail} />
+    {!!p.labels?.length && <Block theme={theme} label="Labels">
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{p.labels.map(l => <View key={l} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: c.border }}><Text style={{ color: c.foreground, fontSize: 12 }}>{l}</Text></View>)}</View>
+    </Block>}
+  </View>;
+}
+
+function People({ theme, people, t }: { theme: Theme; people: { login: string; name?: string }[]; t: ReturnType<typeof text> }) {
+  return <View style={{ gap: 6 }}>{people.map(a => <View key={a.login} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+    <Disc theme={theme} name={a.name ?? a.login} size={20} />
+    <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>{a.name ?? a.login}</Text>
+  </View>)}</View>;
+}
+
+/** Checks: the bar, the failed ones by name, and View all (every check in place from the pane's read, else the forge's tab). */
+function ChecksFacts({ ctx, row, detail, compact }: { ctx: FactsCtx; row: Row; detail: PrDetail | undefined; compact: boolean }) {
+  const { theme } = ctx; const c = theme.colors; const t = text(c, compact);
+  const p = row.pr; const ck = p.checks;
+  const total = Math.max(1, ck.passed + ck.failed + ck.running);
+  const [all, setAll] = useKept(`prs:${row.key}:checks-all`, false);
+  const listed = detail?.checks.length ? checksInOrder(detail.checks) : null;
+  const more = detail ? detail.checksTotal - detail.checks.length : 0;
+  // View all is the fold; opened, the rows page through the shared list (every list that grows draws one page at a time).
+  const paged = usePagedList({ items: listed ?? [], resetKey: row.key, theme, compact, noun: "checks" });
+  const site = changeNoun([p.repo]).site;
+  const ink = (s: PrCheck["state"]) => s === "failed" ? c.statusDanger : s === "passed" ? c.statusSuccess : c.foregroundMuted;
+  const icon = (s: PrCheck["state"]) => s === "failed" ? "CircleX" : s === "passed" ? "CircleCheck" : s === "running" ? "LoaderCircle" : "CircleMinus";
+  return <View style={{ gap: 8 }}>
+    <View style={{ flexDirection: "row", height: 4, borderRadius: 2, overflow: "hidden", backgroundColor: withAlpha(c.foregroundMuted, 0.18) }}>
+      <View style={{ flex: ck.passed / total, backgroundColor: c.statusSuccess }} /><View style={{ flex: ck.failed / total, backgroundColor: c.statusDanger }} /><View style={{ flex: ck.running / total, backgroundColor: withAlpha(c.foregroundMuted, 0.5) }} />
+    </View>
+    <Text style={t.meta}>{checksWords(ck)}</Text>
+    {all && listed && <View accessibilityLabel="Every check" style={{ gap: 2 }}>
+      {paged.shown.map((k, i) => <Pressable key={`${k.name}-${(paged.info?.from ?? 0) + i}`} accessibilityRole={k.url ? "link" : undefined} disabled={!k.url} onPress={() => k.url && ctx.openLink(k.url)}
+        accessibilityLabel={`${k.name}, ${k.state}`}
+        style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 40 : 24, borderRadius: 4, backgroundColor: hovered(state) && k.url ? c.surface1 : "transparent" })}>
+        <Icon name={icon(k.state) as never} size={13} color={ink(k.state)} />
+        <Text numberOfLines={1} style={[t.meta, { flex: 1, color: k.state === "failed" ? c.statusDanger : c.foreground }]}>{k.name}</Text>
+        {k.url && <Icon name="ExternalLink" size={11} color={c.foregroundMuted} />}
+      </Pressable>)}
+      {paged.footer}
+      {more > 0 && <Pressable accessibilityRole="link" onPress={() => ctx.openLink(checksUrl(p))}
+        style={state => ({ ...focusRing(focused(state), c, true), alignSelf: "flex-start", minHeight: compact ? 44 : 22, justifyContent: "center" })}>
+        <Text style={{ color: c.accent, fontSize: 12.5 }}>{`${more} more on ${site}`}</Text>
+      </Pressable>}
+    </View>}
+    <Pressable accessibilityRole={listed ? "button" : "link"} aria-expanded={listed ? all : undefined}
+      onPress={() => listed ? setAll(!all) : ctx.openLink(checksUrl(p))}
+      style={state => ({ ...focusRing(focused(state), c, true), alignSelf: "flex-start", minHeight: compact ? 44 : 22, justifyContent: "center" })}>
+      <Text style={{ color: c.accent, fontSize: 12.5 }}>{listed ? all ? "Show fewer" : `View all ${detail!.checksTotal}` : `View all on ${site}`}</Text>
+    </Pressable>
+  </View>;
+}
+
+/** Reviewers: people and bots with their state, Add (the picker in place) on the developer's own PR. */
+function ReviewersFacts({ ctx, row, detail, compact, folded }: { ctx: FactsCtx; row: Row; detail: PrDetail | undefined; compact: boolean; folded: boolean }) {
+  const { theme } = ctx; const c = theme.colors; const t = text(c, compact);
+  const p = row.pr;
+  const picking = ctx.picking === row.key;
+  return <View style={{ gap: 6 }}>
+    {p.reviewers.length ? p.reviewers.map(r => <View key={r.login} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <Disc theme={theme} name={r.name ?? r.login} size={20} mark={r.state} team={r.team} />
+      <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>{r.name ?? r.login}{r.bot ? <Text style={{ color: c.foregroundMuted }}> · bot</Text> : null}</Text>
+      <Text style={{ color: r.state === "approved" ? c.statusSuccess : r.state === "changes" ? warnInk(c) : c.foregroundMuted, fontSize: 12 }}>{r.state === "approved" ? "Approved" : r.state === "changes" ? "Changes" : r.state === "commented" ? "Commented" : "Requested"}</Text>
+    </View>) : <Text style={t.meta}>Nobody asked yet</Text>}
+    {picking && <ReviewerPicker key={row.key} repo={p.repo} author={p.author.login} theme={theme} compact={compact} busy={ctx.outcomes[row.key]?.phase === "running"}
+      onCancel={() => ctx.setPicking(null)} onRequest={(picked, remember) => ctx.pickReviewers(row.key, picked, remember)} />}
+    {!picking && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      {canAddReviewers(row) && <SmallButton theme={theme} compact={compact} title="Add" icon="UserPlus" kind="secondary" disabled={ctx.outcomes[row.key]?.phase === "running"} onPress={() => ctx.setPicking(row.key)} />}
+      {folded && <SmallButton theme={theme} compact={compact} title="Refresh" icon="RefreshCw" kind="secondary" spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}
+    </View>}
+  </View>;
+}
+
+/** Linked: the issues the PR is about (invariant 376), each opening where it lives; one nobody located is plain words. */
+function LinkedFacts({ ctx, detail, compact }: { ctx: DetailCtx; detail: PrDetail | undefined; compact: boolean }) {
+  const { theme } = ctx; const c = theme.colors; const t = text(c, compact);
+  const items = detail?.linked ?? [];
+  if (!items.length) return <Text style={t.meta}>Nothing linked</Text>;
+  const tone = (x: PrIssue["tone"]) => x === "done" ? mergedColor(c) : x === "active" ? c.accent : x === "cancelled" ? c.foregroundMuted : c.foregroundMuted;
+  return <View style={{ gap: 4 }}>{items.map(issue => <Pressable key={issue.key} accessibilityRole={issue.url ? "link" : undefined} disabled={!issue.url} onPress={() => issue.url && ctx.openLink(issue.url)}
+    accessibilityLabel={[issue.key, issue.title, issue.status].filter(Boolean).join(", ")}
+    style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 26, borderRadius: 4, backgroundColor: hovered(state) && issue.url ? c.surface1 : "transparent" })}>
+    <Icon name={issue.kind === "issue" ? "CircleDot" : "SquareKanban"} size={13} color={tone(issue.tone)} />
+    <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>
+      <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{issueRef(issue)}</Text>
+      {issue.title ? <RichText plain>{` ${issue.title}`}</RichText> : null}
+    </Text>
+    {issue.status && <Text style={{ color: tone(issue.tone), fontSize: 12 }}>{issue.status}</Text>}
+  </Pressable>)}</View>;
+}

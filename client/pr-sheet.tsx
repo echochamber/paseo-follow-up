@@ -16,8 +16,8 @@ import { PrControls } from "./pr-controls";
 import { DialogFrame } from "./dialog-frame";
 import { toneColor } from "./theme";
 import { useFeatureOn } from "./features";
-import { PrDetailBody, useDescription } from "./pr-detail";
-import { sheetReads, subjectOfWorkspacePr } from "../shared/pr-subject";
+import { DetailFacts, PrDetailBody, useDescription } from "./pr-detail";
+import { sheetEdit, sheetReads, subjectOfWorkspacePr } from "../shared/pr-subject";
 
 function Fact({ icon, color, children, theme }: { icon: string; color?: string; children: React.ReactNode; theme: Theme }) {
   const c = theme.colors;
@@ -124,8 +124,13 @@ function SheetBody({ workspace: w, pr, intent, theme, compact, browserReady }: {
   const ctx = { theme, compact, now, openLink: (url: string) => openLinkQuietly(url, { workspaceId: w.id }) };
   return <>
     <PrTitle workspace={w} pr={pr} theme={theme} compact={compact} />
-    <PrDetailBody ctx={ctx} s={subject ?? fallback} description={description}
-      facts={() => <WorkspacePrFacts workspace={w} pr={pr} intent={intent} theme={theme} compact={compact} browserReady={browserReady} />} />
+    {/* One place per fact (invariant 377): the sheet's own status already says the checks and reviewers, so from the
+        detail's facts it adds only what the detail read alone knows (Linked, Assignees). */}
+    <PrDetailBody ctx={ctx} s={subject ?? fallback} description={description} edit={sheetEdit(pr)}
+      facts={() => <View style={{ gap: compact ? 16 : 14 }}>
+        <WorkspacePrFacts workspace={w} pr={pr} intent={intent} theme={theme} compact={compact} browserReady={browserReady} />
+        <DetailFacts ctx={ctx} detail={description.detail} />
+      </View>} />
   </>;
 }
 
