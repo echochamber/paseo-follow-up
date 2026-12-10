@@ -36,7 +36,7 @@ export const AREAS = [
   ["Home and Needs you", /\bhome\b|needs you|needs-you|\binbox\b|sign(?:s|ed)? off|\blater\b|snooz|search|\bsort\b|sidebar|\bpill\b|status strip|right-click|long-press|row menu|undo/i],
   ["Questions and answers", /question|answer|\bcard\b|option|something else|cmd\+enter|ctrl\+enter|\bbrief/i],
   ["Repairs and PRs", /repair|\bbatch|auto-send|\bchecks?\b|\bmerge|review|graphite|github|conflict|deploy|\bdone\b|\bPRs?\b/i],
-  ["The Overseer and AI priority", /overseer|priority|rank/i],
+  ["The Assistant and AI priority", /overseer|priority|rank/i],
   ["Summary and Linked items", /summary|summaries|linked|linear|slack|what's this about/i],
   ["Providers and helper agents", /provider|\bmodel|helper|settings → agents|recovery/i],
   ["Agents and tools", /\btools?\b|\bwait\b|background|main agent|trust bypass|permission|hook/i],
@@ -165,6 +165,13 @@ export function curatedPart(changelog, version) {
   return out.filter(l => l.trim() && !/^\s*<!--/.test(l));
 }
 /**
+ * A curated line that points at a version's full changelog by hand ("More in the [full changelog](…/releases/tag/vX)").
+ * What's new links every version's full changelog itself (invariant 313, `every-version-links-its-full-changelog`),
+ * so a hand-written one would show twice, and on the GitHub release page it would link to itself. check:notes refuses it.
+ */
+export const handChangelogLink = line => /\]\([^)]*\/releases\/tag\/v?\d/i.test(line) || /\b(?:more|see|read)\b[^.]{0,20}\[?full changelog\]?\s*(?:\(|\.|$)/i.test(line);
+
+/**
  * The next stable version, picked right before a release from what it carries (AGENTS.md, "Versioning"): a pending
  * `feat-*` note makes a minor, anything else a patch, counted from the newest stable section. A major is Tom's call.
  * Never inherited from the beta line: 2.0.1 kept its betas' number and shipped features as a patch (2026-11-14).
@@ -225,6 +232,7 @@ async function check() {
     const b = /^[-*]\s+(.*)$/.exec(line);
     if (b && current) for (const p of lintBullet(b[1])) problems.push(`CHANGELOG.md ${current}: ${p}: ${b[1]}`);
   }
+  for (const v of seen) for (const l of curatedPart(changelog, v)) if (handChangelogLink(l)) problems.push(`CHANGELOG.md ${v}: drop the hand-written full changelog line; What's new links every version's full changelog itself (invariant 313): ${l.trim()}`);
   for (const v of seen) {
     if (isPrerelease(v) || isMajor(v) || draftIn(changelog, v)) continue;
     const part = curatedPart(changelog, v);

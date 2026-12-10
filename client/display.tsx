@@ -4,13 +4,15 @@ import { useQuery } from "@tanstack/react-query";
 import { displayFeed, inboxListRpc, trustBypassRpc } from "../shared/contracts";
 import { openFeed } from "./feeds";
 import { SendToPaseoCard } from "./send-to-paseo";
-import { SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { useKeyBadge } from "./key-badge";
+import { NEW_ACTION, SEARCH_ACTION } from "./anywhere-actions";
 import { isMac, searchShortcutHint, searchShortcutOf, searchShortcutOptions, type SearchShortcut , isDesktopApp, newShortcutHint, newShortcutOptions, newShortcutPreset, type NewShortcut} from "../shared/search-key";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { Text } from "./text";
 import { sharedRead } from "./shared-read";
-import { BRIEF_NUDGE_HINT, DEFAULT_OPEN_WORKSPACE_ON, displayPreferences, displayRpc, newViewOn, trustCountText, type OpenWorkspaceOn } from "../shared/display";
+import { BRIEF_NUDGE_HINT, DEFAULT_OPEN_WORKSPACE_ON, headerButtonOpens, type HeaderButtonOpens, displayPreferences, displayRpc, newViewOn, trustCountText, type OpenWorkspaceOn } from "../shared/display";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { appVisible, onVisible } from "./visibility";
 import { NEW_NAME } from "../shared/new-name";
@@ -18,6 +20,17 @@ import { isLanguageChoice, languageOptions, languageRowShown, localesNow, SAME_A
 import { useAppLocale, useText } from "./i18n";
 import { recallLastKnown, registerLastKnown } from "./last-known";
 import { ACTIVE_LABEL, ACTIVE_WINDOWS, activeWindows, type ActiveWindow } from "../shared/home-arrange";
+
+/** Where the keys change on Paseo 0.20+. */
+export const PASEO_SHORTCUTS_HINT = "Change the key in Paseo's Settings → Shortcuts.";
+/** A key set to None on Paseo 0.20+: picked here first, since Paseo's Settings → Shortcuts lists only keys that exist. */
+export const PICK_THEN_PASEO_HINT = "Pick a key here, then change it any time in Paseo's Settings → Shortcuts.";
+
+/** A Settings → Keyboard row for a key Paseo owns (Paseo 0.20+): its badge, and where to change it. No picker. */
+function PaseoKeyRow({ label, hint, badge }: { label: string; hint: string; badge: ReactElement | null }) {
+  return <KeyRow label={label} hint={hint}>{badge}</KeyRow>;
+}
+const KeyRow = SettingsRow;
 
 /** Settings' Active rows say what Display → Active says on each list. */
 const ACTIVE_HINT = { home: "Also in Home's Display menu. Workspaces that need you, are working or sending, snoozed or pinned always show.", sidebar: "Also in the sidebar's Display menu, set separately from Home." };
@@ -138,6 +151,13 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
     if (values !== undefined) publishDisplay(values);
   }, [values]);
 
+  // keys-are-paseo-actions-on-0-20: on Paseo 0.20+ the keys are Paseo's actions, changed in its Settings → Shortcuts.
+  const searchBadge = useKeyBadge(SEARCH_ACTION);
+  const newBadge = useKeyBadge(NEW_ACTION);
+  const paseoKeys = !!searchBadge;
+  // A key Paseo owns: its action has a binding, which a None pick doesn't register.
+  const searchOwned = paseoKeys && settings.status === "ready" && searchShortcutOf(settings.values.search_shortcut) !== "none";
+  const newOwned = !!newBadge && settings.status === "ready" && newShortcutPreset(settings.values.new_shortcut, isDesktopApp()) !== "none";
   if (settings.status === "loading") return <ActivityIndicator accessibilityLabel="Loading display settings" color={theme.colors.foregroundMuted} />;
   if (settings.status !== "ready") return (
     <View style={{ gap: 12 }}>
@@ -169,6 +189,9 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
       <SettingsCard>
         <SettingsSwitch label="Sidebar item" hint="Opens Follow-up with Needs you first. Its badge counts the agents that need you." value={settings.values.showSidebar} disabled={settings.saving} onValueChange={(showSidebar) => save({ showSidebar })} />
         <SettingsSwitch label="Workspace header button" hint="An icon in each workspace header. A dot appears when that workspace needs you." value={settings.values.enable_header_button} disabled={settings.saving} onValueChange={(enable_header_button) => save({ enable_header_button })} />
+        <SettingsSelect label="Header button opens" hint="Press it again to go back, or to close the side panel."
+          value={headerButtonOpens(settings.values)} options={[{ value: "view", label: "Workspace view" }, { value: "side", label: "Side panel" }]} disabled={settings.saving || !settings.values.enable_header_button}
+          onValueChange={(header_button_opens: HeaderButtonOpens) => save({ header_button_opens })} />
         <SettingsSwitch label="Needs-you inbox" hint="Off: no agent is flagged. The pill still shows workspace items, and the sidebar badge counts workspaces instead." value={settings.values.enable_inbox} disabled={settings.saving} onValueChange={(enable_inbox) => save({ enable_inbox })} />
         <SettingsSwitch label="Flag merged and closed PRs" hint="At the lowest priority, as the cue to archive." value={settings.values.enable_inbox_pr_closed} disabled={settings.saving || !settings.values.enable_inbox} onValueChange={(enable_inbox_pr_closed) => save({ enable_inbox_pr_closed })} />
       </SettingsCard>
@@ -195,12 +218,16 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
     </SettingsSection>
     {Platform.OS === "web" && <SettingsSection title="Keyboard" info="Follow-up's key never takes one Paseo uses, and inside a code editor the editor keeps it. Pick None to keep it free.">
       <SettingsCard>
-        <SettingsSelect label="Search from anywhere" hint={searchShortcutHint}
+        {/* keys-are-paseo-actions-on-0-20: a key Paseo owns shows as its badge; one set to None keeps the picker, since
+            Paseo 0.20.0's Settings → Shortcuts lists an action only once it has a key. */}
+        {searchOwned ? <PaseoKeyRow label="Search from anywhere" hint={`${searchShortcutHint} ${PASEO_SHORTCUTS_HINT}`} badge={searchBadge} />
+          : <SettingsSelect label="Search from anywhere" hint={!paseoKeys ? searchShortcutHint : `${searchShortcutHint} ${PICK_THEN_PASEO_HINT}`}
           value={searchShortcutOf(settings.values.search_shortcut)} options={searchShortcutOptions(isMac())} disabled={settings.saving}
-          onValueChange={(search_shortcut: SearchShortcut) => save({ search_shortcut })} />
-        <SettingsSelect label={`${NEW_NAME} from anywhere`} hint={newShortcutHint(isDesktopApp(), isMac())}
+          onValueChange={(search_shortcut: SearchShortcut) => save({ search_shortcut })} />}
+        {newOwned ? <PaseoKeyRow label={`${NEW_NAME} from anywhere`} hint={`Opens ${NEW_NAME} from any screen, even mid-message. ${PASEO_SHORTCUTS_HINT}`} badge={newBadge} />
+          : <SettingsSelect label={`${NEW_NAME} from anywhere`} hint={!paseoKeys ? newShortcutHint(isDesktopApp(), isMac()) : `${newShortcutHint(isDesktopApp(), isMac())} ${PICK_THEN_PASEO_HINT}`}
           value={newShortcutPreset(settings.values.new_shortcut, isDesktopApp())} options={newShortcutOptions(isMac())} disabled={settings.saving}
-          onValueChange={(new_shortcut: NewShortcut) => save({ new_shortcut })} />
+          onValueChange={(new_shortcut: NewShortcut) => save({ new_shortcut })} />}
       </SettingsCard>
     </SettingsSection>}
     </>

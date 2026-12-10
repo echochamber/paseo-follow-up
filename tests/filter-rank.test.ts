@@ -37,7 +37,7 @@ test("the sidebar filter lists Home's search results: one flat list, the best ma
   assert.equal(sidebar.at(-1)!.hit?.group, "archived", "archived hits are listed, as Home lists them");
 });
 
-test("Home's search and the sidebar filter call one function; only Home adds the Overseer ask", async () => {
+test("Home's search and the sidebar filter call one function; only Home adds the Assistant ask", async () => {
   const { index } = fixture();
   const home = homeSearchResults(index, "usage", { now: NOW, askOn: true });
   assert.equal(home.at(-1)!.provider, "overseer");
@@ -54,10 +54,10 @@ test("Home's search and the sidebar filter call one function; only Home adds the
   assert.doesNotMatch(search, /export function filterHome/, "the grouped in-place filter is gone");
 });
 
-test("drawn, the filter is Home's result list: no group headers, the Overseer row first only when it's asked for", () => {
+test("drawn, the filter is Home's result list: no group headers, the Assistant row first only when it's asked for", () => {
   const { model, index } = fixture();
   const results = homeSearchResults(index, "usage", { now: NOW });
-  const base = { model, closed: new Set(), openProjects: new Set(), pages: {}, briefLine: undefined, results, hits: null, filter: null, touch: false, afterNeeds: false } as unknown as ListEntriesInput;
+  const base = { model, closed: new Set(), openProjects: new Set(), pages: {}, results, hits: null, filter: null, touch: false, afterNeeds: false } as unknown as ListEntriesInput;
   const sidebar = listEntries({ ...base, overseer: true, overseerInResults: true });
   assert.ok(!sidebar.some(e => e.type === "header" || e.type === "section"), "no group headers");
   assert.deepEqual(sidebar.filter(e => e.type === "result" || e.type === "overseer").map(e => e.type === "result" ? e.item.key : e.key), ["overseer", "ws:reports", "ws:invoices", "ws:audit", "ws:legacy"]);
@@ -73,12 +73,12 @@ test("the sidebar's field steps and opens results like Home's search field", asy
   assert.match(field, /listKeys=\{!filter\.query\.trim\(\)\}/, "arrows walk the list only while the filter is empty, as on Home");
 });
 
-test("the Overseer row drawn first is the first stop of the arrows and Enter (one-keyboard-walk-for-every-list)", () => {
+test("the Assistant row drawn first is the first stop of the arrows and Enter (one-keyboard-walk-for-every-list)", () => {
   assert.deepEqual(filterStop(true, 3, 0), { stops: 4, active: -1, overseerActive: true });
   assert.deepEqual(filterStop(true, 3, 1), { stops: 4, active: 0, overseerActive: false });
   assert.deepEqual(filterStop(true, 3, 9), { stops: 4, active: 2, overseerActive: false }, "clamped to the last result");
-  assert.deepEqual(filterStop(false, 3, 0), { stops: 3, active: 0, overseerActive: false }, "no Overseer row: Home's first result");
-  assert.deepEqual(filterStop(true, 0, 0), { stops: 1, active: -1, overseerActive: true }, "only the Overseer matches");
+  assert.deepEqual(filterStop(false, 3, 0), { stops: 3, active: 0, overseerActive: false }, "no Assistant row: Home's first result");
+  assert.deepEqual(filterStop(true, 0, 0), { stops: 1, active: -1, overseerActive: true }, "only the Assistant matches");
 });
 
 test("the sidebar's results say what a search covers: every workspace, past Display's filters", async () => {

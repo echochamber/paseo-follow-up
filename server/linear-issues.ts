@@ -6,7 +6,7 @@ const runFile: Run = liveRun;
 
 /** How long a list read is reused, shared by every reader (concurrent-readers-share-one-request). */
 export const LIST_TTL_MS = 60_000;
-/** One mcpproxy call's bound. */
+/** One read's bound. */
 export const CALL_TIMEOUT_MS = 8_000;
 /** One sweep call's bound: the sweep runs in the background, so a slow Linear gets longer than New's open does. */
 export const SWEEP_CALL_TIMEOUT_MS = 20_000;
@@ -20,7 +20,7 @@ import { NEW_NAME } from "../shared/new-name";
 import { cacheAge } from "../shared/cache-age";
 export type { LinearList };
 
-/** "Linear isn't connected": mcpproxy isn't installed, or it has no Linear server or tool. Anything else is a read error. */
+/** "Linear isn't connected": no source host, or no Linear server or tool. Anything else is a read error. */
 export function linearMissing(error: unknown): boolean {
   const e = error as { code?: unknown; message?: unknown; stderr?: unknown };
   if (e?.code === "ENOENT") return true;
@@ -29,14 +29,14 @@ export function linearMissing(error: unknown): boolean {
 }
 
 /**
- * Linear issues for New (and, later, the Morning brief's sweep): read through mcpproxy like the Summary, never on a
+ * Linear issues for New (and the Morning brief's sweep): read through the source directory like the Summary, never on a
  * timer. `list` is the developer's open issues (assigned to them), every page up to `limit`, cached LIST_TTL_MS and
  * shared by concurrent callers; nothing runs until someone asks (`new-reads-nothing-while-closed`). `get` is one issue
  * with its description, for a paste.
  */
 export class LinearIssues {
   private cached: { at: number; value: Promise<LinearList>; limit: number } | null = null;
-  /** mcpproxy calls made, for tests and the scale check. */
+  /** Reads made, for tests and the scale check. */
   calls = 0;
   constructor(private run: Run = runFile, private now: () => number = Date.now) {}
 
@@ -48,7 +48,7 @@ export class LinearIssues {
 
   /**
    * One page of the Morning brief's sweep: the developer's issues in one state type, with the brief's fields. `whole`
-   * false: the reply was cut off (mcpproxy truncates near 20 k characters), so the walk can't trust its end.
+   * false: the reply was cut off (mcpproxy truncates near 20 k characters; the agent reader doesn't), so the walk can't trust its end.
    */
   async queuePage(state: string, cursor: string | null, limit = PAGE_SIZE): Promise<ReturnType<typeof parseIssuePage>> {
     // By creation time, never update time: an issue updated mid-walk (raised, the very event the brief is for) would

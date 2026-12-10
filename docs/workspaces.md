@@ -25,7 +25,7 @@
   with `write`: `ask_question`, `update_obligation`, `register_pr`, ...) refuses with why and what to call
   (`archivedAskError`: `needs_you` kind=decision, and ask the developer to unarchive it), never an ok that records an
   ask nobody sees; `enroll_workspace` still reopens it with a new goal. Tests: `tests/archived-asks.test.ts`.
-- **Dormant.** A workspace with no user message within the active window (Settings → Following, `activeWindowDays`)
+- **Dormant.** A workspace whose agents had no use (a user message, or the main agent's own work: `recentlyUsed`) within the active window (Settings → Following, `activeWindowDays`)
   is dormant. It stays listed but gets no PR or agent observation until it's active again.
 - **PR submission discovery** (`server/submissions.ts`):
   - Uses only completed shell-tool receipts from workspace root sessions. Never a repository-wide worktree scan,
@@ -99,7 +99,8 @@ Tests: `tests/main-claim.test.ts`, `tests/main-handover.test.ts`.
    (`mainBusy`, `runtimeReason`, `sendWait`, PR reads, the batch's last refusal). It sends when:
    - Auto-send is on, nothing is held, and the agent isn't dormant or gone.
    - The batch has no completion check.
-   - The developer messaged the main agent within the active window (`activeWindowDays`, Settings → Following → Advanced; else
+   - The main agent was in use within the active window (the developer's message or its own work, invariant 1;
+     `activeWindowDays`, Settings → Following → Advanced; else
      `sendWait` is `stale` and it waits for their Send). Whether Paseo has it loaded doesn't matter (Q177): the send
      resumes it.
    - Fewer than `maxAutoSends` Auto-send turns run across all workspaces (invariant 133; else `sendWait` is `limit`,
@@ -592,7 +593,7 @@ Another plugin that moves or copies a workspace to another Paseo host (Transfer)
 through three server RPCs (invariant 267, `shared/workspace-transfer.ts`):
 
 1. `follow.workspace-export { workspaceId, mode }` on the source returns a versioned bundle and its counts (open tasks,
-   timed ones, PRs, linked items), which the mover shows in its preview. Move: goal, tracking and Auto-send, every task
+   timed ones, PRs, linked items), which the mover shows in its preview. Move: goal, tracking and Auto-send, the Important mark, every task
    not already moved, the PRs (without their GitHub snapshot), the spec and the linked items. Copy: the linked items
    only. Questions, batches, cards and the inbox stay behind: they are conversations with this host's agents.
 2. `follow.workspace-import { workspaceId, bundle, agentMap }` on the destination, once the workspace and its agents
@@ -612,7 +613,7 @@ installed from a checkout (`--transfer <dir>`) and prints what each host holds b
 Follow-up sends an agent for the developer goes through one durable outbox, `queue.json`, and one sender per workspace.
 Kinds: Q answers (`Engine.answer`, `answer`), brief answers (`Inbox.briefAction`, `brief`), repair batches and Done
 checks (`Engine.sendPending` and auto-send, `repair`), recovery (`recovery`, its agent made when it goes out), and
-Overseer forwards and reports handed to an agent (`message`).
+Assistant forwards and reports handed to an agent (`message`).
 
 **Delivery receipts (Paseo 0.17.2+).** `sendMessage` there answers with a receipt (`deliveryStatus: "queued"` when
 Paseo holds the message until the agent's running turn ends, `activeTurnBehavior` for what it did with the turn: Follow-up
@@ -636,7 +637,15 @@ answer nothing, and nothing changes. A harness on an older host can render the w
   idle main agent takes the pending repair with it when `sendDecision` would send it but for its settle window (and the
   idle-agent wait, since the answer resumes the agent anyway); never the Done check, a hold, Auto off, an open message
   or unread PRs. One turn instead of two.
-- **No Paseo call on the reply.** Send on a message, Retry, a Q or card answer, an Overseer forward and a report handed
+- **A task message rechecks its task** (`a-task-message-rechecks-its-task`, invariant 349). A repair (`resolveRepair`)
+  and a scheduled task's time trigger (the `scheduled` channel) read their tasks again when they go, after their last
+  wait (the Paseo read, the agent's running turn): a task marked Not needed, done, waived, moved or removed meanwhile
+  cancels the message with why (`closedTaskReason`, `CLOSED_TASK` in `shared/finished.ts`), and a repair re-checks its
+  tasks' eligibility on that fresh read before its text is built. A resend is checked too: an `uncertain` send whose
+  arrival check confirms it never arrived asks its channel's `beforeResend` (both channels) before the stored text goes
+  again, and a closed task cancels it there. An agent's confirmed `waive_task` records the agent (`waivedBy`
+  `agent:<id>`), so the reason says an agent marked it.
+- **No Paseo call on the reply.** Send on a message, Retry, a Q or card answer, an Assistant forward and a report handed
   to an agent reply once the item is saved. What needs fresh state (the agent idle, tasks still due, the recovery
   agent made) runs in the sender; a refusal lands on the batch (`refusal`, "didn't send: …").
 

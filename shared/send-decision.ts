@@ -1,7 +1,9 @@
+import { realPrError } from "./pr-error";
 import { completionCheck, type Task, type Batch as StoredBatch } from "./model";
 import type { ListBatch as Batch, ListPr, ListWorkspace as Workspace } from "./list";
 import { finishedTask } from "./finished";
 import { recoveryBatch } from "./follow-up";
+import { refOf } from "./forge";
 
 /** How long a new batch waits before it goes out on its own, so tasks that land together go in one message. */
 export const SETTLE_MS = 60_000;
@@ -38,10 +40,11 @@ export type SendDecision = {
 };
 
 /**
- * Past the active window (Settings → Following → Advanced, `activeWindowDays`): the developer hasn't messaged the main agent in that
- * long, so a repair waits for their Send (Q177). Loaded or not never decides this: that is Paseo's detail.
+ * Past the active window (Settings → Following → Advanced, `activeWindowDays`): the main agent hasn't been in use that long
+ * (no message from the developer and no work of its own: `recentlyUsed`, server/agent-load.ts), so a repair waits for
+ * their Send (Q177). Loaded or not never decides this: that is Paseo's detail.
  */
-export const STALE_REASON = "you haven't messaged this agent lately, so it waits for you";
+export const STALE_REASON = "this agent hasn't been in use lately, so it waits for you";
 /** Invariant 133: as many Follow-up-started turns as the limit already run; it goes, oldest first, as one ends. */
 export const LIMIT_REASON = "waits until another workspace's repair finishes";
 /** Invariant 203: a repair that was already there when Auto-send turned on waits for the developer's Send. */
@@ -152,7 +155,7 @@ export function sendDecision(w: Workspace, now: number, o: { settleMs?: number; 
   const settleMs = o.settleMs ?? SETTLE_MS;
   const b = o.batch ?? w.batches.find(b => b.state === "pending" && !recoveryBatch(b));
   // What the developer's own Send (Engine.sendPending/dispatch) refuses, checked in the same order.
-  const prUnread = b && needsPrObservations(w, b) ? w.prs.find(p => p.error || !p.snapshot?.complete) : undefined;
+  const prUnread = b && needsPrObservations(w, b) ? w.prs.find(p => realPrError(p.error) || !p.snapshot?.complete) : undefined;
   const openBatch = !!b && w.batches.some(x => x.id !== b.id && !recoveryBatch(x) && holdsQueue(x));
   // The developer's Send is taken while the main agent is busy: it goes the moment the main agent is free (Q96).
   const canSendNow = !!b && b.state === "pending" && !recoveryBatch(b) && !w.archived && w.enable_tracking && !w.hold && !w.goneAgent &&
@@ -177,7 +180,7 @@ export function sendDecision(w: Workspace, now: number, o: { settleMs?: number; 
   // the baseline does: it would wait for the developer whatever the baseline holds (invariant 203).
   if (w.sendWait === "stale" || w.sendWait === "unloaded") return wait("you", STALE_REASON);
   if (backlogOnly(w, b)) return wait("you", BASELINE_REASON);
-  if (prUnread) return wait("follow-up", `waits until GitHub answers for #${prUnread.number}${prUnread.error ? ` (${prUnread.error})` : ""}, so the message isn't based on stale PRs`);
+  if (prUnread) return wait("follow-up", `waits until GitHub answers for ${refOf(prUnread.repo, prUnread.number)}${prUnread.error ? ` (${prUnread.error})` : ""}, so the message isn't based on stale PRs`);
   // A refused send is retried once per settle window, never every refresh.
   if (b.refusal && now - Date.parse(b.refusal.at) < settleMs) return wait("follow-up", `didn't send: ${b.refusal.reason} · tries again shortly`, iso(Date.parse(b.refusal.at) + settleMs));
   const due = Date.parse(b.createdAt) + settleMs;
@@ -282,11 +285,11 @@ export const stuckBatch = (b: Pick<Batch, "state" | "movedOn">) => ["blocked", "
 function conditionKnown(w: Pick<Workspace, "prs">, t: Pick<Task, "kind" | "target">): boolean {
   if (t.kind === "obligation") return true;
   const pr = w.prs.find(p => p.key === t.target);
-  return !pr || !!pr.snapshot?.complete && !pr.error;
+  return !pr || !!pr.snapshot?.complete && !realPrError(pr.error);
 }
 
 /** A PR Follow-up repairs: GitHub answered in full and it is open and not a draft (server/tasks.ts tasksFor). */
-export const repairable = (pr: Pick<ListPr, "snapshot" | "error">) => !!pr.snapshot?.complete && !pr.error && pr.snapshot.state === "OPEN" && !pr.snapshot.draft;
+export const repairable = (pr: Pick<ListPr, "snapshot" | "error">) => !!pr.snapshot?.complete && !realPrError(pr.error) && pr.snapshot.state === "OPEN" && !pr.snapshot.draft;
 /**
  * The review asks for something: open threads, or a change request the PR hasn't answered yet. A change request with
  * no open thread is answered once the head moved past the commit its review was on (invariant 305,
@@ -346,7 +349,7 @@ export function mootReason(w: Pick<Workspace, "prs">, b: Pick<Batch, "tasks">): 
   const prs = [...new Set(b.tasks.map(t => t.target))].map(key => w.prs.find(p => p.key === key)).filter(p => !!p);
   const ended = prs.filter(p => p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED");
   if (prs.length && ended.length === prs.length && ended.length === new Set(b.tasks.map(t => t.target)).size)
-    return `No longer needed: ${ended.map(p => `#${p.number} ${p.snapshot!.state === "MERGED" ? "merged" : "closed"}`).join(", ")}.`;
+    return `No longer needed: ${ended.map(p => `${refOf(p.repo, p.number)} ${p.snapshot!.state === "MERGED" ? "merged" : "closed"}`).join(", ")}.`;
   return "No longer needed: GitHub no longer shows what it asked for.";
 }
 

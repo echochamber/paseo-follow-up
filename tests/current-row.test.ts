@@ -17,7 +17,7 @@ const modelOf = (rows: Workstream[]): HomeModel => {
   const ids = [...new Set(rows.map(r => r.group))];
   return { groups: ids.map(id => ({ id, title: GROUP_TITLE[id], items: rows.filter(r => r.group === id) })), byKey: new Map(rows.map(r => [r.key, r])) } as unknown as HomeModel;
 };
-const base = (model: HomeModel, patch: Partial<ListEntriesInput> = {}): ListEntriesInput => ({ model, closed: new Set(), openProjects: new Set(), pages: {}, briefLine: undefined,
+const base = (model: HomeModel, patch: Partial<ListEntriesInput> = {}): ListEntriesInput => ({ model, closed: new Set(), openProjects: new Set(), pages: {},
   results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false, ...patch });
 const rows = (out: Entry[]) => out.filter((e): e is Extract<Entry, { type: "row" }> => e.type === "row");
 const keys = (out: Entry[]) => out.map(e => e.key);

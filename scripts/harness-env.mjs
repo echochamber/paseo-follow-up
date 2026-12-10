@@ -87,11 +87,12 @@ export function harnessEnv(root, { home = join(root, "home"), paseoHome = home, 
  * top-level keys (plugins…). tests/harness-env.test.ts fails when a script writes its own.
  */
 /** `listen` replaces the TCP address (a socket path: daemon-clients-reach-every-listener); `port` is used otherwise. */
-export function harnessConfig({ port, listen = null, mcp = false, webUi = false, real = [], providers = {}, extra = {} }) {
+/** `cors` lists browser origins the daemon accepts besides its own (a page another harness daemon serves). */
+export function harnessConfig({ port, listen = null, mcp = false, webUi = false, real = [], providers = {}, extra = {}, cors = null }) {
   const off = stubbedTools(real).filter(t => t in PROVIDER_TOOLS).map(t => [PROVIDER_TOOLS[t], { enabled: false }]);
   return {
     pluginsEnabled: true,
-    daemon: { listen: listen ?? `127.0.0.1:${port}`, relay: { enabled: false }, mcp: mcp ? { enabled: true, injectIntoAgents: true } : { enabled: false }, browserTools: { enabled: false } },
+    daemon: { listen: listen ?? `127.0.0.1:${port}`, relay: { enabled: false }, mcp: mcp ? { enabled: true, injectIntoAgents: true } : { enabled: false }, browserTools: { enabled: false }, ...(cors ? { cors: { allowedOrigins: cors } } : {}) },
     ...(webUi ? { features: { webUi: { enabled: true } } } : {}),
     agents: { providers: { ...providers, ...Object.fromEntries(off) } },
     ...extra,

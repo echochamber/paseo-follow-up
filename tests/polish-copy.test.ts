@@ -16,8 +16,9 @@ test("P3-15: a waiting task's line doesn't repeat what moves it when its title a
   assert.doesNotMatch(line, /after the deploy · after/i, line);
 });
 
-test("P3-16: Needs you never breaks across lines in the messages strip", () => {
-  assert.match(WAITS_ON_YOU, /Needs you$/);
+test("the messages strip does not send you elsewhere for a Send that sits beside it (invariant 317)", () => {
+  assert.equal(WAITS_ON_YOU, "waits for your Send");
+  assert.doesNotMatch(WAITS_ON_YOU, /Needs/, "P3-16's no-break Needs you went with the pointer");
 });
 
 test("P3-18: merge blockers are noun phrases (they follow \"Merge opens when it clears:\")", () => {

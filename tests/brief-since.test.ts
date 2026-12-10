@@ -174,11 +174,11 @@ test("Q8 on Home: raised issues head Needs you and count in it, making the group
   const { listEntries } = await import("../shared/list-entries");
   const { homeCounts } = await import("../shared/home");
   const model = { groups: [], needs: 0, byKey: new Map(), hold: null, raised: 2 } as never;
-  const entries = listEntries({ model, closed: new Set(), openProjects: new Set(), pages: {}, briefLine: undefined, results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false });
+  const entries = listEntries({ model, closed: new Set(), openProjects: new Set(), pages: {}, results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false });
   assert.deepEqual(entries.map(e => e.type === "header" ? `${e.type}:${e.group}:${e.count}` : e.type), ["header:needs:2", "raised"]);
   assert.equal(homeCounts(model).needs, 2, "the strip's Needs you counts them too");
   // Folded: the header still counts them, the rows hide with the group.
-  const closed = listEntries({ model, closed: new Set(["needs"]), openProjects: new Set(), pages: {}, briefLine: undefined, results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false });
+  const closed = listEntries({ model, closed: new Set(["needs"]), openProjects: new Set(), pages: {}, results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false });
   assert.deepEqual(closed.map(e => e.type), ["header"]);
 });
 

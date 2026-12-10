@@ -22,7 +22,7 @@ async function forward(t: { after(fn: () => unknown): void }, o: Parameters<type
   const q = await testQueue(root, o);
   q.queue.register("message", { resolve: async item => ({ target: { workspaceId: null, recipients: [item.ref.agentId!] } }), project: async () => {} });
   t.after(async () => { q.queue.stop(); await q.queue.writer.flush().catch(() => undefined); await rm(root, { recursive: true, force: true }); });
-  const item = q.queue.enqueue({ id: "message:helper:m1", kind: "message", key: "workspace", ref: { agentId: "helper" }, messageId: "m1", text: "From the developer via Overseer: ship the fix", priority: "now", state: "queued" });
+  const item = q.queue.enqueue({ id: "message:helper:m1", kind: "message", key: "workspace", ref: { agentId: "helper" }, messageId: "m1", text: "From the developer via the Assistant: ship the fix", priority: "now", state: "queued" });
   return { ...q, item };
 }
 
@@ -72,8 +72,8 @@ test("a forward whose arrival can't be known keeps checking and shows as stuck, 
 
 test("queueView never carries the message text, only its first line", async t => {
   const f = await forward(t);
-  const view = queueView({ ...f.item, text: "From the developer via Overseer: line one\nsecret detail" });
-  assert.equal(view.preview, "From the developer via Overseer: line one");
+  const view = queueView({ ...f.item, text: "From the developer via the Assistant: line one\nsecret detail" });
+  assert.equal(view.preview, "From the developer via the Assistant: line one");
   assert.ok(!JSON.stringify(view).includes("secret detail"));
 });
 

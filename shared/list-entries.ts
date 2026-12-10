@@ -14,10 +14,9 @@ export const UPDATES_MORE = "__updates__";
 export const BRIEF_KEY = "brief";
 export const OVERSEER_KEY = "overseer";
 export type Entry =
-  | { type: "brief"; key: string }
   | { type: "overseer"; key: string; pinned?: boolean }
   /** `rows`: the Updates header's rows, for its Read all (each row's own Read). */
-  | { type: "header"; key: string; group: HomeGroupId; title: string; count: number; open: boolean; rows?: readonly Workstream[];
+  | { type: "header"; key: string; group: HomeGroupId; title: string; /** null: no number (Needs you holding only the invite, which counts nowhere). */ count: number | null; open: boolean; rows?: readonly Workstream[];
     /** Drawn only to hold the current row a filter hides (`here: "filtered"`): no count, nothing to fold. */
     holds?: true }
   /** Pinned, or a project under Grouping › Project: a quiet header like Paseo's sidebar sections. */
@@ -37,6 +36,7 @@ export type Entry =
   | { type: "slot"; key: string }
   /** Decision Q8's raised Linear issues, first in Needs you (client/brief-since.tsx RaisedRows). */
   | { type: "raised"; key: string }
+  | { type: "suggested"; key: string }
   /** A fresh install's backlog: one Needs-you line for every workspace whose only ask is it; open, their rows follow. */
   | { type: "backlog"; key: string; repairs: number; workspaces: number; open: boolean };
 
@@ -56,8 +56,10 @@ export function archivedRow(hit: SearchHit): Workstream {
 }
 
 export type ListEntriesInput = {
-  model: HomeModel; closed: Set<string>; openProjects: Set<string>; pages: Record<string, number>; briefLine: string | null | undefined;
+  model: HomeModel; closed: Set<string>; openProjects: Set<string>; pages: Record<string, number>;
   results: OmniboxItem[] | null | undefined; hits: Map<string, SearchHit> | null; filter: HomeGroupId | null; overseer: boolean; touch: boolean; afterNeeds: boolean;
+  /** A suggestion row (the sources invite) to draw last in Needs you; it counts nowhere. */
+  suggested?: boolean;
   /**
    * The Display arrangement (shared/home-arrange.ts): Pinned, then status groups, projects or one flat list. Ignored
    * by a search's results; a status filter lists its group from `byGroup` (pinned rows included, filters kept).
@@ -132,7 +134,7 @@ function placeFiltered(out: Entry[], s: Workstream, model: HomeModel, arranged: 
   return list;
 }
 
-function drawEntries({ model, closed, openProjects, pages, briefLine, results, hits, filter, overseer, touch, afterNeeds, arranged = null, overseerInResults = false, current = null }: ListEntriesInput): Entry[] {
+function drawEntries({ model, closed, openProjects, pages, results, hits, filter, overseer, touch, afterNeeds, suggested = false, arranged = null, overseerInResults = false, current = null }: ListEntriesInput): Entry[] {
   const out: Entry[] = [];
   // the-current-row-is-always-drawn: a fold, page or cap that hides the current row still draws it.
   const live = !results && !hits && !filter ? current : null;
@@ -156,7 +158,6 @@ function drawEntries({ model, closed, openProjects, pages, briefLine, results, h
     if (!results.length && !out.length) out.push({ type: "label", key: "l:none", text: "No workspace, branch or PR matches." });
     return out;
   }
-  if (briefLine !== undefined && !filter) out.push({ type: "brief", key: BRIEF_KEY });
   const arrange = filter ? null : arranged;
   const hitOf = (s: Workstream) => { const h = hits?.get(s.key); return h ? rowHit(h, s) : null; };
   // Pinned: the Overseer first, then pinned workspaces' rows. With nothing pinned (or a host without pins), the
@@ -183,13 +184,14 @@ function drawEntries({ model, closed, openProjects, pages, briefLine, results, h
   // the badge's count is the rows shown.
   const base = filter && arranged ? arranged.byGroup.map(g => ({ ...g, count: groupLines(g.items) }))
     : arrange ? arrange.sections.map(x => ({ id: x.group!, title: x.title, items: x.items, count: x.count })) : model.groups.map(g => ({ ...g, count: groupLines(g.items) }));
-  const groups = raised && !base.some(g => g.id === "needs") ? [{ id: "needs" as const, title: GROUP_TITLE.needs, items: [] as Workstream[], count: 0 }, ...base] : base;
+  const suggest = suggested && !hits;
+  const groups = (raised || suggest) && !base.some(g => g.id === "needs") ? [{ id: "needs" as const, title: GROUP_TITLE.needs, items: [] as Workstream[], count: 0 }, ...base] : base;
   for (const g of groups) {
     if (filter && g.id !== filter) continue;
     const open = !!filter || !!hits || !closed.has(g.id);
     const extra = g.id === "needs" && !hits ? raised : 0;
     // Phones with one group filtered: the chip above already says "N Needs you ×"; no header repeating it.
-    if (!(touch && filter)) out.push({ type: "header", key: `h:${g.id}`, group: g.id, title: g.title, count: g.count + extra, open, ...(g.id === "updates" ? { rows: g.items } : {}) });
+    if (!(touch && filter)) out.push({ type: "header", key: `h:${g.id}`, group: g.id, title: g.title, count: g.id === "needs" && suggest && !(g.count + extra) ? null : g.count + extra, open, ...(g.id === "updates" ? { rows: g.items } : {}) });
     if (!open) { folded(g.items); if (g.id === "needs" && afterNeeds && !filter) out.push({ type: "slot", key: "s:afterNeeds" }); continue; }
     if (extra) out.push({ type: "raised", key: "s:raised" });
     // One hold line per machine, once, at the top of Sending (the model has it only while Sending has rows).
@@ -210,6 +212,7 @@ function drawEntries({ model, closed, openProjects, pages, briefLine, results, h
         out.push({ type: "backlog", key: "b:backlog", repairs: backlog.reduce((n, s) => n + (s.backlog ?? 0), 0), workspaces: backlog.length, open: bopen });
         if (bopen) for (const s of backlog) out.push({ type: "row", key: s.key, s, hit: null }); else folded(backlog);
       }
+      if (g.id === "needs" && suggest) out.push({ type: "suggested", key: "s:suggested" });
       if (g.id === "needs" && afterNeeds && !filter) out.push({ type: "slot", key: "s:afterNeeds" });
       continue;
     }
@@ -226,7 +229,7 @@ function drawEntries({ model, closed, openProjects, pages, briefLine, results, h
   // Nothing followed yet says so and how to start, instead of a blank list under the pinned rows (a first run lands here).
   if (hits && !out.some(e => e.type === "row")) out.push({ type: "label", key: "l:none", text: "No workspace matches." });
   // Only when the list has nothing at all: raised issues (Needs you's own rows) are something.
-  else if (filter && !hits && !out.some(e => e.type === "row" || e.type === "raised")) out.push({ type: "label", key: "l:empty", text: `Nothing in ${GROUP_TITLE[filter]} right now.` });
+  else if (filter && !hits && !out.some(e => e.type === "row" || e.type === "raised" || e.type === "suggested")) out.push({ type: "label", key: "l:empty", text: `Nothing in ${GROUP_TITLE[filter]} right now.` });
   else if (!filter && !hits && (arrange ? !arrange.sections.length && !arrange.pinned?.length : model.groups.every(g => !g.items.length)) && !raised) out.push(arrange?.hidden ? { type: "label", key: "l:filtered", text: "No workspace matches these filters." } : { type: "empty", key: "l:nothing" });
   return out;
 }
