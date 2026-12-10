@@ -44,7 +44,7 @@ test("one host: one section, today's view", () => {
 register("./support/native/hooks.mjs", import.meta.url);
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: { type: unknown; props: Record<string, any> }) => boolean): { props: Record<string, any> }[] }; unmount(): void; update(el: unknown): void }; act: (f: () => Promise<void> | void) => Promise<void> };
 const stand = await import("./support/native/plugin-client.mjs" as string) as { refHost: { set(v: { hosts: unknown[]; workspaces: unknown[]; titles: Record<string, string> }): void } };
-const { FleetList, registerSidebarSection, withVanished } = await import("../client/sidebar-view");
+const { FleetList, registerSidebarSection, withVanished, forgetFleetMemory } = await import("../client/sidebar-view");
 const { FLEET_CONTRACT } = await import("../shared/sidebar-hosts");
 const { Text } = await import("react-native");
 
@@ -150,6 +150,9 @@ test("a host that stops keeps its rows as last seen, muted, under one line; noth
   const colors = new Proxy({}, { get: () => "#888888" });
   const view = { theme: { colors } as never, layout: { compact: false } as never, active: { workspace: null, agent: null }, dismiss() {},
     navigation: { openWorkspace() {}, openAgent() {}, openTerminal() {}, openProject() {} } };
+  const session = new Map<string, string>();
+  (globalThis as { sessionStorage?: unknown }).sessionStorage = { get length() { return session.size; }, key: (i: number) => [...session.keys()][i] ?? null,
+    getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => { session.set(k, v); }, removeItem: (k: string) => { session.delete(k); } };
   let r: ReturnType<typeof create> | undefined;
   try {
     await act(() => { r = create(createElement(FleetList, { view, hosts: two, own, Body: Probe })); });
@@ -175,7 +178,20 @@ test("a host that stops keeps its rows as last seen, muted, under one line; noth
     for (const s of styled) {
       assert.ok(!(typeof s.flex === "number" && s.flex > 0) && s.flexGrow == null && s.position !== "absolute", `no flex share or absolute block: ${JSON.stringify(s)}`);
     }
-  } finally { await act(() => { r?.unmount(); }); offs.forEach(off => off()); }
+    // A page reload wipes the module's memory, and Paseo no longer lists the stopped host: its last-seen rows come back
+    // from sessionStorage (one key per host), still muted under the one foot line.
+    await act(() => { r!.unmount(); });
+    r = undefined;
+    assert.ok(session.has("follow-up:fleet-seen:srv-beta"), "B's last-seen record is kept per host");
+    forgetFleetMemory();
+    const reloaded = [...withVanished([two[0]!])];
+    assert.deepEqual(reloaded.map(h => [h.serverId, h.label, h.status]), [["srv-alpha", "dev-box", "online"], ["srv-beta", "build-box", "offline"]]);
+    drawn.length = 0;
+    await act(() => { r = create(createElement(FleetList, { view, hosts: reloaded, own, Body: Probe })); });
+    assert.deepEqual(drawn.at(-1)!.rows.find(x => x.name === "acme payments"), { name: "acme payments", offline: true }, "after a reload B's row is still there, muted");
+    const after = r!.root.findAll(n => n.type === "Text" || n.type === Text).map(n => [n.props.children].flat().join(""));
+    assert.equal([...new Set(after)].filter(t => t.startsWith("Can't reach build-box. Showing what it had at ")).length, 1, `one foot line after a reload: ${JSON.stringify(after)}`);
+  } finally { await act(() => { r?.unmount(); }); offs.forEach(off => off()); delete (globalThis as { sessionStorage?: unknown }).sessionStorage; }
 });
 
 test("version handoff: an older mounted copy draws the newest copy's view, and falls back when it leaves or throws", async () => {
