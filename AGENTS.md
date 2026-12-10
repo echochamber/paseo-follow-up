@@ -4383,6 +4383,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    item's wrapped lines rebuild the link from the span (`spansSource`), so a path with spaces, `%` or brackets reads
    the same after a wrap. 2026-12-10, an outside contributor: agents' file citations showed as long `file:///` text.
    Guarded by `tests/markdown.test.ts`.
+361. **A rename's length limits are one setting** (`rename-limits-are-one-setting`). Rename title with AI's longest
+   name, in words (4 to 10, linked issue keys not counted) and characters (20 to 120), is one pair saved on Summaries'
+   role (`renameWords`, `renameChars` in `agents.json`; Settings → Agents → Summaries' More, agents through
+   `set_agent_setting`). `nameLimits` (`shared/rename.ts`) reads it, holding a missing or out-of-range value to its
+   bounds and defaults (8 words, 60 characters, so nothing changes until the developer picks), and every reader takes
+   that one value: the prompt's rule, `normalizeSuggestion`'s cut, `checkName` on the model's reply and on the
+   developer's edit, and the dialog's rule line and counter (`renameStatusSchema.limits`); the prompt's examples fit the
+   smallest pair, so no example breaks the rule it sits under. 2026-12-10, an outside
+   contributor: 8 words was too long for their workspace list. Guarded by `tests/rename.test.ts`.
 365. **One Linear key matcher for free text** (`one-linear-key-matcher`). Every place that reads Linear keys out of
    prose, a title, a card, a meeting, a plan or the developer's message goes through `linearKeyMatches` /
    `linearKeysIn` (`shared/about.ts`), and branch names through `keysFromBranch`; nothing scans text with its own

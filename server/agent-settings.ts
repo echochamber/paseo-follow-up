@@ -104,6 +104,7 @@ function clean(role: AgentRole, entry: SavedRole): SavedRole {
   const out: SavedRole = { ...entry };
   if (isJobRole(role)) { delete out.mode; delete out.same; } else { delete out.dailyCap; delete out.maxPromptChars; }
   if (role !== "ranker") delete out.cadenceMinutes;
+  if (role !== "about") { delete out.renameWords; delete out.renameChars; }
   if (!hasSame(role)) delete out.same;
   return out;
 }
