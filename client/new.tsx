@@ -1,6 +1,6 @@
 import { featureOnNow, useFeatureOn } from "./features";
 import { useStartSetup } from "./source-setup";
-import { PriorityLine } from "./home-chrome";
+import { PriorityLine } from "./priority-line";
 import { RichText } from "./rich-text";
 import { useKept } from "./kept";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -45,8 +45,12 @@ import { NEW_NAME, NEW_OF, NEW_WORK } from "../shared/new-name";
 
 // ---------- the request (new-opens-where-you-are: the host on screen shows it, client/host-slot.tsx) ----------
 
-/** `reopen`: a failed dispatch's remedy (its toast's Change agent / Change base) opens that field's choices. */
-export type NewRequest = { source?: string; reopen?: "agent" | "base" | null };
+/**
+ * `reopen`: a failed dispatch's remedy (its toast's Change agent / Change base) opens that field's choices. `note`: the
+ * words the form opens with in its note for the agent (the Pull requests page's Send to an agent, invariant 371); the
+ * developer can change or clear them, and nothing starts until they pick an action.
+ */
+export type NewRequest = { source?: string; reopen?: "agent" | "base" | null; note?: string };
 const slot = createHostSlot<NewRequest>();
 /**
  * Opens New on the Home on screen. With none on screen (a chat in front, or only a Home Paseo keeps mounted behind),
@@ -453,7 +457,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
   const [query, setQuery] = useKept(`dispatch:query:${request.source ?? ""}`, request.source ?? "");
   const [searched, setSearched] = useState<{ query: string; sources: DispatchSources } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
-  const [overrides, setOverrides] = useState<Overrides>({});
+  const [overrides, setOverrides] = useState<Overrides>(request.note ? { note: request.note } : {});
   const [planFor, setPlanFor] = useState<{ source: string; rowId: string | null; plan: DispatchPlan } | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "edit" });
@@ -551,8 +555,10 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
   const asking = planNow?.where.how === "ambiguous";
 
   // Desktop keys: one capture listener while the dialog is open (web).
-  const live = useRef({ rows, selected, bar, row, busy });
-  live.current = { rows, selected, bar, row, busy };
+  // The listener is bound once, so it reaches this render's actions through the ref: a captured start would send the
+  // source and choices on screen when the dialog opened.
+  const live = useRef({ rows, selected, bar, row, busy, start, search, openWorkspace });
+  live.current = { rows, selected, bar, row, busy, start, search, openWorkspace };
   useEffect(() => {
     if (Platform.OS !== "web" || compact) return;
     const doc = (globalThis as { document?: { addEventListener(t: string, f: (e: DomKey) => void, cap: boolean): void; removeEventListener(t: string, f: (e: DomKey) => void, cap: boolean): void } }).document;
@@ -566,10 +572,10 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
       e.preventDefault(); e.stopPropagation();
       if (k === "down" || k === "up") setPicked(moveSelection(s.rows, s.selected, k === "down" ? 1 : -1));
       else if (k === "instructions") setInstructions(v => !v);
-      else if (k === "primary" && s.row?.kind === "search") search();
+      else if (k === "primary" && s.row?.kind === "search") s.search();
       else if (k === "primary" && s.row?.kind === "fold") setFoldOpen(v => !v);
-      else if (k === "primary") { if (s.bar.kind === "existing") openWorkspace(s.bar.workspaceId); else if (s.bar.primary && !s.bar.disabled) void start(s.bar.primary.id); }
-      else { const id = barKeyAction(s.bar, k); if (id) void start(id); }
+      else if (k === "primary") { if (s.bar.kind === "existing") s.openWorkspace(s.bar.workspaceId); else if (s.bar.primary && !s.bar.disabled) void s.start(s.bar.primary.id); }
+      else { const id = barKeyAction(s.bar, k); if (id) void s.start(id); }
     };
     doc.addEventListener("keydown", onKey, true);
     return () => doc.removeEventListener("keydown", onKey, true);

@@ -8,7 +8,7 @@ import { useInbox } from "./inbox";
 import { AgentLines } from "./now-lines";
 import { FoldButton, PANEL_FOLDS, useFold } from "./fold";
 import { HintBubble, HintIcon, useHint } from "./hint";
-import { ReplyBox } from "./home";
+import { ReplyBox } from "./reply-box";
 import { LetListOut, RaiseSlot } from "./float-over";
 import { TurnView, useTurn } from "./turn-view";
 import { useMarkTimelineOnScreen } from "./on-screen";

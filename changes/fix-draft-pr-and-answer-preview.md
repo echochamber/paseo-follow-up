@@ -1,0 +1,2 @@
+- Show draft pull requests accurately as drafts instead of saying they are waiting on review and merges.
+- Preview the agent's answer on unread Answer rows instead of repeating the question, and drop stale priority notes on settled updates.

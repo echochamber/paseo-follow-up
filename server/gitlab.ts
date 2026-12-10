@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import type { Pr, Snapshot } from "../shared/model";
 import { cadence, dueForRead, GITLAB_RESERVE, paceKey, paceLimited, paceNow, paceRoom, paceTake, type ServerRate, PACE_PAUSE_MAX_MS, PACE_PAUSE_MS, type Budget } from "../shared/poll";
 import { cacheAge } from "../shared/cache-age";
-import { gitlabMrApi, gitlabParts, gitlabProjectApi, repoUrl, prKeyOf, prOfUrl, prUrl } from "../shared/forge";
+import { gitlabMrApi, gitlabParts, gitlabProjectApi, parsePrKey, repoUrl, prKeyOf, prOfUrl, prUrl } from "../shared/forge";
 import type { InboxPr } from "../shared/pr-inbox";
 import { GITLAB_USER } from "../shared/reviewers";
 import { GITLAB_LIMITED, GITLAB_NO_PIPELINE, gitlabPipelineOnHead, realPrError } from "../shared/pr-actions";
@@ -142,6 +142,8 @@ export function glabMergeArgs(repo: string, iid: number, o: { method?: Method | 
 export const glabRetargetArgs = (repo: string, iid: number, base: string) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", "--target-branch", base];
 /** `glab mr update` adding reviewers (`+login` adds, never replaces who is already asked). */
 export const glabReviewerArgs = (repo: string, iid: number, logins: string[]) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", ...logins.flatMap(l => ["--reviewer", `+${l}`])];
+/** `glab mr update` taking review requests back (`-login` removes only that reviewer; Undo of Add reviewers). */
+export const glabRemoveReviewerArgs = (repo: string, iid: number, logins: string[]) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", ...logins.flatMap(l => ["--reviewer", `-${l}`])];
 /** What a rate-limited write says: GitLab refused it before doing anything, so it's certain. */
 export const gitlabRateLimited = (nothing: string) => `GitLab is rate-limiting requests right now; ${nothing}. Try again in a minute.`;
 /**
@@ -366,6 +368,15 @@ export class Gitlab {
     catch (error) {
       const e = this.writeFailed(pr.repo, error, "GitLab did not confirm the review request. Check state before retrying.", "no one was asked");
       throw new ReviewRequestError(e.uncertain ? e.message : `${e.message.replace(/^GitLab refused it: /, "GitLab refused the review request: ")}`, e.uncertain);
+    }
+  }
+  /** Take review requests back by GitLab username (the Pull requests page's Undo of Add reviewers). */
+  async removeReviewers(pr: Pick<Pr, "repo" | "number">, logins: string[]): Promise<void> {
+    if (!logins.length || logins.some(l => !GITLAB_USER.test(l))) throw new ReviewRequestError("GitLab takes reviewers back by username. Name GitLab usernames.", false);
+    try { await this.run(glabRemoveReviewerArgs(pr.repo, pr.number, logins), gitlabParts(pr.repo).host); }
+    catch (error) {
+      const e = this.writeFailed(pr.repo, error, "GitLab did not confirm taking the review request back. Check state before retrying.", "no request was taken back");
+      throw new ReviewRequestError(e.message, e.uncertain);
     }
   }
 
@@ -628,6 +639,17 @@ export function parseMrRow(mr: Node, host: string, me: string, approved: Readonl
 const ACCESS_MS = 3_600_000;
 const access = new Map<string, { can: boolean; at: number }>();
 export type GitlabList = { login: string | null; prs: InboxPr[]; bodies: Record<string, string> };
+/**
+ * One merge request's description (invariant 377): the workspace PR sheet's detail for a tracked merge request the
+ * Pull requests page's list never read (after a restart, or one the developer isn't on). One call, only on that miss.
+ */
+export async function mrDescription(api: GlabApi, key: string): Promise<string> {
+  const ref = parsePrKey(key);
+  if (!ref) return "";
+  const mr = await api(gitlabParts(ref.repo).host, gitlabMrApi(ref.repo, ref.number)) as Node;
+  return typeof mr?.description === "string" ? mr.description : "";
+}
+
 export async function listMine(api: GlabApi, host: string, since: number, now = Date.now()): Promise<GitlabList> {
   const user = await api(host, "user") as Node;
   const me = typeof user?.username === "string" ? user.username : null;

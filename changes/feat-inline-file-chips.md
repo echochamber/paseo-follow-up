@@ -1,0 +1,1 @@
+- Links to files on your computer in agent text show as short file chips, such as `retry.ts:42`. Click one to copy its full path.

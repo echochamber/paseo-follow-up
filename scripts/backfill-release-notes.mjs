@@ -9,7 +9,7 @@
 //   node scripts/backfill-release-notes.mjs --apply [same flags]                                runs `gh release edit`
 // Needs the tags fetched (`git fetch --tags`) and `gh` signed in to an account that can edit the repository's releases.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync, mkdtempSync } from "node:fs";
+import { mkdirSync, writeFileSync, mkdtempSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -43,7 +43,8 @@ export function plan(releases, src, { only = null, except = [] } = {}) {
     });
 }
 
-const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+// Resolved on both sides: import.meta.url is the real path, argv[1] the path as typed (a symlinked folder differs).
+const isMain = (() => { try { return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })();
 if (isMain) {
   const args = process.argv.slice(2);
   const arg = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };

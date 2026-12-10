@@ -6,7 +6,7 @@
 // (2026-11-25, onboarding after 2.4.0's notes merged).
 // CI runs it on pull requests: `node scripts/check-release-note.mjs` (base from GITHUB_BASE_REF, labels from the event).
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const LABEL = "no-release-note";
@@ -21,7 +21,8 @@ export function missingNote(files, labels) {
     `Add changes/<branch>.md (see changes/README.md), a line in CHANGELOG.md's curated section, or the "${LABEL}" label if users can't see or feel the change.`;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// Resolved on both sides: import.meta.url is the real path, argv[1] the path as typed (a symlinked folder differs).
+if ((() => { try { return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })()) {
   const base = process.env.GITHUB_BASE_REF;
   if (!base) { console.log("Not a pull request: no release note check."); process.exit(0); }
   const files = execFileSync("git", ["diff", "--name-only", "--diff-filter=AMR", `origin/${base}...HEAD`], { encoding: "utf8" }).split("\n").filter(Boolean);

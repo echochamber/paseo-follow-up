@@ -172,13 +172,15 @@ test("the write funnel: Github hands a GitLab merge request's writes to the on-d
     autoMerge: async (p, o) => { handed.push(`auto ${p.number} ${o.enable}`); },
     retarget: async (p, base) => { handed.push(`retarget ${p.number} ${base}`); },
     requestReviewers: async (p, logins) => { handed.push(`reviewers ${p.number} ${logins.join(",")}`); },
+    removeReviewers: async (p, logins) => { handed.push(`unreview ${p.number} ${logins.join(",")}`); },
   });
   await github.merge(mr(18), { method: null, head: "h" });
   await github.autoMerge(mr(18), { enable: false });
   await github.retarget(mr(18), "main");
   await github.requestReviewers(mr(18), ["jane.doe"]);
+  await github.removeReviewers(mr(18), ["jane.doe"]);
   await github.merge(pr(), { method: null, head: "h" });
-  assert.deepEqual(handed, ["merge 18 null h", "auto 18 false", "retarget 18 main", "reviewers 18 jane.doe"]);
+  assert.deepEqual(handed, ["merge 18 null h", "auto 18 false", "retarget 18 main", "reviewers 18 jane.doe", "unreview 18 jane.doe"]);
   assert.deepEqual(ran, [["pr", "merge", "1", "--squash", "--match-head-commit", "h"]], "GitHub keeps gh, its squash default when nothing is saved");
 });
 

@@ -146,7 +146,7 @@ test("pr_detail gives an agent the open threads whole and the resolved ones as a
   const open: ReviewThread = { id: "PRRT_o", path: "src/a.ts", line: 3, resolved: false, outdated: false, canReply: true, canResolve: true, canUnresolve: false, more: 4,
     comments: Array.from({ length: 14 }, (_, i) => ({ id: `c${i}`, author: "rin-q", body: i === 13 ? long : `note ${i}`, at: NOW - (14 - i) * 60_000, url: "" })) };
   const done: ReviewThread = { ...open, id: "PRRT_r", resolved: true, more: 0 };
-  const v = threadsForAgent({ key: KEY, body: "", images: {}, threads: [done, open], threadsTotal: 2, threadsCursor: null, files: [], filesTotal: 0, filesCursor: null });
+  const v = threadsForAgent({ key: KEY, body: "", images: {}, threads: [done, open], threadsTotal: 2, threadsCursor: null, files: [], filesTotal: 0, filesCursor: null, assignees: [], linked: [], checks: [], checksTotal: 0 });
   assert.equal(v.open.length, 1);
   assert.equal(v.open[0]!.id, "PRRT_o");
   assert.equal(v.open[0]!.comments.length, 10, "the newest 10 comments");

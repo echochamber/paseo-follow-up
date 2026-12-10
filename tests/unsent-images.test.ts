@@ -20,7 +20,7 @@ type Node = { type: unknown; props: Record<string, any> };
 type Rendered = { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Rendered; act: (f: () => Promise<void> | void) => Promise<void> };
 const { QuestionBody } = await import("../client/questions");
-const { ReplyBox } = await import("../client/home") as { ReplyBox?: unknown };
+const { ReplyBox } = await import("../client/reply-box") as { ReplyBox?: unknown };
 const { BriefBody } = await import("../client/brief") as { BriefBody?: unknown };
 const { ImageField, useImageAttachments } = await import("../client/image-attach");
 const { unsentImages } = await import("../client/unsent-images");

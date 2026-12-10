@@ -3,7 +3,8 @@ import { View, type StyleProp, type TextInput, type TextStyle } from "react-nati
 import { Text } from "./text";
 import { excerpt, filterItems, type ItemField, type ItemHit, type Range } from "../shared/search";
 import { matchCount, noMatchLine, queryFor, SECTION_PLACEHOLDER, type SectionId, type SectionQuery } from "../shared/section-search";
-import { LayoutNotice, QueryField } from "./home-chrome";
+import { QueryField } from "./home-chrome";
+import { LayoutNotice } from "./layout-notice";
 import { usePhysicalQuery } from "./layout-capture";
 import { layoutHint } from "../shared/layout-swap.mjs";
 import { RichText } from "./rich-text";

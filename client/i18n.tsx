@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { english, localesNow, resolveLocale, translator, type Tr } from "../shared/i18n";
-import { displayValues, subscribeDisplay } from "./display";
+import { displayValues } from "./display-store";
+import { subscribeDisplay } from "./display-store";
 
 /**
  * Follow-up's text in its own language (invariant 199, docs/translations.md): Display `language`, or with Same as

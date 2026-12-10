@@ -1,3 +1,4 @@
+import { keysFromBranch, linearKeysIn } from "./about";
 import { prKeyOf } from "./forge";
 /**
  * Which workspace already has an issue (invariant a-taken-issue-is-not-a-suggestion): one predicate for every surface
@@ -36,9 +37,8 @@ export const issueKey = (key: string) => key.toUpperCase();
  */
 export function keysIn(text: string | null | undefined): string[] {
   if (!text) return [];
-  const out = new Set<string>();
-  for (const m of text.matchAll(/(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]*-\d+)(?![0-9])/g)) out.add(issueKey(m[1]));
-  return [...out];
+  // The one matcher (invariant 365), any case since the result is only compared with keys a workspace already holds.
+  return [...new Set([...linearKeysIn([text], { anyCase: true }), ...keysFromBranch(text)])];
 }
 
 /**

@@ -11,7 +11,7 @@
 // every loop binding a closure keeps is its own and no `let` or `const` is left for Hermes to read as `var`. Written
 // by `prepack` and removed by `postpack`, so a working tree never holds a stale copy that would shadow the source
 // (a directory install, as the harness does, compiles index.client.tsx as before).
-import { writeFileSync, rmSync } from "node:fs";
+import { writeFileSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -45,7 +45,8 @@ export async function buildClientEntry() {
   return `// @ts-nocheck\n// Generated at pack time by scripts/build-client.mjs from index.client.tsx (invariant 299). Edit the source.\n${lowered.code}\n`;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Resolved on both sides: import.meta.url is the real path, argv[1] the path as typed (a symlinked folder differs).
+if ((() => { try { return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })()) {
   const path = `${root}${SHIPPED_ENTRY}`;
   if (process.argv.includes("--clean")) rmSync(path, { force: true });
   else {

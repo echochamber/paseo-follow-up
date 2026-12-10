@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ListObligation as Obligation, ListWorkspace as Workspace, ListPr as Pr } from "./list";
 import { deployed } from "./follow-up";
 import { dueLabel } from "./task-due";
+import { pendingAt } from "./task-due";
 
 /**
  * A task's trigger: what sends it to its agent as a message. now, merge and deploy join the next message and follow
@@ -45,8 +46,6 @@ export function storedTrigger(input: TaskTriggerInput | TaskTrigger | null | und
   const at = new Date(Math.floor(ms / 1000) * 1000).toISOString();
   return { event: "at", delayDays: 0, at };
 }
-/** An at trigger still waiting to go out: not sent and not refused. */
-export function pendingAt(t: TaskTrigger | null | undefined): t is TaskTrigger & { at: string } { return t?.event === "at" && !!t.at && !t.queuedAt && !t.sentAt && !t.notSent; }
 /** The message an at trigger sends: its header, the time as the agent reads it (ISO with offset) and what to do. */
 export const SCHEDULED_HEADER = "Follow-up scheduled task";
 export function scheduledText(o: Pick<Obligation, "id" | "title" | "evidence">, at: string, now: number): string {

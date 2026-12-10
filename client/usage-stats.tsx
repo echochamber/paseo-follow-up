@@ -202,7 +202,8 @@ function FeatureSwitch({ theme, compact, f, period }: { theme: Theme; compact: b
 /**
  * What to do about a heavy line: one sentence, the cheaper setting as one click, and the feature's own switch. The
  * click writes the same setting Settings does (decided: a toast, undo in place, no confirm); Undo writes back what was
- * there, so "Turn off in all N" comes back as "Turn back on in N" for exactly those workspaces.
+ * there. Auto-send's button follows the saved switches instead: after "Turn off in all N" the page re-reads and the tip
+ * itself offers "Turn back on in N" for exactly those workspaces, the same as on any later load.
  */
 function TipBlock({ theme, compact, f, period }: { theme: Theme; compact: boolean; f: FeatureLine; period: UsagePeriod }) {
   const c = theme.colors; const t = text(c, compact);
@@ -215,20 +216,22 @@ function TipBlock({ theme, compact, f, period }: { theme: Theme; compact: boolea
     try {
       if (a.kind === "role") await write({ role: a.role, entry: undo ? a.undo : a.entry });
       else if (a.kind === "compass") await compass({ cadence: undo ? a.undo : a.cadence });
-      else for (const id of a.workspaceIds) await follow({ workspace: { workspaceId: id, enable_auto_sends: undo } });
-      setApplied(undo ? null : a);
+      else for (const id of a.workspaceIds) await follow({ workspace: { workspaceId: id, enable_auto_sends: a.on } });
+      setApplied(undo || a.kind === "autosend" ? null : a);
       if (!undo) toast.show(a.done, { variant: "success" });
-      void cache.invalidateQueries({ queryKey: keyOf(period) });
+      // Auto-send's next button comes from the re-read (its reverse), so wait for it before the button frees up.
+      const reread = cache.invalidateQueries({ queryKey: keyOf(period) });
+      if (a.kind === "autosend") await reread;
     } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }
   };
   const autosend = f.feature === "autosend";
   const grow = compact && !autosend;
   const action = applied ?? tip.action;
-  const title = applied ? applied.kind === "autosend-off" ? `Turn back on in ${applied.workspaceIds.length}` : "Undo" : tip.action?.label;
+  const title = applied ? "Undo" : tip.action?.label;
   return <View style={{ flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center", gap: compact ? 10 : 14, padding: compact ? 12 : 10, paddingLeft: 12, borderRadius: 8, backgroundColor: c.surface1, borderLeftWidth: 2, borderLeftColor: withAlpha(c.foreground, 0.3) }}>
     <View style={{ flexDirection: "row", gap: 8, flex: compact ? undefined : 1, minWidth: 0 }}>
       <Icon name="Lightbulb" size={14} color={c.foregroundMuted} />
-      <Text style={[t.body, { flex: 1, color: c.foreground }]}>{applied && applied.kind !== "autosend-off" ? `${applied.done}.` : tip.text}</Text>
+      <Text style={[t.body, { flex: 1, color: c.foreground }]}>{applied ? `${applied.done}.` : tip.text}</Text>
     </View>
     <View style={{ flexDirection: compact && autosend ? "column" : "row", alignItems: compact && autosend ? "flex-start" : "center", gap: 12, justifyContent: compact ? "space-between" : "flex-end" }}>
       {action && title && <Button theme={theme} compact={compact} title={title} loading={busy} disabled={busy} grow={grow} onPress={() => void run(action, !!applied)} />}

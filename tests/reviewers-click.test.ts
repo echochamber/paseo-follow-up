@@ -4,6 +4,7 @@
 // (actions.openPr(prKey, "reviewers")), where a second Add reviewers asked; and a clicked row left the list on the next
 // read, so the rows under it moved up and the next click landed on the wrong one. These render the real NeedsYouList
 // under the native stand-in and read what reached the RPC.
+import { until } from "./support/until";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
@@ -87,8 +88,12 @@ const colors = new Proxy({}, { get: () => "#888888" });
 const theme = new Proxy({ colors }, { get: (t, k) => (k in t ? t[k as keyof typeof t] : colors) }) as never;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-for (const [compact, surface] of [[false, "list"], [true, "list"], [false, "block"], [true, "block"]] as const) test(`needs-you: five Add reviewers clicked in a row each ask at once, none opens the sheet, and the rows hold their places (${surface}, ${compact ? "phone" : "desktop"})`, async () => {
-  const { NeedsYouList, NeedsYouBlock } = await import("../client/needs-you");
+// Five PRs asking the same people are one group row (alike-asks-are-one-row); its expand draws each member as its own
+// row (NeedsYouList over the members), and these are those rows, clicked one by one.
+for (const [compact, surface] of [[false, "list"], [true, "list"]] as const) test(`needs-you: five Add reviewers clicked in a row each ask at once, none opens the sheet, and the rows hold their places (${surface}, ${compact ? "phone" : "desktop"})`, async () => {
+  const { NeedsYouList } = await import("../client/needs-you");
+  const { needsYou } = await import("../shared/attention");
+  const { memberItems } = await import("../shared/needs-group");
   const { resetReviewerClicks } = await import("../client/reviewers-button");
   resetReviewerClicks();
   setReviewerConfig(config);
@@ -101,7 +106,9 @@ for (const [compact, surface] of [[false, "list"], [true, "list"], [false, "bloc
   rpcCalls.length = 0;
   const opened: string[] = [];
   const client = testQueryClient();
-  const tree = (w: unknown) => createElement(QueryClientProvider, { client }, createElement(surface === "list" ? NeedsYouList : NeedsYouBlock, { workspace: w, theme, compact, now: clock, actions: { openPr: (k: string) => opened.push(k) } }));
+  // The members as drawn when the group opened: a clicked one keeps its row while the request runs.
+  const members = memberItems(needsYou(workspace({ prs: numbers.map(n => waiting(n)) }) as never, clock));
+  const tree = (w: unknown) => createElement(QueryClientProvider, { client }, createElement(NeedsYouList, { workspace: w, theme, compact, now: clock, rows: members, actions: { openPr: (k: string) => opened.push(k) } }));
   const all = workspace({ prs: numbers.map(n => waiting(n)) });
   let r!: ReturnType<typeof create>;
   const orig = console.error; console.error = () => {};
@@ -127,6 +134,28 @@ for (const [compact, surface] of [[false, "list"], [true, "list"], [false, "bloc
     await act(async () => { for (const f of release) f(); await new Promise(res => setTimeout(res, 20)); });
     assert.ok(buttons().every(b => b.props.disabled === true && /^Requested Ravi and Mina on /.test(b.props.accessibilityLabel)), "each row says Requested, in place");
     assert.deepEqual(order(), numbers);
+    r.unmount();
+  } finally { console.error = orig; rpc.reply = prior; setReviewerConfig(emptyReviewerConfig()); }
+});
+
+for (const compact of [false, true]) test(`needs-you: the five PRs' group asks all five in one click, each its own request, and says Asked (block, ${compact ? "phone" : "desktop"})`, async () => {
+  const { NeedsYouBlock } = await import("../client/needs-you");
+  const { resetReviewerClicks } = await import("../client/reviewers-button");
+  resetReviewerClicks();
+  setReviewerConfig(config);
+  const numbers = [240, 241, 242, 243, 244];
+  const prior = rpc.reply;
+  rpc.reply = (name, input) => name === "follow.request-reviewers" ? { state: "submitted", result: "Requested Ravi and Mina." }
+    : name === "follow.reviewer-settings" ? { config, noReview: [] } : prior(name, input);
+  rpcCalls.length = 0;
+  let r!: ReturnType<typeof create>;
+  const orig = console.error; console.error = () => {};
+  try {
+    await act(() => { r = create(createElement(QueryClientProvider, { client: testQueryClient() }, createElement(NeedsYouBlock, { workspace: workspace({ prs: numbers.map(n => waiting(n)) }), theme, compact, now: clock, actions: {} }))); });
+    const group = r.root.findAll(n => typeof n.props.onPress === "function" && n.props.accessibilityLabel === "Add Ravi and Mina as reviewers on 5 PRs");
+    assert.ok(group.length, "one row names the people and how many PRs");
+    await act(async () => { group[0]!.props.onPress(); await until(() => rpcCalls.filter(c => c.name === "follow.request-reviewers").length === 5, "five requests"); });
+    assert.deepEqual(rpcCalls.filter(c => c.name === "follow.request-reviewers").map(c => c.input.prKey), numbers.map(n => `example/app#${n}`), "one request per PR, the same each row's button sends");
     r.unmount();
   } finally { console.error = orig; rpc.reply = prior; setReviewerConfig(emptyReviewerConfig()); }
 });
