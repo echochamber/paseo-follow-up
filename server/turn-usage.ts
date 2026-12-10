@@ -33,15 +33,26 @@ export function turnCause(state: Pick<State, "workspaces">, agentId: string, o: 
 type Usage = { inputTokens?: number; cachedInputTokens?: number; outputTokens?: number; totalCostUsd?: number };
 const int = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : null;
 
-/** The record's row for one Follow-up-started turn, from the agent's snapshot after it. */
-export function turnRow(cause: TurnCause, agent: { provider: string; model?: string | null; lastUsage?: Usage | null }, outcome: { kind: string }, now: number): UsageRow {
+/** An agent's running cost total from its snapshot's `lastUsage`, or null. */
+export const runningCost = (u: Usage | null | undefined): number | null =>
+  u && typeof u.totalCostUsd === "number" && Number.isFinite(u.totalCostUsd) && u.totalCostUsd >= 0 ? u.totalCostUsd : null;
+
+/**
+ * The record's row for one Follow-up-started turn, from the agent's snapshot after it. `lastUsage.totalCostUsd` is a
+ * running total for the agent's query (Paseo's Claude meter: a turn's cost is the change since the last result), so the
+ * turn costs the change from `costBefore`, the total read at its start (invariant 391, `a-turn-costs-its-own-delta`).
+ * No total at either end, a smaller one at the end (a resumed or compacted query restarts it) or no change (a crashed run
+ * keeps the last total): uncosted, never $0.
+ */
+export function turnRow(cause: TurnCause, agent: { provider: string; model?: string | null; lastUsage?: Usage | null }, outcome: { kind: string }, now: number, costBefore: number | null = null): UsageRow {
   const u = agent.lastUsage ?? null;
-  const cost = u && typeof u.totalCostUsd === "number" && Number.isFinite(u.totalCostUsd) && u.totalCostUsd >= 0 ? u.totalCostUsd : null;
+  const after = runningCost(u);
+  const cost = after !== null && costBefore !== null && after > costBefore ? after - costBefore : null;
   return {
     v: 1, at: new Date(cause.startedAt).toISOString(), kind: "agent-turn", name: cause.name, trigger: cause.trigger,
     provider: agent.provider.slice(0, 80), model: (agent.model ?? "").slice(0, 120), workspaceId: cause.workspaceId,
     ok: outcome.kind === "completed", reason: outcome.kind === "completed" ? null : outcome.kind.slice(0, 40),
-    inputTokens: int(u?.inputTokens), cachedInputTokens: int(u?.cachedInputTokens), outputTokens: int(u?.outputTokens), costUsd: cost,
+    inputTokens: int(u?.inputTokens), cachedInputTokens: int(u?.cachedInputTokens), outputTokens: int(u?.outputTokens), costUsd: cost, costFrom: "delta",
     durationMs: Math.max(0, Math.round(now - cause.startedAt)),
   };
 }
