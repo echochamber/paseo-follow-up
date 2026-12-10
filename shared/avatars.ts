@@ -14,7 +14,7 @@ export const AVATARS_PER_READ = 100;
 /** The picture size asked for: twice the largest disc (22 px), for sharp edges on high-density screens. */
 export const AVATAR_PX = 64;
 /** A picture's bytes cap: avatars at 64 px are a few KB; anything larger isn't one. */
-export const MAX_AVATAR_BYTES = 256 * 1024;
+export const MAX_AVATAR_BYTES = 64 * 1024;
 
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(\[bot\])?$/;
 const HOST = /^[a-z0-9.-]{1,253}(:\d{1,5})?$/i;

@@ -635,8 +635,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 Every person the page draws (a row's author and reviewers, the pane's Reviewers, Assignees and threads, the stats page)
 is one face, `Disc` (invariant 393): the person's GitHub or GitLab picture over their initials. The worker reads each
 picture once from the forge itself (`server/avatars.ts`: GitHub's avatar host by login; for GitLab, the host's user
-record names the picture, fetched only from that host or Gravatar), checks it is an image under 256 KB, and keeps it in
-memory for hours; the client asks for the faces on screen in batches (`follow.avatars`, `client/face.tsx`) and draws the
+record names the picture, fetched only from that host or Gravatar), checks it is an image under 64 KB, and keeps it in
+memory for hours, at most 8 MB of pictures in all (the oldest dropped first); the client asks for the faces on screen in batches (`follow.avatars`, `client/face.tsx`) and draws the
 `data:` URL, so it never loads a remote image itself. The initials show while a picture loads and whenever there is none
 or it fails; a team request keeps the team glyph.
 
