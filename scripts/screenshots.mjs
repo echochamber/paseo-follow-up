@@ -12205,6 +12205,13 @@ const PRS_MARKDOWN_BODY = [
 ].join("\n");
 /** prs-facts (invariant 376): #334's facts ride the pane's read: assignees, the issue it closes, every check on its head. */
 function prsFacts(number) {
+  // pr-sheet-detail (invariant 377): the sheet's #142 shows only what the detail read alone knows (Linked, Assignees);
+  // its passing check stays the sheet's own line, never a second Checks block.
+  if (number === 142) return {
+    assignees: { nodes: [{ login: "rin-park", name: "Rin Park" }] },
+    closingIssuesReferences: { nodes: [{ number: 88, title: "Retries hammer a card that was declined", url: "https://github.com/example/app/issues/88", state: "OPEN", repository: { nameWithOwner: "example/app" } }] },
+    commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { totalCount: 1, nodes: [{ __typename: "CheckRun", name: "unit", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: "https://ci.example.com/runs/unit" }] } } } }] },
+  };
   if (number !== 334) return { assignees: { nodes: [] }, closingIssuesReferences: { nodes: [] }, commits: { nodes: [] } };
   const run = (name, status, conclusion) => ({ __typename: "CheckRun", name, status, conclusion, detailsUrl: `https://ci.example.com/runs/${name}` });
   return {
@@ -12326,9 +12333,13 @@ async function prSheetDetailShots({ shoot, billing }) {
       await page.getByText("Pull request #142").filter({ visible: true }).first().waitFor();
       if (!before) await page.getByText(/Soft declines/).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
       await page.waitForTimeout(900);
-      const s = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > window.innerWidth + 1, text: document.body.innerText }));
-      results.push({ shot: name, overflow: s.overflow, description: s.text.includes("Soft declines"), conversation: s.text.includes("Should a card_declined retry"), files: s.text.includes("dunning.ts"),
-        ok: !s.overflow && (before || (s.text.includes("Soft declines") && s.text.includes("dunning.ts"))) });
+      const s = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > window.innerWidth + 1, text: document.body.innerText,
+        sheet: [...document.querySelectorAll('[role="dialog"]')].map(d => d.innerText).find(t => t.includes("Soft declines")) ?? document.body.innerText }));
+      // One place per fact: Linked and Assignees from the detail, no second Checks or Reviewers block.
+      const linked = s.sheet.includes("Retries hammer a card") && s.sheet.includes("Rin Park");
+      const repeated = /^(CHECKS|REVIEWERS)$/im.test(s.sheet) || /\bView all\b/.test(s.sheet);
+      results.push({ shot: name, overflow: s.overflow, description: s.text.includes("Soft declines"), conversation: s.text.includes("Should a card_declined retry"), files: s.text.includes("dunning.ts"), linked, repeated,
+        ok: !s.overflow && (before || (s.text.includes("Soft declines") && s.text.includes("dunning.ts") && linked && !repeated)) });
     });
   }
   await fs.writeFile(join(out, "pr-sheet-detail.json"), JSON.stringify(results, null, 2));
