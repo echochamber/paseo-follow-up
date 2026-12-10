@@ -4364,6 +4364,17 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `PRS_NAME` from `client/prs-entry.tsx`, which reached back to it, and a test that loaded the pair the other way
    round threw "Cannot access 'PRS_NAME' before initialization". Guarded by `tests/import-cycles.test.ts`, which
    builds the static graph from the source imports and names each cycle with the modules tangled in it.
+365. **One Linear key matcher for free text** (`one-linear-key-matcher`). Every place that reads Linear keys out of
+   prose, a title, a card, a meeting, a plan or the developer's message goes through `linearKeyMatches` /
+   `linearKeysIn` (`shared/about.ts`), and branch names through `keysFromBranch`; nothing scans text with its own
+   regex. A key counts when it is written in capitals and isn't a standard, an AI model name ("Sonnet-5.5"), a piece of
+   a UUID or id (a hex prefix with a digit, or glued into a hyphenated run) or a version. Once Follow-up knows the
+   Linear teams (`knownTeams`, `shared/linked.ts`: Linear's team list and the Linear items it holds), only those
+   teams' keys count, in any case. The Overseer's start gate reads approvals through it, so keyless work the developer
+   asked for is never refused because their words, or the Overseer's own card, held something key-shaped. 2026-12-10
+   (#680): approvals read "SONNET-5" from a model name and "A9C1-4820" from an agent id as the only keys approved, and
+   start_workspace refused the work the developer had just said yes to. A regex that checks one whole token (an RPC
+   field, a pasted key) is not a scan and is listed with why. Guarded by `tests/linear-key-matcher.test.ts`.
 370. **The Pull requests page's keys are Home's walk plus its buttons** (`prs-keys-are-the-walk-plus-its-buttons`).
    On desktop web the page walks its rows through Home's one hook (`useListKeys`, invariant 27: J/K, ↑/↓, Home/End,
    ↵/O, S), with its own keys through the hook's `onExtra` under the same guards (never typing, never under a menu or
