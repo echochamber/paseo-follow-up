@@ -4763,23 +4763,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`scripts/split-search-stub.mjs`, through `checkedApi`). A list saved before the split (invariant 398) has no node
    ids, so a PR's last node is found by its key too. Guarded by `tests/pr-search-split.test.ts`.
 
-404. **Idle is judged per runner image** (`idle-is-judged-per-runner-image`). CI's pool runs more than one runner
-   image, and they read differently at idle: 2026-12-10, v24.22.3 on kernel 7.0.0-1020-azure read 236.5 MB and every
-   other image (v24.23.0 on 7.0.0-1024-azure and -1021-aws, v24.22.3 on 7.0.0-1018-aws) 228, on the same trees (paired
-   probes read every tree alike). A 15-reading median of the mix moves ~7 MB on which image main drew, so
-   `scale-drift` failed at -10 with no code step. Every reading carries its image (`runnerImage`: `runner.node` and
-   `runner.kernel` from `scale-diag`), the idle fixture's second column holds it, and `scale-readings --drift` prints it
-   next to each reading. An image with at least `MIN_READINGS` readings in the fixture has its own entry in
-   `CI_IDLE_IMAGES` and is judged against its own median at `imageDriftLimitMb` (3 standard errors of its 15-reading
-   median). Every image together is judged in the pooled window against `CI_IDLE_P50_MB` at `DRIFT_LIMIT_MB`, the
-   two-image gap plus the mix's window spread (7 + 2.1 = 9.1 MB). An image with fewer readings has no verdict of its
-   own and counts only in the pooled window, and the log says so: a new image rolling out starts quiet instead of red,
-   and gets its entry at the next re-derivation. The per-run idle budget stays one number for every image (248.8 MB):
-   +25 MB fails 89 % of runs on the known image and 88 % on the others, +20 only 42 % on the lower images; smaller steps
-   are the drift check's. Guarded by `tests/scale-budget.test.ts` (no fixture window fires any verdict; a window wholly
-   on either image group or on a new image stays quiet; +6 MB on the known image and ±12 MB on every image fire; the
-   job log names each reading's image and the image that moved).
-
 401. **Home covers every host** (`home-covers-every-host`). With two hosts or more Home (its list, detail pane, strip,
    brief line), the Catch up it draws and the sidebar rows' badges read one merged set of sources over every host, on
    every route, as the sidebar view does (invariant 356): each takes its sources through `WithFleet`
@@ -4799,6 +4782,23 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 403. **The detail pane names the host** (`the-detail-header-names-the-host`). With two hosts or more the detail pane's
    header says which host the row lives on ("on build-box"), every row's, the main host's too (`hostLabelOf`), while
    the rows themselves follow invariant 364. One host: nothing. Guarded by `tests/fleet-home.test.ts`.
+
+404. **Idle is judged per runner image** (`idle-is-judged-per-runner-image`). CI's pool runs more than one runner
+   image, and they read differently at idle: 2026-12-10, v24.22.3 on kernel 7.0.0-1020-azure read 236.5 MB and every
+   other image (v24.23.0 on 7.0.0-1024-azure and -1021-aws, v24.22.3 on 7.0.0-1018-aws) 228, on the same trees (paired
+   probes read every tree alike). A 15-reading median of the mix moves ~7 MB on which image main drew, so
+   `scale-drift` failed at -10 with no code step. Every reading carries its image (`runnerImage`: `runner.node` and
+   `runner.kernel` from `scale-diag`), the idle fixture's second column holds it, and `scale-readings --drift` prints it
+   next to each reading. An image with at least `MIN_READINGS` readings in the fixture has its own entry in
+   `CI_IDLE_IMAGES` and is judged against its own median at `imageDriftLimitMb` (3 standard errors of its 15-reading
+   median). Every image together is judged in the pooled window against `CI_IDLE_P50_MB` at `DRIFT_LIMIT_MB`, the
+   two-image gap plus the mix's window spread (7 + 2.1 = 9.1 MB). An image with fewer readings has no verdict of its
+   own and counts only in the pooled window, and the log says so: a new image rolling out starts quiet instead of red,
+   and gets its entry at the next re-derivation. The per-run idle budget stays one number for every image (248.8 MB):
+   +25 MB fails 89 % of runs on the known image and 88 % on the others, +20 only 42 % on the lower images; smaller steps
+   are the drift check's. Guarded by `tests/scale-budget.test.ts` (no fixture window fires any verdict; a window wholly
+   on either image group or on a new image stays quiet; +6 MB on the known image and ±12 MB on every image fire; the
+   job log names each reading's image and the image that moved).
 
 ## Bugs
 

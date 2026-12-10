@@ -423,7 +423,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   openRef.current = openKey;
   // S: Home's keys (desktop web), from the one list (shared/home-keys.ts).
   // The merged list's foot lines (a host down, a host on an older Follow-up), as under the sidebar view's list.
-  const hostFoot = deps.hostLines?.length ? <FleetFoot lines={deps.hostLines} theme={theme} touch={compact} /> : null;
+  const hostFoot = deps.hostLines?.length ? <FleetFoot lines={deps.hostLines} theme={theme} touch={compact} inset={compact ? undefined : 16} /> : null;
   const list = <HomeList model={model} theme={theme} dense={compact} touch={compact} selectedKey={shownKey} onSelect={onSelect}
     keys={{ mode: "select", onOpen: openKey, onKeys: () => setKeysOpen(v => !v), scope: homeRef, claimBody: true,
       onExtra: e => { if (homeKey(e, false, !!openPrs) !== "prs" || e.repeat) return false; openPrs!(); return true; } }}

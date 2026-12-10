@@ -142,10 +142,10 @@ export function WithFleet({ own, openView, dockSide, children }: { own: HomeSour
 }
 
 /** The foot lines under a merged list: a host down, a host on an older Follow-up (only when they show rows). */
-export function FleetFoot({ lines, theme, touch }: { lines: readonly string[]; theme: Theme; touch: boolean }) {
+export function FleetFoot({ lines, theme, touch, inset }: { lines: readonly string[]; theme: Theme; touch: boolean; inset?: number }) {
   if (!lines.length) return null;
   const c = theme.colors;
-  return <View testID="follow-up-host-foot" style={{ paddingHorizontal: touch ? 12 : 8, paddingVertical: 6, borderTopWidth: 1, borderTopColor: c.border, gap: 2 }}>
+  return <View testID="follow-up-host-foot" style={{ paddingHorizontal: inset ?? (touch ? 12 : 8), paddingVertical: 6, borderTopWidth: 1, borderTopColor: c.border, gap: 2 }}>
     {lines.map(l => <Text key={l} style={{ color: c.foregroundMuted, fontSize: touch ? 13 : 11 }}>{l}</Text>)}
   </View>;
 }
