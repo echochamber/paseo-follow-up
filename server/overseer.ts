@@ -68,6 +68,8 @@ export type OverseerDeps = {
   /** The active window, for workspaces Follow-up doesn't track. */
   windowMs?: () => Promise<number>;
   enabled(): Promise<boolean>;
+  /** The Linear team prefixes Follow-up knows (shared/linked.ts `knownTeams`): keys in the developer's words count only for these. */
+  linearTeams?: () => Promise<string[]>;
   /**
    * Puts a forward on the message queue (server/message-queue.ts): saved, sent in the background, retried until it
    * lands. The tool replies once it is queued. Absent (tests), the forward is sent directly.
@@ -82,6 +84,8 @@ export type OverseerDeps = {
    * only when the digest is. The Overseer never reads a Compass source.
    */
   compass?: () => Promise<string[]>;
+  /** The developer's focus in words (shared/focus.ts focusName), null when Focus is off: one line of the digest. */
+  focus?: () => Promise<string | null>;
   /** Re-rank Home's Priority sort now (the ranker); Tom asked the Overseer for it. */
   rerank?: () => Promise<unknown>;
   now?: () => number;
@@ -310,7 +314,7 @@ export class Overseer {
       this.written = prior?.hash ?? ""; this.writtenAt = prior?.at ?? null;
     }
     const now = this.now();
-    const file = digestFile(s.agentId, await this.workstreams(), now, await this.d.compass?.().catch(() => []) ?? []);
+    const file = digestFile(s.agentId, await this.workstreams(), now, await this.d.compass?.().catch(() => []) ?? [], await this.d.focus?.().catch(() => null) ?? null);
     this.builtAt = now; this.digestBuilds++;
     const same = file.hash === this.written;
     if (same && !options.turn) return "same";
@@ -437,6 +441,8 @@ export class Overseer {
     return { message: steps[at].text, proposal: before.slice(since + 1).filter(x => x.kind === "agent").map(x => x.text).join("\n") };
   }
 
+  private async teams(): Promise<string[]> { return await this.d.linearTeams?.().catch(() => []) ?? []; }
+
   /** Set by the worker once New's dispatch exists: start_workspace then runs as `dispatch` with Create PR. */
   dispatcher: OverseerDispatch | null = null;
 
@@ -447,8 +453,8 @@ export class Overseer {
   async newWorkspaceGate(paseo: OverseerPaseo, key: string | null): Promise<string | null> {
     const s = await this.state();
     if (!s.agentId) return null;
-    const turn = await this.developerTurn(paseo, s.agentId);
-    const approval = startApproval(turn.message, turn.proposal);
+    const [turn, teams] = await Promise.all([this.developerTurn(paseo, s.agentId), this.teams()]);
+    const approval = startApproval(turn.message, turn.proposal, teams);
     return approval && approvalCovers(approval, key) ? null : startRefusal(approval, key);
   }
 
@@ -461,11 +467,12 @@ export class Overseer {
     if (!args.task && !args.linear_key) throw new Error("start_workspace: give linear_key, or task (the developer's words for work with no issue).");
     const wanted = args.project?.toLowerCase();
     const project = wanted ? (await dispatcher.projects().catch(() => [])).find(p => p.id.toLowerCase() === wanted || p.name.toLowerCase() === wanted) : undefined;
-    const key = args.linear_key?.toUpperCase() ?? linearKeys(args.task)[0] ?? null;
+    const teams = await this.teams();
+    const key = args.linear_key?.toUpperCase() ?? linearKeys([args.task], teams)[0] ?? null;
     // The developer's words go to the new agent, never the Overseer's paraphrase of the issue: an issue is referenced
     // by its key and the agent reads it itself (the-overseer-starts-what-the-developer-asked). Work with no issue
     // has no other home, so its task text is the source.
-    const note = developerNote(await this.lastDeveloperMessage(paseo, s.agentId!), key);
+    const note = developerNote(await this.lastDeveloperMessage(paseo, s.agentId!), key, teams);
     const source = key ?? args.task!;
     const input = { source, ...(note && note !== source.trim() ? { note } : {}), actionId: "pr", ...(project ? { projectId: project.id } : {}), ...(args.base ? { base: args.base } : {}), ...(args.title ? { title: args.title } : {}) };
     const actor = agentActor(s.agentId!, OVERSEER_TITLE);
@@ -492,8 +499,9 @@ export class Overseer {
     for (const l of lites) if (l.projectId && l.id !== s.workspaceId) counts.set(l.projectId, (counts.get(l.projectId) ?? 0) + 1);
     const busiest = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
     const project = wanted ? projects.find(p => p.id.toLowerCase() === wanted || p.name.toLowerCase() === wanted) : projects.find(p => p.id === busiest);
-    const key = args.linear_key?.toUpperCase() ?? linearKeys(task)[0] ?? null;
-    const title = args.title ?? workspaceTitleFor(task, key);
+    const teams = await this.teams();
+    const key = args.linear_key?.toUpperCase() ?? linearKeys([task], teams)[0] ?? null;
+    const title = args.title ?? workspaceTitleFor(task, key, teams);
     const branch = branchFor(title);
     const base = args.base ?? "main";
     const blockers: string[] = [];
@@ -513,7 +521,7 @@ export class Overseer {
   }
   /** The fallback's first message: an issue by its key plus the developer's own words; work with no issue, its task. */
   private async firstMessage(paseo: OverseerPaseo, s: OverseerState, task: string, key: string | null): Promise<string> {
-    const note = developerNote(await this.lastDeveloperMessage(paseo, s.agentId!), key);
+    const note = developerNote(await this.lastDeveloperMessage(paseo, s.agentId!), key, await this.teams());
     if (!key) return forwardText(note && note !== task.trim() ? `${task}\n\n${note}` : task);
     return forwardText(`Work on ${key}. Read the issue and its comments yourself.${note ? `\n\n${note}` : ""}`);
   }

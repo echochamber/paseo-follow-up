@@ -169,7 +169,7 @@ export class Engine {
         // have since merged or changed, settles at start-up, dormant workspaces included (no tick observes those).
         if (w.enable_tracking && !w.archived) { settleMoot(w, eligible, this.now()); settleGoneParts(w); }
         const healed = healBatches(w);
-        if (healed.restored || healed.relabelled || healed.duplicates) console.warn(`[follow-up] healed batches in ${w.id}: ${healed.restored} answered restored, ${healed.relabelled} relabelled as updated, ${healed.duplicates} duplicates set aside`);
+        if (healed.restored || healed.relabelled || healed.duplicates || healed.answered) console.warn(`[follow-up] healed batches in ${w.id}: ${healed.restored} answered restored, ${healed.relabelled} relabelled as updated, ${healed.duplicates} duplicates set aside, ${healed.answered} Done checks answered`);
         for (const b of w.batches) if (isRecovery(b) && b.state === "pending" && !b.enable_manual_recovery) { b.state = "cancelled"; b.result = "Recovery is now optional. Run recovery when needed; registered work continues independently."; }
         if (["Recovery stopped or failed. Check the recovery agent before retrying.", "Recovery acknowledgment was refused. Check the identity error on this batch."].includes(w.hold ?? "")) w.hold = null;
       }
@@ -1037,8 +1037,11 @@ export class Engine {
       if (restated) { b.result = result; if (waitingOn!.trim()) b.waitingOn = waitingOn!.trim(); else delete b.waitingOn; return w; }
       // in_progress: the agent (or its own subagent) is already on it. Not a failure and not finished: the batch settles
       // completed and its unchanged conditions wait for that work (inProgressHolds), never sent again meanwhile.
-      b.state = humanOnly || outcome === "in_progress" ? "completed" : outcome; b.result = result; b.acknowledgmentError = null; b.settledAt = new Date(this.now()).toISOString();
-      if (completionCheck(b) && outcome === "completed") b.doneCheckOutcome = "acknowledged";
+      // Invariant 367 (an-answered-done-check-is-never-a-failed-delivery): any answer to the Done check, blocked included,
+      // is "checked, Done not declared" with its reason, never a stuck batch with Retry (#659).
+      const answeredCheck = completionCheck(b);
+      b.state = humanOnly || outcome === "in_progress" || answeredCheck ? "completed" : outcome; b.result = result; b.acknowledgmentError = null; b.settledAt = new Date(this.now()).toISOString();
+      if (answeredCheck) b.doneCheckOutcome = "acknowledged";
       if (humanOnly) b.humanOnly = true; else delete b.humanOnly;
       // The person part is this answer's: a later answer without one says nothing waits on a person any more.
       // An in_progress answer that leaves waitingOn out carries the last one over: "already on it" isn't "nothing waits on
@@ -1102,7 +1105,7 @@ function settleMoot(w: Workspace, open: readonly Task[], now: number): void {
 }
 
 /** What healBatches changed in one workspace, in counts only (logged, never titles or results). */
-export type HealCounts = { restored: number; relabelled: number; duplicates: number };
+export type HealCounts = { restored: number; relabelled: number; duplicates: number; answered: number };
 /**
  * Heals records an earlier release left (invariant a-changed-review-updates-never-cancels), idempotently:
  * - a sent batch cancelled "No longer needed" although a later batch carried the same task (it changed, it wasn't
@@ -1112,11 +1115,13 @@ export type HealCounts = { restored: number; relabelled: number; duplicates: num
  *   newest answer stands in Needs you and holds the queue.
  */
 export function healBatches(w: Workspace): HealCounts {
-  const counts: HealCounts = { restored: 0, relabelled: 0, duplicates: 0 };
+  const counts: HealCounts = { restored: 0, relabelled: 0, duplicates: 0, answered: 0 };
   const conditions = (b: Batch) => b.tasks.map(conditionId).sort().join("|");
   const engineWords = (r: string) => !r || r.startsWith("Delivery wasn't confirmed") || r.startsWith("Follow-up couldn't confirm") || r.startsWith("No longer needed") || r === "Conditions resolved before delivery";
   w.batches.forEach((b, i) => {
     if (b.movedOn || isRecovery(b) || !b.sentAt) return;
+    // Invariant 367: a Done check the agent answered blocked (before 2.8.0) is an answered check, not a stuck one.
+    if (completionCheck(b) && agentAnswered(b)) { b.state = "completed"; b.doneCheckOutcome = "acknowledged"; counts.answered++; return; }
     const later = w.batches.slice(i + 1);
     if (b.state === "cancelled" && b.result === "No longer needed: GitHub no longer shows what it asked for." && later.some(x => x.tasks.some(t => b.tasks.some(y => y.key === t.key)))) {
       b.result = movedOnReason(w, b, "changed"); b.movedOn = { at: b.settledAt ?? b.sentAt, why: "changed", reason: b.result }; counts.relabelled++;

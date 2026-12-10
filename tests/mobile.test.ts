@@ -42,8 +42,9 @@ test("phones: a Home row opens its own screen, so the host's back is the only ba
 test("phones: the composer dock clears the bottom inset and keeps its hint off the screen edge", async () => {
   const home = await source("client/home.tsx");
   assert.match(home, /backgroundColor: c\.surface0 \}, bottomInset\(compact\)\]\}>\s*\{!yields && moves\}\s*<ReplyBox/);
-  assert.match(home, /\{!!hint && !compact && <Text/, "the visible hint is desktop-only");
-  assert.match(home, /accessibilityHint=\{compact && hint \? hint : undefined\}/, "phones keep it as the input's hint");
+  const reply = await source("client/reply-box.tsx");
+  assert.match(reply, /\{!!hint && !compact && <Text/, "the visible hint is desktop-only");
+  assert.match(reply, /accessibilityHint=\{compact && hint \? hint : undefined\}/, "phones keep it as the input's hint");
   const kit = await source("client/kit.tsx");
   assert.match(kit, /env\(safe-area-inset-bottom\)/);
 });

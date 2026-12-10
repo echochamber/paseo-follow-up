@@ -81,12 +81,14 @@ export type TipContext = {
 /**
  * A tip's one click and its undo. `role`: Settings → Agents' write (set_agent_setting) of the role's whole saved entry,
  * the one change merged in; `undo` is the entry before (null: it was the default). `compass`: Settings → Compass's
- * daytime read (set_compass). `autosend-off`: each workspace's own Auto-send switch (set_follow_settings).
+ * daytime read (set_compass). `autosend`: each workspace's own Auto-send switch (set_follow_settings), set to `on` in
+ * `workspaceIds`. It comes from the saved switches, not the click: with Auto-send off in every workspace that sent
+ * repairs, the tip offers "Turn back on in N" on any load, not only as the undo right after "Turn off".
  */
 export type TipAction =
   | { kind: "role"; role: AgentRole; entry: SavedRole; undo: SavedRole | null; label: string; done: string }
   | { kind: "compass"; cadence: CompassCadence; undo: CompassCadence; label: string; done: string }
-  | { kind: "autosend-off"; workspaceIds: string[]; label: string; done: string };
+  | { kind: "autosend"; on: boolean; workspaceIds: string[]; label: string; done: string };
 export type Tip = { text: string; action: TipAction | null };
 /** A workspace's part of a line (Auto-send): its repairs, their tokens and its own switch. */
 export type WorkspaceShare = { id: string; title: string; calls: number; tokens: number; unknown: number; enable_auto_sends: boolean | null };
@@ -178,10 +180,14 @@ function tipFor(f: Feature, ctx: TipContext, line: { models: string[]; workspace
       const on = Object.entries(ctx.workspaces).filter(([, w]) => w.enable_auto_sends).map(([id]) => id);
       const model = line.models[0] && line.models[0] !== "another model" ? ` (${line.models[0]} here)` : "";
       const ran = line.workspaces.filter(w => w.enable_auto_sends !== null);
-      if (ran.length && !ran.some(w => w.enable_auto_sends)) return { text: `Auto-send is off in every workspace that sent repairs, so repairs there wait for your Send. ${ctx.enable_auto_sends_default ? "Workspaces Follow-up starts tracking still get it on." : "New workspaces start with it off."}`, action: null };
+      if (ran.length && !ran.some(w => w.enable_auto_sends)) {
+        const off = ran.map(w => w.id), k = off.length === 1 ? "1 workspace" : `${off.length} workspaces`;
+        return { text: `Auto-send is off in every workspace that sent repairs, so repairs there wait for your Send. ${ctx.enable_auto_sends_default ? "Workspaces Follow-up starts tracking still get it on." : "New workspaces start with it off."}`,
+          action: { kind: "autosend", on: true, workspaceIds: off, label: `Turn back on in ${off.length}`, done: `Auto-send is on in ${k}` } };
+      }
       const n = on.length === 1 ? "1 workspace" : `${on.length} workspaces`;
       return { text: `Each repair is a full turn of that workspace's main agent, with its whole context, on its own model${model}. Auto-send only sends for problems that appear after it's on (what was already broken waits for your Send in Needs you), and at most ${autoTurnsPerHour} repairs start an hour, across every workspace.`,
-        action: on.length ? { kind: "autosend-off", workspaceIds: on, label: `Turn off in ${on.length === 1 ? "1 workspace" : `all ${on.length} workspaces`}`, done: `Auto-send is off in ${n}` } : null };
+        action: on.length ? { kind: "autosend", on: false, workspaceIds: on, label: `Turn off in ${on.length === 1 ? "1 workspace" : `all ${on.length} workspaces`}`, done: `Auto-send is off in ${n}` } : null };
     }
     case "overseer": return line.models[0] === "Opus" || line.models[0] === "Fable"
       ? { text: `Runs on ${line.models[0]}, the largest model, and reads every workspace each turn. Sonnet answers most questions for about a fifth of the tokens.`,

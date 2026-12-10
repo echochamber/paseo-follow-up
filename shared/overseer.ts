@@ -9,6 +9,7 @@ import type { InboxRow } from "./inbox";
 import type { ListWorkspace as Workspace } from "./list";
 import type { Priority } from "./priorities";
 import { refOf, prRef } from "./forge";
+import { keysFromBranch, linearKeyMatches, linearKeysIn } from "./about";
 
 /**
  * The Overseer (1.4.0-beta.0): one long-lived agent the developer talks to about the work and the other agents.
@@ -84,9 +85,16 @@ export type WorkstreamRow = {
   sending?: Sending | null;
 };
 
-const KEY = /\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b/g;
-export const linearKeys = (...texts: (string | null | undefined)[]): string[] =>
-  [...new Set(texts.flatMap(t => (t ?? "").toUpperCase().match(KEY) ?? []))];
+/** Linear team prefixes Follow-up knows (shared/linked.ts `knownTeams`); empty or absent when none are known yet. */
+export type Teams = readonly string[] | null | undefined;
+/** The Linear keys in some texts, through the one matcher (shared/about.ts `linearKeyMatches`, invariant 365). */
+export const linearKeys = (texts: readonly (string | null | undefined)[], teams?: Teams): string[] => linearKeysIn(texts, { teams });
+/** `text` without the Linear keys the matcher finds in it. */
+const withoutKeys = (text: string, teams?: Teams) => {
+  let out = text;
+  for (const m of linearKeyMatches(text, { teams }).reverse()) out = `${out.slice(0, m.at)} ${out.slice(m.at + m.length)}`;
+  return out;
+};
 
 const prChecks = (p: Workspace["prs"][number]): WorkstreamPr["checks"] => {
   const s = p.snapshot;
@@ -144,7 +152,7 @@ function rowOf(s: Workstream, w: Workspace | undefined, p: PaseoWorkspaceLite | 
     ask: needs ? [s.word, s.line].filter(Boolean).join(": ") || null : null, askKind: needs ? s.word : null,
     activity: needs ? null : s.line || null, activityAt: s.activityAt ?? s.at,
     priority: s.priority ? { score: s.priority.score, reason: s.priority.reason } : null,
-    keys: linearKeys(s.title, p?.branch, p?.pr?.title, ...(w?.prs ?? []).map(x => x.snapshot?.title)),
+    keys: [...new Set([...linearKeys([s.title, p?.pr?.title, ...(w?.prs ?? []).map(x => x.snapshot?.title)]), ...keysFromBranch(p?.branch)])],
     dormant: false,
   };
 }
@@ -209,10 +217,12 @@ export type DigestFile = {
    * compass_* tools, never a source.
    */
   compass?: string[];
+  /** The developer's focus in words ("app"), when Focus is on. */
+  focus?: string;
 };
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 /** The digest file. Only meaningful fields go into the hash, so a ticking age never counts as a change. */
-export function digestFile(agentId: string, rows: WorkstreamRow[], now: number, compass: readonly string[] = []): DigestFile {
+export function digestFile(agentId: string, rows: WorkstreamRow[], now: number, compass: readonly string[] = [], focus: string | null = null): DigestFile {
   const ordered = orderRows(rows);
   const out = ordered.map(r => {
     if (r.dormant) { const line = `${clip(r.title, 50)} ws=${r.workspaceId}`; return { id: r.workspaceId, group: r.group, line, hash: hash(`rest|${line}`), resting: true as const }; }
@@ -220,8 +230,10 @@ export function digestFile(agentId: string, rows: WorkstreamRow[], now: number, 
   });
   return {
     version: 1, agentId, at: new Date(now).toISOString(), total: ordered.length, needs: ordered.filter(r => r.group === "needs").length,
-    hash: hash(`${agentId}|${out.map(r => `${r.id}:${r.hash}`).join(",")}${compass.length ? `|c:${compass.join("\n")}` : ""}`), rows: out,
+    hash: hash(`${agentId}|${out.map(r => `${r.id}:${r.hash}`).join(",")}${compass.length ? `|c:${compass.join("\n")}` : ""}${focus ? `|f:${focus}` : ""}`), rows: out,
     ...(compass.length ? { compass: [...compass] } : {}),
+    // Focus (shared/focus.ts): what the developer is focused on; the Assistant still sees every workspace.
+    ...(focus ? { focus } : {}),
   };
 }
 
@@ -236,7 +248,8 @@ export type Candidate = { workspaceId: string; agentId: string | null; title: st
  * branch, words of the workspace name, words of its open ask, then recent activity as a tie-breaker.
  */
 export function scoreCandidates(ask: string, rows: WorkstreamRow[], now: number): Candidate[] {
-  const keys = linearKeys(ask);
+  // Any case: a key only counts when a workstream already holds it, so "the acme-12 one" finds ACME-12.
+  const keys = linearKeysIn([ask], { anyCase: true });
   const prNumbers = [...ask.matchAll(/(?:#|pull\/|pr\s*)(\d{1,6})\b/gi)].map(m => Number(m[1]));
   const tokens = new Set(words(ask));
   const lowered = ask.toLowerCase();
@@ -287,9 +300,9 @@ export function forwardedSender(input: { replyToAsk: boolean; targetFlagged: boo
 export const forwardText = (text: string) => `${FORWARD_PREFIX} ${text.trim()}`;
 
 /** A workspace name from a task: the Linear key first when there is one, then the first words, at most 60 chars. */
-export function workspaceTitleFor(task: string, key?: string | null): string {
-  const k = key ?? linearKeys(task)[0] ?? null;
-  const body = task.replace(KEY, "").replace(/\s+/g, " ").replace(/^[\s:,.-]+/, "").trim();
+export function workspaceTitleFor(task: string, key?: string | null, teams?: Teams): string {
+  const k = key ?? linearKeys([task], teams)[0] ?? null;
+  const body = withoutKeys(task, teams).replace(/\s+/g, " ").replace(/^[\s:,.-]+/, "").trim();
   const title = `${k ? `${k} ` : ""}${body.charAt(0).toUpperCase()}${body.slice(1)}`;
   return clip(title, 60).replace(/[.…]+$/, "");
 }
@@ -341,8 +354,8 @@ const WH_QUESTION = /^(which|what|how|why|where|when|who|whose|is|are|was|were|d
 /** A whole message that says yes to the Overseer's proposal. */
 const YES = /^(?:yes|yeah|yep|yup|ya|y|sure|ok(?:ay)?|k|go(?: ahead| for it)?|do it|do (?:both|all|them|those|these|each)|both|all of them|all|approved?|start (?:it|them|both|all)|please do|sounds good|lgtm|ship it|go on|proceed|confirmed?)\b/;
 
-/** Clauses: sentences, lines, and "but"/";" breaks, lower-cased. */
-const clauses = (text: string) => text.toLowerCase().split(/[.!?;\n]+|,?\s+but\s+|,\s+(?=not\b)/).map(c => c.trim()).filter(Boolean);
+/** Clauses: sentences, lines, and "but"/";" breaks, lower-cased unless `keepCase` (keys are read in their own case). */
+const clauses = (text: string, keepCase = false) => (keepCase ? text : text.toLowerCase()).split(/[.!?;\n]+|,?\s+but\s+|,\s+(?=not\b)/i).map(c => c.trim()).filter(Boolean);
 
 /** A clause that asks for new work: an imperative or polite request with a start verb and something to start. */
 function requests(clause: string): boolean {
@@ -357,17 +370,17 @@ function requests(clause: string): boolean {
   // The verb's object, past particles, articles and counts: "spin up agents", "start a new workspace", "kick them off".
   const object = rest.trim().split(/[\s,:]+/).find(w => !/^(up|off|on|a|an|the|new|some|more|another|\d+|two|three|separate|fresh|working)$/.test(w)) ?? "";
   if (WORKSPACE.test(object)) return true;
-  return STRONG.has(verb) && (new RegExp(`^${KEY.source}$`, "i").test(object) || ANAPHOR.test(object) || object === "work");
+  return STRONG.has(verb) && (linearKeyMatches(object, { anyCase: true }).length > 0 || ANAPHOR.test(object) || object === "work");
 }
 
 /** Keys named in clauses that say no ("not ACME-14", "skip ACME-14", "don't start ACME-14"). */
-const negatedKeys = (text: string) => clauses(text).filter(c => NEGATION.test(c)).flatMap(c => linearKeys(c));
+const negatedKeys = (text: string, teams?: Teams) => clauses(text, true).filter(c => NEGATION.test(c.toLowerCase())).flatMap(c => linearKeys([c], teams));
 
 /** A card decision's pick that starts a workspace: "New workspace", or yes/start on a question about starting one. */
 const startsWork = (label: string | null, question: string) => !!label && (/\bnew (workspace|worktree|agent)s?\b/i.test(label) || (/^(yes|start|go|do it)\b/i.test(label) && /\b(start|new|workspace|worktree)\b/i.test(question)));
 
 /** A Follow-up answer from the Overseer's own card: exactly the decisions answered with a start pick. */
-function cardApproval(text: string): StartApproval | null | undefined {
+function cardApproval(text: string, teams?: Teams): StartApproval | null | undefined {
   const head = envelopeParts(text)[0] ?? text;
   if (!head.trim().startsWith(ANSWER_PREFIX)) return undefined;
   const several = parseAnswersMessage(head);
@@ -376,10 +389,10 @@ function cardApproval(text: string): StartApproval | null | undefined {
   if (!decisions.length) return undefined;
   const keys: string[] = []; const declined: string[] = []; let unnamed = false;
   for (const d of decisions) {
-    const named = linearKeys(d.question);
+    const named = linearKeys([d.question], teams);
     // "Something else" in the developer's own words reads like a chat message about that decision.
     const words = d.choice === OTHER_LABEL ? (d.words ?? d.label?.replace(/^"|"$/g, "") ?? "") : "";
-    const own = words ? startApproval(words, d.question) : null;
+    const own = words ? startApproval(words, d.question, teams) : null;
     if ((d.choice !== OTHER_LABEL && startsWork(d.label, d.question)) || own) {
       const k = own?.keys ?? named;
       if (k.length) keys.push(...k); else unnamed = true;
@@ -394,14 +407,14 @@ function cardApproval(text: string): StartApproval | null | undefined {
  * what the Overseer said since the developer's previous message (its reply and its card): a bare "yes", or "spin
  * these up", approves the keys it named.
  */
-export function startApproval(message: string | null | undefined, proposal?: string | null): StartApproval | null {
+export function startApproval(message: string | null | undefined, proposal?: string | null, teams?: Teams): StartApproval | null {
   const m = (message ?? "").trim();
   if (!m) return null;
-  const card = cardApproval(m);
+  const card = cardApproval(m, teams);
   if (card !== undefined) return card;
-  const declined = negatedKeys(m);
-  const named = linearKeys(m).filter(k => !declined.includes(k));
-  const proposed = linearKeys(proposal).filter(k => !declined.includes(k));
+  const declined = negatedKeys(m, teams);
+  const named = linearKeys([m], teams).filter(k => !declined.includes(k));
+  const proposed = linearKeys([proposal], teams).filter(k => !declined.includes(k));
   const parts = clauses(m);
   if (parts.some(requests)) {
     // Named keys win; "these"/"this"/"both" points at what the Overseer proposed; otherwise any work they described.
@@ -420,7 +433,7 @@ export function startApproval(message: string | null | undefined, proposal?: str
  * keys it names and the "start these" request itself, or null when nothing else is left. For a card answer, the note
  * the developer wrote on that key's decision. Never the Overseer's paraphrase of the issue: the agent reads it itself.
  */
-export function developerNote(message: string | null | undefined, key: string | null): string | null {
+export function developerNote(message: string | null | undefined, key: string | null, teams?: Teams): string | null {
   const m = (message ?? "").trim();
   if (!m) return null;
   const head = envelopeParts(m)[0] ?? m;
@@ -428,14 +441,14 @@ export function developerNote(message: string | null | undefined, key: string | 
     const several = parseAnswersMessage(head);
     const one = several ? null : parseAnswerMessage(head);
     const decisions = several?.answers ?? (one ? [{ question: one.title, choice: one.choice, label: one.label, words: one.words }] : []);
-    const d = decisions.find(d => key && linearKeys(d.question).includes(key.toUpperCase())) ?? (decisions.length === 1 ? decisions[0] : null);
+    const d = decisions.find(d => key && linearKeys([d.question], teams).includes(key.toUpperCase())) ?? (decisions.length === 1 ? decisions[0] : null);
     const words = d ? d.words ?? (d.choice === OTHER_LABEL ? d.label?.replace(/^"|"$/g, "") ?? null : null) : null;
     return words?.trim() || null;
   }
   const kept = m.split(/[.!?;\n]+|,\s*/).filter(f => {
     const lower = f.toLowerCase().trim();
     return !requests(lower) && !(YES.test(lower) && lower.replace(YES, "").replace(/[^a-z]+/g, "").length === 0);
-  }).map(f => f.replace(new RegExp(KEY.source, "gi"), " ").replace(/\s+/g, " ").replace(/^[\s:,&-]+|[\s:,&-]+$/g, "").replace(/^(and|also|then|but)\s+/i, "").trim())
+  }).map(f => withoutKeys(f, teams).replace(/\s+/g, " ").replace(/^[\s:,&-]+|[\s:,&-]+$/g, "").replace(/^(and|also|then|but)\s+/i, "").trim())
     .filter(f => /[a-z]/i.test(f) && !/^(and|or|for|these|those|them|both|all|please|thanks|thank you|asap|now)$/i.test(f));
   return kept.length ? kept.join(". ") : null;
 }

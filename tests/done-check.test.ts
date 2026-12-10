@@ -110,13 +110,18 @@ test("Ask again is refused while a repair awaits acknowledgment", async t => {
   assert.equal(await f.queued(), undefined);
 });
 
-// Ask again (a completed check) sends at once, so only a blocked check's Retry is left queued here.
+// Ask again (a completed check) sends at once, so only a blocked check's Retry is left queued here. An agent's answer
+// is never blocked (invariant 367): a check is blocked only when its acknowledgment was refused.
+const refuse = (f: Awaited<ReturnType<typeof fixture>>, id: string) => f.store.mutate(s => {
+  const b = s.workspaces[0]!.batches.find(b => b.id === id)!;
+  b.state = "blocked"; b.result = "Acknowledgment was refused."; b.acknowledgmentError = { agentId: "other-agent", at: new Date(f.now()).toISOString(), error: "Not the main agent." };
+});
 for (const outcome of ["blocked"] as const) {
   test(`a ${outcome} Done check cannot be auto-sent when a queued conflict clears`, async t => {
     const closed = snapshot({ state: "CLOSED" });
     const f = await fixture(t, closed);
     const id = await f.send();
-    await f.engine.acknowledge("main-agent", id, outcome, "The deployment record is unavailable.");
+    await refuse(f, id);
     await f.refresh();
     await f.retry(id);
 
@@ -145,7 +150,7 @@ for (const outcome of ["blocked"] as const) {
 test("blocked Retry still releases the send when a newer Done check is queued", async t => {
   const f = await fixture(t);
   const id = await f.send();
-  await f.engine.acknowledge("main-agent", id, "blocked", "The deployment record is unavailable.");
+  await refuse(f, id);
   await f.store.mutate(s => {
     s.workspaces[0]!.prs.push(pr({ key: "example/app#2", number: 2, snapshot: snapshot({ state: "MERGED", mergeCommit: "merge-2" }) }));
   });
@@ -210,4 +215,76 @@ test("recording an explicit declaration retires the check even after the workspa
   await f.store.mutate(s => { s.workspaces[0]!.completion = null; });
   await f.refresh();
   assert.doesNotMatch(liveLine(await f.get(), f.now()).text, /Done not declared/);
+});
+
+// #659 (an-answered-done-check-is-never-a-failed-delivery): "checked, not finished" is an answer, whatever outcome the
+// agent picked. It reads Done not declared with its reason and Ask again, never "didn't go through" with Retry.
+test("a blocked answer to the Done check reads Done not declared, never a failed delivery", async t => {
+  const f = await fixture(t);
+  const id = await f.send();
+  await f.engine.acknowledge("main-agent", id, "blocked", "The billing export still needs a backfill.");
+  await f.refresh();
+  const w = await f.get();
+  const b = w.batches.find(b => b.id === id)!;
+  assert.equal(b.state, "completed", "the agent's answer settles the check");
+  assert.equal(b.doneCheckOutcome, "acknowledged");
+  assert.match(f.row(w).line, /^Done not declared · The billing export/);
+  const items = needsYou(w, f.now());
+  assert.ok(!items.some(i => i.kind === "retry"), "no Retry card for an answered check");
+  assert.ok(!JSON.stringify(items).includes("didn't go through"));
+  assert.ok(f.menu(w).some(item => item.label === "Ask to finish again"));
+  assert.deepEqual(violations(w, f.now()), []);
+  await f.refresh(121_000);
+  assert.equal(f.sends.length, 1, "the same check is not sent again by itself");
+});
+
+test("an answered Done check leaves Needs you once new work is recorded, and keeps its answer", async t => {
+  const f = await fixture(t);
+  const id = await f.send();
+  await f.engine.acknowledge("main-agent", id, "blocked", "The billing export still needs a backfill.");
+  await f.refresh();
+  await f.store.mutate(s => { s.workspaces[0]!.obligations.push({ id: "backfill", title: "Backfill the billing export", status: "pending", afterPrs: [], evidence: "", enable_follow_up: false, revision: 0 }); });
+  await f.refresh();
+  const w = await f.get();
+  assert.ok(!w.doneCheckResult);
+  assert.doesNotMatch(liveLine(w, f.now()).text, /Done not declared|didn't go through/);
+  assert.ok(!needsYou(w, f.now()).some(i => i.kind === "retry" || "batchId" in i && i.batchId === id));
+  assert.equal(w.batches.find(b => b.id === id)!.result, "The billing export still needs a backfill.", "the answer stays on record");
+});
+
+test("start-up turns a stored blocked answer to the Done check into an answered check", async t => {
+  const f = await fixture(t);
+  const id = await f.send();
+  // An earlier release stored the agent's blocked answer as a blocked batch.
+  await f.store.mutate(s => {
+    const b = s.workspaces[0]!.batches.find(b => b.id === id)!;
+    b.state = "blocked"; b.result = "The billing export still needs a backfill."; b.settledAt = new Date(f.now()).toISOString();
+  });
+  await f.engine.recover();
+  await f.refresh();
+  const w = await f.get();
+  assert.equal(w.batches.find(b => b.id === id)!.state, "completed");
+  assert.match(f.row(w).line, /^Done not declared · The billing export/);
+  assert.ok(!needsYou(w, f.now()).some(i => i.kind === "retry"));
+});
+
+test("a Done check whose acknowledgment was refused still reads as not delivered", async t => {
+  const f = await fixture(t);
+  const id = await f.send();
+  await f.store.mutate(s => {
+    const b = s.workspaces[0]!.batches.find(b => b.id === id)!;
+    b.state = "blocked"; b.result = "Acknowledgment was refused."; b.acknowledgmentError = { agentId: "other-agent", at: new Date(f.now()).toISOString(), error: "Not the main agent." };
+  });
+  await f.engine.recover();
+  await f.refresh();
+  const w = await f.get();
+  assert.equal(w.batches.find(b => b.id === id)!.state, "blocked");
+  assert.ok(needsYou(w, f.now()).some(i => i.kind === "retry" && i.batchId === id));
+});
+
+test("the invariant catches a Done check answer stored as a failed delivery", async t => {
+  const f = await fixture(t);
+  const id = await f.send();
+  await f.store.mutate(s => { const b = s.workspaces[0]!.batches.find(b => b.id === id)!; b.state = "blocked"; b.result = "Work remains."; });
+  assert.ok(violations(await f.get(), f.now()).some(v => v.id === "an-answered-done-check-is-never-a-failed-delivery"));
 });

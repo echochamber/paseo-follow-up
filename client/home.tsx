@@ -5,19 +5,14 @@ import { UsagePage } from "./usage-stats";
 import { MOVE_TEST_IDS } from "./move-testids";
 import { allQuestions } from "../shared/outside-run";
 import { useKept } from "./kept";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactElement, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePagedList } from "./paged-list";
 import { browserKey } from "./keys";
-import { Platform, useWindowDimensions, View, type TextInput } from "react-native";
-import { AttachImageButton, ImageAttachmentsRow, ImageField, useImageAttachments } from "./image-attach";
-import { imageTargetKey, type ImageTarget } from "../shared/images";
+import { Platform, useWindowDimensions, View } from "react-native";
+import { ImageAttachmentsRow } from "./image-attach";
 import { dropUnsent, keepUnsent, OVERSEER_ASK_KEY, unsent } from "./unsent-images";
-import { useDraftText } from "./draft-text";
-import { clearDraft } from "./reply-draft";
-import { useGrowHeight } from "./grow";
-import { REPLY_LINES } from "../shared/grow";
 import { Pressable, Text } from "./text";
-import { usePaseo, useRpc, useSettings, type PluginScreenProps } from "@getpaseo/plugin/client";
+import { useRpc, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { ScrollView } from "./keyboard";
 import { useQuery } from "@tanstack/react-query";
@@ -28,13 +23,12 @@ import { flagHeadline, FYI_KEYS } from "../shared/headline";
 import { HOME_GROUPS, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, type HomeGroupId, type HomeModel, type LogLine, type Workstream } from "../shared/home";
 import { age, backLabel, snoozeUntil, type InboxRow } from "../shared/inbox";
 import { errorText } from "../shared/errors";
-import { refreshQuietly } from "../shared/agent-load";
 import { prLinksByNumber } from "../shared/presentation";
 import { BriefCard, type BriefDeps } from "./brief";
 import { SummaryLine } from "./about";
 import { ReferencesLine } from "./linked";
 import { WhyItMatters } from "./why-it-matters";
-import { bottomGap, bottomInset, Button, focusSoon, IconButton, space, SubmitScope, text, type Theme } from "./kit";
+import { bottomGap, bottomInset, Button, focusSoon, IconButton, space, text, type Theme } from "./kit";
 import { CardBoundary } from "./card-boundary";
 import { DispatchRows, NewHost, openNew, useNewOpen } from "./new";
 import { OverseerPanel } from "./overseer-panel";
@@ -42,7 +36,6 @@ import { NobodyRows, QueueScreen } from "./brief-since";
 import { AlertRows } from "./alert-rows";
 import type { NewKey } from "./search-key";
 import { DockedPane } from "./docked-pane";
-import { SlashCommandList, useSlashCommands } from "./slash-commands";
 import type { DockState } from "./dock";
 import { NeedsYouBlock } from "./needs-you";
 import { YourQuestionsCard, useWorkspaceRunning } from "./your-questions";
@@ -55,8 +48,10 @@ import { DismissReveal } from "./dismiss";
 import { Age, BadgeView, glyphColor, HomeList, OVERSEER_KEY, PrChipView, PrSummaryText, type OverseerRowState } from "./home-list";
 import { overseerRowState } from "../shared/overseer";
 import type { OmniboxItem } from "../shared/search";
-import { DisplayMenu, FilterLine, LayoutNotice, ListTop, SearchField, StatusStrip, UsageMeters, useOmnibox, useSlashToFocus } from "./home-chrome";
+import { DisplayMenu, FilterLine, ListTop, SearchField, StatusStrip, UsageMeters, useOmnibox, useSlashToFocus } from "./home-chrome";
+import { LayoutNotice } from "./layout-notice";
 import { homeViewFiltered, type ActiveWindow } from "../shared/home-arrange";
+import { focusedModel, focusKeeps, focusName, focusWorkspaces, unfocused } from "../shared/focus";
 import { useArranged, useHomeCounts, useHomeModel, useTick, type HomeSources } from "./home-data";
 import { laterLabel, useInbox, UndoBar, useNextRelay, useSidebarViewActive } from "./inbox";
 import { livePeekQuestion, useRowChipActions, type ChipRow } from "./row-chips";
@@ -65,7 +60,7 @@ import { FinishSetupLine, SetupGate } from "./setup-gate";
 import { reopenSetup, setupClosed } from "./setup-ui";
 import { finishSetupLine } from "../shared/setup-popup";
 import type { OnboardingView } from "../shared/onboarding";
-import { withAlpha, isLight, mergedColor, type Colors } from "./theme";
+import { mergedColor, type Colors } from "./theme";
 import { OutsideRunsNotice, UpdateNotice, VersionMark } from "./updates";
 import { WhatsNewGate } from "./release-notes";
 import { ViewSync, useViewVersion } from "./view-store";
@@ -74,36 +69,36 @@ import { searchEnter } from "../shared/list-keys";
 import { HOME_KEYS, homeKey } from "../shared/home-keys";
 import { deckCards, needsSource } from "../shared/catch-up";
 import { questionsByWorkspace } from "../shared/your-questions";
-import { ResizableSplit } from "./split";
 import { PeekHost } from "./turn-view";
 import { useMarkTimelineOnScreen } from "./on-screen";
 import { WorkspaceView, useSessionFolds } from "./panel";
 import { RecentSteps } from "./agent-card";
 import { rowOpenSteps } from "../shared/display";
 import { dockBesideChat, runOpenSteps } from "./open-steps";
-import { displayValues } from "./display";
+import { displayValues } from "./display-store";
 import type { Workspace } from "../shared/model";
 import type { SearchKey } from "./search-key";
+import { useActionKeys, useKeyBadge } from "./key-badge";
+import { NEW_ACTION, SEARCH_ACTION } from "./anywhere-actions";
 
-import { displayPreferences, displayRpc, writeDisplay, HOME_DETAIL_DEFAULT, HOME_DETAIL_MAX, HOME_DETAIL_MIN, type DisplayClient } from "../shared/display";
-import { subscribeDisplay } from "./display";
+import { HOME_DETAIL_DEFAULT, HOME_DETAIL_MAX, HOME_DETAIL_MIN } from "../shared/display";
 import { useRowMenu } from "./row-actions";
 import { laterChoices } from "../shared/row-menu";
 import { PrLinksProvider, RichText } from "./rich-text";
 import { TOAST_ANCHOR, ToastHost, useQuestionOpener } from "./toasts";
 import { openRowCopy, useDetailGate, useWorkspace } from "./workspace-data";
 import type { ListWorkspace } from "../shared/list";
-import { NEW_NAME } from "../shared/new-name";
-import { Field } from "./field";
+import { NEW_ICON, NEW_NAME } from "../shared/new-name";
 import { onDispatchSettled } from "./dispatch-toast";
+import { type Permission, useAgentLive, PermissionBlock } from "./agent-live";
+import { ReplyBox } from "./reply-box";
+import { DisplaySplit } from "./display-split";
 
 /** Home without a search key (tests, older wiring): no subscription, no label. */
 const noSubscribe = () => () => undefined;
 const noLabel = () => null;
 
 export const HOME_SCREEN = "follow-up";
-
-const mono = Platform.OS === "ios" ? "Menlo" : "ui-monospace, SFMono-Regular, Menlo, monospace";
 
 export type HomeDeps = {
   sources: HomeSources;
@@ -170,11 +165,23 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // them on the home feed; the model counts them (model.raised) and they head the group. Catch up's deck and
   // model.needs stay workspaces.
   const model = useHomeModel(deps.sources);
+  // A peek at everything while Focus stays on (the focus line's "N need you elsewhere"): Home's own, until Back to focus.
+  const [peek, setPeek] = useState(false);
   // Display's Pinned, grouping and filters: the same arrangement the sidebar view draws (shared/home-arrange.ts).
-  const { arranged, view, facts, within } = useArranged(deps.sources, model);
+  const { arranged, view, facts, within } = useArranged(deps.sources, model, "home", peek);
   const setActive = useCallback((w: ActiveWindow) => deps.sources.extras.setActive("home", w), [deps.sources.extras]);
   // The strip counts what its tap lists: Display's filters applied, pinned rows in their group (arrangedCounts).
-  const stripCounts = useHomeCounts(deps.sources, model);
+  const stripCounts = useHomeCounts(deps.sources, model, "home", peek);
+  // A changed or ended focus ends a peek.
+  const focusKey = focusName(view);
+  useEffect(() => { setPeek(false); }, [focusKey]);
+  // What this screen shows: the focus, or everything while peeking (shared/focus.ts).
+  const shownView = useMemo(() => peek ? unfocused(view) : view, [peek, view]);
+  // Home's model as the focus sees it (focus-hides-nothing-silently, invariant 353): Catch up's
+  // count and Sign off & next read only what the list keeps.
+  const focused = useMemo(() => focusedModel(model, arranged.byGroup, shownView), [model, arranged, shownView]);
+  // Focus keeps a workspace by its Paseo facts; Done while you were away and "& next" ask the same test.
+  const inFocus = useCallback((workspaceId: string | null | undefined) => !workspaceId || focusKeeps(shownView, facts(workspaceId)), [shownView, facts]);
   // The setup row: an existing install's offer, or Finish setup once Close has put setup's popup away.
   useViewVersion();
   const setupRow = !!props.onboarding?.offer || !!finishSetupLine(props.onboarding, setupClosed());
@@ -195,7 +202,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     if (compact) deps.openPanel(workspaceId); else setTimeout(() => deps.openPanel(workspaceId), 900);
   } : undefined, [navigation, compact, deps]);
   const archivedIds = useCallback(() => new Set(deps.sources.live.archived().map(w => w.id)), [deps.sources.live]);
-  useNextRelay(inbox, params, openAgentRow, openWorkspaceRelay, archivedIds);
+  useNextRelay(inbox, params, openAgentRow, openWorkspaceRelay, archivedIds, useCallback((r: InboxRow) => inFocus(r.workspaceId), [inFocus]));
   useEffect(() => { if (params.select) setSelected(`agent:${params.select}`); }, [params.select]);
   // An already-open Home asked to show an item (the sidebar view's Overseer row: Start and Restart live here). `at` makes
   // the same item twice a second request.
@@ -276,7 +283,11 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // Dispatch off (invariant 242): no + Dispatch, no empty-state button, no host for the dialog.
   const dispatchOn = useFeatureOn("dispatch");
   useEffect(() => { if (params.new && dispatchOn) openNew({ ...(params.source ? { source: params.source } : {}), ...(params.note ? { note: params.note } : {}) }, { navigate: null }); }, [params.new]); // eslint-disable-line react-hooks/exhaustive-deps
-  const newLabel = useSyncExternalStore(deps.newKey?.subscribe ?? noSubscribe, deps.newKey?.label ?? noLabel, deps.newKey?.label ?? noLabel);
+  const keyLabel = useSyncExternalStore(deps.newKey?.subscribe ?? noSubscribe, deps.newKey?.label ?? noLabel, deps.newKey?.label ?? noLabel);
+  // Paseo 0.20: Paseo's badge names New's key (keys-are-paseo-actions-on-0-20), which follows Settings → Shortcuts.
+  const newBadge = useKeyBadge(NEW_ACTION);
+  const newLabel = newBadge ? null : keyLabel;
+  const searchKeys = useActionKeys(SEARCH_ACTION);
   const dispatches = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.dispatches, deps.sources.extras.dispatches);
   // New closing may have started one: without the feed, Home reads them then (home-view refreshDispatches).
   const newOpen = useNewOpen();
@@ -313,9 +324,9 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const rowMenu = useRowMenu({ sources: deps.sources, openFull, openQuestion, prefillAsk, overseerOn: !!overseerStatus?.enabled });
   const signOffNext = useCallback((s: Workstream) => {
     if (s.agentId) void inbox.signOff([s.agentId]);
-    const next = nextNeeds(model, s.key);
+    const next = nextNeeds(focused, s.key);
     setSelected(next?.key ?? null);
-  }, [inbox, model]);
+  }, [inbox, focused]);
 
   const updateNotice = <><UpdateNotice theme={theme} compact={compact} openSettings={deps.openSettings} /><OutsideRunsNotice theme={theme} compact={compact} openSettings={deps.openSettings} /></>;
   const updateSheets = <>
@@ -390,19 +401,19 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     // The sources invite: a suggestion, last in Needs you and counted nowhere (shared/source-setup.ts countedAlerts).
     suggested={alerts.some(isInvite) ? <AlertRows theme={theme} compact={compact} alerts={alerts.filter(isInvite)} titleOf={titleOf} onDismissed={deps.sources.extras.refreshQueue} /> : undefined}
     afterNeeds={compact && model.needs > 0 && setupRow ? <><SetupOffer theme={theme} compact view={props.onboarding} /><FinishSetupLine theme={theme} compact /></> : undefined}
-    emptyAction={dispatchOn ? <Button theme={theme} compact={compact} kind="primary" icon="Plus" title={NEW_NAME} onPress={() => openNew()} /> : undefined}
-    top={<ListTop theme={theme} dense={compact} title={compact ? undefined : <ListHeader theme={theme} compact={compact} onSettings={deps.openSettings} onKeys={() => setKeysOpen(v => !v)} onStats={openStats} onPrs={openPrs} onNew={dispatchOn ? () => openNew() : undefined} newLabel={newLabel} />}>
+    emptyAction={dispatchOn ? <Button theme={theme} compact={compact} kind="primary" icon={NEW_ICON} title={NEW_NAME} onPress={() => openNew()} /> : undefined}
+    top={<ListTop theme={theme} dense={compact} title={compact ? undefined : <ListHeader theme={theme} compact={compact} onSettings={deps.openSettings} onKeys={() => setKeysOpen(v => !v)} onStats={openStats} onPrs={openPrs} onNew={dispatchOn ? () => openNew() : undefined} newLabel={newLabel} newBadge={newBadge} />}>
       {/* zIndex: on web every View is its own stacking context, so the sort menu only paints and hit-tests above the
           strip and meters below if this row sits above them. */}
       <View style={{ zIndex: 2, flexDirection: "row", alignItems: "center", gap: compact ? 2 : 6, paddingLeft: compact ? 16 : 16, paddingRight: compact ? 6 : 16 }}>
         <SearchField theme={theme} omnibox={omnibox} dense={compact} onEnter={item => void pick(item)} anywhereKey={anywhereKey} sidebarView={sidebarView} />
-        {compact && dispatchOn && <IconButton theme={theme} compact icon="Plus" label={NEW_NAME} onPress={() => openNew()} />}
+        {compact && dispatchOn && <IconButton theme={theme} compact icon={NEW_ICON} label={NEW_NAME} onPress={() => openNew()} />}
         {!(compact && nothing) && <DisplayMenu theme={theme} mode={model.sort} onSort={deps.sources.extras.setSort} view={view} onView={deps.sources.extras.setView} projects={arranged.projects} labels={arranged.labels} rankedAt={model.rankedAt} touch={compact} rank={rank} onRerank={deps.sources.extras.rankNow} active={within} onActive={setActive} />}
         {compact && openPrs && <IconButton theme={theme} compact icon="GitPullRequest" label="Pull requests" onPress={openPrs} />}
         {compact && openStats && <IconButton theme={theme} compact icon="ChartNoAxesColumn" label="PR stats" onPress={openStats} />}
         {compact && <IconButton theme={theme} compact icon="Settings" label="Follow-up settings" onPress={deps.openSettings} />}
       </View>
-      {(homeViewFiltered(view) || within !== "any") && !omnibox.results && <View style={{ paddingHorizontal: 16 }}><FilterLine theme={theme} view={view} onView={deps.sources.extras.setView} touch={compact} active={within} inactive={arranged.inactive} onActive={setActive} /></View>}
+      {(homeViewFiltered(view) || within !== "any") && !omnibox.results && <View style={{ paddingHorizontal: 16 }}><FilterLine theme={theme} view={view} onView={deps.sources.extras.setView} touch={compact} active={within} inactive={arranged.inactive} onActive={setActive} outside={arranged.outsideFocus} peek={peek} onPeek={setPeek} /></View>}
       {/* Images pasted on the search ride the Overseer ask; their own line, so the search row stays one line. */}
       {(!!omnibox.images.images.length || !!omnibox.images.refusal) && <View style={{ paddingHorizontal: 16, gap: 4 }}>
         <ImageAttachmentsRow model={omnibox.images} theme={theme} compact={compact} />
@@ -445,7 +456,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     </PeekHost>
     {keysOpen && <KeysSheet theme={theme} label="Home keys" keyWidth={104} onClose={() => setKeysOpen(false)} sections={[
       { title: "In the list", keys: HOME_KEYS.filter(k => !k.when && (k.needs !== "prs" || !!openPrs)) },
-      { title: "In the search", keys: HOME_KEYS.filter(k => k.when === "search").map(k => k.key === "/" && anywhereKey ? { ...k, key: `/ or ${anywhereKey}` } : k) },
+      { title: "In the search", keys: HOME_KEYS.filter(k => k.when === "search").map(k => k.key === "/" && anywhereKey && !searchKeys ? { ...k, key: `/ or ${anywhereKey}` } : k) },
       { title: "Answering", keys: HOME_KEYS.filter(k => k.when === "pane") },
     ]} />}
     {newHost}
@@ -461,35 +472,11 @@ function HomeSplit({ theme, main, detail }: { theme: Theme; main: ReactNode; det
     defaultFraction={HOME_DETAIL_DEFAULT} range={[HOME_DETAIL_MIN, HOME_DETAIL_MAX]} minSide={HOME_DETAIL_MIN_PX} minMain={HOME_LIST_MIN_PX} />;
 }
 
-/** A resizable side pane whose share is a Display field (Home's detail pane, Catch up's queue rail). */
-export function DisplaySplit({ theme, main, side, field, defaultFraction, range, minSide, minMain, label, testID }: {
-  theme: Theme; main: ReactNode; side: ReactNode; field: "home_detail_fraction" | "catch_up_rail_fraction";
-  defaultFraction: number; range: [number, number]; minSide: number; minMain: number; label: string; testID: string;
-}) {
-  const settings = useSettings(displayPreferences);
-  const readDisplay = useRpc(displayRpc.read); const saveDisplay = useRpc(displayRpc.write);
-  const toast = useToast();
-  // The host's settings read paints first; the Display feed (an agent's set_display, another device) and this
-  // device's own saves replace it. undefined = never set (the default); null = nothing pushed yet.
-  const [pushed, setPushed] = useState<number | undefined | null>(null);
-  useEffect(() => subscribeDisplay(values => setPushed(values[field])), [field]);
-  const fraction = pushed !== null ? pushed : settings.status === "ready" ? settings.values[field] : undefined;
-  const commit = (next: number) => {
-    setPushed(next);
-    const client: DisplayClient = { rpc: (contract, input) => (contract as unknown) === displayRpc.read ? readDisplay(input as never) : saveDisplay(input as never) };
-    void writeDisplay(client, { [field]: next })
-      .then(ok => { if (!ok) toast.error("Couldn't save the pane's width. It resets when this screen reopens."); })
-      .catch(e => toast.error(errorText(e)));
-  };
-  return <ResizableSplit theme={theme} main={main} side={side} testID={testID} label={label}
-    fraction={fraction} defaultFraction={defaultFraction} range={range} minSide={minSide} minMain={minMain} onCommit={commit} />;
-}
-
 /** The right pane is never narrower than this, and the list keeps at least HOME_LIST_MIN_PX (its rows keep their reason line). */
 const HOME_DETAIL_MIN_PX = 360;
 const HOME_LIST_MIN_PX = 480;
 
-function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew, newLabel }: { theme: Theme; compact: boolean; onSettings: () => void; onKeys?: () => void; onStats?: () => void; onPrs?: () => void; onNew?: () => void; newLabel?: string | null }) {
+function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew, newLabel, newBadge }: { theme: Theme; compact: boolean; onSettings: () => void; onKeys?: () => void; onStats?: () => void; onPrs?: () => void; onNew?: () => void; newLabel?: string | null; newBadge?: ReactElement | null }) {
   const c = theme.colors;
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 }}>
     {/* Home first, the version second: a muted caption on the title's line, never a control beside the cog. */}
@@ -498,7 +485,7 @@ function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew,
       <VersionMark theme={theme} touch={compact} openSettings={onSettings} />
     </View>
     {/* New first, then the other header controls. */}
-    {onNew && <Button theme={theme} compact={compact} kind="secondary" icon="Plus" title={NEW_NAME} keyHint={newLabel ?? undefined} accessibilityLabel={newLabel ? `${NEW_NAME} (${newLabel})` : `${NEW_NAME}`} onPress={onNew} />}
+    {onNew && <Button theme={theme} compact={compact} kind="secondary" icon={NEW_ICON} title={NEW_NAME} keyHint={newLabel ?? undefined} keyBadge={newBadge} accessibilityLabel={newLabel ? `${NEW_NAME} (${newLabel})` : `${NEW_NAME}`} onPress={onNew} />}
     {/* The keys sheet's way in for the mouse (S from the keyboard); desktop web, where the keys are. */}
     {onKeys && Platform.OS === "web" && <IconButton theme={theme} compact={compact} icon="Keyboard" label="Keys (S)" tooltip onPress={onKeys} />}
     {/* Shown once a repository has PR statistics (docs/pr-stats.md#where-it-opens-from). */}
@@ -510,23 +497,6 @@ function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew,
 }
 
 // ---------- detail pane ----------
-
-type Permission = { id: string; name: string; title?: string; description?: string; detail?: Record<string, unknown>; input?: Record<string, unknown>; actions?: { id: string; label: string; behavior: "allow" | "deny"; variant?: string }[] };
-
-/** The selected agent's live state: pending permissions and status, from its own handle (never the whole list). */
-export function useAgentLive(agentId: string | null) {
-  const paseo = usePaseo();
-  const handle = useMemo(() => agentId ? paseo.agents.ref(agentId) : null, [paseo, agentId]);
-  const [, bump] = useState(0);
-  useEffect(() => {
-    if (!handle) return;
-    let live = true;
-    void refreshQuietly(handle).then(() => { if (live) bump(n => n + 1); });
-    const off = handle.subscribe(() => { if (live) bump(n => n + 1); });
-    return () => { live = false; off(); };
-  }, [handle]);
-  return { handle, permissions: (handle?.pendingPermissions ?? []) as unknown as Permission[], status: handle?.status ?? null };
-}
 
 /** Home is a screen: the workspace view's host props it doesn't use. */
 const NO_HOST = { id: "", label: "" };
@@ -813,121 +783,6 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   </DismissReveal.Provider>;
 }
 
-function permissionText(p: Permission): string {
-  const d = p.detail ?? {};
-  const v = [d.command, d.filePath, d.path, d.url, p.input?.command, p.input?.file_path].find(x => typeof x === "string" && x.trim());
-  return typeof v === "string" ? v : p.description ?? "";
-}
-
-/** `note`: the line under the command; null drops it (the peek has no reply box to point at). `flat`: no card of its own (inside the peek). */
-export function PermissionBlock({ p, theme, compact, busy, primary, onRespond, note, flat }: { p: Permission; theme: Theme; compact: boolean; busy: boolean; primary: boolean; note?: string | null; flat?: boolean; onRespond: (r: { behavior: "allow" | "deny"; selectedActionId?: string; message?: string }) => void }) {
-  const c = theme.colors; const t = text(c, compact);
-  const command = permissionText(p);
-  // Provider-defined choices ("Always for this session") show as extra secondaries; Allow and Deny always exist.
-  // Paseo's agent data reaches the client unvalidated (no RPC contract parses it): an action without a label is skipped,
-  // never trimmed (one-card-never-takes-the-view-down, invariant 189).
-  const extra = (p.actions ?? []).filter(a => typeof a?.label === "string" && !!a.label.trim() && !/^(allow|deny|reject)$/i.test(a.label.trim()));
-  return <View accessibilityRole="alert" style={flat ? { gap: 8 } : { padding: 14, gap: 10, borderRadius: 10, borderWidth: 1, borderColor: withAlpha(c.statusWarning, 0.5), backgroundColor: withAlpha(c.statusWarning, isLight(c) ? 0.06 : 0.08) }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <Icon name="ShieldQuestion" size={15} color={c.statusWarning} />
-      <Text style={[t.label, { color: c.statusWarning, flex: 1 }]}>{p.title || `Wants to use ${p.name}`}</Text>
-    </View>
-    {!!command && <View style={{ padding: 10, borderRadius: 7, backgroundColor: flat ? c.surface2 : c.surface0 }}><Text selectable style={[t.body, { fontFamily: mono }, Platform.OS === "web" ? { whiteSpace: "pre-wrap", overflowWrap: "anywhere", wordBreak: "break-all" } as object : null]}>{command}</Text></View>}
-    {compact ? <>
-      {note !== null && <Text style={t.meta}>{note ?? "Allow runs it once. Deny stops it; reply below with what to do instead."}</Text>}
-      {extra.map(a => <Button key={a.id} theme={theme} compact grow title={a.label} disabled={busy} onPress={() => onRespond({ behavior: a.behavior, selectedActionId: a.id })} />)}
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <View style={{ flex: 1 }}><Button theme={theme} compact grow title="Deny" disabled={busy} onPress={() => onRespond({ behavior: "deny" })} /></View>
-        <View style={{ flex: 1 }}><Button theme={theme} compact grow kind={primary ? "primary" : "secondary"} icon={primary ? "Check" : undefined} title="Allow" loading={busy} onPress={() => onRespond({ behavior: "allow" })} /></View>
-      </View>
-    </> : <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-      {note === null ? <View style={{ flex: 1 }} /> : <Text style={[t.meta, { flex: 1, minWidth: 180 }]}>{note ?? "Allow runs it once. Deny stops it; write below what to do instead."}</Text>}
-      <Button theme={theme} compact={compact} title="Deny" disabled={busy} onPress={() => onRespond({ behavior: "deny" })} />
-      {extra.map(a => <Button key={a.id} theme={theme} compact={compact} title={a.label} disabled={busy} onPress={() => onRespond({ behavior: a.behavior, selectedActionId: a.id })} />)}
-      <Button theme={theme} compact={compact} kind={primary ? "primary" : "secondary"} icon={primary ? "Check" : undefined} title="Allow" loading={busy} onPress={() => onRespond({ behavior: "allow" })} />
-    </View>}
-  </View>;
-}
-
-/** The reply box. Sending is the developer writing to the agent, which clears Needs you (binding rule). */
-const REPLY_HINT = "Sending clears Needs you. Read & next moves on without a reply.";
-export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Answer in your own words", hint = REPLY_HINT, focus = 0, onFocusChange, docked = true, target, draft }: { theme: Theme; compact: boolean; agentName: string;
-  /** `images`: the pasted images (every-agent-field-takes-images), sent with the words through Paseo's own send. */
-  onSend: (text: string, images?: { data: string; mimeType: string }[]) => Promise<void>; placeholder?: string; hint?: string | null; focus?: number; onFocusChange?: (focused: boolean) => void; docked?: boolean;
-  /** Who reads it, so a recipient that can't take images says so before Send. */
-  target: ImageTarget | null;
-  /** An agent whose draft this box keeps (client/reply-draft.ts): its words shared with the agent's composer where
-   * Paseo allows, its images kept here, both surviving a fold, leaving and a reload, cleared on Send. */
-  draft?: string }) {
-  const c = theme.colors;
-  // A send under way keeps its words and images under the recipient's key until Paseo takes it (client/unsent-images.ts):
-  // after a failure the box shows them again, even if it was closed and opened again, and Send sends them again.
-  const keep = target ? `reply:${imageTargetKey(target)}` : undefined;
-  const img = useImageAttachments({ target, keep, draft });
-  const inputRef = useRef<TextInput | null>(null);
-  // The composer the `/` list floats above (the-slash-list-floats).
-  const composerRef = useRef<View | null>(null);
-  // Focus when asked to (⌘K), never on a plain mount. The closing command palette hands focus back to where it was,
-  // after us, so keep claiming it for a moment until it sticks.
-  useEffect(() => {
-    if (!focus) return;
-    const timers = [0, 150, 400, 800, 1400].map(ms => setTimeout(() => {
-      const doc = (globalThis as { document?: { activeElement?: unknown } }).document;
-      const input = inputRef.current as unknown;
-      if (!doc || doc.activeElement !== input) inputRef.current?.focus();
-    }, ms));
-    return () => timers.forEach(clearTimeout);
-  }, [focus]);
-  const toast = useToast();
-  const [own, setOwn] = useState(() => (keep && unsent(keep)?.text) || "");
-  const kept = useDraftText(draft ?? null);
-  // A kept draft holds the words until Send lands, so a failed send keeps them there too.
-  const value = draft ? kept.value : own;
-  const setValue = draft ? kept.set : setOwn;
-  const size = compact ? REPLY_LINES.phone : REPLY_LINES.desktop;
-  const grow = useGrowHeight(value, { min: size.min, max: size.max, pad: compact ? 26 : 12, resizable: !compact, remember: "reply" });
-  const [sending, setSending] = useState(false);
-  // The `/` list of the agent's commands (client/slash-commands.tsx); it takes its keys on the field itself.
-  const slash = useSlashCommands({ agentId: target?.kind === "agent" ? target.agentId : null, text: value, setText: setValue, inputRef });
-  const send = async () => {
-    const text = value.trim();
-    if (!text || sending || img.blocked) return;
-    setSending(true);
-    const uploads = img.uploads();
-    if (keep) keepUnsent(keep, uploads, value);
-    const images = uploads?.map(i => ({ data: i.data, mimeType: i.mimeType }));
-    try { await onSend(text, images); if (keep) dropUnsent(keep); setValue(""); img.clear(); if (draft) clearDraft(draft); toast.show("Sent", { variant: "success" }); }
-    catch (e) { toast.error(`${errorText(e)}${images?.length ? ` Your ${images.length === 1 ? "image is" : "images are"} still attached.` : ""}`); } finally { setSending(false); }
-  };
-  // Phones: a 48-tall box (46 + hairline) with the placeholder on one centred line; it grows as you type.
-  // In a dock (the detail pane), the dock draws the hairline; on its own it draws one. Phones keep the hint as the
-  // input's accessibility hint instead of small print under it, where it collided with the gesture bar.
-  // Enter follows Paseo's composer (SubmitScope `message`): on desktop web it sends unless Paseo's "Send with" is ⌘↵.
-  return <SubmitScope message compact={compact} enabled={!!value.trim() && !sending && !img.blocked} onSubmit={() => void send()} style={{ padding: compact ? 12 : 14, gap: 6, ...(docked ? {} : { borderTopWidth: 1, borderTopColor: c.border }) }}>
-    {/* The images sit inside the composer, above the words, so they read as part of the message Send sends. */}
-    <ImageField model={img} theme={theme} compact={compact} row={false} attach="inline">
-    {/* The `/` list floats over the chat above this box (the-slash-list-floats): drawn out of the flow, so the card
-        or pane keeps its size while it's open; the box raises itself so the list paints over what sits above it. */}
-    <View ref={composerRef} style={{ borderRadius: compact ? 12 : 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, zIndex: slash.open ? 40 : undefined }}>
-    <SlashCommandList model={slash} theme={theme} compact={compact} anchor={composerRef} />
-    {(!!img.images.length || !!img.refusal) && <View style={{ paddingHorizontal: 12, paddingTop: 10 }}><ImageAttachmentsRow model={img} theme={theme} compact={compact} /></View>}
-    <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, paddingLeft: 12, paddingRight: compact ? 1 : 6, paddingVertical: compact ? 0 : 6 }}>
-      <Field ref={r => { inputRef.current = r; grow.ref.current = r; }} onContentSizeChange={grow.onContentSizeChange} onSelectionChange={slash.onSelectionChange} accessibilityLabel={`Reply to ${agentName}`} accessibilityHint={compact && hint ? hint : undefined} onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)} value={value} onChangeText={setValue} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} multiline
-        numberOfLines={compact ? 1 : undefined}
-        style={{ flex: 1, height: grow.height, color: c.foreground, fontSize: 14, lineHeight: 20, paddingVertical: compact ? 13 : 6, textAlignVertical: "top", ...grow.resizeStyle, ...(Platform.OS === "web" ? { outlineStyle: "none" } as object : {}) }} />
-      <AttachImageButton model={img} theme={theme} compact={compact} />
-      <IconButton theme={theme} compact={compact} icon="ArrowUp" label="Send" disabled={!value.trim() || sending || !!img.blocked} spinning={sending} onPress={() => void send()} color={value.trim() && !img.blocked ? c.foreground : undefined} />
-    </View>
-    </View>
-    </ImageField>
-    {draft && kept.shared && img.images.length > 0 && <Text style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15 }}>{IMAGES_STAY_HERE}</Text>}
-    {!!hint && !compact && <Text style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15 }}>{hint}</Text>}
-  </SubmitScope>;
-}
-
-/** Under a shared draft with images: the chat's own box can't show images a plugin keeps (Paseo's API takes text only). */
-export const IMAGES_STAY_HERE = "Images stay in this box; the chat's box shows only the words.";
-
 function LogRow({ l, c, onOpen }: { l: LogLine; c: Colors; onOpen?: () => void }) {
   const t = text(c);
   const tone = l.tone === "success" ? c.statusSuccess : l.tone === "danger" ? c.statusDanger : l.tone === "warning" ? c.statusWarning : l.tone === "merged" ? mergedColor(c) : c.foregroundMuted;
@@ -947,8 +802,11 @@ function LogView({ theme, compact, sources, onHome, onOpen }: { theme: Theme; co
   const version = useSyncExternalStore(sources.live.subscribe, sources.live.version, sources.live.version);
   const [days, setDays] = useState(0);
   const since = useMemo(() => days ? Date.now() - days * 86_400_000 : lastWorkdayEnd(Date.now()), [days]);
-  const lines = useMemo(() => followUpLog(sources.live.all(), since), [version, since, sources.live]);
-  const needs = useHomeCounts(sources).needs;
+  // Scoped to the focus like the rest of Home (a focus on app doesn't list web's repairs).
+  const model = useHomeModel(sources);
+  const { view, facts } = useArranged(sources, model);
+  const lines = useMemo(() => followUpLog(focusWorkspaces(sources.live.all(), view, facts), since), [version, since, sources.live, view, facts]);
+  const needs = useHomeCounts(sources, model).needs;
   // A week of a busy host is hundreds of lines: pages (client/paged-list.tsx), a new window starts at page 1.
   const page = usePagedList({ items: lines, resetKey: String(days), theme, compact, noun: "lines" });
   return <ScrollView style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: compact ? 16 : 28, gap: 12, maxWidth: 820, width: "100%", alignSelf: "center" }}>

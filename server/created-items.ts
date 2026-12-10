@@ -1,7 +1,8 @@
 import type { CreatedLive, FollowLine } from "../shared/created";
 import type { Workspace } from "../shared/model";
 import { isOpen as questionOpen } from "../shared/questions";
-import { liveLine, prTone, stackOrder } from "../shared/attention";
+import { liveLine, stackOrder } from "../shared/attention";
+import { prTone } from "../shared/pr-tone";
 import { prPresentation } from "../shared/presentation";
 import { settled } from "../shared/model";
 import { taskAgentStates } from "../shared/task-status";

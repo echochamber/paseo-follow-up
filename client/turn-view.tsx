@@ -10,7 +10,7 @@ import { RichText } from "./rich-text";
 import { isLight, raised, runningColor, withAlpha, type Colors } from "./theme";
 import { FloatingSurface } from "./floating-surface";
 import { useMarked, useMarkedOnScreen } from "./on-screen";
-import { PermissionBlock, useAgentLive } from "./home";
+import { PermissionBlock, useAgentLive } from "./agent-live";
 import { agentTurnRpc } from "../shared/contracts";
 import { isLoaded, refreshQuietly, type LoadSignals } from "../shared/agent-load";
 import { errorText } from "../shared/errors";

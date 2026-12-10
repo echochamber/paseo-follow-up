@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { chatCardsOn } from "./display";
+import { chatCardsOn } from "./display-store";
 import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
 import type { PluginClientContext, PluginTimelineItemProps } from "@getpaseo/plugin/client";
@@ -9,7 +9,7 @@ import { parseAnswerMessage, parseAnswersMessage } from "../shared/questions";
 import { envelopeParts } from "../shared/queue";
 import { CREATED_KIND, CREATED_VERSION, createdCard } from "../shared/created";
 import { timelineSupported } from "./created";
-import { displayValues } from "./display";
+import { displayValues } from "./display-store";
 import { MOMENT_KIND, MOMENT_VERSION, followChatItem } from "../shared/moments";
 import { unconfirmedNote, unconfirmedRefs } from "../shared/status";
 import { Reveal } from "./motion";

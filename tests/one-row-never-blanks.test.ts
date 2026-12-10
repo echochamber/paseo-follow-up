@@ -19,7 +19,7 @@ const handle = { status: "idle", current: () => null, refresh: async () => null,
 native.paseoHost.set({ agents: { ref: () => handle, get: () => null, subscribe: () => () => {}, list: () => [] } });
 const { QueryClientProvider } = await import("@tanstack/react-query");
 const { PanelWorkspace } = await import("../client/panel");
-const { publishDisplay } = await import("../client/display");
+const { publishDisplay } = await import("../client/display-store");
 const { workspace, pr, snapshot } = await import("./fixtures");
 const { setDropSender, resetDropReports } = await import("../client/drop-report");
 const { recordDrop, DROPS_KEPT } = await import("../server/client-drops");

@@ -291,7 +291,9 @@ all read it (`agentCard` stays as a pure helper for the invariants; the panel no
   and unloaded wait on you: Needs you offers Send (`waits-on-you-means-needs-you`).
 - The Done check uses one wording everywhere (`FINISH_WORD`, `FINISH_ASK`, `FINISH_LINE`) and its own icon, never
   a wrench or a green check. A stuck Done check reads "The Done check didn't go through", never "repairs"
-  (`stuckLine`).
+  (`stuckLine`), and an unconfirmed one "Check whether the Done request arrived", both with Retry. Only a refused
+  acknowledgment or an unconfirmed delivery leaves it stuck: the agent's own answer, `blocked` included, settles it
+  as Done not declared with the reason, on the workspace row with Ask to finish again (invariant 367).
 - A Done with an unconfirmed deploy says so in the header and live line, and both cards use `unconfirmedNote`.
 
 The invariants in `shared/status-invariants.ts` check these over a grid of states
@@ -593,7 +595,7 @@ Another plugin that moves or copies a workspace to another Paseo host (Transfer)
 through three server RPCs (invariant 267, `shared/workspace-transfer.ts`):
 
 1. `follow.workspace-export { workspaceId, mode }` on the source returns a versioned bundle and its counts (open tasks,
-   timed ones, PRs, linked items), which the mover shows in its preview. Move: goal, tracking and Auto-send, every task
+   timed ones, PRs, linked items), which the mover shows in its preview. Move: goal, tracking and Auto-send, the Important mark, every task
    not already moved, the PRs (without their GitHub snapshot), the spec and the linked items. Copy: the linked items
    only. Questions, batches, cards and the inbox stay behind: they are conversations with this host's agents.
 2. `follow.workspace-import { workspaceId, bundle, agentMap }` on the destination, once the workspace and its agents

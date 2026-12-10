@@ -21,7 +21,7 @@ import { openNew } from "./new";
 import { followDispatch } from "./dispatch-toast";
 import { openLinkQuietly } from "./open-link";
 import { useFeatureOn } from "./features";
-import { useChatCardsOn } from "./display";
+import { useChatCardsOn } from "./display-store";
 import { pushToast } from "./toast-store";
 
 type Hover = { hovered?: boolean; pressed?: boolean; focused?: boolean };

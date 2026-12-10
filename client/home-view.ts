@@ -5,7 +5,7 @@ import type { ImageUpload } from "../shared/images";
 import { withPendingReads } from "../shared/your-questions";
 import { dailyMessageRpc, dailyMessageSeenRpc, type daySignalSchema, agentTitlesRpc, contextAskRpc, contextListRpc, questionActionRpc, dispatchRecordsRpc, homeFeed, queueNeedsSchema, overseerAskRpc, overseerRestartRpc, overseerStartRpc, overseerStatusRpc, prioritiesRpc, prStatsSettingsRpc, rankNowRpc, rankStatusRpc, usageRpc } from "../shared/contracts";
 import { openFeed } from "./feeds";
-import { followDisplayDoc } from "./display";
+import { followDisplayDoc } from "./display-store";
 import { sharedRead, USAGE_SHARED_MS } from "./shared-read";
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import type { Priority } from "../shared/priorities";
