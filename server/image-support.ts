@@ -5,12 +5,13 @@ import { queueTimeScale } from "./message-queue";
  * Whether an agent's provider takes pasted images: the ONE place Follow-up decides it (every-agent-field-takes-images).
  *
  * Paseo's built-in providers that send image parts to their model: Claude Code, Codex, OpenCode, Pi and Oh My Pi (their
- * provider code maps `images` into the prompt, Paseo v0.17.1). A plugin provider declares `prompt.image` in its
+ * provider code maps `images` into the prompt, Paseo v0.17.1), and Antigravity, a built-in ACP provider whose images go
+ * as ACP image blocks (Paseo's ACP agent, `toACPContentBlocks`, v0.20.3). A plugin provider declares `prompt.image` in its
  * capabilities, but Paseo's agent snapshot doesn't expose that (`AgentCapabilityFlags` maps only persistence,
  * listing, configure and revert), so `capabilities` is read when a host reports it and otherwise a provider Follow-up
  * doesn't know is a no, with its name in the reason: the field says so before Send, never after.
  */
-export const IMAGE_PROVIDERS: Record<string, string> = { claude: "Claude", codex: "Codex", opencode: "OpenCode", pi: "Pi", omp: "Oh My Pi" };
+export const IMAGE_PROVIDERS: Record<string, string> = { claude: "Claude", codex: "Codex", opencode: "OpenCode", pi: "Pi", omp: "Oh My Pi", antigravity: "Antigravity" };
 
 export function imageSupport(agent: { provider?: string | null; providerLabel?: string | null; capabilities?: Record<string, unknown> | readonly string[] | null } | null): ImageSupport {
   if (!agent?.provider) return { ok: false, provider: null, reason: "Follow-up can't tell who gets these images; remove them to send." };

@@ -1,0 +1,1 @@
+- Allow pasting and attaching images when replying to or starting Antigravity agents.
