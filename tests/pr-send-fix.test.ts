@@ -48,6 +48,7 @@ test("a-tracked-pr-sends-its-fix-from-the-page: a row with a queued repair offer
   assert.deepEqual(row(5101).primary, { action: "send_fix", label: "Send fix" }, "returned with its fix queued: one click sends it");
   assert.equal(row(5102).section, "waiting");
   assert.deepEqual(row(5102).primary, { action: "send_fix", label: "Send fix" }, "checks failed with its fix queued");
+  assert.ok(row(5101).restful && row(5102).restful, "Send fix shows at rest, never only on hover");
   assert.equal(refuseWhy("send_fix", row(5101)), null);
   assert.equal(refuseWhy("send_fix", row(5103)), "no fix queued");
   assert.equal(refuseWhy("send_fix", row(5104)), "not in a workspace");

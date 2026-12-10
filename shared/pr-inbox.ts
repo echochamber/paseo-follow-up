@@ -315,7 +315,7 @@ export type Row = {
   parent: InboxPr | null;
   word: { text: string; tone: Tone };
   primary: { action: Action; label: string } | null;
-  /** The primary shows at rest (else on hover). */
+  /** The primary shows at rest (else on hover). Send fix always does: it is the one thing to do there (invariant 397). */
   restful: boolean;
   unread: boolean;
   /** The developer's logins, so the review words say "you" for them (`reviewWords`). */
@@ -460,9 +460,10 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     const stack = open.length > 1 && p.state === "OPEN" ? { at: i + 1, of: open.length, id: s.id } : null;
     const n = section === "ready" ? mergeCount(p, stacks) : 1;
     const key = prKey(p);
+    const primary = primaryOf(section, p, n);
     rows.set(key, {
       key, pr: p, section, mine: mineOf(p, logins), stack, parent, me: logins,
-      word: wordOf(p, section, parent, now, logins), primary: primaryOf(section, p, n), restful: RESTFUL.includes(section),
+      word: wordOf(p, section, parent, now, logins), primary, restful: RESTFUL.includes(section) || primary?.action === "send_fix",
       unread: p.state === "OPEN" && (seen[key] ?? 0) < p.updatedAt,
     });
   }

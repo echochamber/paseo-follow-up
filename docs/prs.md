@@ -459,7 +459,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **Send fix** (invariant 397, `a-tracked-pr-sends-its-fix-from-the-page`; `server/pr-send-fix.ts`). A tracked PR whose
   workspace has a repair queued about it carries `repair` (how many of the queued repairs are about it, read from
   stored state at every view, so a send or a new repair shows without a GitHub read). Its row's primary is Send fix on
-  Returned to you, and on Waiting on others when its checks failed; the pane adds Send fix to its agent beside Open
+  Returned to you, and on Waiting on others when its checks failed, shown at rest, not only on hover; the pane adds Send fix to its agent beside Open
   workspace. The click is `follow.pr-batch` `send_fix`: the workspace's queued message goes to its main agent, the
   same send as Send now and `send_repairs` (`engine.sendPending`; it leaves once the agent is free, invariant 56). A
   selection offers Send fix N and sends each workspace's message once however many of its PRs were picked. `pr_batch`
