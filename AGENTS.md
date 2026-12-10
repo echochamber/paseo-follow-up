@@ -102,7 +102,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335); acting on them through glab (invariant 336) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
-| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), Add reviewers in one click and in bulk (invariant 395), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/pr-detail.tsx`, `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts`, `shared/reviewer-preset.ts` | [prs](docs/prs.md#the-pull-requests-page) |
+| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), Add reviewers in one click and in bulk (invariant 395), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377), its search (invariant 379) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/pr-detail.tsx`, `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts`, `shared/reviewer-preset.ts` | [prs](docs/prs.md#the-pull-requests-page) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
@@ -4554,6 +4554,17 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    and cache as the pane's (invariants 329, 331). DESIGN.md (2.8.0): the sheet showed status, no description.
    Guarded by `tests/pr-sheet-detail.test.ts`.
 
+379. **One search over the Pull requests page** (`search-on-the-pull-requests-page`). "/" (and the header's search
+   icon, on a phone too) opens one field under the header that matches each PR's title, number, author, repository and
+   the name of the tracked Paseo workspace it belongs to (the one its Open workspace opens: `workspaceTitle` beside
+   `workspace`, from the same lookup), with the matcher every other search uses (`filterItems`, `tokenMatch`,
+   invariant 28). It filters the sections in place (`searchInbox`, `shared/pr-inbox.ts`): each keeps its matches in
+   its own order and its count, the sections column and the counts line follow; sections with none are not drawn, All stays the sections column's (never a card unless focused, `drawnSections`) so each
+   hit shows once, a row found by a field it doesn't show says which
+   ("Workspace · Billing retries", `matchedBy`, as Home's search does, invariant 15), and no match at all says so. Esc clears and closes it. `pr_inbox` takes the same `query` through the same function, so
+   an agent sees what the page shows. A custom section's PRs stay in their built-in sections, and its gear says so
+   under Edit filter… (`ALSO_ABOVE`). "/" is in the keys sheet, is never Paseo's and means search on Home too.
+   Guarded by `tests/pr-search.test.ts`.
 380. **A written claim is released** (`a-written-claim-is-released`). Every way the worker exits gives back a
    `worker.lock` claim it wrote, whenever in start-up the exit comes. The store owns the release (`Store.releaseLock`,
    `server/store.ts`), known from before the claim is written, and the worker's stop asks the store for it, never for
@@ -4619,6 +4630,22 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    priced calls and says how many it covers ("$1.20 at API prices for 3 of 5 calls", `priceWords`), and the 5-hour
    share leaves them out and reads "At least N%". 2026-12-10, live QA of 2.8.0-beta.0: the usage page priced agent
    turns about a thousand times too high. Guarded by `tests/turn-cost-delta.test.ts` and `tests/usage-stats.test.ts`.
+392. **A brief row never spans turns** (`a-brief-row-never-spans-turns`). Once a later turn starts (any turn start,
+   or the developer's message), the brief then stored is sealed and its chat row is never re-appended: `sealedStep`
+   (`shared/brief.ts`) drops it from a step's appends and `BriefTimeline` (`server/brief-timeline.ts`) drops a held
+   update for it (`Inbox.sealed`). The seal is an id the Inbox keeps per agent in memory, never a field on the brief,
+   so the stored brief, what the card shows and every guard that compares them are unchanged, and sealing costs no
+   store write or broadcast; after a worker restart the next turn start seals again. Paseo replaces a re-appended timeline id in place but keeps the row's first position, so a
+   row re-written after the next turn started covered that turn; covered turns joined into one span, and every
+   whole-turn page Paseo reads (its agent tab, `<AgentChat>`) widened to the whole history. 2026-12-10, a 0.20.3
+   harness daemon: the chat's opening read (40 items, whole turns) returned 661 of 632 items' rows (248 KB) against
+   45 without whole turns, every brief row from seq 0, so each chat Paseo opened for a tracked agent loaded its whole
+   history. The card shows a sealed brief's later state from the live brief (`shownBrief`, "A card trusts the live
+   brief, not its row", [needs-you](docs/needs-you.md)); a sealed card that never reached the chat stays out of it
+   (Needs you still shows it). Guarded by `tests/brief-row-spans.test.ts` (the real Inbox and BriefTimeline through a
+   model of Paseo's paging: superseded, answered on the card and error cards across later turns, and every
+   `sealedStep` event after a turn start) and `tests/compaction-turn.test.ts` (a superseded card reads superseded from
+   the live brief, with no second row).
 394. **Whose PRs never depend on the active gh account** (`whose-prs-never-depend-on-the-active-gh-account`). No
    GitHub read or write follows whichever account `gh auth switch` last made active. The Pull requests page (and the
    review requests that share its search) searches as every signed-in account; an account whose search fails keeps

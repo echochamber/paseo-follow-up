@@ -13,6 +13,7 @@ import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun, type Forge,
 import { waitingOnWords } from "./pr-ownership";
 import { reviewerConfig, reviewerConfigSchema, type ReviewerConfig } from "./reviewers";
 import { NO_PRESET, lastAskedSchema, presetWords, reviewerPreset, type LastAsked, type ReviewerPreset } from "./reviewer-preset";
+import { filterItems } from "./search";
 
 /** The page's name before any read, and in Settings (the feature's own name; the settings index reads static labels). */
 export const PRS_NAME = "Pull requests";
@@ -57,6 +58,8 @@ export const inboxPrSchema = z.object({
   inQueue: z.boolean(),
   /** A tracked workspace owns it: the pane offers Open workspace instead of Send to an agent. */
   workspace: z.string().optional(),
+  /** That workspace's name, so the page's search finds a PR by it (invariant 379). */
+  workspaceTitle: z.string().max(200).optional(),
   labels: z.array(z.string()).optional(),
   assignees: z.array(z.string()).optional(),
 });
@@ -411,7 +414,9 @@ export type InboxInput = {
   reviewers?: ReviewerConfig;
   lastAsked?: LastAsked;
 };
-export type Inbox = { sections: Section[]; rows: Map<string, Row>; stacks: Map<string, Stack>; repos: string[]; oneRepo: boolean; all: Row[]; noun: PageNoun };
+export type Inbox = { sections: Section[]; rows: Map<string, Row>; stacks: Map<string, Stack>; repos: string[]; oneRepo: boolean; all: Row[]; noun: PageNoun;
+  /** While searching: a row the search found by a field the row doesn't show says it ("Workspace · Billing retries"). */
+  matchedBy?: Map<string, string> };
 
 /** Every section with its rows. A stack sits whole in the section of its lowest open PR, base first. */
 export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections: prefs = EMPTY_SECTIONS, customKeys = {}, customErrors = {}, reviewers = reviewerConfig(), lastAsked = {} }: InboxInput): Inbox {
@@ -784,6 +789,46 @@ export function reviewCount(inbox: Pick<Inbox, "sections">, now: number): { coun
   return { count: rows.length, overDay: rows.some(r => now - r.pr.pushedAt > RECENT_MS) };
 }
 
+// ---------- search (invariant 379) ----------
+
+/** What the page's search reads on a row: its title, number, author, repository and connected workspace's name. */
+export function prSearchFields(r: Row) {
+  const p = r.pr;
+  return [
+    { label: "Title", text: p.title, shown: true },
+    { label: "Number", text: `${refOf(p.repo, p.number)} ${p.number}`, shown: true },
+    { label: "Author", text: `${p.author.name} ${p.author.login}`, shown: true },
+    { label: "Repository", text: p.repo, shown: true },
+    { label: "Workspace", text: p.workspaceTitle ?? "", shown: false },
+  ];
+}
+
+/**
+ * The page's "/" search and pr_inbox's `query` (invariant 379): every section keeps the rows that match, in its own
+ * order, and counts them. One matcher, Home's (`filterItems`, `tokenMatch`). No query: the inbox as it was.
+ */
+export function searchInbox(inbox: Inbox, query: string): Inbox {
+  if (!query.trim()) return inbox;
+  const found = filterItems([...inbox.rows.values()], prSearchFields, query) ?? [];
+  const hits = new Set(found.map(h => h.item.key));
+  const matchedBy = new Map(found.flatMap(h => h.hit.via ? [[h.item.key, `${h.hit.via.label} · ${h.hit.via.text}`] as const] : []));
+  return { ...inbox, matchedBy, sections: inbox.sections.map(s => {
+    const rows = s.rows.filter(r => hits.has(r.key));
+    return { ...s, rows, count: rows.length };
+  }) };
+}
+
+/**
+ * The section cards the page draws: the focused one alone; else every built-in section with PRs and every custom one
+ * (even empty: its card says why), unless hidden. All is the sections column's, never a card unless focused, so a
+ * search draws each hit once (invariant 379); while searching, a section with no match isn't drawn.
+ */
+export function drawnSections(inbox: Pick<Inbox, "sections">, focus: string | null, query: string): Section[] {
+  if (focus) return inbox.sections.filter(s => s.id === focus);
+  const typed = !!query.trim();
+  return inbox.sections.filter(s => !s.hidden && s.id !== "all" && (typed ? s.count > 0 : !s.custom ? s.count > 0 : true));
+}
+
 // ---------- pr_inbox: what an agent reads ----------
 
 /** Rows per section in pr_inbox's answer; the rest is a count (every-tool-reply-is-bounded). */
@@ -793,10 +838,11 @@ export const AGENT_ROWS = 25;
 export const inboxInputOf = (v: PrInboxView, now: number): InboxInput => ({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys, customErrors: v.customErrors,
   ...(v.reviewers ? { reviewers: v.reviewers } : {}), ...(v.lastAsked ? { lastAsked: v.lastAsked } : {}) });
 
-export function inboxForAgent(v: PrInboxView, now: number) {
-  const inbox = buildInbox(inboxInputOf(v, now));
+export function inboxForAgent(v: PrInboxView, now: number, query?: string) {
+  const q = query?.trim() ? query.trim() : undefined;
+  const inbox = searchInbox(buildInbox(inboxInputOf(v, now)), q ?? "");
   return {
-    noun: inbox.noun.Many, logins: v.logins, readAt: v.at ? new Date(v.at).toISOString() : null, error: v.error,
+    noun: inbox.noun.Many, ...(q ? { query: q } : {}), logins: v.logins, readAt: v.at ? new Date(v.at).toISOString() : null, error: v.error,
     ...(v.waitUntil ? { githubWait: `GitHub limit low · updates again at ${new Date(v.waitUntil).toISOString()}` } : {}),
     // A custom section shows even when empty, with its filter and GitHub's refusal (invariant 375).
     sections: inbox.sections.filter(s => (s.count || s.custom) && s.id !== "all").map(s => ({
@@ -808,6 +854,7 @@ export function inboxForAgent(v: PrInboxView, now: number) {
         ...(r.stack ? { stack: `${r.stack.at} of ${r.stack.of}` } : {}),
         ...(r.pr.threads.total ? { threads: threadsWords(r.pr) } : {}),
         ...(r.pr.workspace ? { workspace: r.pr.workspace } : {}),
+        ...(r.pr.workspaceTitle ? { workspaceTitle: r.pr.workspaceTitle } : {}),
         actions: BATCH_ACTIONS.filter(a => !refuseWhy(a, r)),
         // Whom add_reviewers without reviewers asks here (invariant 395); nobody: pass reviewers, as Pick reviewers… does.
         ...(!refuseWhy("add_reviewers", r) ? { addReviewers: r.preset ? { asks: r.preset.reviewers.map(x => x.login), from: presetWords(r.preset) } : { asks: [], from: `${NO_PRESET}: pass reviewers` } } : {}),

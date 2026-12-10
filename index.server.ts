@@ -428,6 +428,7 @@ export default function contribute(server: PluginServerContext) {
       ? withDaemon(async client => (await client.fetchAgent(id))?.agent ?? null)
       : Promise.resolve(null),
     current: id => inbox.brief(id),
+    sealed: (id, briefId) => inbox.sealed(id, briefId),
     append: async (agentId, brief) => {
       if (!api) throw new Error("The plugin session isn't ready");
       await api.agents.ref(agentId).timeline.append({ type: "plugin", id: brief.id, kind: BRIEF_KIND, version: BRIEF_VERSION, data: brief });
@@ -1594,6 +1595,7 @@ export default function contribute(server: PluginServerContext) {
     // Add reviewers' third source (invariant 395): who Follow-up last asked per repository, from the state it holds.
     lastAsked: async () => lastAskedFromHistory(await store.snapshot()),
     workspaceOf: async key => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.prs.some(p => p.key === key))?.id ?? null,
+    workspaceTitle: async id => (await store.snapshot()).workspaces.find(w => w.id === id)?.title ?? null,
     // Invariant 327: a tracked PR's merge, auto-merge and reviewers go through its workspace, so its panel, Home and
     // Needs you move with it; anything else goes through the page's own inventory, read fresh first.
     act: async (action, chain, heads, workspace, reviewers) => {
