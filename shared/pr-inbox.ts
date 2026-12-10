@@ -295,6 +295,17 @@ export function initials(name: string): string {
 const firstName = (r: Reviewer) => r.name?.split(" ")[0] ?? r.login;
 const reviewerOf = (p: InboxPr, s: ReviewState) => { const r = p.reviewers.find(x => x.state === s); return r ? firstName(r) : null; };
 
+/**
+ * A stacked PR's word in its base's section: its own state, then the PR below it. Green "Ready" only when it is
+ * approved (or needs no review) with no failed check; one that still needs review never reads as ready.
+ */
+function stackedWord(p: InboxPr, parent: InboxPr): { text: string; tone: Tone } {
+  const after = `after ${refOf(parent.repo, parent.number)}`;
+  if (p.checks.state === "failed") return { text: `Checks failed · ${after}`, tone: "danger" };
+  if (p.decision === "required") return { text: `Needs review · ${after}`, tone: "muted" };
+  return { text: `Ready · ${after}`, tone: "approved" };
+}
+
 /** The row's word, in its tone; empty when the section's name already says it (red to fix, amber needs you, green approved, purple merged). */
 export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, now: number): { text: string; tone: Tone } {
   if (p.state === "MERGED") return { text: `Merged ${ago(now - (p.mergedAt ?? now))} ago`, tone: "merged" };
@@ -305,7 +316,7 @@ export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, n
     const who = reviewerOf(p, "changes");
     return p.decision === "changes" ? { text: `Changes requested${who ? ` · ${who}` : ""}`, tone: "warning" } : { text: `${open} unresolved`, tone: "warning" };
   }
-  if (section === "ready") return parent ? { text: `Ready · after ${refOf(parent.repo, parent.number)}`, tone: "approved" } : { text: p.decision === "none" ? "" : "Approved", tone: "approved" };
+  if (section === "ready") return parent ? stackedWord(p, parent) : { text: p.decision === "none" ? "" : "Approved", tone: "approved" };
   if (section === "noreviewers") return parent ? { text: `No reviewers · after ${refOf(parent.repo, parent.number)}`, tone: "muted" } : { text: "", tone: "muted" };
   if (section === "author") {
     const r = p.yourReview;
