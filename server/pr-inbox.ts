@@ -8,7 +8,7 @@ import { changeNoun, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../
 import type { Pr } from "../shared/model";
 import { checkSections, filtersChanged } from "../shared/pr-sections";
 import {
-  BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, mineOf, prKey, prSectionsSchema, threadRefusal, threadWhere,
+  BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, inboxInputOf, mineOf, prKey, prSectionsSchema, threadRefusal, threadWhere,
   type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type PrFile, type PrPatch, type PrCheck, type ReviewThread, type ThreadAction, type ThreadPlan,
   needsYourReview,
 } from "../shared/pr-inbox";
@@ -19,6 +19,8 @@ import { afterWrite, writeSlot, WRITE_KEEP_MS } from "../shared/pr-undo";
 import type { InboxAction } from "./pr-actions";
 import { PR_ISSUES_MAX, prIssueLinks, type LinkedFile, type PrIssueLink } from "../shared/linked";
 import { changeRequestAnswer } from "../shared/pr-ownership";
+import { lastAsked as askedNow, mergeAsked, repoKey, reviewerConfig } from "../shared/reviewers";
+import { ownAsked, type LastAsked } from "../shared/reviewer-preset";
 
 /**
  * The Pull requests page's reads (docs/prs.md#the-pull-requests-page). One GraphQL request per gh account holds every
@@ -211,6 +213,8 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
     mergeable: n.mergeable === "CONFLICTING" || merge === "DIRTY" ? "conflicts" : merge === "BEHIND" ? "behind" : merge === "CLEAN" || merge === "HAS_HOOKS" || merge === "UNSTABLE" ? "clean" : "blocked",
     ...(blockedBy ? { blockedBy } : {}),
     canMerge: ["WRITE", "MAINTAIN", "ADMIN"].includes(n.repository.viewerPermission),
+    // GitHub lets Triage and up request reviews ("Request pull request reviews" in its repository roles), Read not.
+    canRequest: ["TRIAGE", "WRITE", "MAINTAIN", "ADMIN"].includes(n.repository.viewerPermission),
     autoMerge: !!n.autoMergeRequest, inQueue: !!n.isInMergeQueue,
     labels: (n.labels?.nodes ?? []).map((l: Node) => String(l.name)),
   };
@@ -242,6 +246,13 @@ export type PrInboxDeps = {
   act: (action: InboxAction, chain: Pr[], heads: Record<string, string>, workspace: string | null, reviewers?: string[]) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[] }>;
   fetchImage?: typeof fetch;
   /**
+   * Send fix (invariant 397): how many of a tracked PR's workspace's queued repairs are about it (`repairOf`,
+   * server/pr-send-fix.ts), read from stored state at every view; and the send itself, the workspace's queued message
+   * to its main agent, as Send now does.
+   */
+  repairOf?: (workspace: string, key: string) => { tasks: number } | null | Promise<{ tasks: number } | null>;
+  sendFix?: (workspace: string) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
+  /**
    * What agents do with a repository's review comments (Settings → Following → Shipping PRs, invariant 245): an
    * agent's reply or resolve runs only under "reply" (Fix and reply). The developer's own click always runs.
    */
@@ -254,6 +265,8 @@ export type PrInboxDeps = {
    */
   /** linked.json (shared/linked.ts), for the pane's Linked (invariant 376): read only, never written here. */
   linkedFile?: () => Promise<LinkedFile>;
+  /** Follow-up's record of who it last asked per repository (invariant 395): Add reviewers' third source. */
+  lastAsked?: () => LastAsked | Promise<LastAsked>;
   gitlab?: { hosts(): readonly string[] | Promise<readonly string[]>; list(host: string, since: number): Promise<{ login: string | null; prs: InboxPr[]; bodies: Record<string, string> }>;
     /** One merge request's description, for a tracked one the list never read (invariant 377). */
     description?(key: string): Promise<string> };
@@ -277,6 +290,8 @@ export class PrInbox {
    * read, so a row never jumps section under the developer (its outcome word says what happened).
    */
   private writes = new Map<string, { key: string; action: BatchKind; reviewers: string[]; at: number }>();
+  /** Requests this page made since start-up, per repository: newer than the workspaces' record until it catches up. */
+  private asked: LastAsked = {};
   /** The pane's reads, kept per head and per the list's update time (a new comment moves it), and updated by a write. */
   /** GitLab descriptions from the last list (the pane's read for a merge request: no request of its own). */
   private bodies = new Map<string, string>();
@@ -559,7 +574,30 @@ export class PrInbox {
     for (const [k, at] of Object.entries(seen)) if (!keys.has(k) && cacheAge(this.now(), at) > SEEN_KEEP_MS) { delete seen[k]; changed = true; }
     if (changed) this.seenStore?.set({ ...seen });
   }
-  private async view(c: Cache | null): Promise<PrInboxView> { return this.viewSync(c, await this.seen(), await this.sections()); }
+  private async view(c: Cache | null): Promise<PrInboxView> {
+    // The page's own PRs with people on them go into the worker's record too, so Home names who the page names.
+    if (c) mergeAsked(ownAsked(c.prs, c.logins));
+    const v = this.viewSync(c, await this.seen(), await this.sections());
+    return { ...v, prs: await this.withRepairs(v.prs), ...await this.whom() };
+  }
+  /** Each tracked PR's queued repair, read now (a send or a new repair moves it between reads of GitHub). */
+  private async withRepairs(prs: InboxPr[]): Promise<InboxPr[]> {
+    if (!this.d.repairOf) return prs;
+    return Promise.all(prs.map(async p => {
+      if (!p.workspace) return p;
+      const repair = await Promise.resolve(this.d.repairOf!(p.workspace, prKeyOf(p.repo, p.number))).catch(() => null);
+      if (!repair && !p.repair) return p;
+      const { repair: _old, ...rest } = p;
+      return repair ? { ...rest, repair } : rest;
+    }));
+  }
+  /** Whom Add reviewers asks (invariant 395): the saved lists and the newest record of a request per repository. */
+  private async whom(): Promise<Pick<PrInboxView, "reviewers" | "lastAsked">> {
+    const kept = await Promise.resolve(this.d.lastAsked?.()).catch(() => undefined) ?? {};
+    const lastAsked: LastAsked = { ...kept };
+    for (const record of [askedNow(), this.asked]) for (const [repo, a] of Object.entries(record)) if (!lastAsked[repo] || lastAsked[repo]!.at <= a.at) lastAsked[repo] = a;
+    return { reviewers: reviewerConfig(), lastAsked };
+  }
   private viewSync(c: Cache | null, seen: Record<string, number>, sections: PrSections): PrInboxView {
     for (const [k, o] of this.outcomes) if (cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
@@ -593,7 +631,7 @@ export class PrInbox {
   /** What one batch action would do with these keys, from the last read. */
   async plan(action: BatchKind, keys: readonly string[], reviewers?: readonly string[]): Promise<BatchPlan> {
     const v = await this.read({ wait: true });
-    return batchPlan(action, keys, buildInbox({ prs: this.withWrites(v.prs), logins: v.logins, now: this.now() }), reviewers);
+    return batchPlan(action, keys, buildInbox({ ...inboxInputOf(v, this.now()), prs: this.withWrites(v.prs) }), reviewers);
   }
   /**
    * Runs a batch: each run in order (a merge's stack base first), one stack after another; a failure stops only its
@@ -604,13 +642,26 @@ export class PrInbox {
     if (reviewers?.length && action !== "add_reviewers" && action !== "remove_reviewers") throw new Error("Reviewers go only with add_reviewers or remove_reviewers.");
     if (action === "remove_reviewers" && !reviewers?.length) throw new Error("remove_reviewers takes reviewers: the logins whose review request to take back.");
     const v = await this.read({ wait: true });
-    const inbox = buildInbox({ prs: this.withWrites(v.prs), logins: v.logins, now: this.now() });
+    const inbox = buildInbox({ ...inboxInputOf(v, this.now()), prs: this.withWrites(v.prs) });
     const plan = batchPlan(action, keys, inbox, reviewers);
     const results: { key: string; state: string; result: string; reviewers?: string[] }[] = [];
     const failedStacks = new Set<string>();
     // A merge acts once per stack, on the top PR it reaches: the chain base→top merges in one githubExecute.
     const targets = action === "merge" ? plan.runs.filter((r, i) => { const next = plan.runs[i + 1]; return !next || inbox.stacks.get(next.key)?.id !== inbox.stacks.get(r.key)?.id; }) : plan.runs;
+    // Send fix sends each workspace's queued message once, however many of its PRs were picked.
+    const sentFix = new Map<string, { state: "submitted" | "failed" | "uncertain"; result: string }>();
     for (const run of targets) {
+      if (action === "send_fix") {
+        const workspace = await this.d.workspaceOf(run.key).catch(() => null);
+        this.outcomes.set(run.key, { action, state: "running", result: "", at: this.now() });
+        const out = !workspace ? { state: "failed" as const, result: "This PR isn't in a tracked workspace." }
+          : sentFix.get(workspace) ?? await (this.d.sendFix ? this.d.sendFix(workspace) : Promise.reject(new Error("Sending a fix isn't available here.")))
+            .catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
+        if (workspace) sentFix.set(workspace, out);
+        this.outcomes.set(run.key, { action, state: out.state, result: out.result, at: this.now() });
+        results.push({ key: run.key, state: out.state, result: out.result });
+        continue;
+      }
       const stack = inbox.stacks.get(run.key)?.id ?? run.key;
       if (failedStacks.has(stack)) { results.push({ key: run.key, state: "failed", result: "Skipped: a PR below it failed." }); continue; }
       const chain = action === "merge" ? plan.runs.filter(r => (inbox.stacks.get(r.key)?.id ?? r.key) === stack) : [run];
@@ -618,10 +669,17 @@ export class PrInbox {
       const heads = Object.fromEntries(chain.map(r => [r.key, r.head]));
       for (const r of chain) this.outcomes.set(r.key, { action, state: "running", result: "", at: this.now() });
       const workspace = await this.d.workspaceOf(run.key).catch(() => null);
-      const picked = (action === "add_reviewers" || action === "remove_reviewers") && reviewers?.length ? [reviewers] as const : [] as const;
+      // Add reviewers asks the run's own people: the pick, else this PR's preset (invariant 395), never one list for all.
+      const logins = action === "add_reviewers" ? run.reviewers : action === "remove_reviewers" ? reviewers : undefined;
+      const picked = logins?.length ? [logins] as const : [] as const;
       const out: { state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[] } = await this.d.act(action, prs, heads, workspace, ...picked).catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
       // Who was asked: what the write says it asked, else the pick (remove_reviewers takes back exactly its list).
-      const who = out.asked ?? (action === "remove_reviewers" ? reviewers ?? [] : []);
+      const who = out.asked ?? logins ?? [];
+      if (action === "add_reviewers" && out.state === "submitted" && who.length) {
+        const record = { logins: who, at: this.now(), key: run.key };
+        this.asked[repoKey(parsePrKey(run.key)?.repo ?? "")] = record;
+        mergeAsked({ [repoKey(parsePrKey(run.key)?.repo ?? "")]: record });
+      }
       for (const r of chain) {
         this.outcomes.set(r.key, { action, state: out.state, result: out.result, at: this.now() });
         results.push({ key: r.key, state: out.state, result: out.result, ...(action === "add_reviewers" && out.state === "submitted" && who.length ? { reviewers: who } : {}) });

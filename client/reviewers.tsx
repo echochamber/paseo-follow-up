@@ -8,7 +8,7 @@ import { Icon, SettingsAction, SettingsCard, useToast } from "@getpaseo/plugin/c
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { reviewerSettingsRpc, reviewerSuggestionsRpc, saveReviewersRpc } from "../shared/contracts";
 import { forgeOf, isGithubRepo } from "../shared/forge";
-import { DEFAULT_LIST, MAX_REVIEWERS, isTeam, reviewerLoginFits, resolveReviewers, reviewerConfig, reviewerLabel, sameLogin, setReviewerConfig, type ReviewerEntry } from "../shared/reviewers";
+import { DEFAULT_LIST, MAX_REVIEWERS, isTeam, reviewerLoginFits, resolveReviewers, mergeAsked, reviewerConfig, reviewerLabel, sameLogin, setReviewerConfig, type ReviewerEntry } from "../shared/reviewers";
 import { noReviewReposVersion, onNoReviewRepos, setNoReviewRepos, setReviewRules, type ReviewRules } from "../shared/pr-workflow";
 import { Button, Switch, errorText, text, type Theme, SubmitScope } from "./kit";
 import { Disclosure } from "./settings-shell";
@@ -33,7 +33,9 @@ export function useReviewerSettings() {
     const version = noReviewReposVersion();
     const sameConfig = JSON.stringify(query.data.config) === JSON.stringify(reviewerConfig());
     if (review) setReviewRules(review as Partial<ReviewRules>); else setNoReviewRepos(query.data.noReview ?? []);
-    if (sameConfig && version === noReviewReposVersion()) return;
+    // Who was last asked per repository (invariant 395): Needs you's Add reviewers names who the page names.
+    const askedMoved = mergeAsked(query.data.lastAsked ?? {});
+    if (sameConfig && version === noReviewReposVersion() && !askedMoved) return;
     if (!sameConfig) setReviewerConfig(query.data.config);
     // Needs-you rows and counts were computed with the previous lists: every open workspace redraws from the copy it
     // already read (useWorkspace follows both lists), never a read of it again (invariant 150).

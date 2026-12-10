@@ -3,10 +3,12 @@
 // Actions logs with the gh CLI. Plain node and gh, no npm install, so CI's scale-drift job runs it on a bare checkout.
 //
 //   node scripts/scale-readings.mjs --drift
-//     main's latest DRIFT_WINDOW readings against CI_IDLE_P50_MB (idleDriftVerdict); exits 1 when main drifted.
+//     main's latest DRIFT_WINDOW readings, pooled and per known runner image (idleDriftVerdicts), each printed with its
+//     image; exits 1 when main drifted.
 //   node scripts/scale-readings.mjs --since 2026-11-30T05:38:00Z [--branch main|all] [--limit 200] [--write]
 //     every reading since then, with its commit, and the median and standard deviation a budget would take; --write
-//     puts the idle medians, in CI's order, in tests/fixtures/ci-idle-rss.txt (then set CI_IDLE_P50_MB/CI_IDLE_UPPER_SD_MB/CI_IDLE_ROBUST_SD_MB).
+//     puts the idle medians, in CI's order, each with its runner image, in tests/fixtures/ci-idle-rss.txt (then set
+//     CI_IDLE_P50_MB/CI_IDLE_UPPER_SD_MB/CI_IDLE_IMAGE_GAP_MB/CI_IDLE_MIX_WINDOW_SD_MB and CI_IDLE_IMAGES; it prints each).
 //
 // Re-deriving (scripts/scale-budget.mjs): from readings at main's current level only (start --since after the step),
 // at least MIN_READINGS of them. Main's own runs count; so do PR runs (--branch all: every branch but probe/*, whose
@@ -14,14 +16,15 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFile, writeFile } from "node:fs/promises";
-import { CI_IDLE_P50_MB, CI_IDLE_UPPER_SD_MB, CI_IDLE_ROBUST_SD_MB, robustSdMb, upperSpreadMb, DRIFT_WINDOW, MIN_READINGS, idleDriftVerdict, isProbeBranch, peakDriftVerdict, median, runAttempts, scaleDiagReadings } from "./scale-budget.mjs";
+import { CI_IDLE_P50_MB, CI_IDLE_UPPER_SD_MB, CI_IDLE_MIX_WINDOW_SD_MB, CI_IDLE_IMAGES, robustSdMb, upperSpreadMb, DRIFT_WINDOW, MIN_READINGS, idleDriftVerdicts, isProbeBranch, medianSpreadMb, peakDriftVerdict, median, runAttempts, scaleDiagReadings } from "./scale-budget.mjs";
 
 const exec = promisify(execFile);
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 const DRIFT = process.argv.includes("--drift");
 const branch = arg("branch", "main");
 const since = arg("since", null);
-const limit = Number(arg("limit", DRIFT ? String(DRIFT_WINDOW + 10) : "200"));
+// --drift reads enough runs for each known image to fill its own window (idle-is-judged-per-runner-image).
+const limit = Number(arg("limit", DRIFT ? String(DRIFT_WINDOW * 4) : "200"));
 
 const gh = async (...args) => (await exec("gh", args, { maxBuffer: 256 * 1024 * 1024 })).stdout;
 // --from <file.jsonl>: recorded readings ({ at, sha, idleMb, peakMb } a line) instead of GitHub's, for tests.
@@ -60,13 +63,20 @@ all.sort((a, b) => a.at.localeCompare(b.at));
 const idle = all.map(r => r.idleMb);
 
 if (DRIFT) {
-  const v = idleDriftVerdict(idle);
-  const shown = all.slice(-DRIFT_WINDOW);
-  for (const r of shown) console.log(`${r.at} ${r.sha} idle ${r.idleMb} MB${r.cpu ? ` (${r.cpu})` : ""}`);
-  console.log(`main's last ${v.readings} test:scale idle medians: median ${v.medianMb} MB, CI_IDLE_P50_MB ${v.p50Mb} (${v.shiftMb >= 0 ? "+" : ""}${v.shiftMb}, limit ±${v.limitMb})`);
-  if (v.over) {
+  const verdicts = idleDriftVerdicts(all);
+  // Every reading a verdict judged, oldest first, each with its runner image, so a red verdict names what it read.
+  const judged = new Set(); const byImage = new Map();
+  all.slice(-DRIFT_WINDOW).forEach(r => judged.add(r));
+  for (const image of Object.keys(CI_IDLE_IMAGES)) all.filter(r => r.image === image).slice(-DRIFT_WINDOW).forEach(r => judged.add(r));
+  for (const r of all.filter(r => judged.has(r))) console.log(`${r.at} ${r.sha} idle ${r.idleMb} MB [${r.image ?? "image unknown"}]${r.cpu ? ` (${r.cpu})` : ""}`);
+  for (const r of all.slice(-DRIFT_WINDOW)) if (r.image && !CI_IDLE_IMAGES[r.image]) byImage.set(r.image, (byImage.get(r.image) ?? 0) + 1);
+  for (const [image, n] of byImage) console.log(`runner image ${image}: ${n} of the last ${DRIFT_WINDOW}; fewer than MIN_READINGS (${MIN_READINGS}) in the budget's fixture, so it is judged only in the pooled window`);
+  for (const v of verdicts) {
+    const what = v.image ? `on runner image ${v.image}` : "pooled (every runner image)";
+    console.log(`main's last ${v.readings} test:scale idle medians ${what}: median ${v.medianMb} MB, budget median ${v.p50Mb} (${v.shiftMb >= 0 ? "+" : ""}${v.shiftMb}, limit ±${v.limitMb})`);
+    if (!v.over) continue;
     const way = v.shiftMb > 0 ? "up" : "down";
-    console.error(`::error::main's test:scale idle level moved ${way} ${Math.abs(v.shiftMb)} MB from the budget's median (idle-budget-follows-main). The step is in the commits above. Find what ${v.shiftMb > 0 ? "grew and fix it" : "shrank"}, or, when it is an intended cost, re-derive: node scripts/scale-readings.mjs --since <after the step> --write, then CI_IDLE_P50_MB/CI_IDLE_UPPER_SD_MB/CI_IDLE_ROBUST_SD_MB in scripts/scale-budget.mjs.`);
+    console.error(`::error::main's test:scale idle level ${what} moved ${way} ${Math.abs(v.shiftMb)} MB from the budget's median (idle-budget-follows-main, idle-is-judged-per-runner-image). The step is in the readings above. Find what ${v.shiftMb > 0 ? "grew and fix it" : "shrank"}, or, when it is an intended cost or the runners moved, re-derive: node scripts/scale-readings.mjs --since <after the step> --branch all --write, then CI_IDLE_P50_MB/CI_IDLE_UPPER_SD_MB/CI_IDLE_IMAGE_GAP_MB/CI_IDLE_MIX_WINDOW_SD_MB and CI_IDLE_IMAGES in scripts/scale-budget.mjs.`);
     process.exitCode = 1;
   }
   // peak-follows-main: the judged peak's level, the same way (main stepped 328 → 333 on 2026-12-06 unnoticed).
@@ -77,13 +87,19 @@ if (DRIFT) {
     process.exitCode = 1;
   }
 } else {
-  for (const r of all) console.log(`${r.at} ${r.sha} idle ${r.idleMb} MB peak ${r.peakMb ?? "-"} MB${r.cpu ? ` (${r.cpu})` : ""}`);
+  for (const r of all) console.log(`${r.at} ${r.sha} idle ${r.idleMb} MB peak ${r.peakMb ?? "-"} MB [${r.image ?? "image unknown"}]${r.cpu ? ` (${r.cpu})` : ""}`);
   const mean = idle.reduce((n, x) => n + x, 0) / (idle.length || 1);
   const sd = Math.sqrt(idle.reduce((n, x) => n + (x - mean) ** 2, 0) / (idle.length || 1));
-  console.log(`${idle.length} readings: median ${median(idle)} MB, SD ${sd.toFixed(2)}, spread above the median ${upperSpreadMb(idle).toFixed(2)}, robust SD ${robustSdMb(idle).toFixed(2)} (now CI_IDLE_P50_MB ${CI_IDLE_P50_MB}, CI_IDLE_UPPER_SD_MB ${CI_IDLE_UPPER_SD_MB}, CI_IDLE_ROBUST_SD_MB ${CI_IDLE_ROBUST_SD_MB})`);
+  console.log(`${idle.length} readings: median ${median(idle)} MB, SD ${sd.toFixed(2)}, spread above the median ${upperSpreadMb(idle).toFixed(2)}, robust SD ${robustSdMb(idle).toFixed(2)}, a ${DRIFT_WINDOW}-reading median's spread ${medianSpreadMb(idle, DRIFT_WINDOW).toFixed(2)} (now CI_IDLE_P50_MB ${CI_IDLE_P50_MB}, CI_IDLE_UPPER_SD_MB ${CI_IDLE_UPPER_SD_MB}, CI_IDLE_MIX_WINDOW_SD_MB ${CI_IDLE_MIX_WINDOW_SD_MB})`);
+  // Per runner image (idle-is-judged-per-runner-image): an image with at least MIN_READINGS gets its own entry in CI_IDLE_IMAGES.
+  const images = [...new Set(all.map(r => r.image))];
+  for (const image of images) {
+    const xs = all.filter(r => r.image === image).map(r => r.idleMb);
+    console.log(`  runner image ${image ?? "unknown"}: ${xs.length} readings, median ${median(xs)} MB, robust SD ${robustSdMb(xs).toFixed(2)}${xs.length < MIN_READINGS ? " (fewer than MIN_READINGS: pooled only)" : ""}${CI_IDLE_IMAGES[image] ? ` (now ${JSON.stringify(CI_IDLE_IMAGES[image])})` : ""}`);
+  }
   if (idle.length < MIN_READINGS) console.error(`fewer than MIN_READINGS (${MIN_READINGS}): not enough to derive a budget from`);
   if (process.argv.includes("--write")) {
     if (idle.length < MIN_READINGS) process.exitCode = 1;
-    else { await writeFile("tests/fixtures/ci-idle-rss.txt", idle.join("\n") + "\n"); console.log("wrote tests/fixtures/ci-idle-rss.txt"); }
+    else { await writeFile("tests/fixtures/ci-idle-rss.txt", all.map(r => `${r.idleMb} ${r.image ?? "-"}`).join("\n") + "\n"); console.log("wrote tests/fixtures/ci-idle-rss.txt"); }
   }
 }
