@@ -574,6 +574,10 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **Reads** (invariant 328): nothing before the page is first opened, every 60 s while it is on screen, never while it
   is hidden or off. The sidebar row's count reads the worker's copy every 10 minutes (`follow.pr-inbox-badge`). Under
   GitHub's reserve it waits and says until when.
+- **Ids first, then the PRs** (invariant 400): each account's read is an ids-only search, then the PRs' fields by id in
+  chunks of 20 (`nodes(ids:)`, in parallel, each retried once), so no request runs into GitHub's 10 s timeout. A chunk
+  that fails keeps its PRs' rows from the last read and the error line says so; under the reserve no chunk is read and
+  the rows stay until GitHub's reset. About a point per PR (63 for 59 PRs; the one search cost 138).
 - **One review-requested search** (invariant 373): the ranker, the daily message and Settings → Sources' Retry read
   the page's search (`PrInbox.reviewRequests`), never one of their own: its copy while under 10 minutes old
   (`BADGE_MS`), else that same search once, joined with one in flight; Retry reads fresh. Before the page was opened,

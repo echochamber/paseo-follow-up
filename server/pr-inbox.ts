@@ -57,6 +57,18 @@ const PR_FIELDS = `
   labels(first: 10) { nodes { name } }`;
 
 const KEY_FIELDS = "nodes { ... on PullRequest { number repository { nameWithOwner } } }";
+const ID_FIELDS = "nodes { ... on PullRequest { id number repository { nameWithOwner } } }";
+
+/**
+ * Invariant 400 `a-heavy-account-never-times-out`: the search asks ids only, and each PR's own fields come by id in
+ * requests of at most DETAIL_CHUNK PRs. One search carrying ~100 PRs' checks, threads and reviews ran into GitHub's
+ * 10 s GraphQL timeout about every other read on a heavy account; a chunk of 20 reads in about 2 s.
+ */
+export const DETAIL_CHUNK = 20;
+export const detailsQuery = `query($ids: [ID!]!) {
+  rateLimit { cost remaining limit resetAt }
+  nodes(ids: $ids) { ... on PullRequest { id ${PR_FIELDS} } }
+}`;
 
 /**
  * A PR's description, its rendered HTML (signed image links), the first page of review threads (invariant 329) and
@@ -97,15 +109,15 @@ export function factsOf(pr: Node): Pick<PrDetail, "assignees" | "checks" | "chec
   return { assignees, closing, checks, checksTotal: Number(rollup?.totalCount) || checks.length };
 }
 
-/** The one request: open PRs, merged ones since `since`, the review-requested keys and each custom section's keys. */
+/** The search: open PRs and merged ones since `since` (ids only, invariant 400), the review-requested keys and each custom section's keys. */
 export function searchQuery(customs: readonly { id: string; filter: string }[]): string {
   const custom = customs.map((c, i) => `c${i}: search(type: ISSUE_ADVANCED, query: $c${i}, first: 100) { ${KEY_FIELDS} }`).join("\n  ");
   const vars = customs.map((_, i) => `, $c${i}: String!`).join("");
   return `query($open: String!, $merged: String!, $requested: String!${vars}) {
   viewer { login }
   rateLimit { cost remaining limit resetAt }
-  open: search(type: ISSUE_ADVANCED, query: $open, first: 100) { nodes { ... on PullRequest { ${PR_FIELDS} } } }
-  merged: search(type: ISSUE_ADVANCED, query: $merged, first: 30) { nodes { ... on PullRequest { ${PR_FIELDS} } } }
+  open: search(type: ISSUE_ADVANCED, query: $open, first: 100) { ${ID_FIELDS} }
+  merged: search(type: ISSUE_ADVANCED, query: $merged, first: 30) { ${ID_FIELDS} }
   requested: search(type: ISSUE_ADVANCED, query: $requested, first: 100) { ${KEY_FIELDS} }
   ${custom}
 }`;
@@ -384,10 +396,14 @@ export class PrInbox {
       // active; an empty list comes only with an explicit token, the one search [null] makes (invariant 394).
       const accounts = await this.d.api.accounts();
       const customs = (await this.sections()).custom;
-      const replies: Node[] = []; const failures: unknown[] = []; let kept = 0;
+      const replies: Node[] = []; const failures: unknown[] = []; let kept = 0; let partly = 0;
       for (const account of accounts.length ? accounts : [null]) {
         this.stats.searches++;
-        try { const reply = await this.d.api.graphqlAs(account, searchQuery(customs), searchVariables(customs, since)); replies.push(reply); this.lastReplies.set(account ?? "", reply); } catch (error) {
+        try {
+          const { reply, failure } = await this.readAccount(account, customs, since);
+          replies.push(reply); this.lastReplies.set(account ?? "", reply);
+          if (failure) { failures.push(failure); partly++; }
+        } catch (error) {
           failures.push(error);
           const last = this.lastReplies.get(account ?? "");
           if (last) { replies.push(last); kept++; }
@@ -417,7 +433,8 @@ export class PrInbox {
         if (refused) { customErrors[c.id] = String(refused?.message ?? "GitHub refused this filter."); delete customKeys[c.id]; }
       });
       const errors = replies.flatMap(r => r?.errors ?? []).filter((e: Node) => !aliasOf(e)).map((e: Node) => String(e?.message ?? "")).filter(Boolean);
-      const partial = kept ? `${(failures[0] as { message?: string })?.message ?? "a search failed"}; ${kept === 1 ? "one account's pull requests are" : `${kept} accounts' pull requests are`} from the last read` : null;
+      const stale = kept + partly;
+      const partial = stale ? `${(failures[0] as { message?: string })?.message ?? "a search failed"}; ${stale === 1 ? "one account's pull requests are" : `${stale} accounts' pull requests are`} ${kept ? "" : "partly "}from the last read` : null;
       return { prs, logins, customKeys, customErrors, error: !prs.length && errors.length ? errors[0]! : partial, waitUntil: low ? Date.parse(low.resetAt) || this.now() + 3_600_000 : null };
     } catch (error) {
       const e = error as { rateLimited?: boolean; resetAt?: number; message?: string };
@@ -425,6 +442,43 @@ export class PrInbox {
       const gh = new Set(prev?.gitlabLogins ?? []);
       return { prs: (prev?.prs ?? []).filter(p => isGithubRepo(p.repo)), logins: (prev?.logins ?? []).filter(l => !gh.has(l)), customKeys: prev?.customKeys ?? {}, customErrors: prev?.customErrors ?? {}, error: message, waitUntil: e?.rateLimited ? e.resetAt ?? this.now() + 600_000 : null, githubFailure: error ?? new Error(message) };
     }
+  }
+  /**
+   * One account's read (invariant 400): the ids-only search, then each PR's fields by id in chunks of DETAIL_CHUNK, in
+   * parallel, each retried once. A chunk that still fails keeps its PRs' nodes from the account's last read and comes
+   * back as `failure` (the page's one-line reason); under the reserve no chunk is read and every PR keeps its last
+   * node, so the read costs the search's one point and the rateLimit it carries sets `waitUntil`. The reply keeps the
+   * old one-request shape, so everything after it parses as before.
+   */
+  private async readAccount(account: string | null, customs: readonly { id: string; filter: string }[], since: number): Promise<{ reply: Node; failure: unknown }> {
+    const api = this.d.api;
+    const search = await api.graphqlAs!(account, searchQuery(customs), searchVariables(customs, since));
+    const lastById = new Map<string, Node>();
+    const last = this.lastReplies.get(account ?? "");
+    for (const n of [...last?.data?.open?.nodes ?? [], ...last?.data?.merged?.nodes ?? []]) if (typeof n?.id === "string") lastById.set(n.id, n);
+    const ids = [...new Set([...search?.data?.open?.nodes ?? [], ...search?.data?.merged?.nodes ?? []].map((n: Node) => n?.id).filter((id: unknown): id is string => typeof id === "string"))];
+    const rl = search?.data?.rateLimit;
+    const low = rl && typeof rl.remaining === "number" && typeof rl.limit === "number" && rl.remaining - Math.ceil(ids.length / DETAIL_CHUNK) < rl.limit * RESERVE;
+    const byId = new Map<string, Node>(); let failure: unknown = null; let cost = typeof rl?.cost === "number" ? rl.cost : 0;
+    if (!low) {
+      const chunks: string[][] = [];
+      for (let i = 0; i < ids.length; i += DETAIL_CHUNK) chunks.push(ids.slice(i, i + DETAIL_CHUNK));
+      await Promise.all(chunks.map(async chunk => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const r = await api.graphqlAs!(account, detailsQuery, { ids: chunk });
+            if (!Array.isArray(r?.data?.nodes)) throw new Error(firstError(r) ?? "GitHub didn't return the pull requests");
+            if (typeof r.data.rateLimit?.cost === "number") cost += r.data.rateLimit.cost;
+            for (const n of r.data.nodes) if (typeof n?.id === "string") byId.set(n.id, n);
+            return;
+          } catch (error) { if (attempt === 1) failure ??= error; }
+        }
+      }));
+    }
+    const full = (nodes: Node[] | undefined) => (nodes ?? []).map((n: Node) => byId.get(n?.id) ?? lastById.get(n?.id)).filter(Boolean);
+    const reply = { ...search, data: { ...search?.data, rateLimit: rl ? { ...rl, cost } : rl,
+      open: { nodes: full(search?.data?.open?.nodes) }, merged: { nodes: full(search?.data?.merged?.nodes) } } };
+    return { reply, failure };
   }
   private async prune(prs: InboxPr[]) {
     const seen = await this.seen(); const keys = new Set(prs.map(p => prKeyOf(p.repo, p.number)));

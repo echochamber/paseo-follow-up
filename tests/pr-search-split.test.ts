@@ -42,7 +42,7 @@ function github(o: { count: number; remaining?: number; failIds?: Set<string>; a
       }
       throw new Error("unexpected query");
     },
-  });
+  }, { ownNodes: true });
 }
 const page = (dir: string, api: PrInboxDeps["api"]) => trackPersistence(dir, new PrInbox({ dir, now: () => NOW, on: () => true, workspaceOf: async () => null,
   repoApi: checkedApi({ graphql: async () => ({}) }), api, act: async () => ({ state: "submitted", result: "ok" }) }));

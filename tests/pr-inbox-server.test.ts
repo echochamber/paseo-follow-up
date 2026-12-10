@@ -1,3 +1,4 @@
+import { checkedApi } from "./support/checked-graphql";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
@@ -49,7 +50,7 @@ function deps(o: Partial<PrInboxDeps> & { searches?: number[] } = {}): PrInboxDe
       const wrong = variableErrors(query, variables); if (wrong.length) return variableErrorReply(wrong);
       return { data: { repository: { pullRequest: { body: "Backs off **exponentially**.", bodyHTML: "<p>Backs off <strong>exponentially</strong>.</p>", headRefOid: "abc1234" } } } };
     } },
-    api: { accounts: async () => ["kai-dev"], graphqlAs: async () => { o.searches?.push(1); return { data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [node(), node({ number: 2141, author: { login: "kai-dev", name: "Kai Doe" }, reviewDecision: "APPROVED", mergeStateStatus: "CLEAN", reviewRequests: { nodes: [] }, reviewThreads: { totalCount: 0, nodes: [] }, commits: { nodes: [] } })] }, merged: { nodes: [] }, requested: { nodes: [] } } }; } },
+    api: checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async () => { o.searches?.push(1); return { data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [node(), node({ number: 2141, author: { login: "kai-dev", name: "Kai Doe" }, reviewDecision: "APPROVED", mergeStateStatus: "CLEAN", reviewRequests: { nodes: [] }, reviewThreads: { totalCount: 0, nodes: [] }, commits: { nodes: [] } })] }, merged: { nodes: [] }, requested: { nodes: [] } } }; } }),
     act: async (...args) => { acts.push(args); return { state: "submitted", result: "ok" }; },
     acts, ...o,
   };
