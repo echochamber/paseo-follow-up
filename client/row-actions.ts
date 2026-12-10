@@ -1,4 +1,4 @@
-import { displayValues } from "./display";
+import { displayValues } from "./display-store";
 import { useEffect, useMemo, useRef } from "react";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
 import { copyText, useToast } from "@getpaseo/plugin/client/ui";

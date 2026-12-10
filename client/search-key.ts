@@ -2,7 +2,8 @@ import { featureOnNow } from "./features";
 import { Platform } from "react-native";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { isDesktopApp, isMac, matchesShortcut, newShortcutPreset, searchShortcutOf, shortcutLabel, type KeyEventLike, type NewShortcut, type SearchShortcut } from "../shared/search-key";
-import { displayValues, subscribeDisplay } from "./display";
+import { displayValues } from "./display-store";
+import { subscribeDisplay } from "./display-store";
 import { requestSearch } from "./search-focus";
 import type { FilterStepOwner, SearchFocus } from "../shared/search-focus";
 

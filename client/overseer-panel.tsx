@@ -30,7 +30,9 @@ import { useInbox } from "./inbox";
 import { useFeatureOn } from "./features";
 import { DailyMessageView, LineRow, Section, sectionHead, useDailyMessage, useSeenOnShow, type DayView } from "./daily-message";
 import type { OverseerRowState } from "./home-list";
-import { ReplyBox, useAgentLive, type HomeDeps } from "./home";
+import type { HomeDeps } from "./home";
+import { ReplyBox } from "./reply-box";
+import { useAgentLive } from "./agent-live";
 import { SETUP_CARD_ID, SetupProvider, useSetupState, useStartSetup } from "./source-setup";
 
 type Nav = PluginScreenProps["navigation"];

@@ -7,7 +7,7 @@ import { assignHostSections, hostListNote, LIST_SETTLE_MS, type SidebarHost } fr
 import { CardBoundary } from "./card-boundary";
 import { AlertRows } from "./alert-rows";
 import { Platform, View } from "react-native";
-import { displayValues } from "./display";
+import { displayValues } from "./display-store";
 import { rowOpenSteps } from "../shared/display";
 import { dockBesideChat, runOpenSteps } from "./open-steps";
 import { Pressable, Text } from "./text";
@@ -16,7 +16,8 @@ import { livePeekQuestion, useRowChipActions, type ChipRow } from "./row-chips";
 import { PeekHost } from "./turn-view";
 import { HomeList, OVERSEER_KEY, type OverseerRowState } from "./home-list";
 import { sidebarSelected, withAlpha } from "./theme";
-import { BADGE_TUCK, DisplayMenu, FilterAgainLine, FilterField, filterKey, FilterLine, LayoutNotice, OVERSEER_FIRST, StatusBadges, useListFilter } from "./home-chrome";
+import { BADGE_TUCK, DisplayMenu, FilterAgainLine, FilterField, filterKey, FilterLine, OVERSEER_FIRST, StatusBadges, useListFilter } from "./home-chrome";
+import { LayoutNotice } from "./layout-notice";
 import { searchFooter } from "../shared/search";
 import { homeViewFiltered, type ActiveWindow } from "../shared/home-arrange";
 import { focusName } from "../shared/focus";

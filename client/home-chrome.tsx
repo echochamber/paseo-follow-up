@@ -13,7 +13,6 @@ import { fullPlaceholder, type Placeholder } from "../shared/placeholder-fit";
 import { DEFAULT_SORT, isMenuSort, MENU_SORTS, SORT_HINT, SORT_LABEL, type SortMode } from "../shared/sort";
 import { elsewhereText, focusName, focusOn, narrowParts, unfocused } from "../shared/focus";
 import { ACTIVE_LABEL, ACTIVE_WINDOWS, activeLine, GROUPING_LABEL, GROUPINGS, homeViewFiltered, SHOW_ITEMS, SHOW_LABEL, TITLE_LABEL, TITLE_SOURCES, type ActiveWindow, type HomeView } from "../shared/home-arrange";
-import { PRIORITY_SOURCE_LABEL } from "../shared/priorities";
 import { rankFooter } from "../shared/ranker";
 import { meters, meterText, type Meter } from "../shared/usage";
 import { resourceMeter, type Resources } from "../shared/resources";
@@ -306,11 +305,6 @@ export function FilterAgainLine({ theme, keyLabel, shown }: { theme: Theme; keyL
 
 /** Names the key where Paseo 0.20 draws the key itself as a badge (hover titles). */
 const ANY_KEY = "The search key";
-
-/** Kept outside the textbox: never changes the query or adds a decision to the search flow. */
-export function LayoutNotice({ theme, query, dense }: { theme: Theme; query?: string | null; dense: boolean }) {
-  return <Text accessibilityLiveRegion="polite" numberOfLines={2} style={{ ...text(theme.colors, dense).meta, ...(query ? { paddingTop: 4 } : { height: 0 }) }}>{query ? `Showing results for “\u2068${query}\u2069”` : ""}</Text>;
-}
 
 // ---------- display (sort, grouping, filters) ----------
 
@@ -662,22 +656,6 @@ export function AskRow({ ask, theme, active, dense, touch, sending, onPress }: {
       : active && Platform.OS === "web" && !touch ? <Text style={{ color: c.foregroundMuted, fontSize: 11, paddingHorizontal: 4, borderRadius: 3, borderWidth: 1, borderColor: withAlpha(c.foreground, 0.2) }}>↵</Text> : null}
     <Icon name="MessagesSquare" size={14} color={active ? c.foreground : c.foregroundMuted} />
   </Pressable>;
-}
-
-/** The muted reason and source chip a fresh external priority adds to a row. */
-/**
- * The reason line: why a row ranks where it does, with its source. A note from the developer's sources is its own
- * words ("Dana: client call Tue"), which already say who; other sources keep their chip.
- */
-export function PriorityLine({ reason, source, c, size = 12, lines = 1 }: { reason: string; source: { kind: keyof typeof PRIORITY_SOURCE_LABEL; label: string } | null; c: Colors; size?: number; lines?: number }) {
-  // A note from the developer's sources already says who said it ("Dana: client call Tue"): the note alone, no chip.
-  if (source?.kind === "compass") return <Text numberOfLines={lines} style={{ minWidth: 0, color: c.foregroundMuted, fontSize: size, fontStyle: "italic" }}>{reason}</Text>;
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
-    {source && <View style={{ paddingHorizontal: 5, height: 16, justifyContent: "center", borderRadius: 3, backgroundColor: c.surface2 }}>
-      <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 10, lineHeight: 13 }}>{PRIORITY_SOURCE_LABEL[source.kind]}</Text>
-    </View>}
-    <Text numberOfLines={lines} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: size, fontStyle: "italic" }}>{reason}</Text>
-  </View>;
 }
 
 /** The non-scrolling top of a list: search + sort, then status, then meters. */

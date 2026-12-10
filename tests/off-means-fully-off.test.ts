@@ -11,7 +11,7 @@ register("./support/native/hooks.mjs", import.meta.url);
 const { displayPreferences, DISPLAY_KEYS } = await import("../shared/display");
 const { featuresOff, workspaceText } = await import("../shared/agent-text.mjs");
 const { rowMenu } = await import("../shared/row-menu");
-const display = await import("../client/display");
+const display = await import("../client/display-store");
 const { contributeChat } = await import("../client/chat");
 const { withButtonVisibility } = await import("../client/button-visibility");
 const { FEATURES, featureOn, featureStates, featureToolsOff, featureOfGate } = await import("../shared/features.mjs");

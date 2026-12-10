@@ -1,6 +1,6 @@
 import type { PluginHostProps } from "@getpaseo/plugin/client";
 import type { ViewStyle } from "react-native";
-import type { PrTone } from "../shared/attention";
+import type { PrTone } from "../shared/pr-tone";
 
 export type Theme = PluginHostProps["theme"];
 export type Colors = Theme["colors"];

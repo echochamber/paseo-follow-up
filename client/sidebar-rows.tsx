@@ -5,7 +5,8 @@ import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plug
 import { Icon, SettingsCard, SettingsSwitch, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { Text } from "./text";
 import { displayPreferences } from "../shared/display";
-import { subscribeDisplay, displayValues } from "./display";
+import { displayValues } from "./display-store";
+import { subscribeDisplay } from "./display-store";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { featureOnNow } from "./features";
 import { useHomeCounts, type HomeSources } from "./home-data";
