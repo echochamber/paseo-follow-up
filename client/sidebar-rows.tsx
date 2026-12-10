@@ -14,7 +14,8 @@ import { useReducedMotion } from "./motion";
 import { FOLLOW_UP_ICON } from "./follow-up-icon";
 import { NEW_NAME } from "../shared/new-name";
 import { MODE } from "../shared/catch-up";
-import { ROW_ICONS, catchUpRowOn, countRow, ownedTitle } from "../shared/sidebar-rows";
+import { ROW_ICONS, SIDEBAR_CARD_ROWS, catchUpRowOn, countRow, ownedTitle } from "../shared/sidebar-rows";
+import { PRS_NAME } from "./prs-entry";
 import type { Theme } from "./kit";
 
 /**
@@ -68,14 +69,16 @@ export function contributeCatchUpRow(client: Pick<PluginClientContext, "addSideb
 // ---------------------------------------------------------------------------------------------------------------
 // Settings → Chats & display → In the sidebar: one card, a live picture of the sidebar beside a switch per row.
 
-type RowKey = "home" | "catchUp" | "dispatch";
-type Field = "showSidebar" | "enable_catch_up_sidebar_row" | "enable_new_sidebar_row";
+type RowKey = "home" | "catchUp" | "dispatch" | "prs";
+type Field = (typeof SIDEBAR_CARD_ROWS)[number]["field"];
 /** The card's words, one place (Settings search reads them from the switches, invariant 268). */
 export const ROW_HINTS = {
   home: "Opens Home: Needs you first, then your workspaces.",
   catchUp: "What needs you, one card at a time. The count moves here while it's on.",
   dispatch: `Start work from an issue, a PR or your own words.`,
   dispatchOff: `${NEW_NAME} is off in Settings → ${NEW_NAME}.`,
+  prs: "Your pull requests in one place, with how many wait for your review.",
+  prsOff: `${PRS_NAME} is off in Settings → Following → ${PRS_NAME}.`,
 } as const;
 
 export const SIDEBAR_ROWS_INFO = "Follow-up's rows at the top of Paseo's sidebar, the same on every device. A row you switch off goes; what it opens stays on Home and in ⌘K.";
@@ -116,6 +119,7 @@ function SidebarPreview({ theme, on, needs, compact }: { theme: Theme; on: Recor
     <PreviewRow theme={theme} reduced={reduced} on={on.home} icon={FOLLOW_UP_ICON} label="Follow-up" count={counted === "home" ? needs : undefined} />
     <PreviewRow theme={theme} reduced={reduced} on={on.catchUp} icon={ROW_ICONS.catchUp} label={MODE.name} count={counted === "catchUp" ? needs : undefined} />
     <PreviewRow theme={theme} reduced={reduced} on={on.dispatch} icon={ROW_ICONS.dispatch} label={NEW_NAME} />
+    <PreviewRow theme={theme} reduced={reduced} on={on.prs} icon={ROW_ICONS.prs} label={PRS_NAME} />
     <View style={{ height: 1, backgroundColor: c.border, marginHorizontal: 10, marginTop: 8 }} />
     {[62, 78, 50, 70].map(stub)}
     <View style={{ height: 6 }} />
@@ -132,7 +136,9 @@ export function SidebarRowsCard({ theme, compact }: { theme: Theme; compact: boo
   if (settings.status !== "ready") return null;
   const values = settings.values;
   const dispatchOn = featureOnNow("dispatch");
-  const on: Record<RowKey, boolean> = { home: values.showSidebar, catchUp: catchUpRowOn(values), dispatch: dispatchOn && values.enable_new_sidebar_row !== false };
+  const prsOn = featureOnNow("prs");
+  const on: Record<RowKey, boolean> = { home: values.showSidebar, catchUp: catchUpRowOn(values), dispatch: dispatchOn && values.enable_new_sidebar_row !== false,
+    prs: prsOn && (values as { enable_prs_sidebar_row?: boolean }).enable_prs_sidebar_row !== false };
   const save = (field: Field, v: boolean) => void settings.save({ ...values, [field]: v }, settings.revision);
   const sources = countSources;
   return <SettingsCard>
@@ -142,6 +148,7 @@ export function SidebarRowsCard({ theme, compact }: { theme: Theme; compact: boo
         <SettingsSwitch label="Follow-up" hint={ROW_HINTS.home} value={on.home} disabled={settings.saving} onValueChange={v => save("showSidebar", v)} />
         <SettingsSwitch label={MODE.name} hint={ROW_HINTS.catchUp} value={on.catchUp} disabled={settings.saving} onValueChange={v => save("enable_catch_up_sidebar_row", v)} />
         <SettingsSwitch label={NEW_NAME} hint={dispatchOn ? ROW_HINTS.dispatch : ROW_HINTS.dispatchOff} value={on.dispatch} disabled={settings.saving || !dispatchOn} onValueChange={v => save("enable_new_sidebar_row", v)} />
+        <SettingsSwitch label={PRS_NAME} hint={prsOn ? ROW_HINTS.prs : ROW_HINTS.prsOff} value={on.prs} disabled={settings.saving || !prsOn} onValueChange={v => save("enable_prs_sidebar_row", v)} />
       </View>
     </View>
   </SettingsCard>;

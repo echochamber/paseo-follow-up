@@ -8,7 +8,22 @@ import { NEW_ICON } from "./new-name";
  * draws `FOLLOW_UP_ICON` (invariant 35). Catch up keeps Layers, its icon on Home's button and in ⌘K. Dispatch is
  * `NEW_ICON` (ClipboardPlus), the same on every Dispatch surface and on no other.
  */
-export const ROW_ICONS = { catchUp: "Layers", dispatch: NEW_ICON } as const;
+export const ROW_ICONS = { catchUp: "Layers", dispatch: NEW_ICON, prs: "GitPullRequest" } as const;
+
+/**
+ * Every row Follow-up registers in Paseo's sidebar, each with the one Display field that switches it (invariant 332):
+ * Settings → Chats & display → In the sidebar draws a switch per row, and a row registered anywhere else fails
+ * tests/sidebar-rows.test.ts. Dispatch's and Pull requests' rows also follow their feature's switch.
+ */
+export const SIDEBAR_CARD_ROWS = [
+  { id: "follow-up-overview", field: "showSidebar" },
+  { id: "catch-up", field: "enable_catch_up_sidebar_row" },
+  { id: "new", field: "enable_new_sidebar_row" },
+  { id: "prs", field: "enable_prs_sidebar_row" },
+] as const;
+
+/** Settings → Following → Pull requests' pointer to its row's switch (one switch per row, invariant 332). */
+export const PRS_ROW_POINTER = "Its sidebar row, with Follow-up's other rows, is in Settings → Chats & display → In the sidebar.";
 
 /** Paseo's Settings → Sidebar lists plugin rows by title alone; the title names whose row it is. */
 export const ownedTitle = (name: string) => `Follow-up: ${name}`;

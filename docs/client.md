@@ -7,7 +7,7 @@
 - **Workspace panels:** `PANEL` (`follow-up`, the right side panel) and `VIEW` (`follow-up-view`, the workspace view
   as a main-area tab). Both draw the workspace view (invariant 135).
 - **Header button:** one per workspace.
-- **Sidebar rows** ([below](#sidebar-rows)): Follow-up (Home), Catch up and Dispatch, each optional.
+- **Sidebar rows** ([below](#sidebar-rows)): Follow-up (Home), Catch up, Dispatch and Pull requests, each optional.
 - **Command Center items:** open (the view tab), open in the side panel, spec, Home, Search, Done while you were away, settings, Set up
   again, and Ask the Assistant.
 - **Slash command:** `/follow-up`.
@@ -1008,7 +1008,7 @@ and scrolls there, instead of drawing into host chrome. Action menus and popover
 
 ## Sidebar rows
 
-Follow-up adds up to three rows at the top of Paseo's sidebar (invariants 332 and 333; `client/sidebar-rows.tsx`,
+Follow-up adds up to four rows at the top of Paseo's sidebar (invariants 332 and 333; `client/sidebar-rows.tsx`,
 `shared/sidebar-rows.ts`):
 
 | Row | Opens | Display field | Icon |
@@ -1016,13 +1016,16 @@ Follow-up adds up to three rows at the top of Paseo's sidebar (invariants 332 an
 | Follow-up | Home, Needs you first (`sidebarItem`, `client/live.tsx`) | `showSidebar` | `FOLLOW_UP_ICON` |
 | Catch up | Catch up, full width (`contributeCatchUpRow`) | `enable_catch_up_sidebar_row` | Layers |
 | Dispatch | Dispatch (`contributeNewRow`, `client/new-entry.tsx`) | `enable_new_sidebar_row` | ClipboardPlus (`NEW_ICON`) |
+| Pull requests | the Pull requests page (`contributePrsRow`, `client/prs-entry.tsx`) | `enable_prs_sidebar_row` | GitPullRequest |
 
 - **One place to switch them:** Settings → Chats & display → In the sidebar, a card with a live picture of the
   sidebar beside a switch per row (`SidebarRowsCard`). Each is a host-scoped Display field, on by default, live on
-  every device, and `set_display` sets it. Dispatch's tab keeps its own switch and points here; with Dispatch off its
-  row's switch is disabled and says why.
+  every device, and `set_display` sets it. Dispatch's tab keeps its own switch and points here; Pull requests' tab only
+  points here. With Dispatch or Pull requests off, that row's switch is disabled and says where to turn it on. Every
+  row registered with `addSidebarHeaderItem` is listed in `SIDEBAR_CARD_ROWS` with its field, and
+  `tests/sidebar-rows.test.ts` fails on one that isn't.
 - **Off removes only the row.** What it opens stays reachable: Home from ⌘K's "Follow-up: Home", the search key and
-  Back to Home; Catch up from Home's button and ⌘K; Dispatch from Home, its key and ⌘K.
+  Back to Home; Catch up from Home's button and ⌘K; Dispatch from Home, its key and ⌘K; Pull requests from Home's header icon and ⌘K.
 - **Paseo owns order and per-device hiding.** Paseo 0.20's Settings → Sidebar lists every row, Paseo's and plugins',
   with up/down and a switch, per device. A plugin can't read or set that order or open that page, and it lists every
   plugin row with one shared icon, so each Follow-up row's title names its owner (`ownedTitle`: "Follow-up: Catch up")

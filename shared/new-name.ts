@@ -34,6 +34,6 @@ export const NEW_ROW = {
   /** Setup's tour: the same tip as one line (Q163). */
   paseoShort: "To hide Paseo's own New workspace row, switch it off in Paseo Settings → Sidebar → Header.",
   /** Every Follow-up sidebar row has one home (invariant 332); this tab keeps its own switch and points there. */
-  allRows: "Follow-up's other sidebar rows, Follow-up and Catch up, are in Settings → Chats & display → In the sidebar.",
+  allRows: "Follow-up's other sidebar rows, Follow-up, Catch up and Pull requests, are in Settings → Chats & display → In the sidebar.",
   paseo: `Paseo's own New workspace row starts an empty workspace; ${NEW_NAME} starts one from an issue, a PR or your words. To hide Paseo's row, switch off New workspace in Paseo Settings → Sidebar → Header, on each device.`,
 } as const;
