@@ -652,7 +652,7 @@ function Lead({ ctx, row, size }: { ctx: RowCtx; row: Row; size: number }) {
         {on && <Icon name="Check" size={11} color={c.accentForeground} />}
       </Pressable>
       : <View style={{ width: 16, alignItems: "center" }}>{row.unread && <View accessibilityLabel="Unread" style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.foreground }} />}</View>}
-    <Disc theme={theme} name={row.pr.author.name} size={size} />
+    <Disc theme={theme} name={row.pr.author.name} login={row.pr.author.login} repo={row.pr.repo} size={size} />
   </View>;
 }
 
@@ -772,7 +772,7 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction, section }: { ctx:
   const cell = (k: Column, state: unknown): ReactNode => {
     switch (k) {
       case "reviewers": return <View key={k} style={{ width: COL.reviewers, flexDirection: "row", alignItems: "center", gap: 3 }}>
-        {revs.map(r => <Disc key={r.login} theme={theme} name={r.name ?? r.login} size={20} mark={r.state} team={r.team} />)}
+        {revs.map(r => <Disc key={r.login} theme={theme} name={r.name ?? r.login} login={r.login} repo={p.repo} size={20} mark={r.state} team={r.team} />)}
         {p.reviewers.length > 3 && <Text style={{ color: c.foregroundMuted, fontSize: 11 }}>{`+${p.reviewers.length - 3}`}</Text>}
       </View>;
       case "status": return <View key={k} style={{ width: COL.status, flexDirection: "row", justifyContent: "center", gap: 3 }}>

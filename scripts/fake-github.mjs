@@ -4,6 +4,7 @@ import { writeFile, chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { variableErrorReply, variableErrors } from "./graphql-vars.mjs";
+import { fixtureFace } from "./fixture-face.mjs";
 
 /**
  * The GitHub every harness daemon talks to. Follow-up reads GitHub over in-process HTTPS (server/github-api.ts), so a
@@ -56,6 +57,14 @@ export async function fakeGithub({ dir, gh, owners = ["example"], handle, handle
     };
     try {
       let raw = ""; for await (const chunk of req) raw += chunk;
+      // Faces (invariant 393): the worker's avatar reads come here (FOLLOW_UP_AVATAR_BASE), each an invented picture.
+      // A login starting "noface" answers 404, so a render shows the initials a missing picture leaves.
+      const face = req.method === "GET" && /^\/avatars\/([^/?]+)/.exec(req.url);
+      if (face) {
+        requests.push({ method: req.method, path: req.url, repo: null });
+        if (/^noface/.test(decodeURIComponent(face[1]))) { res.writeHead(404); res.end(); return; }
+        res.writeHead(200, { "content-type": "image/png" }); res.end(fixtureFace(decodeURIComponent(face[1]))); return;
+      }
       const graphql = req.method === "POST" && req.url === "/graphql";
       // GitHub checks every variable against the operation's declarations before anything answers it (graphql-vars.mjs).
       if (graphql) {
@@ -83,7 +92,7 @@ export async function fakeGithub({ dir, gh, owners = ["example"], handle, handle
   return {
     url, requests,
     /** Merge into harnessEnv's `set`. */
-    env: { FOLLOW_UP_GITHUB_API: url, GH_ACCOUNT_MAP: accountMap, FOLLOW_UP_GH_BIN: auth },
+    env: { FOLLOW_UP_GITHUB_API: url, FOLLOW_UP_AVATAR_BASE: `${url}/avatars`, GH_ACCOUNT_MAP: accountMap, FOLLOW_UP_GH_BIN: auth },
     /** Pass as harnessEnv's `strip`: an explicit token would skip the per-owner lookup. */
     strip: ["GH_TOKEN", "GITHUB_TOKEN"],
     close: () => new Promise(resolve => { server.closeAllConnections?.(); server.close(() => resolve()); }),
