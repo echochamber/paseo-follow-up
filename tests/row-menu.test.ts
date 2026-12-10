@@ -226,7 +226,7 @@ test("row menu labels are sentence case", () => {
   const w = { ...workspace({ prs: [pr({ key: "example/app#1", number: 1, snapshot: snapshot({ url: "https://example.test/1", state: "OPEN" }) })] }), mainAgentId: "a1", enable_tracking: true };
   const items = flatItems(rowMenu({ ...base, s: agentRow, w, flagged: true, needs: [question("Q1"), send(null), retry(false), hold] }), "later");
   assert.ok(items.some(i => i.action === "rewrite_summary") && items.length > 10, items.map(i => i.label).join(" | "));
-  const proper = new Set(["PR", "AI", "Overseer", "Reviewer"]);
+  const proper = new Set(["PR", "AI", "Assistant", "Reviewer"]);
   for (const item of items)
     for (const word of item.label.replace(/[…?]/g, "").split(/\s+/).slice(1))
       assert.ok(!/^\p{Lu}/u.test(word) || proper.has(word) || /^Q\d+$/.test(word) || /^\p{Lu}{2,}$/u.test(word) || /^\d/.test(word),

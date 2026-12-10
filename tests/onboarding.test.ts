@@ -13,6 +13,17 @@ const at = (iso: string) => () => new Date(iso);
 
 // ---------- first-run detection ----------
 
+test("first run: callers that ask at once share one decision (one-init-for-concurrent-callers)", async t => {
+  // 2026-12-09 (the overseer-panel render): the worker's start asks for the install kind from several places at once
+  // (ready, the Sources default, updates, the ranker). Each init wrote the same temp file and renamed it, so all but
+  // one rejected, and a fresh install's Sources default read the kind as unknown and never ran.
+  const dir = await tmp(t);
+  const store = new OnboardingStore(dir, at("2026-11-09T10:00:00Z"));
+  const all = await Promise.all(Array.from({ length: 6 }, () => store.init()));
+  assert.deepEqual(all.map(f => f.install), Array(6).fill("fresh"));
+  assert.equal(onboardingFileSchema.parse(JSON.parse(await readFile(join(dir, "onboarding.json"), "utf8"))).install, "fresh");
+});
+
 test("first run: an empty data folder is a fresh install and Home shows the flow", async t => {
   const dir = await tmp(t);
   // What the worker has written before ready runs: the tools instance and hook-state. Neither means "used before".
@@ -138,7 +149,7 @@ const catalog = (claude: boolean | string, codex: boolean | string) => ({ error:
 const deps = (patch: Partial<CheckDeps> = {}): CheckDeps => ({
   gh: async () => ({ login: "demo-dev" }),
   catalog: async () => catalog(true, true),
-  use: async () => ({ claude: ["the Overseer", "Summaries", "AI priority"] }),
+  use: async () => ({ claude: ["the Assistant", "Summaries", "AI priority"] }),
   tools: async () => ({ config: { daemon: { mcp: { enabled: true } } }, nativeAgents: 3, hookError: null }),
   ...patch,
 });
@@ -147,7 +158,7 @@ const byId = (checks: Check[], id: string) => { const c = checks.find(x => x.id 
 test("checks: everything ready", async () => {
   const { checks } = await new ReadinessChecks(deps()).run();
   assert.equal(byId(checks, "gh").state, "ok"); assert.match(byId(checks, "gh").detail, /Signed in as demo-dev/);
-  assert.equal(byId(checks, "provider-claude").state, "ok"); assert.match(byId(checks, "provider-claude").detail, /Overseer/);
+  assert.equal(byId(checks, "provider-claude").state, "ok"); assert.match(byId(checks, "provider-claude").detail, /Assistant/);
   assert.equal(byId(checks, "provider-codex").state, "ok"); assert.match(byId(checks, "provider-codex").detail, /Not used by any helper/);
   assert.equal(byId(checks, "tools").state, "ok"); assert.match(byId(checks, "tools").detail, /3 agents/);
   assert.equal(checksSummary(checks).line, "All set");
@@ -176,14 +187,14 @@ test("checks: GitHub is optional (works-without-github): missing or signed out i
 test("checks: a provider a helper uses is a failure; an unused one is optional; none at all says what to set up", async () => {
   let checks = (await new ReadinessChecks(deps({ catalog: async () => catalog(false, true) })).run()).checks;
   const claude = byId(checks, "provider-claude");
-  assert.equal(claude.state, "fail"); assert.match(claude.detail, /\. The Overseer, Summaries and AI priority won't run/);
+  assert.equal(claude.state, "fail"); assert.match(claude.detail, /\. The Assistant, Summaries and AI priority won't run/);
   assert.equal(claude.fix?.settings, "agents", "Codex works, so offer to switch the helpers"); assert.equal(claude.fix?.command, "claude");
 
   checks = (await new ReadinessChecks(deps({ catalog: async () => catalog(true, false) })).run()).checks;
   // A provider no helper uses and that isn't there gets no row (an-agent-on-any-provider-gets-follow-up).
   assert.equal(checks.find(c => c.id === "provider-codex"), undefined, "an unused missing provider is not listed");
 
-  checks = (await new ReadinessChecks(deps({ catalog: async () => catalog(false, false), use: async () => ({ claude: ["the Overseer"], codex: ["AI priority"] }) })).run()).checks;
+  checks = (await new ReadinessChecks(deps({ catalog: async () => catalog(false, false), use: async () => ({ claude: ["the Assistant"], codex: ["AI priority"] }) })).run()).checks;
   // No provider at all is Paseo's next step, not Follow-up failing: a note that says what to set up.
   assert.equal(byId(checks, "providers").state, "warn"); assert.match(byId(checks, "providers").fix?.text ?? "", /Set one up in Paseo's settings/);
   // The one Agents row says what to set up; each provider row only says what it is, never a second alarm.
@@ -201,10 +212,10 @@ test("checks: a provider a helper uses is a failure; an unused one is optional; 
 test("checks: every sentence a check writes starts capitalised, a joined list of helpers included", async () => {
   // 2026-11-25 (the gh-optional renders): "Not available (Turned off in Paseo). the Overseer, Summaries and AI priority
   // won't run until it is." A list that starts a sentence goes through sentenceStart.
-  assert.equal(sentenceStart("the Overseer and Summaries"), "The Overseer and Summaries");
+  assert.equal(sentenceStart("the Assistant and Summaries"), "The Assistant and Summaries");
   const ghs: Array<() => Promise<GhResult>> = [async () => ({ login: "demo-dev" }), async () => ({ error: "missing", message: "" }), async () => ({ error: "signed-out", message: "" }), async () => ({ error: "network", message: "" })];
   const catalogs = [catalog(true, true), catalog(false, true), catalog("Turned off in Paseo", true), catalog(false, false), catalog("Still loading", "Turned off in Paseo")];
-  const uses: Array<Record<string, string[]>> = [{ claude: ["the Overseer", "Summaries", "AI priority"] }, { claude: ["the Overseer"], codex: ["AI priority"] }, { codex: ["the Overseer", "Summaries"] }, {}];
+  const uses: Array<Record<string, string[]>> = [{ claude: ["the Assistant", "Summaries", "AI priority"] }, { claude: ["the Assistant"], codex: ["AI priority"] }, { codex: ["the Assistant", "Summaries"] }, {}];
   const tools = [{ config: { daemon: { mcp: { enabled: true } } }, nativeAgents: 3, hookError: null }, { config: { daemon: { mcp: { enabled: false } } }, nativeAgents: 0, hookError: "x" }];
   let seen = 0;
   for (const gh of ghs) for (const c of catalogs) for (const use of uses) for (const t of tools) {
@@ -363,29 +374,29 @@ test("auto-send hold: the worker wires the engine to the onboarding store", asyn
 });
 
 test("checks: a provider Paseo is still loading, or lists but can't reach yet, is never \"no provider\"", () => {
-  const slow = providerChecks({ providers: [{ id: "codex", label: "Codex", available: false, reason: "Timed out initializing Codex app-server" }, { id: "claude", label: "Claude", available: false, reason: "Not installed" }], error: null }, { claude: ["the Overseer"] });
+  const slow = providerChecks({ providers: [{ id: "codex", label: "Codex", available: false, reason: "Timed out initializing Codex app-server" }, { id: "claude", label: "Claude", available: false, reason: "Not installed" }], error: null }, { claude: ["the Assistant"] });
   assert.equal(slow.find(r => r.id === "providers"), undefined);
   assert.equal(slow.find(r => r.id === "provider-codex")?.state, "pending");
-  const rows = providerChecks({ providers: [{ id: "claude", label: "Claude", available: false, reason: "Still loading" }, { id: "codex", label: "Codex", available: false, reason: "Not installed" }], error: null }, { claude: ["the Overseer"] });
+  const rows = providerChecks({ providers: [{ id: "claude", label: "Claude", available: false, reason: "Still loading" }, { id: "codex", label: "Codex", available: false, reason: "Not installed" }], error: null }, { claude: ["the Assistant"] });
   assert.equal(rows.find(r => r.id === "providers"), undefined);
   assert.equal(rows.find(r => r.id === "provider-claude")?.state, "pending");
   assert.notEqual(checksSummary(rows).state, "fail");
 });
 
 test("checks: with no provider at all, the Agents row stands alone, even for providers no helper uses", () => {
-  const rows = providerChecks({ providers: [{ id: "claude", label: "Claude", available: false, reason: "Not installed" }, { id: "codex", label: "Codex", available: false, reason: "Not installed" }], error: null }, { claude: ["the Overseer"] });
+  const rows = providerChecks({ providers: [{ id: "claude", label: "Claude", available: false, reason: "Not installed" }, { id: "codex", label: "Codex", available: false, reason: "Not installed" }], error: null }, { claude: ["the Assistant"] });
   assert.deepEqual(rows.map(r => r.id), ["providers"]);
 });
 
 test("checks: another provider runs the helpers, so a missing Claude only costs AI priority and never reads as broken", () => {
   const catalog = { providers: [{ id: "claude", label: "Claude", available: false, reason: "Not installed" }, { id: "codex", label: "Codex", available: false, reason: "Not installed" }, { id: "acme", label: "Acme agent", available: true, reason: null }], error: null };
-  const rows = providerChecks(catalog, { claude: ["AI priority"], acme: ["the Overseer", "Summaries"] });
+  const rows = providerChecks(catalog, { claude: ["AI priority"], acme: ["the Assistant", "Summaries"] });
   // Only AI priority is left on Claude and it can't run on Acme: the helpers step says so, so setup lists no Claude
   // row (an-agent-on-any-provider-gets-follow-up: never a provider the developer lacks named as missing).
   assert.equal(rows.find(r => r.id === "provider-claude"), undefined);
   assert.equal(checksSummary(rows).state, "ok");
   // A helper that can move still makes it a thing to fix, and only that helper is offered the switch.
-  const mixed = providerChecks(catalog, { claude: ["the Overseer", "AI priority"], acme: ["Summaries"] }).find(r => r.id === "provider-claude")!;
+  const mixed = providerChecks(catalog, { claude: ["the Assistant", "AI priority"], acme: ["Summaries"] }).find(r => r.id === "provider-claude")!;
   assert.equal(mixed.state, "fail");
-  assert.match(mixed.fix?.text ?? "", /Or switch the Overseer to Acme agent in Settings → Agents\./);
+  assert.match(mixed.fix?.text ?? "", /Or switch the Assistant to Acme agent in Settings → Agents\./);
 });

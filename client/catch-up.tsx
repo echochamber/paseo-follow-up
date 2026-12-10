@@ -1,4 +1,5 @@
 import { FINISH_WORD } from "../shared/status";
+import { IMPORTANT_STAR } from "../shared/home";
 import { useText } from "./i18n";
 import { allQuestions } from "../shared/outside-run";
 import { useKept } from "./kept";
@@ -29,6 +30,7 @@ import type { Workspace } from "../shared/model";
 import type { ListWorkspace } from "../shared/list";
 import { bottomInset, Button, errorText, focusSoon, IconButton, SubmitScope, text, type Theme } from "./kit";
 import { glyphColor } from "./home-list";
+import { catchUpFocusLine } from "../shared/focus";
 import { useArranged, useHomeModel, type HomeSources } from "./home-data";
 import { useInbox } from "./inbox";
 import { QuestionBody, QuestionDismissX, type SendReady } from "./questions";
@@ -49,7 +51,8 @@ import { ownsKey, surfaceVisible } from "../shared/list-keys";
 import { useReducedMotion } from "./motion";
 import { PRIMARY_FORM } from "./dock";
 import { MorePanel, MoveResult, ContextAnswer } from "./more-context";
-import { AnswerActions, AnswerView, ReplyForm, useQuestionActs } from "./your-questions";
+import { AnswerActions, AnswerView, ReplyForm, useQuestionActs, useReadAnswer } from "./your-questions";
+import { READ_WORD } from "../shared/read";
 import { questionLine, questionsByWorkspace } from "../shared/your-questions";
 import { Field } from "./field";
 import { CardBoundary } from "./card-boundary";
@@ -122,7 +125,9 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
   const { inbox, live, extras } = deps.sources;
   const homeModel = useHomeModel(deps.sources);
   // The deck deals the rows Home's strip counts: Display's filters applied (useArranged, invariant 249).
-  const { arranged } = useArranged(deps.sources, homeModel);
+  // Under Focus it deals only the focus; the end says how many wait outside it (catchUpFocusLine).
+  const { arranged, view } = useArranged(deps.sources, homeModel);
+  const focusLine = catchUpFocusLine(view, arranged.outsideFocus);
   const model = useMemo(() => ({ ...homeModel, groups: arranged.byGroup }), [homeModel, arranged]);
   const rows = useInbox(inbox, () => inbox.rows());
   const version = useSyncExternalStore(live.subscribe, live.version, live.version);
@@ -231,7 +236,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
         case "later": if (!click('[aria-label="Later (L)"]')) return; break;
         case "chat": if (!click('[aria-label="Open chat (O)"]')) return; break;
         // An answer card's own buttons (AnswerActions), so the key does exactly what the click does.
-        case "done": if (!click('[data-catch-up-card] [aria-label="Done (D)"]')) return; break;
+        case "done": if (!click(`[data-catch-up-card] [aria-label="${READ_WORD} (D)"]`)) return; break;
         case "reply": if (!click('[data-catch-up-card] [aria-label="Reply (W)"]')) return; break;
         case "task": if (!click('[data-catch-up-card] [aria-label="Make a task (T)"]')) return; break;
         case "chip": scopes().flatMap(s => Array.from(s.querySelectorAll("[data-catch-up-more] [role=\"radio\"]")))[Number(hit.arg) - 1]?.click?.(); break;
@@ -328,7 +333,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
     </View>}
   </View>;
 
-  const body = finished || !card ? <Finished theme={theme} compact={compact} stats={stats} empty={!total} onHome={onExit}
+  const body = finished || !card ? <Finished theme={theme} compact={compact} stats={stats} empty={!total} focus={focusLine} onHome={onExit}
       onSkipped={() => setSession(s => ({ ...s, pos: s.order.findIndex(k => s.outcomes[k] === "skipped"), lapped: true }))} />
     // The card on screen is the selected one: its x shows without hover (dismissing-anything-in-needs-you-sends-the-agent-nothing).
     : <DismissReveal.Provider value="always"><CardView key={card.key} card={card} w={w} theme={theme} compact={compact} deps={deps} navigation={navigation} gone={gone} more={more} setMore={setMore}
@@ -438,6 +443,8 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
         {/* one-age-per-ask: a question card is as old as its question, whatever its row's flag says. */}
         {[cardAt ? agoText(age(cardAt, Date.now())) : "", s.project].filter(Boolean).map(x => ` · ${x}`).join("")}
         {sameWorkspace.length > 1 ? ` · ${nth + 1} of ${sameWorkspace.length} here` : ""}
+        {/* Important (invariant 319): the same quiet star Home's rows wear, in words here. */}
+        {s.important ? <Text testID="follow-up-important" style={{ color: c.foregroundMuted }}>{` ·${IMPORTANT_STAR} Important`}</Text> : null}
       </Text>
     </View>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -447,8 +454,7 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
     {full && <ReferencesLine workspace={full} theme={theme} compact={compact} />}
     {/* One muted line of pinned context (docs/compass.md): the note's own words, never a second reason. */}
     {compassLine && <View style={{ flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 }}>
-      <Icon name="Compass" size={12} color={c.foregroundMuted} />
-      <Text numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0, color: c.foregroundMuted }]}>{`Compass · ${compassLine}`}</Text>
+      <Text numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0, color: c.foregroundMuted, fontStyle: "italic" }]}>{compassLine}</Text>
     </View>}
   </View>;
 
@@ -460,18 +466,20 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
 
   const isAnswer = card.kind === "answer";
   const acts = useQuestionActs();
+  const readAnswer = useReadAnswer();
   const [replying, setReplying] = useState(false);
-  const [answerBusy, setAnswerBusy] = useState<"done" | "task" | "again" | null>(null);
+  const [answerBusy, setAnswerBusy] = useState<"task" | "again" | null>(null);
   const [answerError, setAnswerError] = useState<string | null>(null);
-  const answerRun = (what: "done" | "task" | "again", work: () => Promise<unknown>) => {
+  const answerRun = (what: "task" | "again", work: () => Promise<unknown>) => {
     setAnswerBusy(what); setAnswerError(null);
     work().then(onDone, e => setAnswerError(errorText(e))).finally(() => setAnswerBusy(null));
   };
   const answerChat = answer?.askedOf && navigation ? () => navigation.openAgent({ agentId: answer.askedOf! }) : openChat;
   const answerActions = (bar: boolean) => answer && <AnswerActions r={answer} theme={theme} compact={compact} keys bar={bar} busy={answerBusy} openChat={bar ? answerChat : undefined}
-    onDone={() => answerRun("done", () => acts.act(answer.id, "done"))} onReply={() => setReplying(true)}
+    // Read moves the deck on at once (a-read-only-item-has-one-read); a refusal is its toast, the answer back in the deck.
+    onRead={() => { readAnswer(answer.id); onDone(); }} onReply={() => setReplying(true)}
     onTask={() => answerRun("task", () => acts.act(answer.id, "task"))}
-    onAskAgain={() => answerRun("again", async () => { await acts.ask({ workspaceId: answer.workspaceId, agentId: answer.cardKey ? answer.agentId : answer.askedOf, cardKey: answer.cardKey, card: answer.card || undefined, ask: answer.ask, via: answer.via === "slash" ? "slash" : answer.cardKey ? "more" : "field" }); await acts.act(answer.id, "done"); })}
+    onAskAgain={() => answerRun("again", async () => { await acts.ask({ workspaceId: answer.workspaceId, agentId: answer.cardKey ? answer.agentId : answer.askedOf, cardKey: answer.cardKey, card: answer.card || undefined, ask: answer.ask, via: answer.via === "slash" ? "slash" : answer.cardKey ? "more" : "field" }); await acts.act(answer.id, "read"); })}
     extra={bar ? <Button theme={theme} compact kind="ghost" icon="ArrowRight" title={`Skip ${noun}`} accessibilityLabel={skipCardHint(noun)} onPress={onSkip} /> : undefined} />;
   const askBlock = isAnswer ? answer ? <View style={{ gap: 14 }}>
       <AnswerView r={answer} theme={theme} compact={compact} now={Date.now()} mainAgentId={full?.mainAgentId ?? w?.mainAgentId ?? null} big />
@@ -581,7 +589,8 @@ function BriefAsk({ s, theme, compact, deps, onDismissed }: { s: DeckCard["s"]; 
   return <BriefCard {...({ embedded: true, item: { data: b }, theme, layout: { compact }, agentId: s.agentId, deps: deps.briefDeps, onDismissed } as unknown as Parameters<typeof BriefCard>[0])} />;
 }
 
-export function Finished({ theme, compact, stats, empty, onHome, onSkipped }: { theme: Theme; compact: boolean; stats: ReturnType<typeof statsOf>; empty: boolean; onHome: () => void; onSkipped: () => void }) {
+export function Finished({ theme, compact, stats, empty, onHome, onSkipped, focus = null }: { theme: Theme; compact: boolean; stats: ReturnType<typeof statsOf>; empty: boolean; onHome: () => void; onSkipped: () => void;
+  /** Under Focus: "Focus: app. 2 more need you elsewhere, after the focus." (catchUpFocusLine). */ focus?: string | null }) {
   const c = theme.colors; const t = text(c, compact);
   // "All caught up" only when it is true: a skipped or waiting card means the developer is not, so the end says so.
   const caughtUp = !stats.skipped && !stats.waiting;
@@ -593,6 +602,7 @@ export function Finished({ theme, compact, stats, empty, onHome, onSkipped }: { 
       <Icon name={icon} size={28} color={tone} />
     </View>
     <Text accessibilityRole="header" style={t.headline}>{empty ? MODE.empty : caughtUp ? MODE.finished : MODE.endOfDeck}</Text>
+    {!!focus && <Text style={[t.body, { color: c.foregroundMuted, textAlign: "center", maxWidth: 420 }]}>{focus}</Text>}
     {!!line && <Text style={[t.body, { color: c.foregroundMuted, textAlign: "center" }]}>{line}</Text>}
     {stats.waiting > 0 && <Text style={[t.body, { textAlign: "center" }]}>{`${MODE.waiting(stats.waiting)}. ${stats.waiting === 1 ? "It comes" : "They come"} back here when the answer is ready; Back reaches ${stats.waiting === 1 ? "it" : "them"} now.`}</Text>}
     {stats.done > 0 && <Text style={[t.meta, { textAlign: "center", maxWidth: 420 }]}>Your answers are on their way; agents pick them up as soon as they're free. Anything new shows in Needs you and the pill.</Text>}
@@ -669,11 +679,11 @@ function DockMove({ theme, icon, caption, label, disabled = false, onPress }: { 
   </Pressable>;
 }
 
-export function CatchUpButton({ theme, compact, count, onPress, plain = false }: { theme: Theme; compact: boolean; count: number; onPress: () => void; plain?: boolean }): ReactNode {
+export function CatchUpButton({ theme, compact, count, onPress, plain = false, rows = false }: { theme: Theme; compact: boolean; count: number; onPress: () => void; plain?: boolean; /** Today's message: names the Needs-you rows it covers. */ rows?: boolean }): ReactNode {
   if (!count) return null;
   // plain: the morning brief's, beside a list that counts something else (MODE.buttonPlain).
-  const label = plain ? MODE.buttonPlainLabel : MODE.buttonLabel(count);
-  const button = <Button theme={theme} compact={compact} grow={compact} kind="primary" icon="Layers" title={plain ? MODE.buttonPlain : MODE.button(count)} accessibilityLabel={label} onPress={onPress} />;
+  const label = plain ? MODE.buttonPlainLabel : rows ? MODE.buttonNeedsLabel(count) : MODE.buttonLabel(count);
+  const button = <Button theme={theme} compact={compact} grow={compact} kind="primary" icon="Layers" title={plain ? MODE.buttonPlain : rows ? MODE.buttonNeeds(count) : MODE.button(count)} accessibilityLabel={label} onPress={onPress} />;
   return Platform.OS === "web" && !compact ? <View {...({ dataSet: { tooltip: label }, title: label } as object)}>{button}</View> : button;
 }
 

@@ -58,8 +58,8 @@ test("a send that waits on the developer is in Needs you only, said once without
     assert.equal(s.word, "Send");
     assert.ok(!s.line.toLowerCase().includes(s.title.toLowerCase()), `say it once: "${s.line}" repeats the row title`);
   }
-  assert.equal(row(home([ws("idle", { sendWait: "stale" })]), "idle").line, "You haven't messaged this agent lately, so it waits for you");
-  assert.equal(STALE_REASON, "you haven't messaged this agent lately, so it waits for you");
+  assert.equal(row(home([ws("idle", { sendWait: "stale" })]), "idle").line, "This agent hasn't been in use lately, so it waits for you");
+  assert.equal(STALE_REASON, "this agent hasn't been in use lately, so it waits for you");
 });
 
 test("cap reached: the capped task moves to Needs you and the workspace leaves Sending", () => {

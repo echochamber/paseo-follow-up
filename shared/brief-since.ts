@@ -16,7 +16,7 @@ const LEFT_NAMED = 3;
 
 export type SinceLine = {
   id: string;
-  icon: "Plus" | "ArrowUp" | "ArrowDown" | "Calendar" | "CircleDot" | "Check" | "Compass" | "X" | "MapPinOff" | "AlertTriangle";
+  icon: "Plus" | "ArrowUp" | "ArrowDown" | "Calendar" | "CircleDot" | "Check" | "MessagesSquare" | "X" | "MapPinOff" | "AlertTriangle";
   /** Raised to Urgent or High, or new at Urgent or High: the icon is amber. */
   warn: boolean;
   /** Bold: the key and what happened ("ACME-142 raised Low → High"). */
@@ -150,7 +150,7 @@ export function sinceBlock(view: { since: string | null; changes: readonly Since
 
 /** A Compass line as the block draws it: the compass glyph for what was heard, × for dropped, amber for a failed read. */
 function compassLine(l: CompassSinceLine): SinceLine {
-  const icon: SinceLine["icon"] = l.kind === "dropped" ? "X" : l.kind === "unplaced" ? "MapPinOff" : l.kind === "failed" ? "AlertTriangle" : "Compass";
+  const icon: SinceLine["icon"] = l.kind === "dropped" ? "X" : l.kind === "unplaced" ? "MapPinOff" : l.kind === "failed" ? "AlertTriangle" : "MessagesSquare";
   return { id: l.id, icon, warn: l.kind === "needs" || l.kind === "failed", head: l.head, meta: l.meta, sub: l.sub, source: l.source, workspace: l.workspace, url: l.url };
 }
 

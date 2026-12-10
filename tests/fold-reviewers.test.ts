@@ -56,7 +56,8 @@ test("one-reviewers-ask-per-pr holds with nobody to suggest, the author excluded
     const items = needsYou(workspace({ mainAgentId: "main-agent", prs }), clock);
     for (const v of reviewersBriefViolations(rowFor(number, names), items)) failures.push(`${label}: ${v.detail}`);
     const block = needsYouBlock(items, { questionIds: [], kind: "reviewers", prKey: `example/app#${number}` });
-    if (block.count !== prs.length) failures.push(`${label}: counts ${block.count} for ${prs.length} PRs`);
+    // Two PRs asking the same people are one row (alike-asks-are-one-row), and the brief folds into it.
+    if (block.count !== 1) failures.push(`${label}: counts ${block.count} for ${prs.length} PRs`);
   }
   // A reviewers brief for a PR with no row here (already reviewed) still shows: it is the only ask for it.
   const other = needsYouBlock(needsYou(workspace({ mainAgentId: "main-agent", prs: [unreviewed(240)] }), clock), { questionIds: [], kind: "reviewers", prKey: "example/app#999" });

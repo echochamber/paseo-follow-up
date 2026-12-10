@@ -17,6 +17,8 @@ import type { AiJobs } from "./ai-jobs";
 import { githubApi, type GithubApi } from "./github-api";
 import { isLoaded, type LoadSignals } from "../shared/agent-load";
 import { cacheAge } from "../shared/cache-age";
+import { forgeOf, gitlabMrApi, gitlabParts, parsePrKey, prKeyUrl } from "../shared/forge";
+import type { GlabApi } from "./gitlab";
 
 
 /** Bounds on what goes into one overview prompt. */
@@ -68,8 +70,11 @@ export function parseSlackThread(text: string): SlackThread | null {
   return { channel, who, excerpt: body[0] ? line(body[0].replace(/^[^:]{1,40}:\s*/, "")) : null };
 }
 
-/** mcpproxy for Linear and Slack; the PR read goes through `api`, in process (worker-reads-github-in-process). */
-export function liveSources(run: Run = liveRun, api: Pick<GithubApi, "rest"> = githubApi()): AboutSources {
+/**
+ * mcpproxy for Linear and Slack; the PR read goes through `api`, in process (worker-reads-github-in-process). A GitLab
+ * merge request is one `glab api` read of the MR instead, the GitLab module loaded on demand (invariant 335).
+ */
+export function liveSources(run: Run = liveRun, api: Pick<GithubApi, "rest"> = githubApi(), lab: () => Promise<GlabApi> = () => import("./gitlab").then(m => m.glabApi())): AboutSources {
   // Whichever servers have Linear's and the chat source's tools (found by shape: nothing-built-in-about-a-workplace).
   const tools = sourceDirectory(run);
   const opts = { reason: "what a workspace is about", timeoutMs: 45_000, fit: false };
@@ -77,6 +82,12 @@ export function liveSources(run: Run = liveRun, api: Pick<GithubApi, "rest"> = g
     async linear(key) { return parseLinearIssue(await tools.call("linear", "get_issue", { id: key }, opts)); },
     async slack(channel, ts) { return parseSlackThread(await tools.call("chat", "thread", { channel_id: channel, message_ts: ts, limit: 1 }, opts)); },
     async pr(repo, number) {
+      if (forgeOf(repo) === "gitlab") {
+        const mr = await (await lab())(gitlabParts(repo).host, gitlabMrApi(repo, number)) as { title?: string; state?: string; description?: string | null } | null;
+        // GitLab says opened/merged/closed/locked; the prompt keeps OPEN/CLOSED/MERGED.
+        const state = mr?.state === "opened" || mr?.state === "locked" ? "OPEN" : (mr?.state ?? "").toUpperCase();
+        return typeof mr?.title === "string" ? { title: mr.title, state, body: (mr.description ?? "").slice(0, LIMITS.prBodyChars) } : null;
+      }
       const j = await api.rest(repo, `repos/${repo}/pulls/${number}`) as { title?: string; state?: string; merged_at?: string | null; body?: string | null } | null;
       // REST says open/closed plus merged_at; the prompt keeps gh's OPEN/CLOSED/MERGED.
       const state = j?.merged_at ? "MERGED" : (j?.state ?? "").toUpperCase();
@@ -129,7 +140,7 @@ export function tailLines(items: readonly unknown[]): { lines: string[]; users: 
       // Only the developer is "Developer"; Follow-up's own messages and system text aren't the work's story.
       const s = messageSender(text);
       if (s.kind === "developer" && s.text) { users.push(s.text); raw.push(s.text); lines.push(`Developer: ${clip(s.text, LIMITS.itemChars)}`); }
-      else if (s.kind === "overseer-forward" && s.text) { users.push(s.text); raw.push(s.text); lines.push(`Developer (via Overseer): ${clip(s.text, LIMITS.itemChars)}`); }
+      else if (s.kind === "overseer-forward" && s.text) { users.push(s.text); raw.push(s.text); lines.push(`Developer (via the Assistant): ${clip(s.text, LIMITS.itemChars)}`); }
       else if (s.kind === "agent" && s.text) lines.push(`${senderLabel(s)}: ${clip(s.text, LIMITS.itemChars)}`);
     } else if (v.type === "assistant_message") {
       if (!text.trim()) continue;
@@ -179,8 +190,7 @@ export function workspaceLinks(inputs: AboutInputs): AboutLink[] {
   // Extracted links to the workspace's own PRs take its snapshot's title and state.
   for (const l of found) { const p = inputs.prs.find(p => p.key === l.key); if (p) { l.title ??= p.title || null; l.state ??= cased(p.state); } }
   for (const p of inputs.prs) if (!found.some(l => l.key === p.key)) {
-    const [repo, n] = p.key.split("#");
-    found.push({ kind: "pr", key: p.key, url: `https://github.com/${repo}/pull/${n}`, title: p.title || null, state: p.state ? p.state.charAt(0) + p.state.slice(1).toLowerCase() : null, priority: null, due: null, who: null, excerpt: null });
+    found.push({ kind: "pr", key: p.key, url: prKeyUrl(p.key) ?? "", title: p.title || null, state: p.state ? p.state.charAt(0) + p.state.slice(1).toLowerCase() : null, priority: null, due: null, who: null, excerpt: null });
   }
   return found.slice(0, 40);
 }
@@ -205,8 +215,8 @@ export async function enrichLinks(links: AboutLink[], sources: AboutSources): Pr
         return thread ? { ...l, title: thread.channel ? `#${thread.channel.replace(/^#/, "")}` : null, who: thread.who, excerpt: thread.excerpt } : l;
       }
       if (l.kind === "pr" && prs++ < LIMITS.prBodies) {
-        const [repo, n] = l.key.split("#");
-        const pr = await sources.pr(repo, Number(n));
+        const k = parsePrKey(l.key);
+        const pr = k ? await sources.pr(k.repo, k.number) : null;
         if (!pr) return l;
         prBodies.push({ key: l.key, title: pr.title, body: pr.body });
         return { ...l, title: pr.title.slice(0, 300), state: pr.state ? pr.state.charAt(0) + pr.state.slice(1).toLowerCase() : l.state };
@@ -214,7 +224,7 @@ export async function enrichLinks(links: AboutLink[], sources: AboutSources): Pr
     } catch (error) {
       // GitHub off (works-without-github) isn't a failed read: the Summary runs on what it has and says nothing.
       if (isGithubOff(error)) return l;
-      failed.add(l.kind === "linear" ? "Linear" : l.kind === "slack" ? "Slack" : "GitHub");
+      failed.add(l.kind === "linear" ? "Linear" : l.kind === "slack" ? "Slack" : forgeOf(parsePrKey(l.key)?.repo ?? "") === "gitlab" ? "GitLab" : "GitHub");
     }
     return l;
   }));

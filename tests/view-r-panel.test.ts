@@ -17,14 +17,14 @@ test("225: every tab section shows at most 5 rows; past that the 4 first and \"N
   assert.equal(CAP, 5);
 });
 
-test("225, 272: the dock's tiles read in the index's order, in two rows, the same at any count but Resources", () => {
+test("225, 272: the dock's tiles read in the index's order, in two rows, the same at any count but Resources and Cards", () => {
   const base = { prs: { count: 20, state: "1 to fix", tone: "danger" as const }, resources: 3, found: 2, agents: 6, tasks: { count: 29, state: null, tone: "plain" as const }, cards: 3 };
   const full = dockTiles(base);
   const empty = dockTiles({ prs: { count: 0, state: null, tone: "plain" }, resources: 0, found: 2, agents: 1, tasks: { count: 0, state: null, tone: "plain" }, cards: 0 });
   assert.deepEqual(full.map(t => t.key), ["resources", "cards", "agents", "prs", "tasks"]);
   assert.deepEqual(full.map(t => t.key), indexSections().filter(s => s !== "needs" && s !== "goal"), "the dock reads in the index's order");
   assert.deepEqual(dockRows(full).map(r => r.map(t => t.key)), [["resources", "cards"], ["agents", "prs", "tasks"]], "two rows: what you reach for, then the machinery");
-  assert.deepEqual(empty.map(t => t.key), full.map(t => t.key), "a count never adds, drops or moves a tile");
+  assert.deepEqual(empty.map(t => t.key), full.map(t => t.key).filter(k => k !== "cards"), "a count never moves a tile; Cards, like Resources, shows only once there is one (invariant 343: no 'Cards 0')");
   assert.equal(full.find(t => t.key === "prs")!.words, "1 to fix", "the PRs tile says its most urgent state beside the count");
   assert.equal(full.find(t => t.key === "resources")!.muted, false);
   assert.equal(full.find(t => t.key === "tasks")!.words, null, "a plain state adds no words");
@@ -39,8 +39,8 @@ test("272: with nothing pinned the Resources tile stays first and reads \"Resour
   assert.equal([r.label, r.count, r.words].filter(x => x != null).join(" · "), "Resources · 2 found");
   assert.equal(r.muted, true, "nothing pinned: muted");
   const none = dockTiles({ ...counts, resources: 0, found: 0 });
-  assert.deepEqual(none.map(t => t.key), ["cards", "agents", "prs", "tasks"], "nothing pinned or found: no Resources tile");
-  assert.deepEqual(dockRows(none).map(row => row.map(t => t.key)), [["cards"], ["agents", "prs", "tasks"]], "the machinery keeps its own row");
+  assert.deepEqual(none.map(t => t.key), ["agents", "prs", "tasks"], "nothing pinned or found: no Resources tile (and no cards: no Cards tile)");
+  assert.deepEqual(dockRows(none).map(row => row.map(t => t.key)), [[], ["agents", "prs", "tasks"]], "the machinery keeps its own row (an empty first row draws nothing)");
   assert.equal(dockTiles({ ...counts, resources: 1, found: 0 })[0]!.words, null, "pinned: the count, no found words");
 });
 

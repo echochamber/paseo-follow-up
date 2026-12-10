@@ -134,7 +134,7 @@ test("questions are kept 30 days, then expire", async t => {
   assert.deepEqual(await store.list(), []);
 });
 
-test("an Overseer ask left open by 2.2.0-beta.3 settles as chat on load, so nothing hangs in asking", async t => {
+test("an Assistant ask left open by 2.2.0-beta.3 settles as chat on load, so nothing hangs in asking", async t => {
   const { directory } = await fixture(t);
   const at = "2026-11-17T09:00:00.000Z";
   const row = (id: string, target: "overseer" | "agent", state: string) => ({ id, workspaceId: "w1", agentId: "a1", cardKey: `k-${id}`, card: "Q1", target, ask: "I don't get it",
@@ -144,8 +144,8 @@ test("an Overseer ask left open by 2.2.0-beta.3 settles as chat on load, so noth
   let now = Date.parse("2026-11-17T10:00:00.000Z");
   const store = trackPersistence(directory, new ContextRequests(directory, () => now));
   const list = await store.list();
-  assert.equal(list.find(r => r.id === "o1")!.state, "chat", "the Overseer never had context_reply: its answer is in its chat");
-  assert.equal(list.find(r => r.id === "o1")!.askedOf, "overseer-1", "the card can open the Overseer's chat");
+  assert.equal(list.find(r => r.id === "o1")!.state, "chat", "the Assistant never had context_reply: its answer is in its chat");
+  assert.equal(list.find(r => r.id === "o1")!.askedOf, "overseer-1", "the card can open the Assistant's chat");
   assert.equal(list.find(r => r.id === "a1")!.state, "asking", "an ask of the card's agent is untouched");
   await store.flush();
   assert.equal(JSON.parse(await readFile(join(directory, CONTEXT_FILE), "utf8")).requests[0].state, "chat", "and it is saved");

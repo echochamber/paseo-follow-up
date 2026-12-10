@@ -3,6 +3,7 @@ import { queryTokens, tokenize, tokenMatch, withinOneEdit, type Token } from "./
 import type { HomeGroupId, HomeModel, PaseoWorkspaceLite } from "./home";
 import type { ArchivedListWorkspace, ListWorkspace as Workspace } from "./list";
 import { linkedSearchText, type LinkedSearchItem } from "./linked-display";
+import { refOf, prRef, bareRef } from "./forge";
 
 /**
  * Home's omnibox search (1.3.0-beta.2). Pure and client-side: the index is built once per model change and every
@@ -247,8 +248,8 @@ export function homeSearchDocs(input: { model: HomeModel; paseo: PaseoWorkspaceL
     const out: SearchDoc["fields"] = [];
     if (p?.branch) out.push({ field: "branch", text: p.branch });
     const prs = new Map<string, string>();
-    if (p?.pr) prs.set(String(p.pr.number ?? p.pr.title), `${p.pr.number ? `#${p.pr.number} ` : ""}${p.pr.title}`);
-    for (const pr of w?.prs ?? []) prs.set(String(pr.number), `#${pr.number}${pr.snapshot?.title ? ` ${pr.snapshot.title}` : ""}`);
+    if (p?.pr) prs.set(String(p.pr.number ?? p.pr.title), `${p.pr.number ? `${bareRef(p.pr.number)} ` : ""}${p.pr.title}`);
+    for (const pr of w?.prs ?? []) prs.set(String(pr.number), `${prRef(pr.key)}${pr.snapshot?.title ? ` ${pr.snapshot.title}` : ""}`);
     for (const text of prs.values()) out.push({ field: "pr", text });
     // Stack names are usually the branch.
     for (const stack of new Set((w?.prs ?? []).map(pr => pr.stack))) if (stack && stack !== p?.branch && !stack.startsWith("PR #")) out.push({ field: "branch", text: stack });

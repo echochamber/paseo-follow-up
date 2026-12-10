@@ -17,7 +17,7 @@ export const ROLE_NEED: Record<AgentRole, string> = {
   ranker: "Reads a lot and has to give reasons, so a mid-size model.",
   overseer: "Long-lived and reasons across everything, so your strongest model.",
   recovery: "Rebuilds a workspace, so the same setup as its main agent.",
-  dispatch: "Copies the Overseer until you pick one here.",
+  dispatch: "Copies the Assistant until you pick one here.",
 };
 const HINT: Record<Tier, string> = {
   small: "None of its models says which is small, so this is its default.",
