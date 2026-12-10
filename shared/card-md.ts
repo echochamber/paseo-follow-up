@@ -6,7 +6,7 @@
 import { parseInline } from "./markdown";
 import { linkify } from "./links";
 
-export type Run = { text: string; bold?: boolean; italic?: boolean; code?: boolean; url?: string };
+export type Run = { text: string; bold?: boolean; italic?: boolean; code?: boolean; url?: string; file?: string };
 export type MdBlock = { kind: "p"; runs: Run[] } | { kind: "li"; marker: string; runs: Run[] } | { kind: "h"; runs: Run[] };
 
 export function parseMd(md: string): MdBlock[] {
@@ -39,6 +39,7 @@ export function inline(text: string): Run[] {
   for (const s of parseInline(text)) {
     const look: Omit<Run, "text"> = { ...(s.bold ? { bold: true } : null), ...(s.italic ? { italic: true } : null), ...(s.code ? { code: true } : null) };
     if (s.image) { runs.push({ text: s.text, ...look }); continue; }
+    if (s.file) { runs.push({ text: s.text, ...look, file: s.file }); continue; }
     if (s.url) { const url = safe(s.url); runs.push(url ? { text: s.text, ...look, url } : { text: s.text, ...look }); continue; }
     if (s.code) { runs.push({ text: s.text, ...look }); continue; }
     for (const r of linkify(s.text)) { const url = r.url && safe(r.url); runs.push(url ? { text: r.text, ...look, url } : { text: r.text, ...look }); }

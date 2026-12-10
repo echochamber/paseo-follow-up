@@ -8,6 +8,7 @@ import { Spinner } from "./motion";
 import { EdgeFade, text, type Theme } from "./kit";
 import { isLight, readable, runningColor, tint, withAlpha, type Colors } from "./theme";
 import { notice } from "./toast-store";
+import { FileRun } from "./rich-text";
 import { cardMediaRpc } from "../shared/contracts";
 import { isVideo, type Block, type Cell, type ItemState, type MediaSource, type Tone } from "../shared/cards";
 import { parseMd, type Run } from "../shared/card-md";
@@ -74,6 +75,7 @@ function Runs({ runs, ctx, style }: { runs: Run[]; ctx: BlockCtx; style: object 
   return <Text selectable style={[style, wrapAnywhere]}>{runs.map((r, i) => {
     const s = { fontWeight: r.bold ? "600" as const : undefined, fontStyle: r.italic ? "italic" as const : undefined };
     if (r.code) return <Text key={i} style={{ fontFamily: mono, fontSize: 12, backgroundColor: c.surface2, color: c.foreground }}>{` ${r.text} `}</Text>;
+    if (r.file) return <FileRun key={i} file={r.file} colors={c} codeSize={12} style={s}>{r.text}</FileRun>;
     // A link shows where it goes: its own words, then the address in muted text, before anyone taps it.
     if (r.url) return <Text key={i} accessibilityRole="link" accessibilityHint={`Opens ${shownAddress(r.url)} in your browser`} onPress={() => open(r.url!, ctx)}
       style={[s, { color: c.foreground, textDecorationLine: "underline" }]}>{r.text}{r.text !== r.url ? <Text style={{ color: c.foregroundMuted, textDecorationLine: "none" }}>{` (${shownAddress(r.url)})`}</Text> : null}</Text>;
