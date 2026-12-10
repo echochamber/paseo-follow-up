@@ -1,0 +1,1 @@
+- On the Pull requests page, a batch that skips a GitLab merge request now says why in plain words: Follow-up can't approve it or mark it ready on GitLab yet.
