@@ -42,7 +42,7 @@ test("one host: one section, today's view", () => {
 });
 
 register("./support/native/hooks.mjs", import.meta.url);
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: { type: unknown; props: Record<string, any> }) => boolean): { props: Record<string, any> }[] }; unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
+const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: { type: unknown; props: Record<string, any> }) => boolean): { props: Record<string, any> }[] }; unmount(): void; update(el: unknown): void }; act: (f: () => Promise<void> | void) => Promise<void> };
 const stand = await import("./support/native/plugin-client.mjs" as string) as { refHost: { set(v: { hosts: unknown[]; workspaces: unknown[]; titles: Record<string, string> }): void } };
 const { FleetList, registerSidebarSection } = await import("../client/sidebar-view");
 const { FLEET_CONTRACT } = await import("../shared/sidebar-hosts");
@@ -123,5 +123,53 @@ test("a host with nothing adds nothing: no block, no header, no line, whether it
     assert.equal(last.foot, null, "no foot line for hosts that show nothing");
     const texts = r!.root.findAll(n => n.type === "Text" || n.type === Text).map(n => [n.props.children].flat().join(""));
     assert.deepEqual([...new Set(texts)], ["list"], "nothing else is drawn: no host name, no empty block, no line");
+  } finally { await act(() => { r?.unmount(); }); offs.forEach(off => off()); }
+});
+
+test("a host that stops keeps its rows as last seen, muted, under one line; nothing in the list can stack at height 0", async () => {
+  const two = [hosts[0]!, { serverId: "srv-beta", label: "build-box", status: "online" }];
+  const refsOf = (withB: boolean) => [...refs.slice(0, 2), ...(withB ? [{ hostId: "srv-beta", id: "wks_b1" }] : [])].map(r => ({ ...r, kind: "workspace", key: `${r.hostId}/${r.id}` }));
+  stand.refHost.set({ hosts: two, workspaces: refsOf(true), titles: {} });
+  const own = copySources([{ id: "wks_a1", name: "acme checkout" }, { id: "wks_a2", name: "acme search" }]);
+  // B's copy: listing its workspace while up; once its daemon stops, Paseo drops its refs and its stores empty.
+  let bUp = true;
+  const bUpSources = copySources([{ id: "wks_b1", name: "acme payments" }]) as { paseo: { all(): unknown[] } }, bDown = copySources([]) as typeof bUpSources;
+  const b = { paseo: { ...bUpSources.paseo, all: () => (bUp ? bUpSources : bDown).paseo.all(), get: (id: string) => (bUp ? bUpSources.paseo.all() as { id: string }[] : []).find(w => w.id === id) },
+    live: (bUpSources as never as { live: unknown }).live, inbox: (bUpSources as never as { inbox: unknown }).inbox, extras: (bUpSources as never as { extras: unknown }).extras };
+  const fleetOf = (sources: unknown) => ({ sources: sources as never, rpc: (async () => null) as never, paseo: {} as never, openView() {}, dockSide() {} });
+  const Body = () => null;
+  const offs = [
+    registerSidebarSection({ workspaceIds: () => ["wks_a1", "wks_a2"], subscribe: () => () => undefined, knownHost: () => null, Body: Body as never, contract: FLEET_CONTRACT, fleet: fleetOf(own) }),
+    registerSidebarSection({ workspaceIds: () => (bUp ? ["wks_b1"] : []), subscribe: () => () => undefined, knownHost: () => null, Body: Body as never, contract: FLEET_CONTRACT, fleet: fleetOf(b) }),
+  ];
+  const drawn: { rows: { name: string; offline?: boolean }[]; foot: unknown }[] = [];
+  const Probe = ({ src, foot }: { src?: { sources: { paseo: { all(): { name: string; offline?: true }[] } } }; foot?: unknown }) => {
+    drawn.push({ rows: (src?.sources.paseo.all() ?? []).map(w => ({ name: w.name, offline: w.offline })), foot });
+    return createElement(Fragment, null, createElement(Text, null, "list"), foot);
+  };
+  const colors = new Proxy({}, { get: () => "#888888" });
+  const view = { theme: { colors } as never, layout: { compact: false } as never, active: { workspace: null, agent: null }, dismiss() {},
+    navigation: { openWorkspace() {}, openAgent() {}, openTerminal() {}, openProject() {} } };
+  let r: ReturnType<typeof create> | undefined;
+  try {
+    await act(() => { r = create(createElement(FleetList, { view, hosts: two, own, Body: Probe })); });
+    assert.deepEqual(drawn.at(-1)!.rows.map(x => x.name).sort(), ["acme checkout", "acme payments", "acme search"]);
+    bUp = false;
+    const down = [two[0]!, { ...two[1]!, status: "offline" }];
+    stand.refHost.set({ hosts: down, workspaces: refsOf(false), titles: {} });
+    await act(() => { r!.update(createElement(FleetList, { view, hosts: down, own, Body: Probe })); });
+    const last = drawn.at(-1)!;
+    assert.deepEqual(last.rows.find(x => x.name === "acme payments"), { name: "acme payments", offline: true }, "B's row stays, muted");
+    assert.deepEqual(last.rows.filter(x => x.name !== "acme payments").map(x => x.offline), [undefined, undefined], "A's rows aren't muted");
+    const texts = r!.root.findAll(n => n.type === "Text" || n.type === Text).map(n => [n.props.children].flat().join(""));
+    assert.equal([...new Set(texts)].filter(t => t.startsWith("Can't reach build-box. Showing what it had at ")).length, 1, `one foot line: ${JSON.stringify(texts)}`);
+    assert.ok(!texts.includes("dev-box") && !texts.includes("build-box"), "no host headers");
+    // Beta.0's headers stacked because each host section was a flex share of a container with no height. The one
+    // list has no per-host block at all: nothing FleetList draws around the list takes a flex share or is positioned,
+    // so a container measured at 0 (or with no height) has nothing to collapse onto one line.
+    const styled = r!.root.findAll(n => n.type === "View" && n.props.style != null).map(n => [n.props.style].flat(9).reduce((a: object, s: object) => ({ ...a, ...(s ?? {}) }), {})) as Record<string, unknown>[];
+    for (const s of styled) {
+      assert.ok(!(typeof s.flex === "number" && s.flex > 0) && s.flexGrow == null && s.position !== "absolute", `no flex share or absolute block: ${JSON.stringify(s)}`);
+    }
   } finally { await act(() => { r?.unmount(); }); offs.forEach(off => off()); }
 });

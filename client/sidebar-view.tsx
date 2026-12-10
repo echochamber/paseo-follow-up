@@ -20,7 +20,7 @@ import { LayoutNotice } from "./layout-notice";
 import { searchFooter } from "../shared/search";
 import { homeViewFiltered, type ActiveWindow } from "../shared/home-arrange";
 import { focusName } from "../shared/focus";
-import type { HomeGroupId } from "../shared/home";
+import type { HomeGroupId, PaseoWorkspaceLite } from "../shared/home";
 import { useArranged, useHomeCounts, useHomeModel, type HomeSources } from "./home-data";
 import { useRowMenu } from "./row-actions";
 import { RenameHost } from "./rename";
@@ -240,6 +240,10 @@ function useSections(): ReadonlyMap<string, SidebarSection> {
 
 /** When each host was last seen online, for the offline foot line (module-wide: the view may remount). */
 const lastOnline = new Map<string, number>();
+/** Each host's rows as last seen online, and which host each copy was last placed on: a stopped host's copy loses its
+ * refs (so it can't be placed) and may lose its rows, yet its rows stay, muted, under the offline foot line. */
+const lastRows = new Map<string, PaseoWorkspaceLite[]>();
+const lastPlaced = new Map<string, string>();
 type BodyType = ComponentType<{ view: SidebarViewProps; hostId: string | null; src?: { sources: HomeSources; openView(id: string): void; dockSide(id: string): void }; foot?: ReactNode }>;
 
 /** Two hosts or more: every host's rows in one list, drawn by the mounted copy over the merged sources. */
@@ -247,7 +251,14 @@ export function FleetList({ view, hosts, own, Body }: { view: SidebarViewProps; 
   const refs = sdk as unknown as RefSdk;
   const all = refs.useWorkspaces({});
   const sections = useSections();
-  const placed = assignHostSections(hosts, all, [...sections].map(([key, s]) => ({ key, workspaceIds: s.workspaceIds(), knownHost: s.knownHost() })));
+  const placed = assignHostSections(hosts, all, [...sections].map(([key, s]) => ({ key, workspaceIds: s.workspaceIds(), knownHost: s.knownHost() })))
+    .map(p => {
+      if (p.section) { lastPlaced.set(p.section, p.host.serverId); return p; }
+      if (p.host.status === "online") return p;
+      // Offline and unplaced: the copy that was on this host, if it is still registered and not placed elsewhere.
+      const was = [...lastPlaced].find(([key, host]) => host === p.host.serverId && sections.has(key));
+      return was ? { ...p, section: was[0] } : p;
+    });
   for (const h of hosts) if (h.status === "online") lastOnline.set(h.serverId, Date.now());
   const copies: FleetCopy[] = [];
   const older: SidebarHost[] = [];
@@ -270,15 +281,24 @@ export function FleetList({ view, hosts, own, Body }: { view: SidebarViewProps; 
     if (!info && !was) return m;
     const next = new Map(m); if (info) next.set(id, info); else next.delete(id); return next;
   }), []);
-  const plain = useMemo<PlainWorkspace[]>(() => plainRefs.map(r => { const t = titles.get(r.id);
+  const live = useMemo<PlainWorkspace[]>(() => plainRefs.map(r => { const t = titles.get(r.id);
     return { hostId: r.hostId, workspace: { id: r.id, name: t?.title ?? r.id, project: null, activityAt: null, ...(t && "pinnedAt" in t ? { pinnedAt: t.pinnedAt ?? null } : {}) } };
   }), [plainRefs, titles]);
+  // What each host shows now; online, that is remembered; offline with nothing left, its last-seen rows stand in.
+  const shown = (hostId: string): PaseoWorkspaceLite[] => [
+    ...(copies.find(x => x.hostId === hostId)?.sources.paseo.all() ?? []),
+    ...live.filter(x => x.hostId === hostId).map(x => x.workspace),
+  ];
+  for (const h of hosts) if (h.status === "online") lastRows.set(h.serverId, shown(h.serverId));
+  const stale = hosts.filter(h => h.status !== "online" && shown(h.serverId).length === 0 && (lastRows.get(h.serverId)?.length ?? 0) > 0);
+  const staleKey = stale.map(h => h.serverId).join("|");
+  const plain = useMemo<PlainWorkspace[]>(() => [...live, ...stale.flatMap(h => lastRows.get(h.serverId)!.map(workspace => ({ hostId: h.serverId, workspace })))], [live, staleKey]);
   const copyKey = copies.map(c => `${c.key}@${c.hostId}`).join("|");
   const hostKey = hosts.map(h => `${h.serverId}:${h.status}:${h.label}`).join("|");
   const fleet = useMemo(() => lead ? createFleetSources(lead, copies, hosts, plain) : null, [lead, copyKey, hostKey, plain]);
   useEffect(() => (fleet ? setFleetRouter(fleet) : undefined), [fleet]);
   const c = view.theme.colors, touch = view.layout.compact;
-  const rowsOn = (hostId: string) => (copies.find(x => x.hostId === hostId)?.sources.paseo.all().length ?? 0) + plainRefs.filter(r => r.hostId === hostId).length;
+  const rowsOn = (hostId: string) => (copies.find(x => x.hostId === hostId)?.sources.paseo.all().length ?? 0) + plain.filter(r => r.hostId === hostId).length;
   const lines = [
     // A host down says so only when it shows rows: a host with nothing adds nothing, not even a line.
     ...hosts.filter(h => h.status !== "online" && rowsOn(h.serverId) > 0).map(h => hostOfflineLine(h.label, lastOnline.get(h.serverId) ?? Date.now())),

@@ -157,7 +157,7 @@ try {
   const errorText = async () => (await page.locator("text=/error|failed|not available|disconnected|offline|unreachable|couldn.t/i").evaluateAll(els => els.filter(e => e.getBoundingClientRect().width > 0).map(e => (e.innerText || "").trim().slice(0, 160)))).filter(Boolean).slice(0, 8);
 
   async function step(id, what, work) {
-    const file = `${mode}${arg("--empty") ? "-empty" : ""}-${id}${TAG}.png`; const entry = { id, what, shot: file };
+    const file = `${mode}${arg("--empty") ? "-empty" : ""}${arg("--squeeze") ? `-squeeze-${arg("--squeeze")}` : ""}-${id}${TAG}.png`; const entry = { id, what, shot: file };
     const errorsBefore = consoleErrors.length;
     try { Object.assign(entry, (await work()) ?? {}); }
     catch (error) { entry.error = String(error.message ?? error).split("\n")[0].slice(0, 400); }
@@ -190,10 +190,32 @@ try {
   };
   // Phones: the sidebar is Paseo's drawer, opened from its menu button.
   const openDrawer = async () => { if (!PHONE) return; await page.getByRole("button", { name: /sidebar|menu|navigation/i }).first().click({ timeout: 5000 }).catch(() => {}); await settle(1500); };
+  // --squeeze auto|short|zero: the sidebar view's frame with no definite height (auto), a very short one (120px) or none (1px), as a
+  // desktop app's sidebar may give it; what the view draws must still be one list, nothing drawn over anything.
+  const SQUEEZE = arg("--squeeze");
+  const squeeze = async () => { if (!SQUEEZE) return; await page.evaluate(how => {
+    const el = document.querySelector('[data-testid="plugin-sidebar-view"]'); if (!el) return;
+    el.style.flex = "none"; el.style.height = how === "short" ? "120px" : how === "zero" ? "1px" : "auto"; el.style.overflow = "visible";
+  }, SQUEEZE); await settle(800); };
+  // Visible texts in the view drawn over one another: what #627's stacked host headers looked like.
+  const overlaps = async view => view.evaluate(root => {
+    const boxes = [...root.querySelectorAll("div, span")].filter(e => e.childElementCount === 0 && (e.textContent || "").trim())
+      .map(e => ({ t: e.textContent.trim().slice(0, 40), r: e.getBoundingClientRect() })).filter(b => b.r.width > 0 && b.r.height > 0);
+    const out = [];
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i].r, b = boxes[j].r;
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (w > 4 && h > Math.min(a.height, b.height) * 0.5) out.push([boxes[i].t, boxes[j].t]);
+    }
+    return out.slice(0, 10);
+  });
   const viewList = async () => {
+    await squeeze();
     const view = page.getByTestId("plugin-sidebar-view").first();
     const present = await view.isVisible().catch(() => false);
-    return { sidebarView: present, listed: present ? await listedIn(view) : null };
+    const box = present ? await view.boundingBox().catch(() => null) : null;
+    return { sidebarView: present, listed: present ? await listedIn(view) : null, viewHeight: box?.height ?? null,
+      hostHeaders: present ? await view.getByText(/^host-[ab]$/).count().catch(() => 0) : null, overlaps: present ? await overlaps(view).catch(e => String(e)) : null };
   };
   // Opens a workspace by its title in whatever sidebar shows; when that sidebar doesn't list it (the sidebar view lists
   // only one host's Follow-up workspaces), it goes to the workspace's route and says so.
