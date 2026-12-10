@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import type { Pr, Snapshot } from "../shared/model";
 import { cadence, dueForRead, GITLAB_RESERVE, paceKey, paceLimited, paceNow, paceRoom, paceTake, type ServerRate, PACE_PAUSE_MAX_MS, PACE_PAUSE_MS, type Budget } from "../shared/poll";
 import { cacheAge } from "../shared/cache-age";
-import { gitlabMrApi, gitlabParts, gitlabProjectApi, repoUrl, prKeyOf, prOfUrl, prUrl } from "../shared/forge";
+import { gitlabMrApi, gitlabParts, gitlabProjectApi, parsePrKey, repoUrl, prKeyOf, prOfUrl, prUrl } from "../shared/forge";
 import type { InboxPr } from "../shared/pr-inbox";
 import { GITLAB_USER } from "../shared/reviewers";
 import { GITLAB_LIMITED, GITLAB_NO_PIPELINE, gitlabPipelineOnHead, realPrError } from "../shared/pr-actions";
@@ -639,6 +639,17 @@ export function parseMrRow(mr: Node, host: string, me: string, approved: Readonl
 const ACCESS_MS = 3_600_000;
 const access = new Map<string, { can: boolean; at: number }>();
 export type GitlabList = { login: string | null; prs: InboxPr[]; bodies: Record<string, string> };
+/**
+ * One merge request's description (invariant 377): the workspace PR sheet's detail for a tracked merge request the
+ * Pull requests page's list never read (after a restart, or one the developer isn't on). One call, only on that miss.
+ */
+export async function mrDescription(api: GlabApi, key: string): Promise<string> {
+  const ref = parsePrKey(key);
+  if (!ref) return "";
+  const mr = await api(gitlabParts(ref.repo).host, gitlabMrApi(ref.repo, ref.number)) as Node;
+  return typeof mr?.description === "string" ? mr.description : "";
+}
+
 export async function listMine(api: GlabApi, host: string, since: number, now = Date.now()): Promise<GitlabList> {
   const user = await api(host, "user") as Node;
   const me = typeof user?.username === "string" ? user.username : null;

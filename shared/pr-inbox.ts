@@ -157,6 +157,9 @@ export const prDetailSchema = z.object({
   threads: z.array(reviewThreadSchema).default([]), threadsTotal: z.number().default(0), threadsCursor: z.string().nullable().default(null),
   // Invariant 331 (`pr-files-ride-the-description-read`): the first FILES_PAGE changed files ride the same request.
   files: z.array(prFileSchema).default([]), filesTotal: z.number().default(0), filesCursor: z.string().nullable().default(null),
+  // Invariant 377: whether the developer opened it, from the forge (GitHub's viewerDidAuthor, GitLab's author among the
+  // developer's logins), so the sheet's Edit follows the pane's rule; absent when unknown (no Edit).
+  mine: z.boolean().optional(),
 });
 export type PrDetail = z.infer<typeof prDetailSchema>;
 /** Threads per read, and comments per thread (GitHub's own page sizes; the rest is a count). */
@@ -193,7 +196,7 @@ export const LISTED_FORGES: readonly Forge[] = ["github", "gitlab"];
 /**
  * What the page can do to a change on each forge. GitLab's merge, auto-merge and reviewers go through glab (invariant
  * 336); approving and draft or ready aren't built for GitLab yet, so they are absent on its rows (no button, a batch's
- * refusal says "not on GitLab yet"), never a button that fails.
+ * refusal names it: "is on GitLab, where Follow-up can't approve yet"), never a button that fails.
  */
 export const FORGE_ACTIONS: Record<Forge, readonly BatchKind[]> = {
   github: BATCH_ACTIONS,
@@ -583,10 +586,13 @@ export type Refusal = { key: string; why: string };
 export type BatchPlan = { action: BatchKind; runs: { key: string; head: string }[]; refused: Refusal[]; first: string[] };
 
 const bareLogin = (login: string) => login.replace(/^@/, "").toLowerCase();
+/** What a refusal says Follow-up can't do on a forge yet (`FORGE_ACTIONS`), as "…where Follow-up can't <verb> yet". */
+const UNBUILT_VERB: Record<BatchKind, string> = { merge: "merge", approve: "approve", auto_merge: "turn on auto-merge", auto_merge_off: "turn off auto-merge",
+  ready: "mark it ready", draft: "mark it as a draft", add_reviewers: "ask reviewers", remove_reviewers: "take back a review request" };
 export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[]): string | null {
   const p = r.pr;
   if (p.state !== "OPEN") return "already merged";
-  if (!forgeActs(p.repo, action)) return `not on ${forgeOf(p.repo) === "gitlab" ? "GitLab" : "GitHub"} yet`;
+  if (!forgeActs(p.repo, action)) return `is on ${forgeOf(p.repo) === "gitlab" ? "GitLab" : "GitHub"}, where Follow-up can't ${UNBUILT_VERB[action]} yet`;
   const theirs = `someone else's ${abbrOf(p.repo)}`;
   switch (action) {
     case "merge":
@@ -880,7 +886,7 @@ export const reviewerWord = (s: ReviewState) => s === "approved" ? "approved" : 
  * place comes later). GitHub has no address for the editor itself, so it opens the PR, whose description has Edit;
  * GitLab's merge request has its edit page.
  */
-export function editLink(r: Pick<Row, "mine" | "pr">): { label: string; url: string } | null {
+export function editLink(r: { mine: boolean; pr: Pick<InboxPr, "state" | "url" | "repo"> }): { label: string; url: string } | null {
   if (!r.mine || r.pr.state !== "OPEN" || !r.pr.url) return null;
   const site = changeNoun([r.pr.repo]).site;
   return { label: `Edit on ${site}`, url: forgeOf(r.pr.repo) === "gitlab" ? `${r.pr.url}/edit` : r.pr.url };

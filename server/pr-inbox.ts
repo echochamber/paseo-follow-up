@@ -8,7 +8,7 @@ import { changeNoun, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../
 import type { Pr } from "../shared/model";
 import { checkSections } from "../shared/pr-sections";
 import {
-  BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, prKey, prSectionsSchema, threadRefusal, threadWhere,
+  BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, mineOf, prKey, prSectionsSchema, threadRefusal, threadWhere,
   type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type PrFile, type PrPatch, type PrCheck, type ReviewThread, type ThreadAction, type ThreadPlan,
 } from "../shared/pr-inbox";
 import type { ReviewComments } from "../shared/pr-workflow";
@@ -63,7 +63,7 @@ const KEY_FIELDS = "nodes { ... on PullRequest { number repository { nameWithOwn
  * query, never a variable: `RepoApi.graphql` sends every variable as a string (`gh api -f`, and the REST client the
  * same values), and GitHub refuses "631" for an `Int!`.
  */
-export const detailQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { body bodyHTML headRefOid headRefName
+export const detailQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { body bodyHTML headRefOid headRefName viewerDidAuthor
   reviewThreads(first: ${THREADS_PAGE}) { ${THREAD_FIELDS} }
   files(first: ${FILES_PAGE}) { ${FILE_FIELDS} }
   ${FACT_FIELDS} } } }`;
@@ -215,7 +215,9 @@ export type PrInboxDeps = {
    */
   /** linked.json (shared/linked.ts), for the pane's Linked (invariant 376): read only, never written here. */
   linkedFile?: () => Promise<LinkedFile>;
-  gitlab?: { hosts(): readonly string[] | Promise<readonly string[]>; list(host: string, since: number): Promise<{ login: string | null; prs: InboxPr[]; bodies: Record<string, string> }> };
+  gitlab?: { hosts(): readonly string[] | Promise<readonly string[]>; list(host: string, since: number): Promise<{ login: string | null; prs: InboxPr[]; bodies: Record<string, string> }>;
+    /** One merge request's description, for a tracked one the list never read (invariant 377). */
+    description?(key: string): Promise<string> };
 };
 
 export class PrInbox {
@@ -476,13 +478,15 @@ export class PrInbox {
    * review threads, in one request (invariant 329: 1 point measured, the same as the description alone). Kept per
    * head and per the list's update time, so a new comment reads again and an unchanged PR doesn't.
    */
-  async detail(key: string): Promise<PrDetail> {
+  async detail(key: string, o: { head?: string } = {}): Promise<PrDetail> {
     const lab = parsePrKey(key);
     // A merge request's pane is its description from the list; threads and files are GitHub's only for now (absent).
     if (lab && !isGithubRepo(lab.repo)) {
       // GitLab: what the list already gave (its assignees), and the branch's and workspace's issues; checks are a count.
       const mr = this.cache?.prs.find(p => prKey(p) === key);
-      return { key, body: this.bodies.get(key) ?? "", images: {}, threads: [], threadsTotal: 0, threadsCursor: null, files: [], filesTotal: 0, filesCursor: null,
+      // A tracked merge request the list never read (the workspace sheet after a restart): read its description once.
+      if (!this.bodies.has(key) && this.d.gitlab?.description) this.bodies.set(key, await this.d.gitlab.description(key));
+      return { key, body: this.bodies.get(key) ?? "", images: {}, ...(mr ? { mine: mineOf(mr, this.cache?.logins ?? []) } : {}), threads: [], threadsTotal: 0, threadsCursor: null, files: [], filesTotal: 0, filesCursor: null,
         assignees: (mr?.assignees ?? []).map(login => ({ login })), linked: await this.linkedOf(key, mr?.headRef ?? "", []), checks: [], checksTotal: 0 };
     }
     const ref = this.githubRef(key);
@@ -493,14 +497,16 @@ export class PrInbox {
     // for the page's cadence (OPEN_MS); a settled one is kept until the head or update time moves (invariant 376).
     const fresh = kept && cacheAge(this.now(), kept.at) < OPEN_MS;
     const settled = kept && !kept.value.checks.some(c => c.state === "running");
-    if (kept && (known ? kept.head === known.headSha && kept.updatedAt === known.updatedAt && (settled || fresh) : fresh)) return { ...kept.value, linked: await this.linkedOf(key, kept.branch, kept.closing) };
+    // The caller's head wins (invariant 377): the workspace can see a push the list hasn't read yet.
+    if (kept && (!o.head || kept.head === o.head) && (known ? kept.head === known.headSha && kept.updatedAt === known.updatedAt && (settled || fresh) : fresh)) return { ...kept.value, linked: await this.linkedOf(key, kept.branch, kept.closing) };
     const reply = await this.d.repoApi.graphql(ref.repo, detailQuery(ref.number), ref.vars);
     const pr = reply?.data?.repository?.pullRequest;
     if (!pr) throw new Error(`${changeNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
     const threads = threadsOf(pr.reviewThreads);
     const { closing, ...facts } = factsOf(pr);
     const branch = String(pr.headRefName ?? known?.headRef ?? "");
-    const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...threads, ...filesOf(pr.files), ...facts, linked: await this.linkedOf(key, branch, closing) };
+    const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...threads, ...filesOf(pr.files), ...facts, linked: await this.linkedOf(key, branch, closing),
+      ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}) };
     this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value, branch, closing });
     if (this.details.size > 50) this.details.delete(this.details.keys().next().value!);
     return value;

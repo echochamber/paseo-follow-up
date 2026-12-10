@@ -294,7 +294,7 @@ test("281 the view's heading: 'Needs you N' over asks; an update alone titles th
   // counts the update row as an ask.
   const src = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
   assert.equal(src.match(/needsHeading\(/g)?.length, 2);
-  assert.match(src, /const asks = all\.filter\(r => r\.open\.kind !== "questions" && !isUpdateRow\(r\)\)/);
+  assert.match(src, /const asks = all\.filter\(r => !quietNeedsRow\(r\) && !isUpdateRow\(r\)\)/);
 });
 
 test("news-is-not-an-ask (281): the reader walks the asks and counts an update apart", () => {
