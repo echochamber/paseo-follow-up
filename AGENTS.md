@@ -4577,6 +4577,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    merge request doesn't name the commit a review was on, so there a push alone doesn't answer it; a re-request clears
    GitLab's own state. 2026-12-10, a developer's report: a PR marked Changes requested by someone else read as
    something to update while they were waiting on that reviewer. Guarded by `tests/pr-ownership.test.ts` and `INVARIANTS`.
+388. **A panel line reads as its row** (`a-panel-line-reads-as-its-row`). A main task's or What's moving's meta in the
+   Assistant panel is its Home row's line, clamped as the row clamps it (`META_LINES`, `shared/daily-message.ts`: one
+   line on a desktop, two on a phone); the whole line is the row's accessibility label. 2026-12-10, live QA of
+   2.8.0-beta.0: one main task's meta was a three-line paragraph about its workspace's agent, where Home's row shows one
+   line. Guarded by `tests/assistant-page-polish.test.ts`.
+389. **A source's error says its source once** (`a-source-error-says-its-source-once`). Every failure the day's message
+   collects (GitHub's review read, the chat read, the asks pick) goes through `sourceErrorLine`: the source named once,
+   the first line only, an HTTP status in plain words ("GitHub didn't answer (HTTP 504)"). Never a hand-built
+   "Label: raw" line. 2026-12-10, live QA of 2.8.0-beta.0: the warning line read "<source>: <source> HTTP 5xx".
+   Guarded by `tests/assistant-page-polish.test.ts`.
+390. **A row click never does nothing** (`a-row-click-never-does-nothing`). A sidebar-view row whose key the model no
+   longer has (it left between the draw and the click) opens what its key names (`rowTarget`, `shared/row-target.ts`:
+   its workspace's view or its agent), else shows "That row isn't on your list anymore." Never a silent return.
+   Guarded by `tests/assistant-page-polish.test.ts`.
 
 ## Bugs
 

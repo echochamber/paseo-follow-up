@@ -156,7 +156,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
   const started = !!o && o.state !== "start";
   const conversation = !o ? null : !started ? <View style={{ gap: 12 }}>
     <Text style={compact ? t.body : [t.body, { fontSize: 15, lineHeight: 22 }]}>One agent that knows every workspace's state. Tell it "the PRs look good, assign reviewers on all" or "tell the SCIM agent to use option B", and it finds the right agent and passes it on.</Text>
-    <Text style={t.meta}>It never merges, posts to people or archives. It starts a new workspace only when you say so.{compact ? " It works in its own workspace, which stays off your lists." : ` It runs on ${configured ?? "Claude · Newest Opus"} in its own workspace, which stays off your lists.`} Change the model in Follow-up settings → Agents.</Text>
+    <Text style={t.meta}>It never merges, posts to people or archives. It starts a new workspace only when you say so.{compact ? " It works in its own workspace, which stays off Follow-up's lists; Paseo's sidebar still shows it." : ` It runs on ${configured ?? "Claude · Newest Opus"} in its own workspace, which stays off Follow-up's lists; Paseo's sidebar still shows it.`} Change the model in Follow-up settings → Agents.</Text>
     <View style={{ flexDirection: "row" }}><Button theme={theme} compact={compact} grow={compact} kind="primary" icon="Play" title="Start the Assistant" loading={starting} onPress={() => void start()} /></View>
   </View> : <View style={{ gap: 12 }}>
     {o?.state === "error" && <Text accessibilityRole="alert" style={[t.body, { color: c.statusDanger }]}>{o.line}</Text>}

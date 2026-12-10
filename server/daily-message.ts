@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { z } from "zod";
 import {
-  ASK_SYSTEM, askPrompt, buildDailyMessage, dayCard, regenerateGate, validAsks, type AskCandidate, type AskReply, type DailyMessage, type DayCard, type MessageInput,
+  ASK_SYSTEM, askPrompt, buildDailyMessage, dayCard, regenerateGate, sourceErrorLine, validAsks, type AskCandidate, type AskReply, type DailyMessage, type DayCard, type MessageInput,
 } from "../shared/daily-message";
 import { zoned, type Clock } from "../shared/linear-queue";
 import { isLoaded, type LoadSignals } from "../shared/agent-load";
@@ -124,7 +124,7 @@ export class DailyMessages {
       const since = Math.max(started - ASKS_LOOKBACK_MAX_MS, before ? Date.parse(before.createdAt) : started - 24 * 60 * 60_000);
       const errors: string[] = [];
       // The chat read goes out with the round's other reads (one reader turn); its failure is one line, not the message's.
-      const chat = this.d.chat(since).catch(e => { errors.push(`Chat: ${oneLine(e)}`); return null; });
+      const chat = this.d.chat(since).catch(e => { errors.push(sourceErrorLine("Chat", e)); return null; });
       await Promise.allSettled(round.filter(Boolean));
       const read = await chat;
       let asks: MessageInput["asks"] = null;
@@ -132,7 +132,7 @@ export class DailyMessages {
         asks = [];
         if (read.candidates.length) {
           try { asks = validAsks(read.candidates, await this.d.pick(askPrompt(read.candidates), ASK_SYSTEM, trigger)); }
-          catch (e) { errors.push(`Asks: ${oneLine(e)}`); }
+          catch (e) { errors.push(sourceErrorLine("Asks", e)); }
         }
       }
       const clock = await this.d.clock();
