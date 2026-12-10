@@ -61,6 +61,13 @@ export function contrast(a: string, b: string): number | null {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** Text that reads on a filled color (a numbered box's badge): near-black on a light fill, white on a dark one. */
+export function inkOn(color: string): string {
+  const rgb = channels(color); if (!rgb) return "#1b1b1b";
+  const [r, g, b] = rgb.map(v => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! > 0.18 ? "#1b1b1b" : "#ffffff";
+}
+
 export function withAlpha(color: string, alpha: number): string {
   const rgb = channels(color);
   return rgb ? `rgba(${rgb.join(", ")}, ${alpha})` : color;

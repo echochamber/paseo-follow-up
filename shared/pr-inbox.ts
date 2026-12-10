@@ -179,6 +179,16 @@ export type PrCheck = z.infer<typeof prCheckSchema>;
 export const prIssueSchema = z.object({ kind: z.enum(["issue", "linear"]), key: z.string(), title: z.string().nullable(), url: z.string().nullable(), status: z.string().nullable(), tone: z.enum(["done", "active", "todo", "cancelled"]).nullable() });
 export type PrIssue = z.infer<typeof prIssueSchema>;
 export const prPersonSchema = z.object({ login: z.string(), name: z.string().optional() });
+/**
+ * A review someone sent on the PR, with words (a bare approval says nothing to read): the pane's Conversation shows its
+ * body, and Follow-up draws its own sections back (boxes on images, quotes that jump to their place; invariant 386).
+ */
+export const REVIEW_STATES = ["approved", "changes_requested", "commented", "dismissed"] as const;
+export const submittedReviewSchema = z.object({ id: z.string(), author: z.string(), name: z.string().optional(), state: z.enum(REVIEW_STATES), body: z.string(), at: z.number(), url: z.string() });
+export type SubmittedReview = z.infer<typeof submittedReviewSchema>;
+/** Sent reviews the pane's read carries (the newest), and the longest body kept of each. */
+export const REVIEWS_PAGE = 20;
+export const REVIEW_BODY_MAX = 20_000;
 export const prDetailSchema = z.object({
   key: z.string(), body: z.string(), images: z.record(z.string(), z.string()),
   // Invariant 376 (`pr-facts-ride-the-pane-read`): assignees, the issues it closes and every check on its head ride the
@@ -187,6 +197,8 @@ export const prDetailSchema = z.object({
   linked: z.array(prIssueSchema).default([]),
   checks: z.array(prCheckSchema).default([]), checksTotal: z.number().default(0),
   threads: z.array(reviewThreadSchema).default([]), threadsTotal: z.number().default(0), threadsCursor: z.string().nullable().default(null),
+  // Invariant 386: the developer's and others' sent reviews with words, oldest first, in the same request.
+  reviews: z.array(submittedReviewSchema).default([]),
   // Invariant 331 (`pr-files-ride-the-description-read`): the first FILES_PAGE changed files ride the same request.
   files: z.array(prFileSchema).default([]), filesTotal: z.number().default(0), filesCursor: z.string().nullable().default(null),
   // Invariant 377: whether the developer opened it, from the forge (GitHub's viewerDidAuthor, GitLab's author among the
@@ -975,10 +987,10 @@ export function threadRefusal(t: ReviewThread, action: ThreadAction): string | n
   return !t.resolved || t.canUnresolve ? null : "Only someone with write access can unresolve this thread.";
 }
 /** "2 open · 5 resolved", the Conversation block's count. */
-export function conversationCount(threads: readonly ReviewThread[], total: number): string {
+export function conversationCount(threads: readonly ReviewThread[], total: number, reviews = 0): string {
   const open = threads.filter(t => !t.resolved).length;
   const resolved = threads.length - open;
-  const parts = [open ? `${open} open` : "", resolved ? `${resolved} resolved` : "", total > threads.length ? `${total - threads.length} more` : ""].filter(Boolean);
+  const parts = [reviews ? `${reviews} ${reviews === 1 ? "review" : "reviews"}` : "", open ? `${open} open` : "", resolved ? `${resolved} resolved` : "", total > threads.length ? `${total - threads.length} more` : ""].filter(Boolean);
   return parts.join(" · ") || "No comments";
 }
 
@@ -987,6 +999,12 @@ export const AGENT_THREAD_COMMENTS = 10;
 export const AGENT_COMMENT_CHARS = 1500;
 const clip = (s: string, n: number) => s.length > n ? `${s.slice(0, n)}…` : s;
 /** pr_detail's threads: each open one with its newest comments (thread ids for pr_reply / pr_resolve), each resolved one a line. */
+/** The verdict as the pane says it: "approved", "requested changes", "commented", "dismissed". */
+export const REVIEW_STATE_WORDS: Record<SubmittedReview["state"], string> = { approved: "approved", changes_requested: "requested changes", commented: "commented", dismissed: "review dismissed" };
+/** pr_detail's `reviews`: who sent which verdict when, and the words, bounded. */
+export function reviewsForAgent(d: PrDetail) {
+  return d.reviews.slice(-REVIEWS_PAGE).map(r => ({ author: r.author, state: r.state, at: new Date(r.at).toISOString(), body: clip(r.body, AGENT_COMMENT_CHARS), url: r.url }));
+}
 export function threadsForAgent(d: PrDetail) {
   const c = conversation(d.threads);
   return {

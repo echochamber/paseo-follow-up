@@ -1,24 +1,27 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Platform, View } from "react-native";
+import { Image, Platform, View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pressable, Text } from "./text";
 import { Button, errorText, IconButton, SubmitScope, text, focusRing, type Theme } from "./kit";
-import { withAlpha, type Colors } from "./theme";
+import { inkOn, withAlpha, type Colors } from "./theme";
 import { RichText } from "./rich-text";
 import { Field } from "./field";
 import { FloatingSurface } from "./floating-surface";
 import { DialogFrame } from "./dialog-frame";
 import { useKept } from "./kept";
+import { ImageCommentsContext, ImageViewer, refocus, type DrawMode, type DrawTarget } from "./image-viewer";
+import type { ViewedImage } from "../shared/image-fit";
 import { MenuItemContent, menuItemRow } from "./menu-item";
 import { BADGE_KEY, PRS_KEY } from "./prs-entry";
 import { pushToast } from "./toast-store";
 import { prReviewActRpc, prReviewRpc } from "../shared/contracts";
 import { forgeOf } from "../shared/forge";
+import { bodyMarkdown } from "../shared/pr-inbox";
 import { commentKey } from "../shared/prs-keys";
 import {
-  EVENT_LABEL, QUOTE_MAX, REVIEW_EVENTS, blockOfQuote, descriptionBlocks, fold, quoteOf, reviewRefusal, sentWords, startEvent, submitLabel,
+  EVENT_LABEL, QUOTE_MAX, REVIEW_EVENTS, blockOfImage, blockOfQuote, boxWhere, commentWhere, descriptionBlocks, descriptionImages, descriptionText, drawnWords, fold, locateQuote, reviewSections, quoteOf, reviewRefusal, sentWords, startEvent, submitLabel,
   type Quote, type ReviewAct, type ReviewEvent, type ReviewView,
 } from "../shared/pr-review";
 import type { PrSubject } from "../shared/pr-subject";
@@ -128,16 +131,30 @@ function useHighlights(root: { current: unknown }, quotes: readonly string[], c:
  * The description drawn a block at a time, so a comment's composer and its Pending card sit under the paragraph its
  * quote ends in. A quote no longer in the description keeps its card at the end, saying so.
  */
-export function ReviewDescription({ ctx, s, body, style }: { ctx: Ctx; s: PrSubject; body: string; style: object }) {
+export function ReviewDescription({ ctx, s, body, raw = body, shown = {}, style }: { ctx: Ctx; s: PrSubject; body: string;
+  /** The description as GitHub keeps it (images by their own sources), and each loaded image's data URL by source. */ raw?: string; shown?: Record<string, string>; style: object }) {
   const { theme, compact } = ctx; const c = theme.colors;
   const { on, review, act } = useReview(s);
-  const blocks = useMemo(() => descriptionBlocks(body), [body]);
+  const blocks = useMemo(() => descriptionBlocks(raw), [raw]);
+  const swap = (source: string) => { let b = source; for (const [src, data] of Object.entries(shown)) b = b.split(src).join(data); return b; };
+  const images = useMemo(() => descriptionImages(raw), [raw]);
   const root = useRef<View>(null);
   const [selection, clearSelection] = useSelection(root, on && !compact);
   const [composing, setComposing] = useState<{ quote: Quote; block: number } | null>(null);
   const [offer, setOffer] = useState<number | null>(null);
-  const placed = useMemo(() => (review?.comments ?? []).map((cm, i) => ({ cm, n: i + 1, block: cm.found ? blockOfQuote(blocks, cm.quote) : -1 })), [review, blocks]);
-  useHighlights(root, [...placed.filter(p => p.block >= 0).map(p => p.cm.quote.exact), ...(composing ? [composing.quote.exact] : [])], c);
+  const [viewing, setViewing] = useState<{ index: number; image: ViewedImage; from: unknown } | null>(null);
+  const placed = useMemo(() => (review?.comments ?? []).map((cm, i) => ({ cm, n: i + 1,
+    block: !cm.found ? -1 : cm.image ? blockOfImage(blocks, cm.image.src) : cm.quote ? blockOfQuote(blocks, cm.quote) : -1 })), [review, blocks]);
+  useHighlights(root, [...placed.filter(p => p.block >= 0 && p.cm.quote).map(p => p.cm.quote!.exact), ...(composing ? [composing.quote.exact] : [])], c);
+  // Each loaded image knows its comments' boxes and opens in drawing mode (invariant 386): matched by the source drawn
+  // (a data URL) back to the source the body writes.
+  const rawOf = useMemo(() => new Map(Object.entries(shown).map(([src, data]) => [data, src] as const)), [shown]);
+  const boxesOf = (src: string) => placed.filter(p => p.cm.found && p.cm.image?.src === src && p.cm.image.box).map(p => ({ id: p.cm.id, n: p.n, box: p.cm.image!.box! }));
+  const imageComments = (drawn: string) => {
+    if (!on) return null;
+    const src = rawOf.get(drawn) ?? drawn; const img = images.find(i => i.src === src);
+    return img ? { boxes: boxesOf(src), color: c.statusWarning, open: (image: ViewedImage, from: unknown) => setViewing({ index: img.index, image, from }) } : null;
+  };
   const compose = (q: Selected | { quote: Quote; block: number }) => { setComposing({ quote: q.quote, block: q.block < 0 ? blocks.length - 1 : q.block }); clearSelection(); setOffer(null); };
   // C comments on the selection (invariant 384's key, PRS_KEYS), as the button does; never while typing.
   useEffect(() => {
@@ -150,13 +167,17 @@ export function ReviewDescription({ ctx, s, body, style }: { ctx: Ctx; s: PrSubj
     return () => d.removeEventListener("keydown", key as never);
   }, [selection]);
   if (!on) return <RichText markdown={c} style={style}>{body}</RichText>;
+  const viewed = viewing ? images.find(i => i.index === viewing.index) : undefined;
+  const draw: DrawMode | undefined = viewing && viewed ? { boxes: boxesOf(viewed.src),
+    composer: t => <ImageComposer ctx={ctx} keep={s.key} index={viewing.index} alt={viewed.alt} target={t} docked={t.docked}
+      comment={t.id ? review?.comments.find(cm => cm.id === t.id) : undefined} act={act} onDone={t.done} />, color: c.statusWarning } : undefined;
   const add = async (quote: Quote, words: string) => { try { await act({ op: "add", quote, body: words }); setComposing(null); return true; } catch (e) { pushToast("error", `Comment not added: ${errorText(e)}`); return false; } };
   const cards = (i: number) => placed.filter(p => p.block === i).map(p => <PendingCard key={p.cm.id} ctx={ctx} n={p.n} comment={p.cm} act={act} />);
-  return <View ref={root} collapsable={false} style={{ gap: 10, position: "relative" }}>
+  return <ImageCommentsContext.Provider value={imageComments}><View ref={root} collapsable={false} style={{ gap: 10, position: "relative" }}>
     {blocks.map((b, i) => <View key={i} {...({ dataSet: { reviewBlock: String(i) } } as object)} style={{ gap: 8 }}>
       {compact
-        ? <Pressable accessibilityHint="Long-press to comment on it" delayLongPress={450} onLongPress={() => setOffer(i)}><RichText markdown={c} style={style} selectable={Platform.OS === "web"}>{b.source}</RichText></Pressable>
-        : <RichText markdown={c} style={style} selectable>{b.source}</RichText>}
+        ? <Pressable accessibilityHint="Long-press to comment on it" delayLongPress={450} onLongPress={() => setOffer(i)}><RichText markdown={c} style={style} selectable={Platform.OS === "web"}>{swap(b.source)}</RichText></Pressable>
+        : <RichText markdown={c} style={style} selectable>{swap(b.source)}</RichText>}
       {offer === i && !composing && <View style={{ flexDirection: "row", gap: 8 }}>
         <Button theme={theme} compact kind="secondary" icon="MessageSquarePlus" title="Comment on this" onPress={() => compose({ quote: { exact: b.plain.slice(0, QUOTE_MAX), prefix: "", suffix: "" }, block: i })} />
         <Button theme={theme} compact kind="ghost" title="Cancel" onPress={() => setOffer(null)} />
@@ -172,7 +193,45 @@ export function ReviewDescription({ ctx, s, body, style }: { ctx: Ctx; s: PrSubj
     {composing && compact && <Modal title="Comment" open onOpenChange={o => { if (!o) setComposing(null); }}>
       <Composer ctx={ctx} keep={s.key} quote={composing.quote} trimmable onAdd={add} onCancel={() => setComposing(null)} />
     </Modal>}
-  </View>;
+    {viewing && draw && <ImageViewer image={viewing.image} draw={draw} onClose={() => { const from = viewing.from; setViewing(null); refocus(from); }} />}
+  </View></ImageCommentsContext.Provider>;
+}
+
+/**
+ * The composer for a box on an image (or the whole image), in the viewer: the image's name and where the box is, the
+ * words, Add to review (⌘↵) and Cancel; a phone docks it at the bottom. On a numbered box it edits
+ * that comment (Save, Delete).
+ */
+function ImageComposer({ ctx, keep, index, alt, target, docked, comment, act, onDone }: { ctx: Ctx; keep: string; index: number; alt: string; target: DrawTarget; docked: boolean;
+  comment: ReviewView["comments"][number] | undefined; act: ReturnType<typeof useReview>["act"]; onDone: () => void }) {
+  const { theme } = ctx; const c = theme.colors;
+  const [words, setWords] = useKept(comment ? `pr-review:edit:${comment.id}` : `pr-review:${keep}:image`, comment?.body ?? ""); const [busy, setBusy] = useState(false);
+  const run = async (a: Omit<ReviewAct, "key">, failed: string) => {
+    if (busy) return; setBusy(true);
+    try { await act(a); if (a.op !== "edit") setWords(""); onDone(); } catch (e) { pushToast("error", `${failed}: ${errorText(e)}`); } finally { setBusy(false); }
+  };
+  const go = () => { if (!words.trim()) return;
+    void (comment ? run({ op: "edit", id: comment.id, body: words.trim() }, "Not saved")
+      : run({ op: "add", image: index, ...(target.box ? { box: target.box } : {}), body: words.trim() }, "Comment not added")); };
+  const cancel = () => { if (!comment) setWords(""); onDone(); };
+  const name = alt && !/^image$/i.test(alt) ? alt : `Image ${index}`;
+  const where = target.box ? `box at ${boxWhere(target.box)}` : "the whole image";
+  return <SubmitScope enabled={!!words.trim() && !busy} onSubmit={go} compact={docked}
+    style={{ gap: 10, padding: docked ? 16 : 12, backgroundColor: c.surface0, borderColor: c.border, borderWidth: docked ? 0 : 1, borderTopWidth: 1, borderRadius: docked ? 0 : 10,
+      ...(docked ? { borderTopLeftRadius: 16, borderTopRightRadius: 16 } : {}) }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, borderLeftWidth: 3, borderLeftColor: withAlpha(c.statusWarning, 0.8), paddingLeft: 10 }}>
+      <Icon name="Image" size={14} color={c.foregroundMuted} />
+      <Text numberOfLines={1} style={{ flex: 1, color: c.foregroundMuted, fontSize: docked ? 14 : 13 }}>{`${name} · ${where}`}</Text>
+    </View>
+    <Field multiline autoFocus value={words} onChangeText={setWords} placeholder={[comment ? "Your comment" : "Comment on this…"]} accessibilityLabel="Your comment" editable={!busy}
+      onKeyPress={e => { if (e.nativeEvent.key === "Escape") cancel(); }} style={FIELD(c, docked)} />
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      {comment ? <Button theme={theme} compact={docked} kind="ghost" icon="Trash2" title="Delete" disabled={busy} onPress={() => void run({ op: "remove", id: comment.id }, "Not deleted")} /> : null}
+      <View style={{ flex: 1 }} />
+      <Button theme={theme} compact={docked} kind="ghost" title="Cancel" disabled={busy} onPress={cancel} />
+      <Button theme={theme} compact={docked} kind="primary" icon={comment ? undefined : "Plus"} title={busy ? "Saving…" : comment ? "Save" : "Add to review"} shortcut disabled={!words.trim() || busy} onPress={go} />
+    </View>
+  </SubmitScope>;
 }
 
 function QuoteBlock({ c, children, muted = false }: { c: Colors; children: string; muted?: boolean }) {
@@ -223,7 +282,13 @@ function PendingCard({ ctx, n, comment: cm, act }: { ctx: Ctx; n: number; commen
         <Text style={{ color: c.statusWarning, fontSize: 11, fontWeight: "700", letterSpacing: 0.4, textTransform: "uppercase" }}>Pending</Text>
         {cm.byName ? <Text style={t.meta}>{`Added by ${cm.byName}`}</Text> : null}
       </View>
-      {!cm.found && <><QuoteBlock c={c} muted>{cm.quote.exact}</QuoteBlock><Text style={[t.meta, { color: c.statusWarning }]}>This text isn't in the description anymore. It still sends with its quote.</Text></>}
+      {cm.image && <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Icon name="Image" size={13} color={c.foregroundMuted} />
+        <Text numberOfLines={1} style={[t.meta, { flex: 1 }]}>{commentWhere(cm)}</Text>
+      </View>}
+      {!cm.found && (cm.image
+        ? <Text style={[t.meta, { color: c.statusWarning }]}>This image isn't in the description anymore. It still sends with its image.</Text>
+        : <><QuoteBlock c={c} muted>{cm.quote?.exact ?? ""}</QuoteBlock><Text style={[t.meta, { color: c.statusWarning }]}>This text isn't in the description anymore. It still sends with its quote.</Text></>)}
       {editing
         ? <SubmitScope enabled={!!words.trim() && !busy} onSubmit={() => void run({ op: "edit", id: cm.id, body: words.trim() }, "Not saved")} compact={compact} style={{ gap: 8 }}>
           <Field multiline autoFocus value={words} onChangeText={setWords} accessibilityLabel="Edit your comment" placeholder={["Your comment"]} onKeyPress={e => { if (e.nativeEvent.key === "Escape") setEditing(false); }} style={FIELD(c, compact)} />
@@ -305,7 +370,7 @@ export function ReviewBox({ ctx, pr, review, act, start, onClose }: { ctx: Ctx; 
         style={st => ({ ...focusRing(focused(st), c, true), flexDirection: "row", gap: 8, padding: 8, borderRadius: 6, backgroundColor: hovered(st) ? c.surface1 : "transparent" })}>
         <Text style={{ color: c.foregroundMuted, fontSize: 12, fontWeight: "700", width: 14 }}>{String(i + 1)}</Text>
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-          <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, fontStyle: "italic" }}>{`“${fold(cm.quote.exact)}”`}</Text>
+          <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, fontStyle: cm.quote ? "italic" : "normal" }}>{commentWhere(cm)}</Text>
           <Text numberOfLines={2} style={t.body}>{cm.body}</Text>
         </View>
       </Pressable>)}
@@ -333,4 +398,65 @@ export function ReviewBox({ ctx, pr, review, act, start, onClose }: { ctx: Ctx; 
         : <Button theme={theme} compact={compact} kind="ghost" title="Discard review" onPress={() => setDiscarding(true)} />)}
     </View>
   </SubmitScope>;
+}
+
+// ---------- a sent review read back (Conversation, invariant 386) ----------
+
+/**
+ * One image section of a sent review: the image as the description loaded it, with Follow-up's box drawn where its
+ * marker says, then the words. An image that didn't load is its name.
+ */
+export function BoxedImage({ c, src, alt, box, n }: { c: Colors; src: string | null; alt: string; box?: { x: number; y: number; w: number; h: number }; n?: number }) {
+  const [aspect, setAspect] = useState(16 / 9);
+  const [w, setW] = useState(0);
+  const width = Math.min(360, w || 360); const height = width / aspect;
+  if (!src) return <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Icon name="Image" size={13} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 13 }}>{alt || "Image"}</Text></View>;
+  return <View onLayout={e => setW(e.nativeEvent.layout.width)} style={{ alignSelf: "stretch" }}>
+    <View accessibilityLabel={box ? `${alt || "Image"}, a box at ${boxWhere(box)}` : alt || "Image"} style={{ width, height, borderRadius: 6, overflow: "hidden", borderWidth: 1, borderColor: c.border }}>
+      <Image source={{ uri: src }} accessibilityIgnoresInvertColors resizeMode="contain" style={{ width: "100%", height: "100%" }}
+        onLoad={e => { const s = (e?.nativeEvent as { source?: { width?: number; height?: number } } | undefined)?.source; if (s?.width && s?.height) setAspect(s.width / s.height); }} />
+      {box && <View pointerEvents="none" style={{ position: "absolute", left: box.x * width, top: box.y * height, width: box.w * width, height: box.h * height, borderWidth: 2, borderColor: c.statusWarning, borderRadius: 2 }}>
+        {n !== undefined && <View style={{ position: "absolute", left: 1, top: 1, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, backgroundColor: c.statusWarning, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ color: inkOn(c.statusWarning), fontSize: 10, fontWeight: "700" }}>{String(n)}</Text>
+        </View>}
+      </View>}
+    </View>
+  </View>;
+}
+
+/** Scrolls the pane to the description block a quote ends in (web: the block's `data-review-block`). */
+export function jumpToQuote(description: string, quote: string): boolean {
+  const i = blockOfQuote(descriptionBlocks(description), { exact: quote, prefix: "", suffix: "" });
+  if (i < 0) return false;
+  const el = (doc() as unknown as { querySelector?(q: string): { scrollIntoView?(o: object): void } | null } | null)?.querySelector?.(`[data-review-block="${i}"]`);
+  el?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  return !!el;
+}
+
+/**
+ * A sent review's body: Follow-up's own sections drawn back (the box on its image; a quote still in the description
+ * jumps to its place), anything else as Markdown.
+ */
+export function ReviewBodyView({ c, style, body, description, shown }: { c: Colors; style: object; body: string; description: string; shown: Record<string, string> }) {
+  const sections = useMemo(() => reviewSections(body), [body]);
+  const text = useMemo(() => descriptionText(description), [description]);
+  return <View style={{ gap: 10 }}>
+    {sections.map((sec, i) => {
+      if (sec.kind === "box") return <View key={i} style={{ gap: 6 }}>
+        <BoxedImage c={c} src={shown[sec.src] ?? null} alt={sec.alt} box={sec.box} />
+        <RichText markdown={c} style={style}>{drawnWords(sec.words)}</RichText>
+      </View>;
+      if (sec.kind === "quote") {
+        const there = locateQuote(text, { exact: sec.quote }) >= 0;
+        return <View key={i} style={{ gap: 6 }}>
+          <Pressable accessibilityRole={there ? "link" : undefined} accessibilityHint={there ? "Shows it in the description" : undefined} disabled={!there} onPress={() => jumpToQuote(description, sec.quote)}
+            style={st => ({ borderLeftWidth: 3, borderLeftColor: withAlpha(c.statusWarning, 0.7), paddingLeft: 10, paddingVertical: 2, borderRadius: 2, backgroundColor: hovered(st) && there ? c.surface1 : "transparent" })}>
+            <Text numberOfLines={4} style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 18, fontStyle: "italic" }}>{fold(sec.quote)}</Text>
+          </Pressable>
+          <RichText markdown={c} style={style}>{sec.words}</RichText>
+        </View>;
+      }
+      return <RichText key={i} markdown={c} style={style}>{bodyMarkdown(sec.markdown)}</RichText>;
+    })}
+  </View>;
 }

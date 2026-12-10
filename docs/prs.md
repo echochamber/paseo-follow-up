@@ -585,7 +585,33 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   **Submit review · N** and opens the pane's review box; batch Approve, `A` and `pr_batch approve` skip it and say why
   ("has 2 comments not sent", `unsentWhy`). Agents: `pr_review` (planned; its plan shows the exact body GitHub gets and
   any refusal; an agent's quote must be in the description as written; refused where Review comments is Fix only or Off,
-  like `pr_reply`), and `pr_detail` returns `review`. Image boxes, image files and GitLab come later (the design's parts 2-4).
+  like `pr_reply`), and `pr_detail` returns `review`. Image files in Files and GitLab come later (the design's parts 3
+  and 4).
+- **Boxes on description images** (invariant 386; `client/image-viewer.tsx` `DrawMode`, `shared/image-fit.ts`): in the
+  pane a description image (one GitHub signed and the pane loaded) opens in the viewer's drawing mode. On desktop the
+  pointer is a crosshair over the image; drag a box and the composer opens beside it (left of it when the right has no
+  room, `composerSpot`): the image's name and where the box is ("box at the top right"), the words, Add to review (⌘↵)
+  and Cancel. Earlier boxes on that image show numbered, and a click on one opens its comment (Save, Delete). **Comment
+  on the whole image** at the bottom comments with no box. Keys (`PRS_KEYS`, `boxKey`): B drops a box in the middle,
+  arrows move it, ⇧ arrows resize it, ↵ comments on it; Esc closes the composer, then the viewer. Clicking the image
+  no longer closes the viewer there (outside it, the X and Esc do). On a phone the viewer opens as before (zoom and
+  pan); **Comment** turns drawing on (the zoom pauses until Cancel), Whole image sits under the picture, and the
+  composer docks at the bottom above the keyboard. One color marks a box everywhere, drawing to sent: the theme's
+  pending color. The description's thumbnail draws each box with its number (`coverRect`), and the Pending card sits
+  under the image. A comment stores the image's place (1-based), its alt, the source the body writes and the box as
+  fractions; an image that moves keeps its comment (found by its source), and one gone from the description keeps it
+  with its name ("This image isn't in the description anymore") and still sends. On Submit, each box is one section of
+  the review body: the image again from its raw source (never the signed link, which expires) at width 360,
+  "**In the image above, top right, about a third of the width:**" and the words (`areaWords`), and the hidden marker
+  `<!-- follow-up:box v1 image=1 x=0.62 y=0.08 w=0.32 h=0.24 -->`; the whole image reads "**On the image above:**".
+  `pr_review add` takes `image` and an optional `box` {x, y, w, h}.
+- **Sent reviews in Conversation** (invariant 386): the pane's one read also asks for the last 20 sent reviews
+  (`submitted`, `reviewsOf`; a bare approval with no words isn't drawn), so the developer's and others' review bodies
+  show in Conversation above the threads, each with who, the verdict, when and Open on GitHub. Follow-up's own
+  sections are drawn back (`reviewSections`, `ReviewBodyView`): a marked box on its image (its words without the "In the
+  image above, …:" lead, GitHub's stand-in for the box; `drawnWords`), and a quote still in the
+  description jumps to its place there; anything else is Markdown. `pr_detail` returns them as `reviews`. The request
+  stays at 1 point.
 - **Keys** (desktop web, invariant 370; `shared/prs-keys.ts`): J/K or ↑/↓ move a row cursor (Home/End jump), G jumps
   to the next section's first row, ↵ or O opens the row in the pane (with the pane open, the cursor carries it), X
   selects the row, ⇧J/⇧K and ⇧click select up or down from where the selection started, M merges and A approves the

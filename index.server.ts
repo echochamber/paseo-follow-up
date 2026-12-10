@@ -1577,8 +1577,17 @@ export default function contribute(server: PluginServerContext) {
   let avatarsMade: Promise<import("./server/avatars").Avatars> | null = null;
   // The page's read marks and sections land their last write at stop (made only once the page was used).
   const prInboxFile = { flush: async () => { await (await prInboxMade)?.flush(); await (await prReviewsMade)?.flush(); } };
+  // The screenshot harness's fake GitHub (FOLLOW_UP_GITHUB_API on loopback only) serves the signed description images
+  // too, at /_signed/<host>/<path>, so the pane's thumbnails and the review's boxes render (docs/testing.md); a real host
+  // fetches GitHub's signed link as always.
+  const harnessImages = (): typeof fetch | undefined => {
+    const base = process.env.FOLLOW_UP_GITHUB_API; if (!base) return undefined;
+    let b: URL; try { b = new URL(base); } catch { return undefined; }
+    if (b.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(b.hostname)) return undefined;
+    return ((url: string | URL | Request, init?: RequestInit) => { const u = new URL(String(url)); return fetch(`${base.replace(/\/$/, "")}/_signed/${u.hostname}${u.pathname}`, init); }) as typeof fetch;
+  };
   const prInbox = () => prInboxMade ??= import("./server/pr-inbox").then(({ PrInbox }) => prInboxKept = new PrInbox({
-    dir: directory, api: githubApi(), repoApi: githubApi(), on: () => gate("prs:read"),
+    dir: directory, api: githubApi(), repoApi: githubApi(), on: () => gate("prs:read"), fetchImage: harnessImages(),
     // Unsent review comments (invariant 385): read only once the page reads, from the drafts file.
     reviews: { counts: async () => (await prReviews()).counts(), prune: async closed => (await prReviews()).prune(closed) },
     // GitHub is listed while signed in. Never waits on gh (an-ack-never-waits-on-the-disk): the last-known answer,

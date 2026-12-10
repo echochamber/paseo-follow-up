@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Image, Platform, View, type StyleProp, type TextStyle } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
-import { isLight, withAlpha, type Colors } from "./theme";
-import { ImageViewer, refocus, useImageViewer, type ViewedImage } from "./image-viewer";
+import { inkOn, isLight, withAlpha, type Colors } from "./theme";
+import { ImageCommentsContext, ImageViewer, refocus, useImageViewer, type ViewedImage } from "./image-viewer";
+import { coverRect } from "../shared/image-fit";
 import { attachmentImageRpc } from "../shared/contracts";
 import { attachmentImagePath } from "../shared/images";
 
@@ -105,7 +106,12 @@ export function TextImage({ alt, src, colors, linkColor, open, style }: { alt: s
   const aspect = natural ? natural.width / natural.height : null;
   const [viewed, setViewed] = useState<ViewedImage | null>(null);
   const viewer = useImageViewer();
+  // A PR description's image (the pane, invariant 386): its comments' boxes drawn on it, and it opens to draw.
+  const comments = useContext(ImageCommentsContext)?.(src) ?? null;
   const self = useRef<View>(null);
+  // The source can change under the same thumbnail (the PR pane draws a description's link, then its loaded data URL):
+  // what shows follows it, never the first source's outcome.
+  useEffect(() => { if (source.kind === "data") setShown(source.src); else if (source.kind !== "attachment") setShown(null); }, [source.kind, source.src]);
   useEffect(() => {
     if (source.kind !== "attachment") return;
     let live = true;
@@ -127,7 +133,7 @@ export function TextImage({ alt, src, colors, linkColor, open, style }: { alt: s
   // Still reading: the frame alone, at the thumbnail's size, so nothing below moves when it lands.
   if (shown === undefined) return <View accessibilityLabel={label === "Image" ? "An image, loading" : `An image, loading: ${label}`} style={[frame, { alignSelf: "flex-start" }]} />;
   const image: ViewedImage = { url: shown, label: label === "Image" ? "Image" : label, width: natural?.width ?? null, aspect: aspect ?? 4 / 3 };
-  const show = () => { if (viewer) viewer(image, self.current); else setViewed(image); };
+  const show = () => { if (comments) comments.open(image, self.current); else if (viewer) viewer(image, self.current); else setViewed(image); };
   return <>
     <Pressable ref={self} accessibilityRole="button" accessibilityLabel={label === "Image" ? "View image" : `View image: ${label}`} accessibilityHint="Shows the image larger"
       onPress={show} {...(Platform.OS === "web" ? { title: label === "Image" ? "View image" : label } as object : {})}
@@ -137,6 +143,12 @@ export function TextImage({ alt, src, colors, linkColor, open, style }: { alt: s
         <Image source={{ uri: shown }} accessibilityIgnoresInvertColors resizeMode="cover" style={{ width: "100%", height: "100%" }}
           onError={() => setShown(null)}
           onLoad={e => { const s = (e?.nativeEvent as { source?: { width?: number; height?: number } } | undefined)?.source; if (s?.width && s?.height) setNatural({ width: s.width, height: s.height }); }} />
+        {comments?.boxes.map(b => { const r = coverRect(b.box, { width, height: THUMB_H }, aspect ?? 4 / 3);
+          return r.width > 0 && r.height > 0 ? <View key={b.id} pointerEvents="none" style={{ position: "absolute", left: r.left, top: r.top, width: r.width, height: r.height, borderWidth: 2, borderColor: comments.color, borderRadius: 2 }}>
+            <View style={{ position: "absolute", left: 1, top: 1, minWidth: 14, height: 14, borderRadius: 7, paddingHorizontal: 3, backgroundColor: comments.color, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ color: inkOn(comments.color), fontSize: 9, lineHeight: 12, fontWeight: "700" }}>{String(b.n)}</Text>
+            </View>
+          </View> : null; })}
       </View>}
     </Pressable>
     {/* Its own Modal everywhere: a chat row sits inside panes whose layout traps a fixed-position layer (2026-11-29 render:

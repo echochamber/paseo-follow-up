@@ -15,7 +15,7 @@ import { actorBy, type Actor } from "../shared/actor";
 import { parsePrKey, isGithubRepo, prRef } from "../shared/forge";
 import { REPLY_MAX } from "../shared/pr-inbox";
 import {
-  GITHUB_EVENT, REVIEW_COMMENTS_MAX, QUOTE_MAX, descriptionText, locateQuote, quoteOf, reviewBody, reviewDraftsFileSchema, reviewRefusal, reviewView, fold,
+  GITHUB_EVENT, REVIEW_COMMENTS_MAX, QUOTE_MAX, areaWords, descriptionImages, descriptionText, fitBox, locateQuote, quoteOf, reviewBody, reviewDraftsFileSchema, reviewRefusal, reviewView, fold,
   type PendingReview, type ReviewAct, type ReviewDraft, type ReviewDrafts, type ReviewEvent, type ReviewPlan, type ReviewResult, type ReviewView,
 } from "../shared/pr-review";
 
@@ -111,6 +111,11 @@ export class PrReviews {
     if (a.op === "submit" || a.op === "add") {
       let pr: PrForReview;
       try { pr = await this.read(a.key); } catch (e) { return { ...base, onGithub: 0, refused: blocked ?? (e as Error).message }; }
+      if (a.op === "add" && a.image) {
+        const img = descriptionImages(pr.body)[a.image - 1];
+        return { ...base, onGithub: pr.pending?.comments ?? 0, where: img ? `on image ${img.index} ("${short(img.alt)}"), ${a.box ? areaWords(a.box) : "the whole image"}` : `nowhere: the description has ${imagesWord(pr.body)}`,
+          refused: blocked ?? local ?? (img ? null : noImage(a.image, pr.body)) };
+      }
       if (a.op === "add") {
         const where = a.quote ? locateQuote(descriptionText(pr.body), a.quote) : -1;
         return { ...base, onGithub: pr.pending?.comments ?? 0, where: where >= 0 ? `under "${short(a.quote!.exact)}"` : "nowhere: that text isn't in the description",
@@ -127,7 +132,10 @@ export class PrReviews {
   /** Refusals that need no read: a missing id, empty words, the cap. */
   private localRefusal(a: ReviewAct, d: ReviewDraft | undefined): string | null {
     if ((a.op === "add" || a.op === "edit") && !a.body?.trim()) return "Write the comment first.";
-    if (a.op === "add" && !a.quote?.exact.trim()) return "Quote the text the comment is about.";
+    if (a.op === "add" && a.quote && a.image) return "A comment is on quoted text or on an image, not both.";
+    if (a.op === "add" && !a.quote?.exact.trim() && !a.image) return "Quote the text the comment is about, or name the image (1-based).";
+    if (a.box && !fitBox(a.box)) return "That box is too small; draw it around the part you mean.";
+    if (a.box && a.op === "add" && !a.image) return "A box goes with an image.";
     if (a.op === "add" && (d?.comments.length ?? 0) >= REVIEW_COMMENTS_MAX) return `A review here holds at most ${REVIEW_COMMENTS_MAX} comments; submit it first.`;
     if ((a.op === "edit" || a.op === "remove") && !d?.comments.some(c => c.id === a.id)) return "That comment isn't in this review any more.";
     if (a.op === "discard" && !d) return "Nothing to discard.";
@@ -146,6 +154,18 @@ export class PrReviews {
     const put = (next: ReviewDraft | null) => { const n = { ...all }; if (next && (next.comments.length || next.summary.trim())) n[a.key] = next; else delete n[a.key]; this.save(n); };
     switch (a.op) {
       case "add": {
+        if (a.image) {
+          // The image comes from the description as the pane last read it (an agent's from a fresh read): its alt and
+          // the source the body writes, so the review re-embeds a link that doesn't expire.
+          const body = actor.kind !== "agent" && this.d.kept?.(a.key)?.body || (await this.read(a.key)).body;
+          const img = descriptionImages(body)[a.image - 1];
+          if (!img) throw new Error(noImage(a.image, body));
+          const box = a.box ? fitBox(a.box)! : undefined;
+          const comment = { id: randomUUID().slice(0, 12), image: { index: img.index, alt: img.alt.slice(0, 300), src: img.src, ...(box ? { box } : {}) }, body: a.body!.trim().slice(0, REPLY_MAX), at: this.now(), by: actorBy(actor),
+            ...(actor.kind === "agent" && actor.title ? { byName: actor.title } : {}) };
+          put({ ...draft, head: draft.head || a.head || "", comments: [...draft.comments, comment], at: this.now() });
+          break;
+        }
         let quote = a.quote!;
         if (actor.kind === "agent") {
           // An agent gives the words; they must be in the description, and get their context from it.
@@ -160,7 +180,8 @@ export class PrReviews {
         put({ ...draft, head: draft.head || a.head || "", comments: [...draft.comments, comment], at: this.now() });
         break;
       }
-      case "edit": put({ ...draft, comments: draft.comments.map(c => c.id === a.id ? { ...c, body: a.body!.trim().slice(0, REPLY_MAX) } : c) }); break;
+      // An edit may move an image comment's box too (the viewer's numbered boxes).
+      case "edit": put({ ...draft, comments: draft.comments.map(c => c.id === a.id ? { ...c, body: a.body!.trim().slice(0, REPLY_MAX), ...(c.image && a.box ? { image: { ...c.image, box: fitBox(a.box)! } } : {}) } : c) }); break;
       case "remove": put({ ...draft, comments: draft.comments.filter(c => c.id !== a.id) }); break;
       case "summary": put({ ...draft, summary: (a.summary ?? "").slice(0, REPLY_MAX), head: draft.head || a.head || "" }); break;
       case "discard": put(null); break;
@@ -193,4 +214,6 @@ export class PrReviews {
   async close() { await this.flush().catch(() => undefined); }
 }
 
+const imagesWord = (body: string) => { const n = descriptionImages(body).length; return n ? `${n} ${n === 1 ? "image" : "images"}` : "no images"; };
+const noImage = (n: number, body: string) => `The description has no image ${n} (it has ${imagesWord(body)}; count them from 1 in pr_detail's body).`;
 const short = (s: string) => { const f = fold(s); return f.length > 60 ? `${f.slice(0, 60)}…` : f; };

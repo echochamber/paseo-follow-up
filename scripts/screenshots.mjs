@@ -12593,7 +12593,7 @@ function prsDetailReply(number) {
   const body = prsBody(number);
   const html = number === 2210 ? `<p>…</p><img src="https://private-user-images.githubusercontent.com/1/${id}.png?jwt=fixture-signed" alt="Delivery log with retries">` : "<p>A short change.</p>";
   const files = PRS_FILES.get(number) ?? [];
-  return { data: { repository: { pullRequest: { body, bodyHTML: html, headRefOid: `7d1e${number}a`, viewerDidAuthor: number === 142 || undefined, reviewThreads: prsThreads(number), ...prsFacts(number),
+  return { data: { repository: { pullRequest: { body, bodyHTML: html, headRefOid: `7d1e${number}a`, viewerDidAuthor: number === 142 || undefined, reviewThreads: prsThreads(number), submitted: prsSubmitted(number), ...prsFacts(number),
     files: { totalCount: files.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: files.map(([path, changeType, additions, deletions]) => ({ path, changeType, additions, deletions })) } } } } };
 }
 function prsBody(number) {
@@ -12770,7 +12770,24 @@ function prsDetailOnly({ path, body }) {
 }
 const PRS_KNOWN = new Map();
 /** The fake GitHub's handle for prs: the page's search and its descriptions; everything else falls through to the fixture gh. */
+/** prs-review (invariant 386): the invented "delivery log" screenshot #2210's description shows, as PNG bytes once drawn. */
+const PRS_IMAGE_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"540\" viewBox=\"0 0 960 540\" font-family=\"Helvetica, Arial, sans-serif\">\n  <rect width=\"960\" height=\"540\" fill=\"#f6f7f9\"/>\n  <rect x=\"0\" y=\"0\" width=\"960\" height=\"56\" fill=\"#ffffff\"/>\n  <line x1=\"0\" y1=\"56\" x2=\"960\" y2=\"56\" stroke=\"#e3e5e8\"/>\n  <circle cx=\"32\" cy=\"28\" r=\"10\" fill=\"#5b6ee1\"/>\n  <text x=\"54\" y=\"34\" font-size=\"18\" font-weight=\"700\" fill=\"#1d2126\">Acme Hooks</text>\n  <text x=\"200\" y=\"34\" font-size=\"15\" fill=\"#6b7280\">Endpoints</text>\n  <text x=\"300\" y=\"34\" font-size=\"15\" fill=\"#1d2126\" font-weight=\"700\">Delivery log</text>\n  <text x=\"420\" y=\"34\" font-size=\"15\" fill=\"#6b7280\">Settings</text>\n  <rect x=\"32\" y=\"80\" width=\"896\" height=\"430\" rx=\"10\" fill=\"#ffffff\" stroke=\"#e3e5e8\"/>\n  <text x=\"56\" y=\"116\" font-size=\"20\" font-weight=\"700\" fill=\"#1d2126\">Deliveries</text>\n  <rect x=\"760\" y=\"96\" width=\"144\" height=\"30\" rx=\"6\" fill=\"#eef0f3\"/>\n  <text x=\"776\" y=\"116\" font-size=\"13\" fill=\"#4b5563\">Last 24 hours \u25be</text>\n  <g font-size=\"12\" fill=\"#6b7280\" font-weight=\"700\">\n    <text x=\"56\" y=\"160\">EVENT</text><text x=\"300\" y=\"160\">ENDPOINT</text><text x=\"560\" y=\"160\">STATUS</text><text x=\"690\" y=\"160\">ATTEMPTS</text><text x=\"820\" y=\"160\">LAST TRY</text>\n  </g>\n  <line x1=\"56\" y1=\"172\" x2=\"904\" y2=\"172\" stroke=\"#e3e5e8\"/>\n  <g font-size=\"14\" fill=\"#1d2126\">\n    <text x=\"56\" y=\"204\">invoice.paid</text><text x=\"300\" y=\"204\">hooks.acme.test/pay</text><text x=\"690\" y=\"204\">3 / 12</text><text x=\"820\" y=\"204\">2 min ago</text>\n    <text x=\"56\" y=\"252\">order.created</text><text x=\"300\" y=\"252\">hooks.acme.test/ord</text><text x=\"690\" y=\"252\">1 / 12</text><text x=\"820\" y=\"252\">5 min ago</text>\n    <text x=\"56\" y=\"300\">invoice.failed</text><text x=\"300\" y=\"300\">billing.example.test</text><text x=\"690\" y=\"300\">12 / 12</text><text x=\"820\" y=\"300\">1 h ago</text>\n    <text x=\"56\" y=\"348\">user.invited</text><text x=\"300\" y=\"348\">hooks.acme.test/usr</text><text x=\"690\" y=\"348\">2 / 12</text><text x=\"820\" y=\"348\">12 min ago</text>\n    <text x=\"56\" y=\"396\">order.shipped</text><text x=\"300\" y=\"396\">hooks.acme.test/ord</text><text x=\"690\" y=\"396\">1 / 12</text><text x=\"820\" y=\"396\">20 min ago</text>\n    <text x=\"56\" y=\"444\">refund.created</text><text x=\"300\" y=\"444\">billing.example.test</text><text x=\"690\" y=\"444\">5 / 12</text><text x=\"820\" y=\"444\">31 min ago</text>\n  </g>\n  <g font-size=\"12\" font-weight=\"700\">\n    <rect x=\"560\" y=\"189\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fdf0dc\"/><text x=\"572\" y=\"204\" fill=\"#a15c00\">Retrying</text>\n    <rect x=\"560\" y=\"237\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#e3f4ea\"/><text x=\"568\" y=\"252\" fill=\"#1f7a4d\">Delivered</text>\n    <rect x=\"560\" y=\"285\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fbe4e4\"/><text x=\"576\" y=\"300\" fill=\"#b42318\">Gave up</text>\n    <rect x=\"560\" y=\"333\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fdf0dc\"/><text x=\"572\" y=\"348\" fill=\"#a15c00\">Retrying</text>\n    <rect x=\"560\" y=\"381\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#e3f4ea\"/><text x=\"568\" y=\"396\" fill=\"#1f7a4d\">Delivered</text>\n    <rect x=\"560\" y=\"429\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fdf0dc\"/><text x=\"572\" y=\"444\" fill=\"#a15c00\">Retrying</text>\n  </g>\n  <g stroke=\"#eef0f3\"><line x1=\"56\" y1=\"224\" x2=\"904\" y2=\"224\"/><line x1=\"56\" y1=\"272\" x2=\"904\" y2=\"272\"/><line x1=\"56\" y1=\"320\" x2=\"904\" y2=\"320\"/><line x1=\"56\" y1=\"368\" x2=\"904\" y2=\"368\"/><line x1=\"56\" y1=\"416\" x2=\"904\" y2=\"416\"/></g>\n  <text x=\"56\" y=\"488\" font-size=\"13\" fill=\"#6b7280\">6 of 214 deliveries</text>\n</svg>";
+let PRS_IMAGE_PNG = null;
+async function prsImagePng(page) {
+  if (PRS_IMAGE_PNG) return PRS_IMAGE_PNG;
+  await page.setViewportSize({ width: 960, height: 540 });
+  await page.setContent(`<html><body style="margin:0">${PRS_IMAGE_SVG}</body></html>`);
+  PRS_IMAGE_PNG = await page.locator("svg").screenshot();
+  return PRS_IMAGE_PNG;
+}
+/** prs-review: the sent reviews a PR's read carries (`submitted`): one from a teammate, then whatever Submit sent. */
+function prsSubmitted(number) {
+  const nodes = number === 2210 && only.includes("prs-review") ? [{ id: "PRR_rin", body: "Ran it against the sandbox; the backoff timings match the doc.", state: "COMMENTED", url: "https://github.com/example/app/pull/2210#pullrequestreview-90", submittedAt: new Date(Date.now() - 50 * 60_000).toISOString(), author: { login: "rin-q", name: "Rin Quill" } }] : [];
+  for (const [i, r] of PRS_REVIEWS_SENT.entries()) if (String(r.pr) === `PR_${number}`) nodes.push({ id: `PRR_${i + 1}`, body: r.body, state: r.event === "COMMENT" ? "COMMENTED" : r.event === "APPROVE" ? "APPROVED" : "CHANGES_REQUESTED", url: `https://github.com/example/app/pull/${number}#pullrequestreview-${i + 1}`, submittedAt: new Date(Date.now() - 60_000).toISOString(), author: { login: "fixture-kai", name: "Kai Doe" } });
+  return { nodes };
+}
 function prsHandle({ path, body }) {
+  if (path.startsWith("_signed/") && PRS_IMAGE_PNG) return { status: 200, raw: PRS_IMAGE_PNG, type: "image/png" };
   // A file's patch: the REST files page (invariant 331).
   const files = /^repos\/example\/app\/pulls\/(\d+)\/files\?/.exec(path ?? "");
   if (files) return { status: 200, body: (PRS_FILES.get(Number(files[1])) ?? []).map(([filename, , additions, deletions]) => ({
@@ -13264,11 +13281,20 @@ async function prsReviewShots({ shoot, call }) {
         await open(page, vp, size === "phone"); const s = await state(page);
         results.push({ shot: `prs-review-before-${size}-${theme}`, overflow: s.overflow, ok: true });
       }, { noWide: true });
+      // Part 2's before: the description's image in the pane, then a click on it (no drawing before invariant 386).
+      for (const [size, vp] of [["1440", MID], ["phone", PHONE]]) for (const step of ["image", "viewer"]) await shoot(`prs-review-before-${step}-${size}-${theme}`, vp, theme, async page => {
+        await prsImagePng(page); await open(page, vp, size === "phone");
+        const img = page.getByText(/Delivery log with retries/).or(page.getByRole("button", { name: /Delivery log with retries/ })).filter({ visible: true }).first();
+        await img.waitFor({ timeout: 30_000 }).catch(() => {}); await img.evaluate(el => el.scrollIntoView({ block: "center" })).catch(() => {}); await page.waitForTimeout(800);
+        if (step === "viewer") { await img.click().catch(() => {}); await page.waitForTimeout(800); }
+        const s = await state(page);
+        results.push({ shot: `prs-review-before-${step}-${size}-${theme}`, overflow: s.overflow, ok: true });
+      }, { noWide: true });
       continue;
     }
     await reset();
     await shoot(`prs-review-select-1440-${theme}`, MID, theme, async page => {
-      await open(page, MID, false);
+      await prsImagePng(page); await open(page, MID, false);
       await select(page, "every 30 min for a day"); await page.waitForTimeout(500);
       const shown = await visible(page.getByRole("button", { name: /^Comment(?![… ])/ })).isVisible().catch(() => false);
       const s = await state(page);
@@ -13331,6 +13357,89 @@ async function prsReviewShots({ shoot, call }) {
         // It moves to Waiting for author (invariant 326), and the developer is "You" on the reviewers line.
         && /Waiting for author\s*2\b/.test(s.text) && s.text.includes("You approved") && !s.text.includes("Kai approved") });
     }, { noWide: true });
+    // Part 2 (invariant 386): a box on the description's image, drawn in the viewer, sent, and read back in Conversation.
+    if (!before) {
+      await reset();
+      // The signed image must load through the fake (harnessImages): say why when it doesn't.
+      const probe = await call("follow.pr-image", { url: "https://private-user-images.githubusercontent.com/1/5c1f0e2a-2210.png?jwt=fixture-signed" }).then(r => `ok ${r.dataUrl.length}`, e => `error: ${e?.message ?? e}`);
+      console.log(`[prs-review] image probe: ${probe}`);
+      if (!probe.startsWith("ok")) results.push({ shot: `prs-review-image-probe-${theme}`, probe, ok: false });
+      const thumb = page => visible(page.getByRole("button", { name: /View image: Delivery log with retries/ }));
+      const openViewer = async page => {
+        const t = thumb(page); await t.waitFor({ timeout: 30_000 }); await t.scrollIntoViewIfNeeded(); await t.click();
+        await visible(page.getByText("Drag to draw a box")).waitFor({ timeout: 10_000 }); await page.waitForTimeout(400);
+      };
+      // The "Attempts" and "Last try" columns of the invented delivery log: x 0.70-0.975, y 0.26-0.85.
+      const drag = async page => {
+        const b = await visible(page.getByLabel("Draw a box on the image")).boundingBox();
+        await page.mouse.move(b.x + b.width * 0.70, b.y + b.height * 0.26); await page.mouse.down();
+        await page.mouse.move(b.x + b.width * 0.85, b.y + b.height * 0.55, { steps: 6 }); await page.mouse.move(b.x + b.width * 0.975, b.y + b.height * 0.85, { steps: 6 }); await page.mouse.up();
+        await page.waitForTimeout(300);
+      };
+      const IMG_WORDS = "These should show when the next retry is due, not only the count.";
+      await shoot(`prs-review-image-viewer-1440-${theme}`, MID, theme, async page => {
+        await open(page, MID, false); await openViewer(page); await drag(page);
+        const field = visible(page.getByRole("textbox", { name: "Your comment" })); await field.fill(IMG_WORDS); await page.waitForTimeout(300);
+        const s = await state(page);
+        results.push({ shot: `prs-review-image-viewer-1440-${theme}`, overflow: s.overflow, ok: !s.overflow && s.text.includes("box at the right side") && s.text.includes("Add to review") });
+      }, { noWide: true });
+      await shoot(`prs-review-image-keys-1440-${theme}`, MID, theme, async page => {
+        await open(page, MID, false); await openViewer(page);
+        await page.keyboard.press("b"); for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowRight"); for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowDown");
+        await page.keyboard.press("Enter"); await page.waitForTimeout(300);
+        const composer = await visible(page.getByRole("textbox", { name: "Your comment" })).isVisible().catch(() => false);
+        await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+        const stillOpen = await visible(page.getByText("Drag to draw a box")).isVisible().catch(() => false);
+        await page.keyboard.press("Escape"); await page.waitForTimeout(400);
+        const closed = !(await page.getByText("Drag to draw a box").first().isVisible().catch(() => false));
+        // The render: the viewer again with a box from B, moved right and made taller with the keys, before Enter.
+        await openViewer(page);
+        await page.keyboard.press("b"); for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowRight"); for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowDown");
+        await page.waitForTimeout(300);
+        const s = await state(page);
+        const said = s.text.includes("Box at the right side") || s.text.includes("Box at");
+        results.push({ shot: `prs-review-image-keys-1440-${theme}`, overflow: s.overflow, composer, stillOpen, closed, said, ok: composer && stillOpen && closed && s.text.includes("Comment on this box") });
+      }, { noWide: true });
+      await shoot(`prs-review-image-pending-1440-${theme}`, MID, theme, async page => {
+        await open(page, MID, false); await openViewer(page); await drag(page);
+        await visible(page.getByRole("textbox", { name: "Your comment" })).fill(IMG_WORDS);
+        await visible(page.getByRole("button", { name: /Add to review/ })).click(); await page.waitForTimeout(500);
+        const numbered = await page.getByText("1", { exact: true }).count();
+        await page.keyboard.press("Escape"); await page.waitForTimeout(400);
+        await visible(page.getByLabel("Pending comment 1")).evaluate(el => el.scrollIntoView({ block: "end" })); await page.waitForTimeout(400);
+        const s = await state(page);
+        results.push({ shot: `prs-review-image-pending-1440-${theme}`, overflow: s.overflow, ok: !s.overflow && numbered > 0 && s.pane.includes("Delivery log with retries · box at the right side") && s.text.includes("Submit review · 1") });
+      }, { noWide: true });
+      await shoot(`prs-review-image-sent-1440-${theme}`, MID, theme, async page => {
+        await open(page, MID, false);
+        const sent = PRS_REVIEWS_SENT.length;
+        await visible(page.getByRole("button", { name: /Submit review · 1/ })).click(); await page.waitForTimeout(400);
+        await visible(page.getByRole("radio", { name: /Comment/ })).click();
+        await visible(page.getByRole("button", { name: /^Submit(?! review)/ }).last()).click();
+        await visible(page.getByText(/Commented on #2210 with 1 comment/)).waitFor({ timeout: 30_000 });
+        const body = String(PRS_REVIEWS_SENT[sent]?.body ?? "");
+        await visible(page.getByLabel(/Review by Kai Doe/)).waitFor({ timeout: 30_000 });
+        await visible(page.getByLabel(/Review by Kai Doe/)).evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(600);
+        const s = await state(page);
+        results.push({ shot: `prs-review-image-sent-1440-${theme}`, overflow: s.overflow, body, ok: !s.overflow && /<img src="https:\/\/github\.com\/user-attachments\/assets\/5c1f0e2a-2210" width="360" alt="Delivery log with retries">/.test(body)
+          && /<!-- follow-up:box v1 image=1 x=0\.\d+ y=0\.\d+ w=0\.\d+ h=0\.\d+ -->/.test(body) && body.includes("**In the image above, right side, about a third of the width:**") && !/jwt=/.test(body)
+          && s.pane.includes("Rin Quill") && s.pane.includes(IMG_WORDS) && !s.pane.includes("In the image above, right side") });
+      }, { noWide: true });
+      await reset();
+      await shoot(`prs-review-phone-viewer-${theme}`, PHONE, theme, async page => {
+        await open(page, PHONE, true); await thumb(page).scrollIntoViewIfNeeded(); await thumb(page).click(); await page.waitForTimeout(600);
+        const s = await state(page);
+        results.push({ shot: `prs-review-phone-viewer-${theme}`, overflow: s.overflow, ok: !s.overflow && s.text.includes("Comment") && !s.text.includes("Drag to draw a box") });
+      });
+      await shoot(`prs-review-phone-draw-${theme}`, PHONE, theme, async page => {
+        await open(page, PHONE, true); await thumb(page).scrollIntoViewIfNeeded(); await thumb(page).click(); await page.waitForTimeout(500);
+        await visible(page.getByRole("button", { name: "Comment", exact: true })).click(); await page.waitForTimeout(400);
+        await drag(page);
+        await visible(page.getByRole("textbox", { name: "Your comment" })).fill("These should show when the next retry is due"); await page.waitForTimeout(300);
+        const s = await state(page);
+        results.push({ shot: `prs-review-phone-draw-${theme}`, overflow: s.overflow, ok: !s.overflow && s.text.includes("Cancel to zoom") && !s.text.includes("Whole image") && s.text.includes("Add to review") });
+      });
+    }
     // Phone: long-press a paragraph, Comment on this, the docked composer, then the review sheet from the dock.
     await reset();
     await shoot(`prs-review-phone-offer-${theme}`, PHONE, theme, async page => {
