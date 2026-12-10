@@ -44,6 +44,10 @@ export type FleetSources = HomeSources & {
   openView(workspaceId: string): void;
   dockSide(workspaceId: string): void;
   lead: FleetCopy;
+  /** The host a workspace is on (a copy's or a plain host's), else null. */
+  hostOf(workspaceId: string): string | null;
+  /** That host's label, every host's included (the-detail-header-names-the-host, invariant 403). */
+  hostLabelOf(workspaceId: string): string | null;
 };
 
 export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[], hosts: readonly SidebarHost[], plain: readonly PlainWorkspace[]): FleetSources {
@@ -143,11 +147,31 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
     doneWindow: (agentId: string) => own(agentId).doneWindow(agentId),
   }) as HomeSources["inbox"];
 
+  // The developer-level extras (display, sort, Overseer, brief, usage): the mounted copy's (the lead, stage 3). What is
+  // about one workspace merges like the lists (one-needs-you-number-fleet-wide, invariant 402): Your questions (an
+  // unread answer is a Needs-you row) and each workspace's activity, and a question's Read or More context ask goes to
+  // the copy that owns it.
+  const ex = lead.sources.extras;
+  const extrasOf = (c: FleetCopy) => c.sources.extras as Partial<HomeSources["extras"]>;
+  const byIdentity = <T>(read: () => unknown[], build: () => T) => { let held: { parts: unknown[]; value: T } | null = null;
+    return () => { const parts = read(); if (held && held.parts.length === parts.length && held.parts.every((p, n) => p === parts[n])) return held.value; held = { parts, value: build() }; return held.value; }; };
+  const contexts = () => copies.map(c => extrasOf(c).context?.() ?? null);
+  const context = byIdentity(contexts, () => contexts().flatMap(x => x ?? []));
+  const activities = () => copies.map(c => extrasOf(c).agentActivity?.() ?? null);
+  const agentActivity = byIdentity(activities, () => { const all = activities(); return all.every(a => !a) ? null : Object.assign({}, ...all.map(a => a ?? {})) as Readonly<Record<string, string>>; });
+  const ownerOfQuestion = (id: string) => copies.find(c => (extrasOf(c).context?.() ?? []).some(r => r.id === id)) ?? lead;
+  const extras = Object.assign(Object.create(null), ex, {
+    subscribe(listener: () => void) { const offs = copies.map(c => c.sources.extras.subscribe(listener)); return () => offs.forEach(off => off()); },
+    context, agentActivity,
+    questionAction: (input: Parameters<HomeSources["extras"]["questionAction"]>[0]) => ownerOfQuestion(input.id).sources.extras.questionAction(input),
+    askContext: (input: Parameters<HomeSources["extras"]["askContext"]>[0]) => ((input.workspaceId ? ownerOf(input.workspaceId) : null) ?? lead).sources.extras.askContext(input),
+    refreshContext: () => Promise.all(copies.map(c => extrasOf(c).refreshContext?.())).then(() => undefined),
+  }) as HomeSources["extras"];
+  const hostOf = (id: string): string | null => ownerOf(id)?.hostId || plain.find(x => x.workspace.id === id)?.hostId || null;
   return {
-    paseo, live, inbox,
-    // The developer-level extras (display, sort, Overseer, brief, usage): the mounted copy's (the lead, stage 3).
-    extras: lead.sources.extras,
-    ownerOf, ownerOfAgent, lead,
+    paseo, live, inbox, extras,
+    ownerOf, ownerOfAgent, lead, hostOf,
+    hostLabelOf: id => { const h = hostOf(id); return h ? labelOf.get(h) ?? null : null; },
     openView: id => (ownerOf(id) ?? lead).openView(id),
     dockSide: id => (ownerOf(id) ?? lead).dockSide(id),
   };
@@ -160,9 +184,25 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
  * is rerouted.
  */
 let router: FleetSources | null = null;
+/** Every fleet on screen (the sidebar view, Home, a badge): the newest routes, and one closing leaves the others'. */
+const routers: FleetSources[] = [];
 export function setFleetRouter(fleet: FleetSources): () => void {
-  router = fleet;
-  return () => { if (router === fleet) router = null; };
+  routers.push(fleet); router = fleet;
+  return () => { const n = routers.lastIndexOf(fleet); if (n >= 0) routers.splice(n, 1); router = routers.at(-1) ?? null; };
+}
+
+/**
+ * Paseo's screen navigation opens on the mounted host unless told another (`serverId`). With a fleet, an agent or a
+ * workspace another host owns opens there (fleet-sources-route-to-the-owner); no fleet, Paseo's own navigation.
+ */
+type Nav = { openAgent(input: { agentId: string; serverId?: string }): void; openWorkspace(input: { workspaceId: string; serverId?: string }): void };
+export function fleetNavigation<N extends Nav>(nav: N, fleet: FleetSources | null): N {
+  if (!fleet) return nav;
+  const away = (hostId: string | null | undefined) => (hostId && hostId !== fleet.lead.hostId ? hostId : null);
+  return { ...nav,
+    openAgent: (input: { agentId: string; serverId?: string }) => { const h = input.serverId ? null : away(fleet.ownerOfAgent(input.agentId)?.hostId); nav.openAgent(h ? { ...input, serverId: h } : input); },
+    openWorkspace: (input: { workspaceId: string; serverId?: string }) => { const h = input.serverId ? null : away(fleet.hostOf(input.workspaceId)); nav.openWorkspace(h ? { ...input, serverId: h } : input); },
+  };
 }
 export function ownerRpcFor(input: unknown): PluginClientContext["rpc"] | null {
   if (!router || !input || typeof input !== "object") return null;
@@ -173,6 +213,12 @@ export function ownerRpcFor(input: unknown): PluginClientContext["rpc"] | null {
 /** Paseo's API on the host that owns a workspace (archive, pin), or null for the mounted host's own. */
 export function ownerPaseoFor(workspaceId: string): PluginClientContext["paseo"] | null {
   const owner = router?.ownerOf(workspaceId);
+  return owner && owner !== router!.lead ? owner.paseo : null;
+}
+
+/** Paseo's API on the host that owns an agent (its live handle: permissions, a reply), or null for the mounted host's. */
+export function ownerPaseoForAgent(agentId: string): PluginClientContext["paseo"] | null {
+  const owner = router?.ownerOfAgent(agentId);
   return owner && owner !== router!.lead ? owner.paseo : null;
 }
 

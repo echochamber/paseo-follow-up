@@ -1,0 +1,1 @@
+- With two Paseo hosts or more, Home, Catch up and every Needs-you count show one list over every host, as the sidebar does; answers, sign-offs and opens act on the row's own host, and the detail pane names the host.
