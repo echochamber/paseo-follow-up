@@ -189,7 +189,15 @@ try {
     return { viewOptions: options.length, menu: menu.map(t => t.trim()).filter(Boolean) };
   };
   // Phones: the sidebar is Paseo's drawer, opened from its menu button.
-  const openDrawer = async () => { if (!PHONE) return; await page.getByRole("button", { name: /sidebar|menu|navigation/i }).first().click({ timeout: 5000 }).catch(() => {}); await settle(1500); };
+  // A plugin screen shows a back arrow, not the menu button: from one, go to Paseo's main page and open the drawer there.
+  const openDrawer = async () => { if (!PHONE) return;
+    const view = page.getByTestId("plugin-sidebar-view").first();
+    if (await view.isVisible().catch(() => false)) return;
+    let menu = page.getByRole("button", { name: /sidebar|menu|navigation/i }).first();
+    if (!(await menu.isVisible().catch(() => false))) { await page.goto(ORIGIN); await closeSheets(); await settle(4000); menu = page.getByRole("button", { name: /sidebar|menu|navigation/i }).first(); }
+    if (await menu.isVisible().catch(() => false)) await menu.click({ timeout: 5000 }).catch(() => {});
+    else await page.mouse.click(34, 36); // Paseo's phone header: the menu glyph sits top left
+    await settle(1500); };
   // --squeeze auto|short|zero: the sidebar view's frame with no definite height (auto), a very short one (120px) or none (1px), as a
   // desktop app's sidebar may give it; what the view draws must still be one list, nothing drawn over anything.
   const SQUEEZE = arg("--squeeze");
