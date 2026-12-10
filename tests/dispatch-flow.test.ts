@@ -440,3 +440,23 @@ test("invariant 369: a dispatch's own pick is checked against Paseo's catalog, k
   assert.deepEqual(record.agent, { provider: "codex", model: "lumen-9-pro", thinking: "xhigh" });
   await assert.rejects(service.dispatch({ source: "ACME-142", projectId: "web", agent: { provider: "nimbus" } }), /No agent provider "nimbus"/);
 });
+
+test("invariant 369: a partial pick keeps the configured agent's rest, on the preview and the record", async t => {
+  const configured = { provider: "codex", model: "lumen-9-pro", mode: "full-access", thinking: "medium" };
+  const asked: unknown[] = [];
+  const catalog = { error: null, fetchedAt: null, providers: [{ id: "codex", label: "Codex", available: true, reason: null, modes: [], defaultMode: null, models: [
+    { id: "lumen-9-pro", label: "Lumen 9 Pro", isDefault: true, thinking: [{ id: "medium", label: "Medium", isDefault: true }, { id: "xhigh", label: "Extra high", isDefault: false }] },
+    { id: "lumen-9-mini", label: "Lumen 9 Mini", isDefault: false, thinking: [] }] }] };
+  const { service } = await setup(t, {
+    catalog: async () => catalog,
+    // The configured agent when the action has none of its own, as index.server.ts resolves it.
+    agent: async action => { asked.push(action.agent); return { config: {}, label: "x", picked: action.agent ?? configured, isDefault: !action.agent }; },
+  });
+  const thinking = await service.preview({ source: "ACME-142", projectId: "web", agent: { thinking: "extra high" } });
+  assert.deepEqual(thinking.blockers, []);
+  assert.deepEqual(asked.at(-1), { ...configured, thinking: "xhigh" });
+  await service.preview({ source: "ACME-142", projectId: "web", agent: { model: "Lumen 9 Mini" } });
+  assert.deepEqual(asked.at(-1), { provider: "codex", model: "lumen-9-mini", mode: "full-access" }, "mode kept; thinking the model lacks dropped");
+  const { record } = await service.dispatch({ source: "ACME-142", projectId: "web", agent: { thinking: "Extra high" } });
+  assert.deepEqual(record.agent, { ...configured, thinking: "xhigh" });
+});

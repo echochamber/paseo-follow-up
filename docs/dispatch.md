@@ -179,7 +179,9 @@ screen, never a hidden one; Report an issue and Rename title with AI use the sam
   `provider`, `model` and `thinking` to `start_workspace`. The preview checks every pick against Paseo's provider
   catalog with one function (`resolveAgentPick`, `shared/agent-settings.ts`, invariant 369): ids or labels in any
   spelling come back as ids (those are what the record keeps), and a pick that can't run here is a blocker naming what
-  can. With no catalog the pick goes through as given.
+  can. A partial pick is laid over the agent the action would start anyway, so it keeps the configured rest (thinking
+  alone keeps the provider and model; a model of the same provider keeps the mode and thinking); only a change of
+  provider starts from the pick alone. With no catalog the pick goes through as given.
 - **Home's row:** dispatches in progress, failed in the last hour, or still undoable come on the home feed
   (`dispatches`), so Home reads nothing of its own; on a Paseo without feeds (0.15) Home reads them once on start,
   once each time Dispatch closes and once when a dispatch the toast follows settles (`onDispatchSettled`), never on a

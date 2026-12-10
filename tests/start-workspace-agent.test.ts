@@ -117,3 +117,19 @@ test("the tool lists take the pick", () => {
   const dispatch = mcp.split("\n").find(l => l.includes('["dispatch", "Start work like New'))!;
   assert.match(dispatch, /agent: \{ type: "object"/);
 });
+
+// A partial pick keeps the configured rest (CodeRabbit on #689): the pick is laid over the configured agent before
+// it's checked, and only a change of provider starts from what the pick says.
+const BASE = { provider: "claude", model: "claude-quill-3", mode: "plan", thinking: "high" };
+test("a partial pick keeps the configured rest", () => {
+  assert.deepEqual(resolveAgentPick({ thinking: "Low" }, CATALOG, BASE), { pick: { ...BASE, thinking: "low" }, refusal: null }, "thinking only: the configured provider and model");
+  assert.deepEqual(resolveAgentPick({ model: "quill-3" }, CATALOG, BASE).pick, BASE, "a model of the configured provider keeps its mode and thinking");
+  assert.deepEqual(resolveAgentPick({ model: "Ember 2" }, CATALOG, BASE).pick, { provider: "claude", model: "claude-ember-2", mode: "plan" }, "an inherited thinking the new model lacks is dropped, not refused");
+  assert.deepEqual(resolveAgentPick({ model: "Lumen 9 Pro" }, CATALOG, BASE).pick, { provider: "codex", model: "lumen-9-pro" }, "a model of another provider starts from the pick");
+  assert.deepEqual(resolveAgentPick({ provider: "Codex" }, CATALOG, BASE).pick, { provider: "codex" });
+  assert.deepEqual(resolveAgentPick({ provider: "claude", thinking: "low" }, CATALOG, BASE).pick, { ...BASE, thinking: "low" }, "the same provider named again is no change of provider");
+  assert.match(resolveAgentPick({ thinking: "ultra" }, CATALOG, BASE).refusal!, /Quill 3 has no thinking level "ultra"/, "the pick's own thinking is still checked");
+  // Unknown is not off: no catalog still lays the pick over the configured agent.
+  assert.deepEqual(resolveAgentPick({ thinking: "low" }, null, BASE).pick, { ...BASE, thinking: "low" });
+  assert.deepEqual(resolveAgentPick({ model: "claude-ember-2" }, null, BASE).pick, { ...BASE, model: "claude-ember-2" });
+});

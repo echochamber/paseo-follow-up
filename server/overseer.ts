@@ -518,7 +518,9 @@ export class Overseer {
     const gate = await this.newWorkspaceGate(paseo, key);
     if (gate) blockers.push(gate);
     const pickArgs = agentPickOf(args);
-    const own = pickArgs ? resolveAgentPick(pickArgs, await this.d.catalog?.().catch(() => null)) : null;
+    // A partial pick keeps the rest of the agent this path starts without one (the provider below, in bypass on Claude).
+    const fallback = this.d.provider?.split("/")[0] ?? "claude";
+    const own = pickArgs ? resolveAgentPick(pickArgs, await this.d.catalog?.().catch(() => null), { provider: fallback }) : null;
     if (own?.refusal) blockers.push(own.refusal);
     const plan = { title, branch, base, project: project?.name ?? null, ...(own ? { agent: [own.pick.provider, own.pick.model, own.pick.thinking].filter(Boolean).join(" ") } : {}), firstMessage: await this.firstMessage(paseo, s, task, key) };
     const planId = blockers.length ? null : randomUUID();
@@ -526,7 +528,7 @@ export class Overseer {
       const w = await paseo.workspaces.create({ title, source: { kind: "worktree", projectId: project!.id, action: "branch-off", baseBranch: base, branchName: branch } });
       // The developer's default model for the provider, in bypass like his other agents.
       // start_workspace's own pick (provider, model, thinking) wins over it.
-      const providerId = own?.pick.provider ?? this.d.provider?.split("/")[0] ?? "claude";
+      const providerId = own?.pick.provider ?? fallback;
       const selection = own?.pick.model ? `${providerId}/${own.pick.model}` : await providerModel(paseo, providerId);
       const agent = await w.agents.create({ config: { provider: selection, ...(providerId === "claude" ? { modeId: "bypassPermissions" } : {}), ...(own?.pick.thinking ? { thinkingOptionId: own.pick.thinking } : {}) }, title, prompt: plan.firstMessage });
       return { started: true, workspaceId: w.id, agentId: agent.id, title, branch };

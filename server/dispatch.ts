@@ -238,7 +238,9 @@ export class DispatchService {
     if (gate) blockers.push(gate);
     // This dispatch's own agent (the Agent chip, dispatch's `agent`, start_workspace's provider/model/thinking): ids or
     // labels, checked against Paseo's catalog by the one check (invariant 369).
-    const own = input.agent ? resolveAgentPick(input.agent, await this.d.catalog?.().catch(() => null)) : null;
+    // A partial pick keeps the configured rest: it's laid over the agent this action would start without it.
+    const configured = input.agent && action ? (await this.d.agent(action).catch(() => null))?.picked ?? null : null;
+    const own = input.agent ? resolveAgentPick(input.agent, await this.d.catalog?.().catch(() => null), configured) : null;
     if (own?.refusal) blockers.push(own.refusal);
     const agent: AgentChoice = action ? await this.d.agent(withAgent(action, own?.pick)).catch(() => ({ label: `${NEW_OF} default agent`, config: {} })) : { label: "", config: {} };
     return {
