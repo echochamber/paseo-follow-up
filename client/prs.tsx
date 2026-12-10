@@ -18,6 +18,7 @@ import { useHoverWithin } from "./hover-within";
 import { changeNoun, forgeOf, parsePrKey, refOf, prRef } from "../shared/forge";
 import { prBatchRpc, prInboxRpc, prSeenRpc, setPrSectionsRpc } from "../shared/contracts";
 import { Field } from "./field";
+import { QueryField } from "./home-chrome";
 import { copyText } from "@getpaseo/plugin/client/ui";
 import { RowMenu, useRowMenuTrigger, type DomNode, type MenuAnchor, type RowMenuOpen } from "./row-menu";
 import { runPrAction, runSectionAction } from "./row-actions";
@@ -40,7 +41,7 @@ import { subjectOfInbox } from "../shared/pr-subject";
 /** Kept here too for tests that import it from the page (tests/pr-copy-line.test.ts). */
 export { CodeText } from "./pr-detail";
 import {
-  ago, age, batchOf, forgeActs, buildInbox, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railPill, refusedLine,
+  ago, age, batchOf, forgeActs, buildInbox, searchInbox, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railPill, refusedLine,
   editLink,
   rowLabel, CUSTOM_MAX, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrInboxView, type PrSections, type Row, type Section, type SectionPref, type Tone,
@@ -130,7 +131,12 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const range = useRef<{ anchor: string; base: string[] } | null>(null);
   const rootRef = useRef<View>(null);
   const v = query.data;
-  const inbox = useMemo(() => buildInbox({ prs: v?.prs ?? [], logins: v?.logins ?? [], now, seen: v?.seen, repo, sections: v?.sections, customKeys: v?.customKeys, customErrors: v?.customErrors }), [v, now, repo]);
+  // "/" searches the page (invariant 379): every section keeps its matches, in place, and its count follows.
+  const [search, setSearch] = useState(""); const [searching, setSearching] = useState(false);
+  const searchRef = useRef<import("react-native").TextInput | null>(null);
+  const openSearch = () => { setSearching(true); searchRef.current?.focus(); };
+  const read = useMemo(() => buildInbox({ prs: v?.prs ?? [], logins: v?.logins ?? [], now, seen: v?.seen, repo, sections: v?.sections, customKeys: v?.customKeys, customErrors: v?.customErrors }), [v, now, repo]);
+  const inbox = useMemo(() => searchInbox(read, search), [read, search]);
   useEffect(() => { if (v) notePrsNoun(inbox.noun); }, [v === undefined, inbox.noun.Many]);
   const outcomes = useMemo(() => {
     const out: Record<string, Outcome> = {};
@@ -294,6 +300,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
           focusRow(root, to, () => undefined);
           return true;
         }
+        case "search": openSearch(); return true;
         case "select": if (!from || e.repeat) return false; toggle(from); return true;
         case "merge": case "approve": {
           const b = k === "merge" ? keyMerge : keyApprove;
@@ -319,7 +326,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
 
   const toasts = <ToastHost theme={theme} compact={compact} />;
   const header = <PageHeader ctx={ctx} view={view} meta={metaLine(v, now, inbox.noun)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps}
-    selecting={selecting} onSelecting={() => { setSelecting(s => !s); clearSelection(); }} refreshing={refreshing || !!v?.reading} onRefresh={refresh} onKeys={listOn && Platform.OS === "web" ? () => setKeysOpen(o => !o) : undefined} />;
+    selecting={selecting} onSelecting={() => { setSelecting(s => !s); clearSelection(); }} refreshing={refreshing || !!v?.reading} onRefresh={refresh} onSearch={openSearch} onKeys={listOn && Platform.OS === "web" ? () => setKeysOpen(o => !o) : undefined} />;
   if (view === "stats") return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<View style={{ flex: 1 }}>{stats}</View></View>;
   if (!on) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<OffPage theme={theme} compact={compact} noun={inbox.noun} onSettings={deps.openSettings} /></View>;
   if (v && !pageOffered(v)) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<NothingToList theme={theme} compact={compact} noun={inbox.noun} /></View>;
@@ -338,17 +345,28 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   }
 
   const empty = inbox.rows.size === 0;
+  const typed = search.trim();
+  const hits = new Set(inbox.sections.flatMap(s => s.rows.map(r => r.key))).size;
+  const searchLine = !empty && (searching || search) ? <View style={{ flexDirection: "row", paddingHorizontal: compact ? 16 : 20, paddingBottom: compact ? 8 : 10 }}>
+    <QueryField theme={theme} inputRef={searchRef} slashHint="/" value={search} onChange={setSearch} icon="Search" dense={compact} autoFocus
+      placeholder={["Search titles, numbers, authors, repositories and workspaces", "Search"]}
+      count={typed ? `${hits} found` : undefined} onEscape={() => { setSearch(""); setSearching(false); }} />
+  </View> : null;
+  const noMatch = typed && !hits ? <Text style={[text(c, compact).meta, { paddingHorizontal: compact ? 16 : 0, paddingVertical: 12 }]}>{`No ${inbox.noun.one} matches “${typed}”.`}</Text> : null;
   const paneRow = open && !compact ? inbox.rows.get(open) ?? null : null;
   // Custom sections follow the built-in ones as cards of their own, even empty (their card says why), unless hidden.
-  const shownSections = focus ? inbox.sections.filter(s => s.id === focus) : inbox.sections.filter(s => !s.hidden && (builtIn(s) ? s.count : !!s.custom));
+  // While searching, only sections with a match.
+  const shownSections = focus ? inbox.sections.filter(s => s.id === focus) : inbox.sections.filter(s => !s.hidden && (typed ? s.count > 0 : builtIn(s) ? s.count : !!s.custom));
   const bar = selected.length > 0 ? <BatchBar ctx={ctx} onClear={() => { clearSelection(); if (compact) setSelecting(false); }} /> : null;
   const focusLine = focus ? <FocusLine theme={theme} compact={compact} name={inbox.sections.find(s => s.id === focus)?.name ?? ""} onClear={() => setFocus(null)} /> : null;
 
   if (compact) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bar ? 168 : 48 }}>
       {header}
+      {searchLine}
+      {noMatch}
       {empty ? <EmptyPage theme={theme} compact repos={inbox.repos} noun={inbox.noun} /> : shownSections.map(s => <PhoneSection key={s.id} ctx={ctx} section={s} />)}
-      {!empty && !focus && <AddSectionButton ctx={ctx} />}
+      {!empty && !focus && !typed && <AddSectionButton ctx={ctx} />}
     </ScrollView>
     {bar && <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface0, paddingHorizontal: 16, paddingTop: 10, ...bottomInset(true) }}>{bar}</View>}
     {rowMenu}
@@ -357,7 +375,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   </View>;
 
   const list = (narrowCounts: boolean) => <ListColumn ctx={ctx} header={header} bar={bar} empty={empty} counts={narrowCounts} sections={shownSections} focusLine={focusLine}
-    add={narrowCounts && !focus} />;
+    add={narrowCounts && !focus && !typed} search={searchLine} noMatch={noMatch} />;
   return <View ref={rootRef} style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
     {paneRow
       ? <ResizableSplit theme={theme} main={list(true)} side={<PrPane ctx={ctx} row={paneRow} width={Math.round(width * paneFraction(width))} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)} />}
@@ -431,7 +449,8 @@ function ViewSwitch({ theme, compact, noun, view, onView }: { theme: Theme; comp
   </View>;
 }
 
-function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSelecting, refreshing, onRefresh, onKeys }: {
+function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSelecting, refreshing, onRefresh, onKeys, onSearch }: {
+  /** Opens the page's search ("/" from the keyboard). */ onSearch: () => void;
   ctx: RowCtx; view: "list" | "stats"; meta: string; warn: boolean; repo: string | null; onRepo: (r: string | null) => void; deps: PrsDeps;
   selecting: boolean; onSelecting: () => void; refreshing: boolean; onRefresh: () => void;
   /** The keys sheet's way in for the mouse (S from the keyboard), as on Home. */ onKeys?: () => void;
@@ -453,6 +472,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSe
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <View style={{ flex: 1, minWidth: 0 }}>{sw}</View>
       {view === "list" && inbox.rows.size > 0 && <Button theme={theme} compact kind="ghost" title={selecting ? "Done" : "Select"} onPress={onSelecting} />}
+      {view === "list" && inbox.rows.size > 0 && <IconButton theme={theme} compact icon="Search" label="Search" onPress={onSearch} />}
       <IconButton theme={theme} compact icon="Settings" label={`${noun} settings`} onPress={() => deps.openSettings?.()} />
     </View>
     {view === "list" && (picker ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>{picker}{metaText}</View> : metaText)}
@@ -460,6 +480,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSe
   return <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
       <Text accessibilityRole="header" numberOfLines={1} style={[t.headline, { flex: 1, minWidth: 0 }]}>{view === "stats" ? `${noun} · Stats` : noun}</Text>
+      {view === "list" && inbox.rows.size > 0 && <IconButton theme={theme} icon="Search" label="Search (/)" tooltip onPress={onSearch} />}
       {view === "list" && onKeys && <IconButton theme={theme} icon="Keyboard" label="Keys (S)" tooltip onPress={onKeys} />}
       {view === "list" && <IconButton theme={theme} icon="RefreshCw" label={`Read ${inbox.noun.site} now`} tooltip spinning={refreshing} disabled={refreshing} onPress={onRefresh} />}
       <IconButton theme={theme} icon="Settings" label={`${noun} settings`} tooltip onPress={() => deps.openSettings?.()} />
@@ -511,7 +532,8 @@ function FocusLine({ theme, compact, name, onClear }: { theme: Theme; compact: b
   </View>;
 }
 
-function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add }: { ctx: RowCtx; header: ReactNode; bar: ReactNode; empty: boolean; counts: boolean; sections: Section[]; focusLine: ReactNode;
+function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add, search, noMatch }: { ctx: RowCtx; header: ReactNode; bar: ReactNode; empty: boolean; counts: boolean; sections: Section[]; focusLine: ReactNode;
+  /** The search field under the header, and its "No PR matches" line (invariant 379). */ search: ReactNode; noMatch: ReactNode;
   /** Add section ends the cards (the sections column, which has it, isn't drawn: a PR is open). */ add: boolean }) {
   const { theme, inbox } = ctx; const c = theme.colors;
   const [w, setW] = useState(0);
@@ -519,12 +541,14 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add 
   const grid = pageGrid(sections, ctx);
   return <View style={{ flex: 1, minWidth: 0 }} onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}>
     {header}
+    {search}
     {counts && !empty && <View accessibilityLabel="Sections" style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 2, paddingHorizontal: 20, paddingBottom: 8 }}>
       {countLine(inbox.sections).map((x, i, all) => <Text key={x.id} accessibilityLabel={`${x.name}, ${x.text.split(" ").pop()}`} style={{ color: i === 0 ? c.foreground : c.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>{x.text}{i < all.length - 1 ? " ·" : ""}</Text>)}
     </View>}
     {focusLine}
     {bar && <View style={{ paddingHorizontal: 20, paddingBottom: 10 }}>{bar}</View>}
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 48, gap: 12 }}>
+      {noMatch}
       {empty ? <EmptyPage theme={theme} compact={false} repos={inbox.repos} noun={inbox.noun} /> : sections.map(s => <SectionCard key={s.id} ctx={ctx} section={s} wide={wide} grid={grid} />)}
       {!empty && add && <AddSectionButton ctx={ctx} />}
     </ScrollView>

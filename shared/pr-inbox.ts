@@ -11,6 +11,7 @@ import { z } from "zod";
 import { PAGE } from "./paged";
 import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
 import { waitingOnWords } from "./pr-ownership";
+import { filterItems } from "./search";
 
 /** The page's name before any read, and in Settings (the feature's own name; the settings index reads static labels). */
 export const PRS_NAME = "Pull requests";
@@ -55,6 +56,8 @@ export const inboxPrSchema = z.object({
   inQueue: z.boolean(),
   /** A tracked workspace owns it: the pane offers Open workspace instead of Send to an agent. */
   workspace: z.string().optional(),
+  /** That workspace's name, so the page's search finds a PR by it (invariant 379). */
+  workspaceTitle: z.string().max(200).optional(),
   labels: z.array(z.string()).optional(),
   assignees: z.array(z.string()).optional(),
 });
@@ -760,15 +763,43 @@ export function reviewCount(inbox: Pick<Inbox, "sections">, now: number): { coun
   return { count: rows.length, overDay: rows.some(r => now - r.pr.pushedAt > RECENT_MS) };
 }
 
+// ---------- search (invariant 379) ----------
+
+/** What the page's search reads on a row: its title, number, author, repository and connected workspace's name. */
+export function prSearchFields(r: Row) {
+  const p = r.pr;
+  return [
+    { label: "Title", text: p.title, shown: true },
+    { label: "Number", text: `${refOf(p.repo, p.number)} ${p.number}`, shown: true },
+    { label: "Author", text: `${p.author.name} ${p.author.login}`, shown: true },
+    { label: "Repository", text: p.repo, shown: true },
+    { label: "Workspace", text: p.workspaceTitle ?? "", shown: false },
+  ];
+}
+
+/**
+ * The page's "/" search and pr_inbox's `query` (invariant 379): every section keeps the rows that match, in its own
+ * order, and counts them. One matcher, Home's (`filterItems`, `tokenMatch`). No query: the inbox as it was.
+ */
+export function searchInbox(inbox: Inbox, query: string): Inbox {
+  if (!query.trim()) return inbox;
+  const hits = new Set((filterItems([...inbox.rows.values()], prSearchFields, query) ?? []).map(h => h.item.key));
+  return { ...inbox, sections: inbox.sections.map(s => {
+    const rows = s.rows.filter(r => hits.has(r.key));
+    return { ...s, rows, count: rows.length };
+  }) };
+}
+
 // ---------- pr_inbox: what an agent reads ----------
 
 /** Rows per section in pr_inbox's answer; the rest is a count (every-tool-reply-is-bounded). */
 export const AGENT_ROWS = 25;
 /** pr_inbox's answer: each section with each PR's key, url, word, status words and the pr_batch actions it takes. */
-export function inboxForAgent(v: PrInboxView, now: number) {
-  const inbox = buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys, customErrors: v.customErrors });
+export function inboxForAgent(v: PrInboxView, now: number, query?: string) {
+  const q = query?.trim() ? query.trim() : undefined;
+  const inbox = searchInbox(buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys, customErrors: v.customErrors }), q ?? "");
   return {
-    noun: inbox.noun.Many, logins: v.logins, readAt: v.at ? new Date(v.at).toISOString() : null, error: v.error,
+    noun: inbox.noun.Many, ...(q ? { query: q } : {}), logins: v.logins, readAt: v.at ? new Date(v.at).toISOString() : null, error: v.error,
     ...(v.waitUntil ? { githubWait: `GitHub limit low · updates again at ${new Date(v.waitUntil).toISOString()}` } : {}),
     // A custom section shows even when empty, with its filter and GitHub's refusal (invariant 375).
     sections: inbox.sections.filter(s => (s.count || s.custom) && s.id !== "all").map(s => ({
@@ -780,6 +811,7 @@ export function inboxForAgent(v: PrInboxView, now: number) {
         ...(r.stack ? { stack: `${r.stack.at} of ${r.stack.of}` } : {}),
         ...(r.pr.threads.total ? { threads: threadsWords(r.pr) } : {}),
         ...(r.pr.workspace ? { workspace: r.pr.workspace } : {}),
+        ...(r.pr.workspaceTitle ? { workspaceTitle: r.pr.workspaceTitle } : {}),
         actions: BATCH_ACTIONS.filter(a => !refuseWhy(a, r)),
         ...(v.outcomes[r.key] ? { outcome: v.outcomes[r.key]!.result || v.outcomes[r.key]!.state } : {}),
       })),
