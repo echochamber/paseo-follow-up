@@ -810,6 +810,9 @@ made, as `![Image](<path>)` to a content-hashed file in its private temp folder.
   words, no fill), never loaded in place: loading it on render would tell whatever host the text names (an agent
   quoting a PR, an issue or a thread) that the developer looked, and when, with no click from them. On its own line a
   chip gets a phone's tap height.
+- What shows follows the source, never the first source's outcome: the PR pane draws a description's image as its link
+  (a chip) and then swaps in the loaded data URL (`useDescription`), and the same thumbnail turns into the picture
+  (`tests/text-image-source.test.ts`).
 - A thumbnail is drawn outside a clamp's line budget, whole, and the clamp's estimate (`overflows`,
   `shared/turn-clamp.ts`) reads an image as its alt words, so a short message with an image has no "…" or Show more.
 
