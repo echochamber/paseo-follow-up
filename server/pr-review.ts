@@ -1,0 +1,196 @@
+/**
+ * The review written on a PR's description (docs/prs.md#reviews-on-the-description, invariants 384 and 385): the
+ * per-host store of unsent comments (`pr-review-drafts.json`) and the one GitHub write that sends them as a review.
+ *
+ * Nothing reaches GitHub until Submit. Submit reads the PR once (its id, state, head and the developer's pending
+ * review there), then sends one review: GraphQL `addPullRequestReview` with the body, the verdict and the pinned
+ * commit, or, when the developer has a pending review they started on github.com, `submitPullRequestReview` on it
+ * (GitHub keeps one pending review per person per PR), so its comments go along.
+ */
+import { join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { WriteBehind } from "./write-behind";
+import { actorBy, type Actor } from "../shared/actor";
+import { parsePrKey, isGithubRepo, prRef } from "../shared/forge";
+import { REPLY_MAX } from "../shared/pr-inbox";
+import {
+  GITHUB_EVENT, REVIEW_COMMENTS_MAX, QUOTE_MAX, descriptionText, locateQuote, quoteOf, reviewBody, reviewDraftsFileSchema, reviewRefusal, reviewView, fold,
+  type PendingReview, type ReviewAct, type ReviewDraft, type ReviewDrafts, type ReviewEvent, type ReviewPlan, type ReviewResult, type ReviewView,
+} from "../shared/pr-review";
+
+type Node = Record<string, any>;
+import type { ReviewComments as ReviewCommentsMode } from "../shared/pr-workflow";
+
+/** The PR as Submit reads it, once: never guessed from the list. */
+export type PrForReview = { id: string; open: boolean; head: string; mine: boolean | undefined; body: string; pending: PendingReview | null };
+
+export type PrReviewsDeps = {
+  dir: string;
+  now?: () => number;
+  graphql: (repo: string, query: string, variables: Record<string, string>) => Promise<Node>;
+  /** The description the pane last read (no request); null when none is kept. */
+  kept?: (key: string) => { body: string; pending: PendingReview | null } | null;
+  /** The repository's Review comments setting (invariant 245): an agent's review runs only under "reply". */
+  reviewComments?: (repo: string) => ReviewCommentsMode;
+  /** After a review is sent: the pane's kept read and the list read again. */
+  sent?: (key: string, event: ReviewEvent) => void;
+};
+
+export const reviewQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { id state headRefOid viewerDidAuthor body
+  reviews(states: [PENDING], first: 5) { nodes { id body viewerDidAuthor comments { totalCount } } } } } }`;
+// The commit and the verdict are written into the query text (RepoApi.graphql sends string values only): the commit a
+// checked hex object id, the verdict one of GITHUB_EVENT's three words.
+const oid = (sha: string) => { if (!/^[0-9a-f]{7,40}$/i.test(sha)) throw new Error("GitHub didn't give this PR a head commit."); return sha; };
+const addReview = (commit: string, event: string) => `mutation($pr: ID!, $body: String!) { addPullRequestReview(input: { pullRequestId: $pr, commitOID: "${oid(commit)}", body: $body, event: ${event} }) { pullRequestReview { id url state } } }`;
+const submitPending = (event: string) => `mutation($review: ID!, $body: String!) { submitPullRequestReview(input: { pullRequestReviewId: $review, body: $body, event: ${event} }) { pullRequestReview { id url state } } }`;
+
+/** The developer's own pending review in a PR read (GitHub shows a pending review only to its author). */
+export function pendingOf(pr: Node | undefined): PendingReview | null {
+  const n = (pr?.reviews?.nodes ?? []).find((r: Node) => r && typeof r.id === "string" && r.viewerDidAuthor !== false);
+  return n ? { id: n.id, comments: Number(n.comments?.totalCount) || 0, body: String(n.body ?? "") } : null;
+}
+
+export class PrReviews {
+  private value: ReviewDrafts | null = null;
+  private store: WriteBehind<ReviewDrafts> | null = null;
+  private now: () => number;
+  constructor(private d: PrReviewsDeps) { this.now = d.now ?? Date.now; }
+
+  private get path() { return join(this.d.dir, "pr-review-drafts.json"); }
+  private async all(): Promise<ReviewDrafts> {
+    if (this.value) return this.value;
+    try { const p = reviewDraftsFileSchema.safeParse(JSON.parse(await readFile(this.path, "utf8"))); this.value = p.success ? p.data : {}; }
+    catch { this.value = {}; }
+    this.store ??= new WriteBehind<ReviewDrafts>({ path: this.path, encode: v => JSON.stringify(v) });
+    return this.value;
+  }
+  private save(next: ReviewDrafts) { this.value = next; this.store?.set(next); }
+
+  /** Unsent comments per PR key (the list's "Submit review · N" and the batch refusal, invariant 385). */
+  async counts(): Promise<Record<string, number>> {
+    const all = await this.all();
+    return Object.fromEntries(Object.entries(all).filter(([, d]) => d.comments.length).map(([k, d]) => [k, d.comments.length]));
+  }
+  /** One PR's review as the pane draws it, from what is kept (no GitHub read). */
+  async view(key: string, description?: string | null): Promise<ReviewView> {
+    const kept = this.d.kept?.(key) ?? null;
+    return reviewView(key, (await this.all())[key], description ?? kept?.body ?? null, kept?.pending?.comments ?? 0);
+  }
+  /** Drafts of PRs no longer open (the list read them merged or closed) go: nothing left to send them to. */
+  async prune(closed: readonly string[]) {
+    const all = await this.all();
+    if (!closed.some(k => all[k])) return;
+    const next = { ...all }; for (const k of closed) delete next[k];
+    this.save(next);
+  }
+
+  private agentBlocked(key: string, actor: Actor): string | null {
+    if (actor.kind !== "agent") return null;
+    const repo = parsePrKey(key)?.repo ?? "";
+    const mode = this.d.reviewComments?.(repo) ?? "reply";
+    return mode === "reply" ? null
+      : `Review comments for ${repo} are left to people (Settings → Following → Shipping PRs → Review comments: ${mode === "fix" ? "Fix only" : "Off"}), so an agent doesn't write or send a review there.`;
+  }
+  private async read(key: string): Promise<PrForReview> {
+    const ref = parsePrKey(key);
+    if (!ref || !isGithubRepo(ref.repo)) throw new Error("Reviews on GitLab merge requests aren't built yet; open it on GitLab.");
+    const [owner, name] = ref.repo.split("/");
+    const reply = await this.d.graphql(ref.repo, reviewQuery(ref.number), { owner: owner!, name: name! });
+    const pr = reply?.data?.repository?.pullRequest;
+    if (!pr || typeof pr.id !== "string") throw new Error(reply?.errors?.[0]?.message ?? `GitHub didn't return ${prRef(key)}.`);
+    return { id: pr.id, open: pr.state === "OPEN", head: String(pr.headRefOid ?? ""), mine: typeof pr.viewerDidAuthor === "boolean" ? pr.viewerDidAuthor : undefined, body: String(pr.body ?? ""), pending: pendingOf(pr) };
+  }
+
+  /** What a change would do (pr_review's dry run): where a comment lands, the exact body Submit sends, any refusal. */
+  async plan(a: ReviewAct, actor: Actor): Promise<ReviewPlan> {
+    const blocked = this.agentBlocked(a.key, actor);
+    const d = (await this.all())[a.key];
+    const base = { key: a.key, op: a.op, comments: d?.comments.length ?? 0 };
+    const local = this.localRefusal(a, d);
+    if (a.op === "submit" || a.op === "add") {
+      let pr: PrForReview;
+      try { pr = await this.read(a.key); } catch (e) { return { ...base, onGithub: 0, refused: blocked ?? (e as Error).message }; }
+      if (a.op === "add") {
+        const where = a.quote ? locateQuote(descriptionText(pr.body), a.quote) : -1;
+        return { ...base, onGithub: pr.pending?.comments ?? 0, where: where >= 0 ? `under "${short(a.quote!.exact)}"` : "nowhere: that text isn't in the description",
+          refused: blocked ?? local ?? (where < 0 ? "That text isn't in the description. Quote it as the description has it (pr_detail's body)." : null) };
+      }
+      const event = a.event ?? "comment";
+      const summary = a.summary ?? d?.summary ?? "";
+      const pinned = a.head ?? d?.head ?? pr.head;
+      return { ...base, event, head: pinned, onGithub: pr.pending?.comments ?? 0, body: reviewBody(summary, d?.comments ?? [], pr.body, pr.pending?.body),
+        refused: blocked ?? local ?? reviewRefusal({ key: a.key, event, mine: pr.mine, open: pr.open, pinned, head: pr.head, comments: d?.comments.length ?? 0, onGithub: pr.pending?.comments ?? 0, summary }) };
+    }
+    return { ...base, onGithub: this.d.kept?.(a.key)?.pending?.comments ?? 0, refused: blocked ?? local };
+  }
+  /** Refusals that need no read: a missing id, empty words, the cap. */
+  private localRefusal(a: ReviewAct, d: ReviewDraft | undefined): string | null {
+    if ((a.op === "add" || a.op === "edit") && !a.body?.trim()) return "Write the comment first.";
+    if (a.op === "add" && !a.quote?.exact.trim()) return "Quote the text the comment is about.";
+    if (a.op === "add" && (d?.comments.length ?? 0) >= REVIEW_COMMENTS_MAX) return `A review here holds at most ${REVIEW_COMMENTS_MAX} comments; submit it first.`;
+    if ((a.op === "edit" || a.op === "remove") && !d?.comments.some(c => c.id === a.id)) return "That comment isn't in this review any more.";
+    if (a.op === "discard" && !d) return "Nothing to discard.";
+    return null;
+  }
+
+  /** Runs one change: the pane's buttons at once, pr_review once confirmed. */
+  async act(a: ReviewAct, actor: Actor): Promise<ReviewResult> {
+    const blocked = this.agentBlocked(a.key, actor);
+    if (blocked) throw new Error(blocked);
+    const all = await this.all();
+    const d = all[a.key];
+    const local = this.localRefusal(a, d);
+    if (local) throw new Error(local);
+    const draft: ReviewDraft = d ?? { summary: "", head: a.head ?? "", comments: [], at: this.now() };
+    const put = (next: ReviewDraft | null) => { const n = { ...all }; if (next && (next.comments.length || next.summary.trim())) n[a.key] = next; else delete n[a.key]; this.save(n); };
+    switch (a.op) {
+      case "add": {
+        let quote = a.quote!;
+        if (actor.kind === "agent") {
+          // An agent gives the words; they must be in the description, and get their context from it.
+          const pr = await this.read(a.key);
+          const text = fold(descriptionText(pr.body));
+          const at = locateQuote(text, quote);
+          if (at < 0) throw new Error("That text isn't in the description. Quote it as the description has it (pr_detail's body).");
+          quote = quoteOf(text, at, at + fold(quote.exact).length);
+        }
+        const comment = { id: randomUUID().slice(0, 12), quote: { ...quote, exact: quote.exact.slice(0, QUOTE_MAX) }, body: a.body!.trim().slice(0, REPLY_MAX), at: this.now(), by: actorBy(actor),
+          ...(actor.kind === "agent" && actor.title ? { byName: actor.title } : {}) };
+        put({ ...draft, head: draft.head || a.head || "", comments: [...draft.comments, comment], at: this.now() });
+        break;
+      }
+      case "edit": put({ ...draft, comments: draft.comments.map(c => c.id === a.id ? { ...c, body: a.body!.trim().slice(0, REPLY_MAX) } : c) }); break;
+      case "remove": put({ ...draft, comments: draft.comments.filter(c => c.id !== a.id) }); break;
+      case "summary": put({ ...draft, summary: (a.summary ?? "").slice(0, REPLY_MAX), head: draft.head || a.head || "" }); break;
+      case "discard": put(null); break;
+      case "submit": return this.submit(a, draft, all);
+    }
+    return { review: await this.view(a.key) };
+  }
+
+  private async submit(a: ReviewAct, draft: ReviewDraft, all: ReviewDrafts): Promise<ReviewResult> {
+    const pr = await this.read(a.key);
+    const event: ReviewEvent = a.event ?? "comment";
+    const summary = a.summary ?? draft.summary;
+    const pinned = a.head ?? draft.head ?? pr.head;
+    const why = reviewRefusal({ key: a.key, event, mine: pr.mine, open: pr.open, pinned: pinned || pr.head, head: pr.head, comments: draft.comments.length, onGithub: pr.pending?.comments ?? 0, summary });
+    if (why) throw new Error(why);
+    const body = reviewBody(summary, draft.comments, pr.body, pr.pending?.body);
+    const repo = parsePrKey(a.key)!.repo;
+    const reply = pr.pending
+      ? await this.d.graphql(repo, submitPending(GITHUB_EVENT[event]), { review: pr.pending.id, body })
+      : await this.d.graphql(repo, addReview(pinned || pr.head, GITHUB_EVENT[event]), { pr: pr.id, body });
+    const review = reply?.data?.[pr.pending ? "submitPullRequestReview" : "addPullRequestReview"]?.pullRequestReview;
+    // A failure keeps everything and says what GitHub said.
+    if (!review) throw new Error(`GitHub didn't take the review: ${reply?.errors?.[0]?.message ?? "no answer"}`);
+    const next = { ...all }; delete next[a.key]; this.save(next);
+    this.d.sent?.(a.key, event);
+    return { review: await this.view(a.key), sent: { event, comments: draft.comments.length + (pr.pending?.comments ?? 0), url: typeof review.url === "string" ? review.url : null } };
+  }
+
+  async flush() { await this.store?.flush(); }
+  async close() { await this.flush().catch(() => undefined); }
+}
+
+const short = (s: string) => { const f = fold(s); return f.length > 60 ? `${f.slice(0, 60)}…` : f; };

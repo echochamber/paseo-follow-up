@@ -27,11 +27,12 @@ const someone = { login: "rin-q", name: "Rin Quill" };
 const grid: InboxPr[] = [];
 for (const mine of [true, false]) for (const draft of [false, true]) for (const decision of ["approved", "changes", "required", "none"] as const)
   for (const checks of ["passed", "failed", "running", "none"] as const) for (const mergeable of ["clean", "conflicts", "behind", "blocked"] as const)
-    for (const requested of [null, "you", "@example/web"]) for (const reviewed of [false, true]) {
+    // A review since the push in every state the developer can leave one (the pane's submit too, invariant 384).
+    for (const requested of [null, "you", "@example/web"]) for (const reviewed of [null, "approved", "changes", "commented"] as const) {
       const n = 100 + grid.length;
       grid.push(pr({ number: n, author: mine ? { login: "kai-dev", name: "Kai Doe" } : someone, draft, decision, mergeable, requested,
         checks: { state: checks, passed: 1, failed: checks === "failed" ? 1 : 0, running: checks === "running" ? 1 : 0, failedNames: checks === "failed" ? ["unit"] : [] },
-        reviewers: requested ? [{ login: "kai-dev", state: "waiting" }] : [], yourReview: reviewed ? { state: "commented", at: NOW - H } : null,
+        reviewers: requested ? [{ login: "kai-dev", state: reviewed ?? "waiting" }] : [], yourReview: reviewed ? { state: reviewed, at: NOW - H } : null,
         threads: { resolved: n % 3, total: n % 4, fromOthers: n % 2 === 0 } }));
     }
 
@@ -47,6 +48,9 @@ test("a-pr-sits-in-one-section: every open PR is in at most one built-in section
   }
   // Every PR of the developer's own is somewhere; someone else's only when it asks for the developer.
   for (const p of grid.filter(p => p.author.login === "kai-dev")) assert.ok(seen.has(`${p.repo}#${p.number}`), `#${p.number} of the developer's own is in no section`);
+  // Someone else's ready PR that asked the developer is always somewhere: Needs your review until reviewed since the
+  // push or met (invariant 399), then Waiting for author, never nowhere.
+  for (const p of grid.filter(p => p.author.login !== "kai-dev" && p.requested && !p.draft)) assert.ok(seen.has(`${p.repo}#${p.number}`), `#${p.number} asked the developer and is in no section`);
   const all = inbox.sections.find(s => s.id === "all")!;
   assert.equal(new Set(all.rows.map(r => r.key)).size, all.rows.length, "All lists each open PR once");
   assert.equal(all.count, [...seen.keys()].filter(k => inbox.rows.get(k)!.pr.state === "OPEN").length);

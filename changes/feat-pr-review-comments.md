@@ -1,0 +1,2 @@
+- Comment on a pull request's description: select text (or long-press a paragraph on a phone), write a comment, and it waits under that paragraph until you send it.
+- Approve now has Request changes and Comment beside it, and once you have written comments it becomes Submit review, which sends them all as one review with your verdict.

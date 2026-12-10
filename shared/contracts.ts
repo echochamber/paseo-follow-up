@@ -21,6 +21,7 @@ import { LINKED_KINDS, linkedItemSchema } from "./linked";
 import { AGENT_ROLES, agentSettingsViewSchema, savedRoleSchema } from "./agent-settings";
 import { prStatsInputSchema, prStatsOutputSchema, setPrStatsInputSchema, statsRepoName, statsSettingsViewSchema, statsStatusSchema } from "./pr-stats-settings";
 import { defineRpc, type PluginSubscriptionContract } from "@getpaseo/plugin";
+import { reviewActSchema, reviewPlanSchema, reviewResultSchema, reviewViewSchema } from "./pr-review";
 import { BATCH_ACTIONS, BATCH_KEYS_MAX, REPLY_MAX, THREAD_ACTIONS, prDetailSchema, prPatchSchema, prInboxViewSchema, prSectionsSchema, reviewThreadSchema, threadPlanSchema } from "./pr-inbox";
 import { CONTEXT_ANSWER_MAX, CONTEXT_TARGETS, contextRequestSchema } from "./catch-up";
 import { HISTORY_FILTERS, QUESTION_ACTIONS } from "./your-questions";
@@ -453,12 +454,18 @@ export const prInboxBadgeRpc = defineRpc({ name: "follow.pr-inbox-badge", input:
 // page of threads (body and images empty). A reply, resolve or unresolve acts on one thread a read returned (invariant
 // 330); the plan is the dry run of pr_reply and pr_resolve, and the developer's click runs at once.
 // `head`: the head the caller knows (invariant 377); a kept read for another head is read again.
-export const prDetailRpc = defineRpc({ name: "follow.pr-detail", input: z.object({ key: prKeyInput, after: z.string().min(1).max(500).optional(), filesAfter: z.string().min(1).max(500).optional(), head: z.string().min(1).max(200).optional() }), output: prDetailSchema });
+export const prDetailRpc = defineRpc({ name: "follow.pr-detail", input: z.object({ key: prKeyInput, after: z.string().min(1).max(500).optional(), filesAfter: z.string().min(1).max(500).optional(), head: z.string().min(1).max(200).optional() }), output: prDetailSchema.extend({ review: reviewViewSchema.optional() }) });
 // One changed file's patch, read when the pane opens the file (invariant 331); `filesAfter` above pages the file list.
 export const prPatchRpc = defineRpc({ name: "follow.pr-patch", input: z.object({ key: prKeyInput, path: z.string().min(1).max(1000) }), output: prPatchSchema });
 const threadInput = { key: prKeyInput, thread: z.string().trim().min(1).max(200), action: z.enum(THREAD_ACTIONS), body: z.string().max(REPLY_MAX).optional() };
 export const prThreadPlanRpc = defineRpc({ name: "follow.pr-thread-plan", input: z.object(threadInput), output: threadPlanSchema });
 export const prThreadRpc = defineRpc({ name: "follow.pr-thread", input: z.object(threadInput), output: z.object({ thread: reviewThreadSchema }) });
+// A review written on the description (invariants 384, 385): the PR's unsent comments and summary (`follow.pr-review`,
+// no GitHub read), one change to them (`follow.pr-review-act`: add, edit, remove, summary, discard, submit) and its dry
+// run (`follow.pr-review-plan`, pr_review's before: the exact body GitHub gets and any refusal).
+export const prReviewRpc = defineRpc({ name: "follow.pr-review", input: z.object({ key: prKeyInput }), output: reviewViewSchema });
+export const prReviewPlanRpc = defineRpc({ name: "follow.pr-review-plan", input: reviewActSchema, output: reviewPlanSchema });
+export const prReviewActRpc = defineRpc({ name: "follow.pr-review-act", input: reviewActSchema, output: reviewResultSchema });
 /** Faces (invariant 393): each person's forge picture as a data: URL, or null to keep the initials. */
 export const avatarsRpc = defineRpc({ name: "follow.avatars", input: z.object({ keys: z.array(avatarKeySchema).max(AVATARS_PER_READ) }), output: z.object({ avatars: z.record(z.string(), z.string().nullable()) }) });
 export const prImageRpc = defineRpc({ name: "follow.pr-image", input: z.object({ url: z.string().url().max(4000) }), output: z.object({ dataUrl: z.string() }) });

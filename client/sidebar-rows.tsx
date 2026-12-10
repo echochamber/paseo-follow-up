@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { WithFleet } from "./fleet-view";
 import { Animated, Easing, View } from "react-native";
 import { useSettings } from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
@@ -53,14 +54,19 @@ export function SidebarGear({ theme, compact, onPress }: { theme: PluginSidebarI
 }
 
 function CatchUpRow(sources: HomeSources, screenId: string, open: () => void) {
-  return function FollowCatchUpRow({ currentScreen, theme }: PluginSidebarItemProps) {
-    const count = useHomeCounts(sources).needs;
+  // With two hosts or more the count is every host's (one-needs-you-number-fleet-wide, invariant 402).
+  const noOpen = () => undefined;
+  const Row = ({ currentScreen, theme, counted }: PluginSidebarItemProps & { counted: HomeSources }) => {
+    const count = useHomeCounts(counted).needs;
     const inSidebarView = useSidebarViewActive();
     const active = currentScreen?.screenId === screenId && (currentScreen.params as Record<string, unknown> | undefined)?.view === "catchup";
     // Nothing new: the row stays and opens Catch up's "Nothing needs you" end; only the count goes.
     const shown = count > 0 && !inSidebarView;
     return <SidebarRow icon={ROW_ICONS.catchUp} label={MODE.name} active={active} onPress={open}
       trailing={shown ? <CountBadge theme={theme} count={count} label={`${count} to catch up on`} /> : undefined} />;
+  };
+  return function FollowCatchUpRow(props: PluginSidebarItemProps) {
+    return <WithFleet own={sources} openView={noOpen} dockSide={noOpen}>{f => <Row {...props} counted={f.sources} />}</WithFleet>;
   };
 }
 

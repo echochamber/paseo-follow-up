@@ -328,6 +328,9 @@ function codeSpanEnd(text: string, i: number): number {
 }
 
 /** The words a reader sees, one line per block (tests: nothing dropped; a summary line). */
+/** A Markdown source as the words it shows (a review quote is matched against these, shared/pr-review.ts). */
+export const markdownText = (source: string): string => markdownPlain(parseMarkdown(source));
+
 export function markdownPlain(blocks: MdBlock[]): string {
   const spans = (s: MdSpan[]) => s.map(x => x.text).join("");
   return blocks.map(b => {
