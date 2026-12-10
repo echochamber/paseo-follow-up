@@ -364,7 +364,7 @@ export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, n
     const r = p.yourReview;
     // Its requirement met by others since the developer last looked (invariant 399): who approved.
     const by = othersApproved(p, logins).map(firstName);
-    if (by.length && (!r || r.at < p.pushedAt)) return { text: `Approved by ${by.slice(0, 2).join(", ")}${by.length > 2 ? ` and ${by.length - 2} more` : ""}`, tone: "muted" };
+    if (by.length && (!r || r.at < p.pushedAt)) return { text: `Approved by ${by.slice(0, 2).join(", ")}${by.length > 2 ? ` and ${by.length - 2} more` : ""}`, tone: "approved" };
     return { text: `${r?.state === "changes" ? "You asked for changes" : r?.state === "approved" ? "You approved" : "You commented"} · ${ago(now - (r?.at ?? now))}`, tone: "muted" };
   }
   if (section === "drafts") return { text: "", tone: "muted" };

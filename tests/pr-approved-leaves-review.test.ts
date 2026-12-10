@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
-import { buildInbox, inboxForAgent, needsYourReview, reviewCount, sectionOf, type InboxPr, type PrInboxView } from "../shared/pr-inbox";
+import { buildInbox, inboxForAgent, narrowWord, needsYourReview, reviewCount, sectionOf, type InboxPr, type PrInboxView } from "../shared/pr-inbox";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 
 const NOW = Date.parse("2026-03-10T12:00:00Z");
@@ -58,6 +58,9 @@ test("its row says who approved and offers no Approve at rest", () => {
   const row = inbox.rows.get("example/app#6101")!;
   assert.equal(row.word.text, "Approved by Dana");
   assert.equal(row.primary, null);
+  // Good news, in the approved tone, so a phone row (which drops muted words, narrowWord) still says it.
+  assert.equal(row.word.tone, "approved");
+  assert.ok(narrowWord(row, false));
   assert.equal(inbox.rows.get("example/app#6102")!.word.text, "Approved by Dana");
 });
 
