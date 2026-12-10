@@ -34,6 +34,9 @@
    Work and saving share a deadline, but lock release must complete before teardown returns and the orphan worker
    exits (`stop-completes-lock-release`). The lock's token check and removal are synchronous local operations, so
    an expired save deadline cannot abandon queued filesystem cleanup.
+   Teardown asks the store for the release (`Store.releaseLock`), which knows its claim from before it is written,
+   so a stop that lands between the claim reaching disk and start-up getting `lock()`'s answer still frees it
+   (`a-written-claim-is-released`, invariant 380).
 
 ## RPCs
 
