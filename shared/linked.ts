@@ -361,11 +361,14 @@ export function linkedSearchIndex(file: LinkedFile): Record<string, { key: strin
 export const PR_ISSUES_MAX = 3;
 export type PrIssueLink = { kind: "issue" | "linear"; key: string; title: string | null; url: string | null; status: string | null; tone: LinkedItem["statusTone"] };
 const asIssue = (i: LinkedItem): PrIssueLink => ({ kind: i.kind as "issue" | "linear", key: i.key, title: i.title, url: i.url, status: i.status, tone: i.statusTone });
-/** The team prefixes of every Linear item Follow-up holds ("ACME" for ACME-12): the only prefixes a branch key may have. */
-function linearTeams(file: LinkedFile | null): Set<string> {
-  const out = new Set<string>();
+/**
+ * The Linear team prefixes Follow-up knows: Linear's own team list when it was read, plus the prefix of every Linear
+ * item it holds ("ACME" for ACME-12). The only prefixes a branch word or a free-text key may have once any are known.
+ */
+export function knownTeams(file: LinkedFile | null): string[] {
+  const out = new Set<string>(file?.teams?.keys ?? []);
   for (const ws of Object.values(file?.workspaces ?? {})) for (const i of ws.items) if (i.kind === "linear") { const m = /^([A-Z][A-Z0-9]{1,9})-\d+$/.exec(i.key); if (m) out.add(m[1]!); }
-  return out;
+  return [...out];
 }
 /** The Linear workspace's address from any Linear item Follow-up already knows ("https://linear.app/acme"). */
 function linearBase(file: LinkedFile | null): string | null {
@@ -393,7 +396,7 @@ export function prIssueLinks(o: { file: LinkedFile | null; workspace: string | n
   const removed = new Set((o.workspace ? o.file?.workspaces[o.workspace]?.excluded ?? [] : []).map(e => e.key));
   // A branch word is a key only when its team's prefix is on a real Linear item Follow-up holds: "kai/change-2210"
   // looks like CHANGE-2210, but no team CHANGE exists, so it's left out rather than linked to an issue nobody has.
-  const teams = linearTeams(o.file);
+  const teams = new Set(knownTeams(o.file));
   for (const key of keysFromBranch(o.branch)) {
     if (removed.has(key) || !teams.has(key.split("-")[0]!)) continue;
     const item = known(key);
