@@ -219,7 +219,7 @@ test("gitlab-description-images-load: a project's uploads load through glab, cap
   const dir = await tempDir(t, "follow-gl-image-");
   const asked: string[] = [];
   const inbox = new PrInbox({ dir, api: {} as never, repoApi: {} as never, on: async () => true,
-    gitlab: { hosts: () => [HOST], list: async () => ({ login: "kai.dev", prs: [], bodies: {} }), image: async (host, api, max) => { asked.push(`${host} ${api} ${max}`); return png(); } } } as never);
+    gitlab: { hosts: () => [HOST], list: async () => ({ login: "kai.dev", prs: [], bodies: {} }), image: async (host: string, api: string, max: number) => { asked.push(`${host} ${api} ${max}`); return png(); } } } as never);
   const out = await inbox.image(`https://${REPO}/uploads/${SECRET}/log.png`);
   assert.match(out.dataUrl, /^data:image\/png;base64,/);
   assert.deepEqual(asked, [`${HOST} projects/platform%2Fapp/uploads/${SECRET}/log.png 5242880`]);

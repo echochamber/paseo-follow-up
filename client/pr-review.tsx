@@ -31,7 +31,8 @@ import type { PrSubject } from "../shared/pr-subject";
  * (or, on a phone, long-press a paragraph) → Comment → a composer under that paragraph → a Pending card in place.
  * The pane's Approve becomes a split button whose chevron offers Request changes… and Comment…, and which reads
  * "Submit review · N" once something is written; it opens the review box (a popover; a sheet on a phone) that sends
- * everything as one GitHub review. Every write is `follow.pr-review-act`, which pr_review runs too.
+ * everything as one review (GitHub: one review body; GitLab: a draft note per comment, one publish). Every write is
+ * `follow.pr-review-act`, which pr_review runs too.
  */
 type Ctx = { theme: Theme; compact: boolean; openLink: (url: string) => void };
 const hovered = (s: unknown) => !!(s as { hovered?: boolean }).hovered;
@@ -360,7 +361,10 @@ export function ReviewBox({ ctx, pr, review, act, start, onClose }: { ctx: Ctx; 
     try {
       const out = await act({ op: "submit", event, summary });
       onClose();
-      pushToast("success", sentWords(pr.key, event, out.sent?.comments ?? comments.length), [{ label: `Open on ${changeNoun([pr.repo]).site}`, onPress: () => ctx.openLink(out.sent?.url ?? pr.url) }]);
+      const open = [{ label: `Open on ${changeNoun([pr.repo]).site}`, onPress: () => ctx.openLink(out.sent?.url ?? pr.url) }];
+      // GitLab: the comments went but the approval didn't (a push since): say both, never "Approved" (invariant 410).
+      if (out.sent?.warning) pushToast("error", out.sent.warning, open);
+      else pushToast("success", sentWords(pr.key, out.sent?.event ?? event, out.sent?.comments ?? comments.length), open);
     } catch (e) { pushToast("error", errorText(e)); }
     finally { setBusy(false); }
   };

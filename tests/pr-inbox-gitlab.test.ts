@@ -117,10 +117,9 @@ test("a GitLab-only host gets the page, titled Merge requests, with refs that re
   assert.equal(page.rows.get(`${REPO}#43`)!.primary, null);
   assert.equal(page.rows.get(`${REPO}#42`)!.primary?.action, "merge");
   assert.equal(refuseWhy("approve", page.rows.get(`${REPO}#41`)!), null);
-  // The refusal names what isn't built, so a batch reads "ready skips !43 (on GitLab, where Follow-up can't mark it ready yet)".
+  // The refusal names what isn't built ("…can't mark it ready yet"); a skip names the MR as !43 (on GitLab, where Follow-up can't mark it ready yet)".
   assert.equal(refuseWhy("ready", page.rows.get(`${REPO}#43`)!), "is on GitLab, where Follow-up can't mark it ready yet");
-  assert.equal(refusedLine({ action: "ready", refused: [{ key: `${REPO}#43`, why: refuseWhy("ready", page.rows.get(`${REPO}#43`)!)! }] }),
-    "ready skips !43 (on GitLab, where Follow-up can't mark it ready yet)");
+  assert.equal(refusedLine({ action: "merge", refused: [{ key: `${REPO}#43`, why: "draft" }] }), "Merge skips !43 (draft)");
   assert.equal(refuseWhy("merge", page.rows.get(`${REPO}#42`)!), null);
   assert.ok(!paneFacts(page.rows.get(`${REPO}#41`)!).some(g => g.what === "checks"), "the pane never says No checks for a pipeline it didn't read");
   // The pane's read is the list's description: no request, and no threads or files (GitHub's only, for now).
