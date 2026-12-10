@@ -1,13 +1,13 @@
 import { countedAlerts, isInvite } from "../shared/source-setup";
 import * as sdk from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/client";
-import { Component, useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
-import { assignHostSections, FLEET_CONTRACT, hostOfflineLine, newestCopy, type SidebarHost } from "../shared/sidebar-hosts";
+import { Component, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { assignHostSections, FLEET_CONTRACT, frameFloor, hostOfflineLine, newestCopy, type SidebarHost } from "../shared/sidebar-hosts";
 import { createFleetSources, setFleetRouter, type FleetCopy, type PlainWorkspace } from "./fleet";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { ROW_GONE, rowTarget } from "../shared/row-target";
 import { AlertRows } from "./alert-rows";
-import { Platform, View } from "react-native";
+import { Platform, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { displayValues } from "./display-store";
 import { rowOpenSteps } from "../shared/display";
 import { dockBesideChat, runOpenSteps } from "./open-steps";
@@ -160,7 +160,7 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
     // Read opens the question card as a sheet here: the sidebar is too narrow for a peek beside the row, and a row's own click opens its chat.
     const peekQuestion = useMemo(() => livePeekQuestion(sources.live), []);
     if (!sources.inbox.enabled()) return <View style={{ padding: 12 }}><Text style={{ color: c.foregroundMuted, fontSize: 12 }}>The Needs-you inbox is off. Turn it on in Follow-up's display settings.</Text></View>;
-    return <View style={{ flex: 1 }}>
+    return <FrameGuard>
       <PeekHost where="panel" theme={view.theme} compact lines={false} questions={peekQuestion}>
       <HomeList model={model} onChip={onChip} results={filter.results} activeResult={filter.active} onResult={item => onSelect(item.key)} overseerInResults overseerActive={filter.overseerActive}
         // The keyboard cursor in the results: a light tint, lighter than the open chat's fill, on the sidebar's background.
@@ -194,7 +194,7 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
       <View style={{ position: "absolute", left: 8, right: 8, bottom: 8 }}><UndoBar store={sources.inbox} theme={view.theme} touch={touch} /></View>
       <RenameHost theme={view.theme} compact={touch} />
       </PeekHost>
-    </View>;
+    </FrameGuard>;
   }
   const Body = NeedsYouBody as SidebarSection["Body"];
   function OwnSidebar(view: SidebarViewProps) {
@@ -205,6 +205,41 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
   // The newest copy on the page draws the whole view; this copy draws itself when it is the newest.
   const NeedsYouSidebar = (view: SidebarViewProps) => <SidebarHandoff view={view} self={NeedsYouSidebar} Self={OwnSidebar} />;
   return Object.assign(NeedsYouSidebar, { Body });
+}
+
+/** The list's frame, measured: a frame with room gives the list its flex share, as before; a collapsed one (a desktop
+ * sidebar can hand the view a frame with no height, where a flex share is 0 and only the chips above the list show) gets
+ * a height of the list's own from the window (`frameFloor`), starting under Paseo's footer when that footer was laid out
+ * over the frame. The probe always measures the frame, never what it holds. */
+export function FrameGuard({ children }: { children: ReactNode }) {
+  const win = useWindowDimensions();
+  const probe = useRef<View>(null);
+  const [floor, setFloor] = useState<{ height: number; marginTop: number } | null>(null);
+  const floored = floor ? floor.height + floor.marginTop : null;
+  const onLayout = (e: LayoutChangeEvent) => {
+    const h = e.nativeEvent.layout.height;
+    const put = (next: { height: number; marginTop: number } | null) => setFloor(f => (f === next || (f && next && f.height === next.height && f.marginTop === next.marginTop) ? f : next));
+    if (!frameFloor({ frame: h, top: 0, windowHeight: win.height, floored })) { put(null); return; }
+    const node = probe.current as unknown as { measureInWindow?: (cb: (x: number, y: number) => void) => void } | null;
+    const read = (top: number) => put(frameFloor({ frame: h, top, windowHeight: win.height, footerBottom: footerOver(node, top), floored }));
+    if (node?.measureInWindow) node.measureInWindow((_x, y) => read(y)); else read(0);
+  };
+  return <View ref={probe} testID="follow-up-frame" onLayout={onLayout} style={{ flex: 1, minHeight: 0 }}>
+    <View testID="follow-up-frame-list" style={floor ? { height: floor.height, marginTop: floor.marginTop } : { flex: 1, minHeight: 0 }}>{children}</View>
+  </View>;
+}
+/** Web: the bottom of Paseo's sidebar footer when it was laid out over the collapsed frame's top, else null. */
+function footerOver(node: unknown, top: number): number | null {
+  if (Platform.OS !== "web") return null;
+  try {
+    type El = { closest?(q: string): El | null; parentElement?: El | null; querySelector?(q: string): El | null; getBoundingClientRect(): { top: number; bottom: number } };
+    const el = node as El | null;
+    const frame = el?.closest?.('[data-testid="plugin-sidebar-view"]');
+    const foot = frame?.parentElement?.querySelector?.('[data-testid="sidebar-footer"]');
+    if (!foot) return null;
+    const r = foot.getBoundingClientRect();
+    return r.top < top + 200 && r.bottom > top ? r.bottom : null;
+  } catch { return null; }
 }
 
 /** Draws `Fallback` when what it holds throws; tries again when `resetKey` changes. */

@@ -82,3 +82,18 @@ export function newestCopy(copies: readonly { key: string; version?: string; eli
   if (best && self?.version && best.key !== selfKey && parseVersion(self.version) && compareVersions(best.version, self.version) === 0) return selfKey;
   return best?.key ?? selfKey;
 }
+
+/** Below this the sidebar view's frame is collapsed (a desktop sidebar can hand the view a frame with no height): the list
+ * no longer takes a flex share of it but draws at a height of its own (`frameFloor`). */
+export const FRAME_MIN = 120;
+/** The least height the list draws at when the frame collapsed, whatever room the window leaves. */
+export const FRAME_FLOOR_MIN = 240;
+/** The list's own height and top inset when the frame is collapsed, else null (a frame with room: the flex share, as
+ * before). `top` is the frame's top in the window; `footerBottom` the bottom of Paseo's footer when the footer was laid
+ * out over the frame's first `FRAME_MIN` px, so the list starts under it instead of under its icons. `floored` is the
+ * height last given: a frame that only grew to hold it (an indefinite parent) stays floored instead of flipping back. */
+export function frameFloor(f: { frame: number; top: number; windowHeight: number; footerBottom?: number | null; floored?: number | null }): { height: number; marginTop: number } | null {
+  if (f.frame >= FRAME_MIN && !(f.floored != null && f.frame <= f.floored + 1)) return null;
+  const marginTop = f.footerBottom != null && f.footerBottom > f.top && f.footerBottom < f.top + FRAME_MIN + 80 ? Math.round(f.footerBottom - f.top) : 0;
+  return { height: Math.max(FRAME_FLOOR_MIN, Math.round(f.windowHeight - f.top - marginTop - 8)), marginTop };
+}

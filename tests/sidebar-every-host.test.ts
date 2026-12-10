@@ -236,3 +236,37 @@ test("version handoff: an older mounted copy draws the newest copy's view, and f
     offNewer(); offBad();
   } finally { console.warn = warn; console.error = error; await act(() => { r?.unmount(); }); offSelf(); }
 });
+
+test("a collapsed frame (height 0) still draws the rows, at a real height of their own; a frame with room keeps its flex share", async () => {
+  const { FrameGuard } = await import("../client/sidebar-view");
+  const { frameFloor, FRAME_MIN, FRAME_FLOOR_MIN } = await import("../shared/sidebar-hosts");
+  // The rule: no room → a height from the window (under Paseo's footer when it sits over the frame); room → null.
+  assert.equal(frameFloor({ frame: 600, top: 226, windowHeight: 1000 }), null);
+  assert.deepEqual(frameFloor({ frame: 0, top: 226, windowHeight: 1000 }), { height: 766, marginTop: 0 });
+  assert.deepEqual(frameFloor({ frame: 1, top: 226, windowHeight: 1000, footerBottom: 270 }), { height: 722, marginTop: 44 });
+  assert.equal(frameFloor({ frame: 0, top: 990, windowHeight: 1000 })!.height, FRAME_FLOOR_MIN, "never less than the floor");
+  assert.ok(frameFloor({ frame: 766, top: 226, windowHeight: 1000, floored: 766 }), "a frame that only grew to hold the list stays floored");
+  assert.ok(FRAME_MIN > 0);
+  // The component: the probe reports a 0-high frame; the rows are still there, in a box with a real height.
+  const rows = ["acme checkout", "acme payments", "acme search"].map(t => createElement(Text, { key: t }, t));
+  let r: ReturnType<typeof create> | undefined;
+  await act(() => { r = create(createElement(FrameGuard, null, rows)); });
+  const frame = () => r!.root.findAll(n => n.props.testID === "follow-up-frame")[0]!;
+  const list = () => r!.root.findAll(n => n.props.testID === "follow-up-frame-list")[0]!;
+  const flat = (st: unknown) => ([st].flat(9) as object[]).reduce((a: object, x: object) => ({ ...a, ...(x ?? {}) }), {}) as Record<string, unknown>;
+  assert.equal(flat(list().props.style).flex, 1, "before any layout: the flex share, as before");
+  await act(() => { frame().props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 0 } } }); });
+  const st = flat(list().props.style);
+  assert.ok(typeof st.height === "number" && st.height >= FRAME_FLOOR_MIN && st.flex == null, `a real height: ${JSON.stringify(st)}`);
+  const texts = r!.root.findAll(n => n.type === "Text" || n.type === Text).map(n => [n.props.children].flat().join(""));
+  for (const t of ["acme checkout", "acme payments", "acme search"]) assert.ok(texts.includes(t), `row ${t} drawn`);
+  // An indefinite parent grows the frame to exactly what the list was given: it stays floored, never flipping back.
+  await act(() => { frame().props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 300, height: st.height as number } } }); });
+  assert.equal(flat(list().props.style).height, st.height, "a frame that only holds the floored list stays floored");
+  await act(() => { frame().props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 300, height: (st.height as number) + 200 } } }); });
+  assert.equal(flat(list().props.style).flex, 1, "a frame with room again: the flex share");
+  await act(() => { r!.unmount(); });
+  // The sidebar body draws inside the guard, one host or many.
+  const src = (await import("node:fs")).readFileSync(new URL("../client/sidebar-view.tsx", import.meta.url), "utf8");
+  assert.match(src, /return <FrameGuard>\s*<PeekHost where="panel"/);
+});
