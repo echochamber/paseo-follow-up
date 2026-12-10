@@ -91,9 +91,8 @@ test("pr-facts-ride-the-pane-read: assignees, closing issues and every check com
     { name: "docs", state: "skipped", url: null },
   ], "only an https link opens; a skipped check reads as skipped");
   assert.equal(d.checksTotal, 4);
-  assert.deepEqual(d.linked.map(i => i.key), ["example/app#88", "ACME-77"], "the issue it closes, then the branch's Linear key");
+  assert.deepEqual(d.linked.map(i => i.key), ["example/app#88"], "the issue it closes; with no Linear item known, the branch's acme-77 is no key (fu-378)");
   assert.equal(d.linked[0]!.url, "https://github.com/example/app/issues/88");
-  assert.equal(d.linked[1]!.url, null, "nobody linked ACME-77 and no Linear address is known: plain words, not a link");
   await inbox.detail(KEY);
   assert.equal(calls.length, 1, "the kept read answers");
   const old = prDetailSchema.parse({ key: KEY, body: "", images: {} });
@@ -127,14 +126,16 @@ test("prIssueLinks: closing issues first, then branch keys, then the workspace's
   assert.deepEqual(got.map(i => i.key), ["example/app#91", "ACME-77", "ACME-80"], "a Slack thread is not an issue; #91 once");
   assert.equal(got.length, PR_ISSUES_MAX);
   assert.deepEqual(prIssueLinks({ file: null, workspace: null, branch: "fix-typo" }), [], "nothing known, nothing shown");
-  assert.deepEqual(prIssueLinks({ file: null, workspace: null, branch: "kai/acme-5-x" }).map(i => [i.key, i.url]), [["ACME-5", null]]);
+  assert.deepEqual(prIssueLinks({ file: null, workspace: null, branch: "kai/acme-5-x" }), [], "no Linear item known: no team, so no key (fu-378)");
 });
 
 test("a merge request's pane: assignees from the list, its branch's issue, checks only as the list's count", async t => {
   const dir = await tempDir(t, "pr-facts-");
   const mr = pr({ number: 41, repo: GL_REPO, url: `https://gitlab.example.com/platform/web/app/-/merge_requests/41`, assignees: ["kai-dev"], headRef: "acme-9-cache" });
   const calls: string[] = [];
-  const inbox = trackPersistence(dir, new PrInbox(deps({ calls, extra: {
+  // A Linear item of team ACME is known, so the branch's acme-9 is a key (fu-378: never a made-up team).
+  const file = linkedFile({ "ws-other": [item({ key: "ACME-12", kind: "linear", url: "https://linear.app/acme/issue/ACME-12" })] });
+  const inbox = trackPersistence(dir, new PrInbox(deps({ calls, file, extra: {
     listable: () => false,
     gitlab: { hosts: () => ["gitlab.example.com"], list: async () => ({ login: "kai-dev", prs: [mr], bodies: { [`${GL_REPO}#41`]: "Caches the lookups." } }) },
   } })));
@@ -284,7 +285,7 @@ test("Add's refusal reads a team the way GitHub lists it (@org/team) and the pic
 });
 
 test("Linked leaves out a branch key the developer removed from the PR's workspace; other branch keys still show", () => {
-  const file = linkedFile({ "ws-1": [] });
+  const file = linkedFile({ "ws-1": [], "ws-other": [item({ key: "ACME-12", kind: "linear", url: "https://linear.app/acme/issue/ACME-12" })] });
   file.workspaces["ws-1"]!.excluded = [{ key: "ACME-77", at: "2026-03-01T00:00:00Z", by: "developer", reason: null, item: null }];
   assert.deepEqual(prIssueLinks({ file, workspace: "ws-1", branch: "kai/acme-77-acme-78-retry" }).map(i => i.key), ["ACME-78"]);
   assert.deepEqual(prIssueLinks({ file, workspace: "ws-2", branch: "kai/acme-77-retry" }).map(i => i.key), ["ACME-77"], "another workspace's removal is its own");

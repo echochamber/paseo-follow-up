@@ -54,7 +54,7 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
   const wide = !compact && w >= WIDE_DETAIL;
   const github = forgeOf(s.repo) === "github";
   const reading = description.enabled ? <View style={{ flex: 1, minWidth: 0, maxWidth: 760, gap: 18 }}>
-    <View ref={anchors?.description} collapsable={false}><Block theme={theme} label="Description" action={edit ? <SmallButton theme={theme} compact={compact} title={edit.label} icon="Pencil" kind="secondary" onPress={() => ctx.openLink(edit.url)} /> : undefined}>
+    <View ref={anchors?.description} collapsable={false}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
       {description.body ? <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
         : description.loading ? <Text style={[t.body, { color: c.foregroundMuted }]}>Reading the description…</Text>
         : description.error ? <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
@@ -473,7 +473,7 @@ export function Facts({ ctx, row, state, compact, folded, detail }: { ctx: Facts
       {canAuto && <View style={{ alignSelf: "flex-start" }}><Switch theme={theme} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} hint={`${changeNoun([p.repo]).site} merges it once checks and reviews pass.`} /></View>}
     </Block>
     {blocks.checks && <Block theme={theme} label="Checks">{blocks.checks}</Block>}
-    <Block theme={theme} label="Reviewers" action={<IconButton theme={theme} icon="RefreshCw" label={`Read ${changeNoun([p.repo]).site} again`} tooltip spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}>{blocks.reviewers}</Block>
+    <Block theme={theme} label="Reviewers" action={<IconButton theme={theme} compact={compact} icon="RefreshCw" label={`Read ${changeNoun([p.repo]).site} again`} tooltip spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}>{blocks.reviewers}</Block>
     <DetailFacts ctx={ctx} detail={detail} />
     {!!p.labels?.length && <Block theme={theme} label="Labels">
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{p.labels.map(l => <View key={l} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: c.border }}><Text style={{ color: c.foreground, fontSize: 12 }}>{l}</Text></View>)}</View>

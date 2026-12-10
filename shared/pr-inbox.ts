@@ -273,6 +273,8 @@ export type Row = {
   /** The primary shows at rest (else on hover). */
   restful: boolean;
   unread: boolean;
+  /** The developer's logins, so the review words say "you" for them (`reviewWords`). */
+  me?: readonly string[];
 };
 
 export type Section = { id: AnySection; name: string; nav: string; rows: Row[]; count: number; folded: boolean; hidden: boolean; sort: SortKey; custom?: CustomSection;
@@ -406,7 +408,7 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     const n = section === "ready" ? mergeCount(p, stacks) : 1;
     const key = prKey(p);
     rows.set(key, {
-      key, pr: p, section, mine: mineOf(p, logins), stack, parent,
+      key, pr: p, section, mine: mineOf(p, logins), stack, parent, me: logins,
       word: wordOf(p, section, parent, now), primary: primaryOf(section, p, n), restful: RESTFUL.includes(section),
       unread: p.state === "OPEN" && (seen[key] ?? 0) < p.updatedAt,
     });
@@ -486,13 +488,21 @@ function whoNames(names: readonly string[]): string {
   if (first.length <= 2) return first.join(" and ");
   return `${first.slice(0, 2).join(", ")} +${first.length - 2}`;
 }
-const reviewersIn = (p: InboxPr, state: InboxPr["reviewers"][number]["state"]) => p.reviewers.filter(r => r.state === state).map(r => r.name ?? r.login);
+const isMe = (login: string, me: readonly string[]) => me.some(l => l.replace(/^@/, "").toLowerCase() === login.replace(/^@/, "").toLowerCase());
+/** Who is in a review state, the developer first as "you" (never their own name). */
+const reviewersIn = (p: InboxPr, state: InboxPr["reviewers"][number]["state"], me: readonly string[] = []) => {
+  const there = p.reviewers.filter(r => r.state === state);
+  const you = there.some(r => isMe(r.login, me));
+  return [...(you ? ["you"] : []), ...there.filter(r => !isMe(r.login, me)).map(r => r.name ?? r.login)];
+};
 /**
  * The review decision once, with who: "Changes requested by Dana", "Approved by Dana and Rin", "Review required from
- * Kai". The pane says it in this one line, never again as its state, a merge blocker or a reviewer's line.
+ * Kai". The pane says it in this one line, never again as its state, a merge blocker or a reviewer's line. The
+ * developer (`me`, their logins) is "you", never their own name: "Needs your review", "Approved by you and Dana".
  */
-export function reviewWords(p: InboxPr): string {
-  const by = (state: InboxPr["reviewers"][number]["state"]) => { const n = reviewersIn(p, state); return n.length ? whoNames(n) : ""; };
+export function reviewWords(p: InboxPr, me: readonly string[] = []): string {
+  if (p.decision === "required") { const w = reviewersIn(p, "waiting", me); if (w.length === 1 && w[0] === "you") return "Needs your review"; }
+  const by = (state: InboxPr["reviewers"][number]["state"]) => { const n = reviewersIn(p, state, me); return n.length ? whoNames(n) : ""; };
   switch (p.decision) {
     case "approved": { const w = by("approved"); return w ? `Approved by ${w}` : "Approved"; }
     case "changes": { const w = by("changes"); return w ? `Changes requested by ${w}` : "Changes requested"; }
@@ -502,13 +512,13 @@ export function reviewWords(p: InboxPr): string {
 }
 /** The merge is blocked by the review alone (GitHub's BLOCKED with a review decision that explains it). */
 export const reviewBlocks = (p: InboxPr) => p.mergeable === "blocked" && (p.decision === "changes" || p.decision === "required") && p.blockedBy !== "Required checks or rules";
-export function reviewGlyph(p: InboxPr): Glyph {
+export function reviewGlyph(p: InboxPr, me: readonly string[] = []): Glyph {
   const what = "review" as const;
   if (p.state === "MERGED") return { what, kind: "merged", tone: "merged", words: "Merged" };
   switch (p.decision) {
-    case "approved": return { what, kind: "approved", tone: "approved", words: reviewWords(p) };
-    case "changes": return { what, kind: "changes", tone: "warning", words: reviewWords(p) };
-    case "required": return { what, kind: "required", tone: "muted", words: reviewWords(p) };
+    case "approved": return { what, kind: "approved", tone: "approved", words: reviewWords(p, me) };
+    case "changes": return { what, kind: "changes", tone: "warning", words: reviewWords(p, me) };
+    case "required": return { what, kind: "required", tone: "muted", words: reviewWords(p, me) };
     // GitLab's list doesn't say whether approval is required: unknown, a blank slot, never "No review needed".
     default: return forgeOf(p.repo) === "gitlab" ? { what, kind: "none", tone: "muted", words: "", unknown: true } : { what, kind: "none", tone: "muted", words: "No review needed" };
   }
@@ -533,16 +543,17 @@ export function mergeGlyph(p: InboxPr): Glyph {
     default: return { what, kind: "blocked", tone: "muted", words: p.blockedBy ? `Blocked: ${p.blockedBy}` : "Blocked" };
   }
 }
-/** The row's three status glyphs, in column order: checks, review, mergeable. */
-export const statusGlyphs = (p: InboxPr): Glyph[] => [checksGlyph(p), reviewGlyph(p), mergeGlyph(p)];
+/** The row's three status glyphs, in column order: checks, review, mergeable. `me`: the developer's logins ("you"). */
+export const statusGlyphs = (p: InboxPr, me: readonly string[] = []): Glyph[] => [checksGlyph(p), reviewGlyph(p, me), mergeGlyph(p)];
 /**
  * The pane's facts: the row's glyphs in the same words, less what the pane head already says. A review decision is
  * said once, with who (`reviewWords`): the head's state word, or else its glyph line, and a merge "Blocked" that only
- * repeats the review is left out.
+ * repeats the review is left out. Checks are said once too: when there are any, the pane's Checks block (or its
+ * folded Checks line) says them, so Status doesn't.
  */
 export function paneFacts(r: Row): Glyph[] {
   const head = mergeState(r).text;
-  return statusGlyphs(r.pr).filter(g => !g.unknown && g.words !== head && !(g.what === "merge" && g.kind === "blocked" && reviewBlocks(r.pr)));
+  return statusGlyphs(r.pr, r.me).filter(g => !g.unknown && g.words !== head && !(g.what === "checks" && r.pr.checks.state !== "none") && !(g.what === "merge" && g.kind === "blocked" && reviewBlocks(r.pr)));
 }
 /** The reviewers a pane lists apart from the review line: those whose state `reviewWords` doesn't already name. */
 export function reviewersBesideWords(p: InboxPr): InboxPr["reviewers"] {
@@ -555,7 +566,7 @@ export const threadsWords = (p: InboxPr) => `${p.threads.resolved} of ${p.thread
 /** The row's words for a screen reader. */
 export function rowLabel(r: Row, now: number): string {
   const p = r.pr;
-  const parts = [`${refOf(p.repo, p.number)} ${p.title}`, `by ${p.author.name}`, r.word.text || SECTION_NAMES[r.section], ...statusGlyphs(p).filter(g => !g.unknown).map(g => g.words)];
+  const parts = [`${refOf(p.repo, p.number)} ${p.title}`, `by ${p.author.name}`, r.word.text || SECTION_NAMES[r.section], ...statusGlyphs(p, r.me).filter(g => !g.unknown).map(g => g.words)];
   if (p.threads.total) parts.push(threadsWords(p));
   if (r.stack) parts.push(`${r.stack.at} of ${r.stack.of} in its stack`);
   // GitLab's list has no line counts: none is said rather than "+0 −0".
@@ -577,6 +588,18 @@ export function outcomeWord(o: Outcome): { text: string; tone: Tone; running: bo
   if (o.phase === "running") return { text: RUNNING[o.action], tone: "muted", running: true };
   if (o.phase === "failed") return { text: o.reason ?? "Failed", tone: "danger", running: false };
   return { ...DONE[o.action], running: false };
+}
+/** What the row's own action is called on its button (the section's primary words). */
+const ACTION_LABEL: Record<Action, string> = { approve: "Approve", open: "Open", merge: "Merge", add_reviewers: "Add reviewers", auto_merge: "Auto-merge", ready: "Ready for review" };
+/**
+ * The row's action cell while an action runs or after it ran. The row's word already says what is happening
+ * (`outcomeWord`), so the cell never says it again: running, the button keeps its own name and spins; done, the cell
+ * only marks it (an empty label: the icon, with the word for a screen reader).
+ */
+export function outcomeButton(o: Outcome): { label: string; spinning: boolean } {
+  if (o.phase === "running") return { label: ACTION_LABEL[o.action], spinning: true };
+  if (o.phase === "failed") return { label: "Retry", spinning: false };
+  return { label: "", spinning: false };
 }
 
 // ---------- batches: the bar, pr_batch and the row's own button ----------
@@ -685,17 +708,28 @@ export function mergeState(r: Row): { text: string; tone: Tone } {
   if (p.draft) return { text: "Draft", tone: "muted" };
   if (p.mergeable === "conflicts") return { text: "Conflicts with the base branch", tone: "danger" };
   if (p.checks.state === "failed") return { text: `${p.checks.failed} check${p.checks.failed === 1 ? "" : "s"} failed`, tone: "danger" };
-  if (p.decision === "changes") return { text: reviewWords(p), tone: "warning" };
+  if (p.decision === "changes") return { text: reviewWords(p, r.me), tone: "warning" };
   if (!p.canMerge) return { text: "Waits on its maintainers", tone: "muted" };
-  if (reviewBlocks(p)) return { text: reviewWords(p), tone: "muted" };
+  if (reviewBlocks(p)) return { text: reviewWords(p, r.me), tone: "muted" };
   if (p.blockedBy) return { text: p.blockedBy, tone: "muted" };
   if (p.checks.state === "running") return { text: "Checks running", tone: "muted" };
   if (p.mergeable === "clean" && (p.decision === "approved" || p.decision === "none")) return { text: "Ready to merge", tone: "approved" };
-  if (p.decision === "required") return { text: reviewWords(p), tone: "muted" };
+  if (p.decision === "required") return { text: reviewWords(p, r.me), tone: "muted" };
   return { text: "Blocked", tone: "muted" };
 }
 
 /** A stack rail row's pill, in plain words. */
+/**
+ * The word a narrow row (pane open, phone) shows: muted words repeat their section there and are left out, except one
+ * that names the open PR below it (`… after #N`, `Waits on #N`): the section doesn't say the order. A running action's word always shows.
+ */
+export function narrowWord(row: Pick<Row, "word" | "parent">, running: boolean): Row["word"] | null {
+  const w = row.word;
+  if (!w.text) return null;
+  if (running || w.tone !== "muted") return w;
+  return row.parent && w.text.includes(refOf(row.parent.repo, row.parent.number)) ? w : null;
+}
+
 export function railPill(p: InboxPr, parent: InboxPr | null): { text: string; tone: Tone } {
   if (p.state === "MERGED") return { text: "Merged", tone: "merged" };
   if (p.draft) return { text: "Draft", tone: "muted" };
@@ -729,7 +763,7 @@ export function inboxForAgent(v: PrInboxView, now: number) {
       ...(s.custom ? { filter: s.custom.filter, ...(s.filterError ? { filterError: s.filterError } : {}), ...(s.reading ? { reading: true } : {}) } : {}),
       prs: s.rows.slice(0, AGENT_ROWS).map(r => ({
         key: r.key, url: r.pr.url, title: r.pr.title, author: r.pr.author.login, state: r.pr.state,
-        word: r.word.text || null, status: statusGlyphs(r.pr).filter(g => !g.unknown).map(g => g.words),
+        word: r.word.text || null, status: statusGlyphs(r.pr, r.me).filter(g => !g.unknown).map(g => g.words),
         ...(r.stack ? { stack: `${r.stack.at} of ${r.stack.of}` } : {}),
         ...(r.pr.threads.total ? { threads: threadsWords(r.pr) } : {}),
         ...(r.pr.workspace ? { workspace: r.pr.workspace } : {}),
