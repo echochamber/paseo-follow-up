@@ -57,9 +57,11 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
   const [w, setW] = useState(initialWidth);
   const wide = !compact && w >= WIDE_DETAIL;
   const github = forgeOf(s.repo) === "github";
+  // Reviews on the description work on both forges (invariants 384, 410); Conversation and Files are GitHub's for now.
+  const reviewable = github || forgeOf(s.repo) === "gitlab";
   const reading = description.enabled ? <View style={{ flex: 1, minWidth: 0, maxWidth: 760, gap: 18 }}>
     <View ref={anchors?.description} collapsable={false}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
-      {description.body ? github && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} raw={description.detail.body} shown={description.shown ?? {}} style={t.body} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
+      {description.body ? reviewable && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} raw={description.detail.body} shown={description.shown ?? {}} style={t.body} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
         : description.loading ? <Text style={[t.body, { color: c.foregroundMuted }]}>Reading the description…</Text>
         : description.error ? <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
         : <Text style={[t.body, { color: c.foregroundMuted }]}>No description.</Text>}

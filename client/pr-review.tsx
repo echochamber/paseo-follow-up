@@ -17,11 +17,11 @@ import { MenuItemContent, menuItemRow } from "./menu-item";
 import { BADGE_KEY, PRS_KEY } from "./prs-entry";
 import { pushToast } from "./toast-store";
 import { prReviewActRpc, prReviewRpc } from "../shared/contracts";
-import { forgeOf } from "../shared/forge";
+import { changeNoun, forgeOf } from "../shared/forge";
 import { bodyMarkdown } from "../shared/pr-inbox";
 import { commentKey } from "../shared/prs-keys";
 import {
-  EVENT_LABEL, QUOTE_MAX, REVIEW_EVENTS, blockOfImage, blockOfQuote, boxWhere, commentWhere, descriptionBlocks, descriptionImages, descriptionText, drawnWords, fold, locateQuote, reviewSections, quoteOf, reviewRefusal, sentWords, startEvent, submitLabel,
+  EVENT_LABEL, QUOTE_MAX, REVIEW_EVENTS, blockOfImage, startedOn, blockOfQuote, boxWhere, commentWhere, descriptionBlocks, descriptionImages, descriptionText, drawnWords, fold, locateQuote, reviewSections, quoteOf, reviewRefusal, sentWords, startEvent, submitLabel,
   type Quote, type ReviewAct, type ReviewEvent, type ReviewView,
 } from "../shared/pr-review";
 import type { PrSubject } from "../shared/pr-subject";
@@ -42,7 +42,8 @@ export const reviewKey = (key: string) => ["follow-up", "pr-review", key] as con
 export function useReview(s: Pick<PrSubject, "key" | "repo" | "headSha">, enabled = true) {
   const read = useRpc(prReviewRpc); const write = useRpc(prReviewActRpc);
   const queryClient = useQueryClient();
-  const on = enabled && forgeOf(s.repo) === "github";
+  // GitHub and GitLab (invariants 384, 410): one store, one review box; the server sends each its forge's way.
+  const on = enabled && (forgeOf(s.repo) === "github" || forgeOf(s.repo) === "gitlab");
   const q = useQuery({ queryKey: reviewKey(s.key), queryFn: () => read({ key: s.key }), enabled: on, staleTime: 30_000 });
   const act = async (a: Omit<ReviewAct, "key">) => {
     const out = await write({ key: s.key, ...(s.headSha ? { head: s.headSha } : {}), ...a });
@@ -359,7 +360,7 @@ export function ReviewBox({ ctx, pr, review, act, start, onClose }: { ctx: Ctx; 
     try {
       const out = await act({ op: "submit", event, summary });
       onClose();
-      pushToast("success", sentWords(pr.key, event, out.sent?.comments ?? comments.length), [{ label: "Open on GitHub", onPress: () => ctx.openLink(out.sent?.url ?? pr.url) }]);
+      pushToast("success", sentWords(pr.key, event, out.sent?.comments ?? comments.length), [{ label: `Open on ${changeNoun([pr.repo]).site}`, onPress: () => ctx.openLink(out.sent?.url ?? pr.url) }]);
     } catch (e) { pushToast("error", errorText(e)); }
     finally { setBusy(false); }
   };
@@ -375,7 +376,7 @@ export function ReviewBox({ ctx, pr, review, act, start, onClose }: { ctx: Ctx; 
         </View>
       </Pressable>)}
     </View>}
-    {onGithub > 0 && <Text style={t.meta}>{`and ${onGithub} ${onGithub === 1 ? "comment" : "comments"} you started on GitHub`}</Text>}
+    {onGithub > 0 && <Text style={t.meta}>{startedOn(pr.repo, onGithub)}</Text>}
     <Field multiline value={summary} onChangeText={setSummary} onBlur={saveSummary} placeholder={["Summary (optional)"]} accessibilityLabel="Summary" style={FIELD(c, compact)} />
     <View accessibilityRole="radiogroup" style={{ gap: 4 }}>
       {REVIEW_EVENTS.map(e => { const no = e === "comment" ? null : why(e); const on = event === e;

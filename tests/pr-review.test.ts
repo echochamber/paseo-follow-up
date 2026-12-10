@@ -155,7 +155,9 @@ test("your own PR: Comment only, in GitHub's words; a failure keeps everything a
   await assert.rejects(r.act({ key: KEY, op: "submit", event: "comment" }, DEVELOPER), /GitHub didn't take the review: Something went wrong/);
   assert.deepEqual(await r.counts(), { [KEY]: 1 });
   assert.equal(reviewRefusal({ key: KEY, event: "comment", mine: false, open: true, pinned: "a", head: "a", comments: 0, onGithub: 0, summary: " " }), "Write a comment or a summary first.");
-  assert.equal(reviewRefusal({ key: "gitlab.example.com/acme/app#4", event: "comment", mine: false, open: true, pinned: "", head: "", comments: 1, onGithub: 0, summary: "" })?.includes("GitLab"), true);
+  // GitLab reviews are built (invariant 410, tests/pr-review-gitlab.test.ts): the same rules, GitLab's words.
+  assert.equal(reviewRefusal({ key: "gitlab.example.com/acme/app#4", event: "comment", mine: false, open: true, pinned: "", head: "", comments: 1, onGithub: 0, summary: "" }), null);
+  assert.equal(reviewRefusal({ key: "gitlab.example.com/acme/app#4", event: "comment", mine: false, open: false, pinned: "", head: "", comments: 1, onGithub: 0, summary: "" }), "This merge request isn't open any more.");
 });
 
 test("a review started on github.com goes along: submitPullRequestReview on it, with its words", async t => {

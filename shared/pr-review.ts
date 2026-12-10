@@ -10,7 +10,7 @@
 import { z } from "zod";
 import { imageAt, markdownText } from "./markdown";
 import { bodyMarkdown, REPLY_MAX } from "./pr-inbox";
-import { forgeOf, refOf, parsePrKey } from "./forge";
+import { changeNoun, forgeOf, gitlabUpload, refOf, parsePrKey } from "./forge";
 
 /** The three verdicts a review is sent with (GitHub's COMMENT, APPROVE, REQUEST_CHANGES). */
 export const REVIEW_EVENTS = ["comment", "approve", "request_changes"] as const;
@@ -97,7 +97,8 @@ export const reviewPlanSchema = z.object({
   /** The head the review is pinned to. */ head: z.string().optional(),
 });
 export type ReviewPlan = z.infer<typeof reviewPlanSchema>;
-export const reviewResultSchema = z.object({ review: reviewViewSchema, sent: z.object({ event: z.enum(REVIEW_EVENTS), comments: z.number(), url: z.string().nullable() }).optional() });
+/** `warning`: what didn't go though the rest did (GitLab: the comments published, the approval refused). */
+export const reviewResultSchema = z.object({ review: reviewViewSchema, sent: z.object({ event: z.enum(REVIEW_EVENTS), comments: z.number(), url: z.string().nullable(), warning: z.string().optional() }).optional() });
 export type ReviewResult = z.infer<typeof reviewResultSchema>;
 
 // ---------- quotes ----------
@@ -258,6 +259,35 @@ export function imageSection(image: ImageRef, words: string, index = image.index
   const lead = image.box ? `**In the image above, ${areaWords(image.box)}:**` : "**On the image above:**";
   return `<img src="${attr(image.src)}" width="${REVIEW_IMAGE_WIDTH}" alt="${attr(image.alt)}">\n\n${lead} ${words.trim()}\n${boxMarker(index, image.box)}`;
 }
+/** The box's color on an uploaded GitLab image: the pending amber the pane draws boxes in, with a dark edge for contrast. */
+export const BOX_INK = "#f5a524";
+/**
+ * The image with its box drawn on it, as one SVG GitLab stores as an upload (invariant 410, design open question 1): the
+ * picture itself inside (a data: URI, so the file stands alone; a browser draws an SVG in an <img> without fetching
+ * anything), the box over it in pixels of the image, with a dark edge so it reads on light and dark pictures.
+ */
+export function boxedSvg(type: string, base64: string, size: { width: number; height: number }, box: Box): string {
+  const { width: w, height: h } = size;
+  const px = (n: number) => String(Math.round(n * 10) / 10);
+  const stroke = Math.max(3, Math.round(Math.min(w, h) / 150));
+  const r = { x: box.x * w, y: box.y * h, w: box.w * w, h: box.h * h };
+  const rect = (color: string, width: number) => `<rect x="${px(r.x)}" y="${px(r.y)}" width="${px(r.w)}" height="${px(r.h)}" rx="${stroke}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`
+    + `<image width="${w}" height="${h}" href="data:${type};base64,${base64}" xlink:href="data:${type};base64,${base64}"/>`
+    + rect("#1a1a1a", stroke + 2) + rect(BOX_INK, stroke) + "</svg>";
+}
+/**
+ * One comment as a GitLab draft note (invariant 410): a quote and the words, or an image comment. With `uploaded` (the
+ * markdown GitLab returned for the image with its box drawn on it) the note shows that image and says "In the box
+ * drawn above"; without (the image isn't one of the project's uploads, or a whole-image comment) it is the GitHub
+ * section (the image again from its own source, the area in words). Every image note keeps Follow-up's marker.
+ */
+export function gitlabNote(c: Pick<ReviewComment, "quote" | "image" | "body">, index: number | undefined, uploaded?: string | null): string {
+  if (!c.image) return `${quoteMarkdown(c.quote?.exact ?? "")}\n\n${c.body.trim()}`;
+  if (uploaded && c.image.box) return `${uploaded}\n\n**In the box drawn above (${areaWords(c.image.box)}):** ${c.body.trim()}\n${boxMarker(index ?? c.image.index, c.image.box)}`;
+  return imageSection(c.image, c.body, index ?? c.image.index);
+}
+
 /** How a comment is named in the review box and the composer: its quote, or the image and where on it. */
 export function commentWhere(c: Pick<ReviewComment, "quote" | "image">): string {
   if (c.quote) return `“${fold(c.quote.exact)}”`;
@@ -276,7 +306,7 @@ export type ReviewSection =
  * box on the image, a quoted section can jump to its place in the description, anything else is plain Markdown.
  */
 /** A box section's words without their lead ("**In the image above, the top right:**"): the pane draws the box itself. */
-export const drawnWords = (words: string) => words.replace(/^\*\*(?:In|On) the image above[^*]*:\*\*\s*/, "");
+export const drawnWords = (words: string) => words.replace(/^\*\*(?:(?:In|On) the image above|In the box drawn above)[^*]*:\*\*\s*/, "");
 
 export function reviewSections(body: string): ReviewSection[] {
   return body.split(/\n\n---\n\n/).map((part): ReviewSection => {
@@ -308,20 +338,40 @@ export function reviewBody(summary: string, comments: readonly Pick<ReviewCommen
   return parts.join(REVIEW_RULE);
 }
 
+/**
+ * What GitLab gets on Submit, for pr_review's plan (invariant 410): each draft note in description order (a box on one of
+ * the project's uploads goes as that image with the box drawn on it, uploaded first), then the one publish: the summary,
+ * the reviewer state, the drafts it takes, and Approve pinned to the head.
+ */
+export function gitlabPlanBody(repo: string, summary: string, comments: readonly Pick<ReviewComment, "quote" | "image" | "body" | "at">[], description: string, event: ReviewEvent, theirs = 0): string {
+  const notes = inDescriptionOrder(comments, description).map((c, i) => {
+    const boxed = c.image?.box && gitlabUpload(repo, c.image.src) ? "![the image with the box drawn on it](uploaded on Submit)" : null;
+    return `Note ${i + 1} (its own discussion):\n${gitlabNote(c, c.image ? imageIn(description, c.image)?.index : undefined, boxed)}`;
+  });
+  const state = event === "comment" ? "reviewed" : event === "request_changes" ? "requested_changes" : null;
+  const publish = [`Publish ${comments.length} ${comments.length === 1 ? "note" : "notes"}${theirs ? ` and the ${theirs} you started on GitLab` : ""}`,
+    summary.trim() ? `with the summary:\n${summary.trim()}` : "with no summary", state ? `reviewer state: ${state}` : "", event === "approve" ? "then approve, pinned to the head you saw" : ""].filter(Boolean).join("; ");
+  return [...notes, publish].join(REVIEW_RULE);
+}
+
 // ---------- refusals and words ----------
 
 export type ReviewFacts = {
   key: string; event: ReviewEvent; mine: boolean | undefined; open: boolean;
   /** The head the review is pinned to, and the PR's head now. */ pinned: string; head: string;
   comments: number; onGithub: number; summary: string;
+  /** GitLab: whether its approvals read says the developer may approve (`user_can_approve`); unknown before Submit. */
+  canApprove?: boolean;
 };
 /** Why a review can't be sent like this, in plain words; null when it can. */
 export function reviewRefusal(f: ReviewFacts): string | null {
   const repo = parsePrKey(f.key)?.repo ?? "";
-  if (forgeOf(repo) !== "github") return "Reviews on GitLab merge requests aren't built yet; open it on GitLab.";
-  if (!f.open) return "This pull request isn't open any more.";
-  if (f.mine && f.event === "approve") return "You can't approve your own pull request.";
-  if (f.mine && f.event === "request_changes") return "You can't request changes on your own pull request.";
+  const lab = forgeOf(repo) === "gitlab"; const one = changeNoun([repo]).one;
+  if (!f.open) return `This ${one} isn't open any more.`;
+  // GitLab lets a project allow approving your own merge request (merge_requests_author_approval): its own answer
+  // (`canApprove`, read at Submit) decides there, never a blanket no (invariant 410).
+  if (f.event === "approve" && (lab ? f.canApprove === false : f.mine)) return lab ? (f.mine ? "This project doesn't let you approve your own merge request." : "GitLab doesn't let you approve this merge request.") : "You can't approve your own pull request.";
+  if (f.mine && f.event === "request_changes") return `You can't request changes on your own ${one}.`;
   if (f.event !== "comment" && f.pinned && f.head && f.pinned !== f.head) return "Commits were pushed since you looked. Read them first, or send it as Comment.";
   // GitHub needs words for Comment and Request changes.
   if (f.event !== "approve" && !f.comments && !f.onGithub && !f.summary.trim()) return "Write a comment or a summary first.";
@@ -335,6 +385,11 @@ export function sentWords(key: string, event: ReviewEvent, comments: number): st
   return comments ? `${verb} with ${comments} ${comments === 1 ? "comment" : "comments"}` : verb;
 }
 export { submitLabel, unsentWhy } from "./pr-inbox";
+/**
+ * The line under the review box's comments for comments the developer started on the forge itself, which go with this
+ * review: GitHub's pending review, or GitLab's draft notes on a host before 19.7, whose publish sends all of them.
+ */
+export const startedOn = (repo: string, n: number) => `and ${n} ${n === 1 ? "comment" : "comments"} you started on ${changeNoun([repo]).site}`;
 /** What the review box starts on: Approve where the developer's review is asked, Comment on their own PR. */
 export const startEvent = (o: { mine: boolean; review: boolean }): ReviewEvent => o.mine ? "comment" : o.review ? "approve" : "comment";
 

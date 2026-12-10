@@ -111,6 +111,31 @@ export const gitlabProjectApi = (repo: string, rest = "") => `projects/${gitlabP
 /** A merge request's GitLab REST path, for `glab api` (`projects/<id>/merge_requests/<iid>` then `rest`). */
 export const gitlabMrApi = (repo: string, iid: number, rest = "") => gitlabProjectApi(repo, `/merge_requests/${iid}${rest}`);
 
+/**
+ * A file uploaded to a GitLab project (a description's image), as the description writes it: `/uploads/<secret>/<name>`
+ * relative to the project, or absolute (`https://<host>/<project>/uploads/…`, `https://<host>/-/project/<id>/uploads/…`).
+ * `api`: the REST path that reads its bytes (`projects/<id>/uploads/<secret>/<name>`, GitLab's "download an uploaded file
+ * by secret and filename"); `url`: the web address the pane hands follow.pr-image (invariant 411). Null: not an upload of
+ * this project's host.
+ */
+export function gitlabUpload(repo: string, src: string): { api: string; url: string } | null {
+  const { host, path } = gitlabParts(repo);
+  const tail = /^\/uploads\/([0-9a-f]{32})\/([^/?#\s]+)$/i;
+  const m = tail.exec(src);
+  if (m) return { api: gitlabProjectApi(repo, `/uploads/${m[1]}/${m[2]}`), url: `https://${host}/${path}/uploads/${m[1]}/${m[2]}` };
+  return gitlabUploadOfUrl(src, h => h.toLowerCase() === host.toLowerCase());
+}
+/** An absolute GitLab upload link read back (the pane's image read): its host, the REST path and the link itself. */
+export function gitlabUploadOfUrl(url: string, knownHost: (host: string) => boolean): { api: string; url: string; host: string } | null {
+  let u: URL; try { u = new URL(url); } catch { return null; }
+  if (u.protocol !== "https:" || u.search || u.hash || !knownHost(u.host)) return null;
+  const byId = /^\/-\/project\/(\d+)\/uploads\/([0-9a-f]{32})\/([^/]+)$/i.exec(u.pathname);
+  if (byId) return { api: `projects/${byId[1]}/uploads/${byId[2]}/${byId[3]}`, url: u.toString(), host: u.host };
+  const byPath = /^\/(.+?)\/(?:-\/)?uploads\/([0-9a-f]{32})\/([^/]+)$/i.exec(u.pathname);
+  if (!byPath || !GITLAB_REPO.test(`${u.host}/${byPath[1]}`)) return null;
+  return { api: `projects/${encodeURIComponent(byPath[1]!)}/uploads/${byPath[2]}/${byPath[3]}`, url: u.toString(), host: u.host };
+}
+
 /** A repository's web page. */
 export function repoUrl(repo: string): string {
   if (forgeOf(repo) === "gitlab") { const { host, path } = gitlabParts(repo); return `https://${host}/${path}`; }

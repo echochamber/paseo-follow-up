@@ -47,8 +47,8 @@ const env = (file: string, log?: string) => ({ ...process.env, FOLLOW_UP_GLAB_BI
 
 test("gitlab-mrs-on-the-pr-page: the page lists GitLab too, and GitLab's merge requests act only where GitLab can", () => {
   assert.deepEqual(LISTED_FORGES, ["github", "gitlab"]);
-  assert.deepEqual([...FORGE_ACTIONS.gitlab].sort(), ["add_reviewers", "auto_merge", "auto_merge_off", "merge", "remove_reviewers", "send_fix"]);
-  assert.equal(forgeActs(REPO, "approve"), false, "approving through glab isn't built: absent, not a dead button");
+  assert.deepEqual([...FORGE_ACTIONS.gitlab].sort(), ["add_reviewers", "approve", "auto_merge", "auto_merge_off", "merge", "remove_reviewers", "send_fix", "unapprove"]);
+  assert.equal(forgeActs(REPO, "approve"), true, "Approve goes through glab, pinned to the head (invariant 409)");
   assert.equal(forgeActs(REPO, "ready"), false);
   assert.equal(forgeActs(REPO, "merge"), true);
   assert.equal(forgeActs("example/app", "approve"), true);
@@ -112,15 +112,15 @@ test("a GitLab-only host gets the page, titled Merge requests, with refs that re
   assert.equal(page.noun.Many, "Merge requests"); assert.equal(page.noun.shorts, "MRs");
   assert.equal(page.rows.get(`${REPO}#41`)!.section, "review");
   assert.equal(page.rows.get(`${REPO}#42`)!.section, "ready");
-  // Absent, not broken: no Approve or Ready for review on a GitLab row; Merge works as on GitHub.
-  assert.equal(page.rows.get(`${REPO}#41`)!.primary?.action, "open");
+  // Absent, not broken: no Ready for review on a GitLab row; Merge works as on GitHub, and Approve too (invariant 409).
+  assert.equal(page.rows.get(`${REPO}#41`)!.primary?.action, "approve", "a review request reads Approve on GitLab too");
   assert.equal(page.rows.get(`${REPO}#43`)!.primary, null);
   assert.equal(page.rows.get(`${REPO}#42`)!.primary?.action, "merge");
-  // The refusal names what isn't built, so the batch bar reads "Approve skips !41 (on GitLab, where Follow-up can't approve yet)".
-  assert.equal(refuseWhy("approve", page.rows.get(`${REPO}#41`)!), "is on GitLab, where Follow-up can't approve yet");
+  assert.equal(refuseWhy("approve", page.rows.get(`${REPO}#41`)!), null);
+  // The refusal names what isn't built, so a batch reads "ready skips !43 (on GitLab, where Follow-up can't mark it ready yet)".
   assert.equal(refuseWhy("ready", page.rows.get(`${REPO}#43`)!), "is on GitLab, where Follow-up can't mark it ready yet");
-  assert.equal(refusedLine({ action: "approve", refused: [{ key: `${REPO}#41`, why: refuseWhy("approve", page.rows.get(`${REPO}#41`)!)! }] }),
-    "Approve skips !41 (on GitLab, where Follow-up can't approve yet)");
+  assert.equal(refusedLine({ action: "ready", refused: [{ key: `${REPO}#43`, why: refuseWhy("ready", page.rows.get(`${REPO}#43`)!)! }] }),
+    "ready skips !43 (on GitLab, where Follow-up can't mark it ready yet)");
   assert.equal(refuseWhy("merge", page.rows.get(`${REPO}#42`)!), null);
   assert.ok(!paneFacts(page.rows.get(`${REPO}#41`)!).some(g => g.what === "checks"), "the pane never says No checks for a pipeline it didn't read");
   // The pane's read is the list's description: no request, and no threads or files (GitHub's only, for now).

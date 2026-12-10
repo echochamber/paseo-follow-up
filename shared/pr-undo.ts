@@ -2,13 +2,14 @@
  * Undo on the Pull requests page (invariant 372, `prs-undo-takes-it-back`). After Auto-merge, Turn off auto-merge,
  * Ready for review, Mark as draft, Add reviewers or Pick reviewers…, one toast for the whole batch offers Undo for
  * UNDO_MS; Undo runs the inverse through `follow.pr-batch`, the path `pr_batch` takes too, so an agent undoes the same
- * way with the same plan → confirm. Merge and Approve have no inverse: GitHub can't take them back.
+ * way with the same plan → confirm. Merge has no inverse, nor does Approve on GitHub, which can't take one back; on
+ * GitLab Approve's inverse is `unapprove` (invariant 409), so its toast offers Undo there.
  *
  * A batch's plan also reads the page's own writes (`afterWrite`, kept for WRITE_KEEP_MS): GitHub's search lags a write
  * by seconds, and a read that still showed the old state would refuse the Undo ("auto-merge is off"). The rows stay as
  * read, so nothing jumps section under the developer.
  */
-import { changeNoun, parsePrKey, refOf } from "./forge";
+import { changeNoun, forgeOf, parsePrKey, refOf } from "./forge";
 import type { BatchKind, InboxPr } from "./pr-inbox";
 
 /** How long the Undo toast stays. */
@@ -18,9 +19,10 @@ export const UNDO_WAIT_MS = 120_000;
 /** How long a batch's plan reads the server's own write while GitHub's search catches up. */
 export const WRITE_KEEP_MS = 2 * 60_000;
 
-/** Each action's inverse. Merge and Approve are absent: a merge is final and an approval can't be taken back. */
+/** Each action's inverse. Merge is absent (a merge is final); Approve's only on GitLab (`undoable`). */
 export const UNDO_OF: Partial<Record<BatchKind, BatchKind>> = {
   auto_merge: "auto_merge_off", auto_merge_off: "auto_merge",
+  approve: "unapprove",
   ready: "draft", draft: "ready",
   add_reviewers: "remove_reviewers",
 };
@@ -37,7 +39,10 @@ const WORDS: Partial<Record<BatchKind, { one: (ref: string) => string; many: (n:
   ready: { one: r => `${r} is ready for review`, many: (n, s) => `${n} ${s} ready for review` },
   draft: { one: r => `${r} is a draft again`, many: (n, s) => `${n} ${s} back to draft` },
   add_reviewers: { one: r => `Reviewers asked on ${r}`, many: (n, s) => `Reviewers asked on ${n} ${s}` },
+  approve: { one: r => `Approved ${r}`, many: (n, s) => `Approved ${n} ${s}` },
 };
+/** Whether a done run can be taken back: an approval only on GitLab, which can unapprove (invariant 409). */
+const undoable = (action: BatchKind, key: string) => action !== "approve" || forgeOf(parsePrKey(key)?.repo ?? "") === "gitlab";
 
 /**
  * The toast a batch gets: one for the whole batch, over the PRs it changed (a refused or failed one has nothing to
@@ -47,7 +52,7 @@ const WORDS: Partial<Record<BatchKind, { one: (ref: string) => string; many: (n:
 export function undoToast(action: BatchKind, results: readonly BatchResult[]): UndoToast | null {
   const inverse = UNDO_OF[action]; const words = WORDS[action];
   if (!inverse || !words) return null;
-  const done = results.filter(r => r.state === "submitted" && (action !== "add_reviewers" || r.reviewers?.length));
+  const done = results.filter(r => r.state === "submitted" && undoable(action, r.key) && (action !== "add_reviewers" || r.reviewers?.length));
   if (!done.length) return null;
   const repos = done.map(r => parsePrKey(r.key)?.repo ?? "");
   const first = parsePrKey(done[0]!.key);
@@ -63,7 +68,7 @@ export function undoToast(action: BatchKind, results: readonly BatchResult[]): U
 }
 
 const sameLogin = (a: string, b: string) => a.replace(/^@/, "").toLowerCase() === b.replace(/^@/, "").toLowerCase();
-/** A row as the page's own write left it, before GitHub's search shows it. Merge and Approve change nothing here. */
+/** A row as the page's own write left it, before GitHub's search shows it. Merge changes nothing here. */
 export function afterWrite(p: InboxPr, action: BatchKind, reviewers: readonly string[] = []): InboxPr {
   switch (action) {
     case "auto_merge": return { ...p, autoMerge: true };
@@ -75,11 +80,14 @@ export function afterWrite(p: InboxPr, action: BatchKind, reviewers: readonly st
       return add.length ? { ...p, reviewers: [...p.reviewers, ...add.map(login => ({ login, ...(login.includes("/") ? { team: true } : {}), state: "waiting" as const }))] } : p;
     }
     case "remove_reviewers": return { ...p, reviewers: p.reviewers.filter(x => x.state !== "waiting" || !reviewers.some(l => sameLogin(x.login, l))) };
+    // Approve's write shows as the developer's approval, so its Undo (unapprove, GitLab) isn't refused as "not approved".
+    case "approve": return { ...p, yourReview: { state: "approved", at: Date.now() } };
+    case "unapprove": return { ...p, yourReview: null };
     default: return p;
   }
 }
 /** Which of a row's writes replace each other: an Undo replaces what it undoes. */
-export const writeSlot = (action: BatchKind) => action === "auto_merge" || action === "auto_merge_off" ? "auto" : action === "ready" || action === "draft" ? "draft" : action === "add_reviewers" || action === "remove_reviewers" ? "reviewers" : null;
+export const writeSlot = (action: BatchKind) => action === "auto_merge" || action === "auto_merge_off" ? "auto" : action === "ready" || action === "draft" ? "draft" : action === "add_reviewers" || action === "remove_reviewers" ? "reviewers" : action === "approve" || action === "unapprove" ? "approval" : null;
 
 /** What the page does with the Undo toast: push, narrow, take away, and run an inverse through follow.pr-batch. */
 export type UndoEffects = {

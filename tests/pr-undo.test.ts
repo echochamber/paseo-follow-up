@@ -32,9 +32,11 @@ function pr(o: Partial<InboxPr> & { number: number }): InboxPr {
 }
 const rowOf = (p: InboxPr) => buildInbox({ prs: [p], logins: ME, now: NOW }).rows.get(`${p.repo}#${p.number}`)!;
 
-test("prs-undo-takes-it-back: every action the page can take back has its inverse; Merge and Approve have none", () => {
-  assert.deepEqual(UNDO_OF, { auto_merge: "auto_merge_off", auto_merge_off: "auto_merge", ready: "draft", draft: "ready", add_reviewers: "remove_reviewers" });
-  assert.equal(UNDO_OF.merge, undefined); assert.equal(UNDO_OF.approve, undefined);
+test("prs-undo-takes-it-back: every action the page can take back has its inverse; Merge has none, Approve only on GitLab", () => {
+  assert.deepEqual(UNDO_OF, { auto_merge: "auto_merge_off", auto_merge_off: "auto_merge", ready: "draft", draft: "ready", add_reviewers: "remove_reviewers", approve: "unapprove" });
+  assert.equal(UNDO_OF.merge, undefined);
+  // GitHub can't take an approval back: its Approve offers no Undo (invariant 409, tests/pr-review-gitlab.test.ts).
+  assert.equal(undoToast("approve", [{ key: "example/app#4101", state: "submitted", result: "ok" }]), null);
   for (const inverse of Object.values(UNDO_OF)) assert.ok(BATCH_ACTIONS.includes(inverse!), `${inverse} is a pr_batch action (agent parity)`);
   assert.equal(UNDO_MS, 8_000);
   // GitLab takes back what it can do; draft and ready aren't built there, so neither is their Undo.

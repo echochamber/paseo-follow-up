@@ -98,10 +98,13 @@ export const RECENT_MS = 24 * 3600_000;
 export const CUSTOM_MAX = 6;
 
 export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready" | "send_fix";
-/** pr_batch's actions; `draft`, `auto_merge_off` and `remove_reviewers` are also the Undo of Ready for review, Auto-merge and Add reviewers (shared/pr-undo.ts). */
+/**
+ * pr_batch's actions; `draft`, `auto_merge_off` and `remove_reviewers` are also the Undo of Ready for review, Auto-merge
+ * and Add reviewers, and `unapprove` (GitLab only, invariant 409) the Undo of Approve on GitLab (shared/pr-undo.ts).
+ */
 /** PRs one pr_batch call takes: a screen of selected rows, never every PR the developer is on (the bar sends what is selected). */
 export const BATCH_KEYS_MAX = 100;
-export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off", "remove_reviewers", "send_fix"] as const;
+export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off", "remove_reviewers", "send_fix", "unapprove"] as const;
 export type BatchKind = typeof BATCH_ACTIONS[number];
 export type Tone = "danger" | "warning" | "approved" | "merged" | "muted";
 export const SORT_KEYS = ["updated", "waiting", "title", "changes"] as const;
@@ -242,13 +245,14 @@ export const mineOf = (p: InboxPr, logins: readonly string[]) => logins.some(l =
  */
 export const LISTED_FORGES: readonly Forge[] = ["github", "gitlab"];
 /**
- * What the page can do to a change on each forge. GitLab's merge, auto-merge and reviewers go through glab (invariant
- * 336); approving and draft or ready aren't built for GitLab yet, so they are absent on its rows (no button, a batch's
- * refusal names it: "is on GitLab, where Follow-up can't approve yet"), never a button that fails.
+ * What the page can do to a change on each forge. GitLab's merge, auto-merge, reviewers and approve go through glab
+ * (invariants 336, 409); draft or ready isn't built for GitLab yet, so it is absent on its rows (no button, a batch's
+ * refusal names it: "is on GitLab, where Follow-up can't mark it ready yet"), never a button that fails. Only GitLab can
+ * take an approval back (`unapprove`, Approve's Undo there); GitHub can't.
  */
 export const FORGE_ACTIONS: Record<Forge, readonly BatchKind[]> = {
-  github: BATCH_ACTIONS,
-  gitlab: ["merge", "auto_merge", "auto_merge_off", "add_reviewers", "remove_reviewers", "send_fix"],
+  github: BATCH_ACTIONS.filter(a => a !== "unapprove"),
+  gitlab: ["merge", "approve", "unapprove", "auto_merge", "auto_merge_off", "add_reviewers", "remove_reviewers", "send_fix"],
 };
 /** Whether the page can take this action on a change in `repo`. */
 export const forgeActs = (repo: string, action: BatchKind) => FORGE_ACTIONS[forgeOf(repo)].includes(action);
@@ -733,7 +737,7 @@ export const NOBODY_TO_ASK = "nobody to suggest: pick reviewers";
 const bareLogin = (login: string) => login.replace(/^@/, "").toLowerCase();
 /** What a refusal says Follow-up can't do on a forge yet (`FORGE_ACTIONS`), as "…where Follow-up can't <verb> yet". */
 const UNBUILT_VERB: Record<BatchKind, string> = { merge: "merge", approve: "approve", auto_merge: "turn on auto-merge", auto_merge_off: "turn off auto-merge",
-  ready: "mark it ready", draft: "mark it as a draft", add_reviewers: "ask reviewers", remove_reviewers: "take back a review request", send_fix: "send a fix" };
+  ready: "mark it ready", draft: "mark it as a draft", add_reviewers: "ask reviewers", remove_reviewers: "take back a review request", send_fix: "send a fix", unapprove: "take an approval back" };
 export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[]): string | null {
   const p = r.pr;
   if (p.state !== "OPEN") return "already merged";
@@ -777,6 +781,10 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
     case "remove_reviewers":
       if (!r.mine) return theirs;
       return p.reviewers.some(x => x.state === "waiting") ? null : "no review requests";
+    case "unapprove":
+      // Approve's Undo on GitLab (invariant 409): only the developer's own approval, which the page's write shows at once.
+      if (r.mine) return `your own ${abbrOf(p.repo)}`;
+      return p.yourReview?.state === "approved" ? null : "not approved by you";
   }
 }
 

@@ -126,6 +126,24 @@ export function glabRun(env: NodeJS.ProcessEnv = process.env, timeoutMs = TIMEOU
     });
   });
 }
+/** `glab api` for a file's raw bytes (an upload GitLab serves as stored, never JSON), at most `max` bytes. */
+export type GlabBytes = (host: string, path: string, max: number) => Promise<Buffer>;
+export function glabBytes(env: NodeJS.ProcessEnv = process.env): GlabBytes {
+  const bin = env.FOLLOW_UP_GLAB_BIN || "glab";
+  return (host, path, max) => new Promise((resolve, reject) => {
+    const run = glabArgs(host, path, env);
+    // One byte over the cap fails the read: an image over 5 MB is never held whole.
+    execFile(bin, run.args, { env: run.env, cwd: tmpdir(), timeout: TIMEOUT_MS, maxBuffer: max + 1, encoding: "buffer", windowsHide: true }, (error, stdout, stderr) => {
+      if (error) {
+        const text = Buffer.isBuffer(stderr) ? stderr.toString("utf8") : String(stderr ?? "");
+        if ((error as { code?: unknown }).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") { reject(new GlabError("The image is over 5 MB.", null)); return; }
+        reject(new GlabError(text.trim().split("\n")[0] || error.message, glabStatus(text), (error as NodeJS.ErrnoException).code === "ENOENT", glabRetryAfterMs(text)));
+        return;
+      }
+      resolve(stdout as Buffer);
+    });
+  });
+}
 type Method = "squash" | "merge" | "rebase";
 /**
  * Merge or When ready as one `glab api --method PUT …/merge` (never `glab mr merge`, see above), pinned to the reviewed
@@ -144,6 +162,16 @@ export const glabRetargetArgs = (repo: string, iid: number, base: string) => ["m
 export const glabReviewerArgs = (repo: string, iid: number, logins: string[]) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", ...logins.flatMap(l => ["--reviewer", `+${l}`])];
 /** `glab mr update` taking review requests back (`-login` removes only that reviewer; Undo of Add reviewers). */
 export const glabRemoveReviewerArgs = (repo: string, iid: number, logins: string[]) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", ...logins.flatMap(l => ["--reviewer", `-${l}`])];
+/**
+ * Approve (invariant 409, `gitlab-approve-is-pinned`): `POST …/approve` with `sha`, the head the developer saw, so a push
+ * since answers 409 and nothing is approved; `POST …/unapprove` takes the developer's own approval back (the page's Undo).
+ */
+export function glabApproveArgs(repo: string, iid: number, head: string | null): string[] {
+  const call = glabArgs(gitlabParts(repo).host, gitlabMrApi(repo, iid, head === null ? "/unapprove" : "/approve"), {});
+  return ["api", "--method", "POST", ...(head === null ? [] : ["-f", `sha=${head}`]), ...call.args.slice(1)];
+}
+/** What GitLab's 409 on a pinned approve means, in the page's words. */
+export const GITLAB_PUSHED_SINCE = "New commits on it since you looked, so nothing was approved. Look again first.";
 /** What a rate-limited write says: GitLab refused it before doing anything, so it's certain. */
 export const gitlabRateLimited = (nothing: string) => `GitLab is rate-limiting requests right now; ${nothing}. Try again in a minute.`;
 /**
@@ -319,7 +347,20 @@ export class Gitlab {
    */
   readonly stats = { calls: 0, skipped: 0, reused: 0, limited: 0, held: 0, coalesced: 0, spared: 0 };
   /** `budgets`: the read budgets keyed per forge host, shared with Github's (one governor); each host's pace is `paceKey(host)`. */
-  constructor(private api: GlabApi = glabApi(), private now = Date.now, private budgets = new Map<string, Budget>(), private run: GlabRun = glabRun()) {}
+  constructor(private api: GlabApi = glabApi(), private now = Date.now, private budgets = new Map<string, Budget>(), private run: GlabRun = glabRun(), private bytes: GlabBytes = glabBytes()) {}
+
+  /**
+   * The review's foreground reads and writes (server/gitlab-review.ts, invariant 410): counted against the host's pace
+   * like every call, never held back by it (the developer's Submit), and a 429 pauses the host's reads like any write's.
+   */
+  readNow(repo: string, path: string): Promise<unknown> { return this.call(repo, path); }
+  /** A file's raw bytes at `host` (an upload: a description image), at most `max`. */
+  async bytesNow(host: string, path: string, max: number): Promise<Buffer> {
+    this.stats.calls++; this.spend(host, 1);
+    try { return await this.bytes(host, path, max); }
+    catch (error) { if (rateLimited(error)) this.limit(host, error instanceof GlabError ? error.retryAfterMs : null); throw error; }
+  }
+  writeOn(repo: string, args: string[], uncertain: string, nothing?: string): Promise<string> { return this.write(repo, args, uncertain, nothing); }
 
   private async write(repo: string, args: string[], uncertain: string, nothing?: string): Promise<string> {
     try { return await this.run(args, gitlabParts(repo).host); } catch (error) { throw this.writeFailed(repo, error, uncertain, nothing); }
@@ -382,6 +423,19 @@ export class Gitlab {
       const e = this.writeFailed(pr.repo, error, "GitLab did not confirm the review request. Check state before retrying.", "no one was asked");
       throw new ReviewRequestError(e.uncertain ? e.message : `${e.message.replace(/^GitLab refused it: /, "GitLab refused the review request: ")}`, e.uncertain);
     }
+  }
+  /** Approve at the head the developer saw (invariant 409); a push since is GitLab's 409, a certain refusal. */
+  async approve(pr: Pick<Pr, "repo" | "number">, head: string): Promise<void> {
+    if (!head) throw new GithubWriteError("Follow-up doesn't know which commit you looked at; refresh and try again.", false);
+    try { await this.run(glabApproveArgs(pr.repo, pr.number, head), gitlabParts(pr.repo).host); }
+    catch (error) {
+      if (statusOf(error) === 409) throw new GithubWriteError(GITLAB_PUSHED_SINCE, false);
+      throw this.writeFailed(pr.repo, error, "GitLab did not confirm the approval. Check state before trying again.", "nothing was approved");
+    }
+  }
+  /** Take the developer's approval back (the page's Undo of Approve on GitLab, invariant 409). */
+  async unapprove(pr: Pick<Pr, "repo" | "number">): Promise<void> {
+    await this.write(pr.repo, glabApproveArgs(pr.repo, pr.number, null), "GitLab did not confirm taking the approval back. Check state before trying again.", "the approval stands");
   }
   /** Take review requests back by GitLab username (the Pull requests page's Undo of Add reviewers). */
   async removeReviewers(pr: Pick<Pr, "repo" | "number">, logins: string[]): Promise<void> {

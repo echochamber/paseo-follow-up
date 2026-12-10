@@ -12,18 +12,22 @@ import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { WriteBehind } from "./write-behind";
 import { actorBy, type Actor } from "../shared/actor";
-import { parsePrKey, isGithubRepo, prRef } from "../shared/forge";
+import { forgeOf, parsePrKey, isGithubRepo, prRef } from "../shared/forge";
 import { REPLY_MAX } from "../shared/pr-inbox";
 import {
-  GITHUB_EVENT, REVIEW_COMMENTS_MAX, QUOTE_MAX, areaWords, descriptionImages, descriptionText, fitBox, locateQuote, quoteOf, reviewBody, reviewDraftsFileSchema, reviewRefusal, reviewView, fold,
+  GITHUB_EVENT, REVIEW_COMMENTS_MAX, QUOTE_MAX, areaWords, descriptionImages, descriptionText, fitBox, gitlabPlanBody, locateQuote, quoteOf, reviewBody, reviewDraftsFileSchema, reviewRefusal, reviewView, fold,
   type PendingReview, type ReviewAct, type ReviewDraft, type ReviewDrafts, type ReviewEvent, type ReviewPlan, type ReviewResult, type ReviewView,
 } from "../shared/pr-review";
 
 type Node = Record<string, any>;
 import type { ReviewComments as ReviewCommentsMode } from "../shared/pr-workflow";
 
-/** The PR as Submit reads it, once: never guessed from the list. */
-export type PrForReview = { id: string; open: boolean; head: string; mine: boolean | undefined; body: string; pending: PendingReview | null };
+/** The PR as Submit reads it, once: never guessed from the list. `canApprove`: GitLab's own answer (invariant 410). */
+export type PrForReview = { id: string; open: boolean; head: string; mine: boolean | undefined; body: string; pending: PendingReview | null; canApprove?: boolean };
+/** What PrReviews needs of server/gitlab-review.ts, loaded on demand (invariant 335). */
+export type GitlabReviewer = Pick<import("./gitlab-review").GitlabReview, "read" | "submit">;
+/** How long a GitLab read for the review box's "you started on GitLab" line is kept. */
+export const GITLAB_DRAFTS_KEEP_MS = 60_000;
 
 export type PrReviewsDeps = {
   dir: string;
@@ -35,6 +39,8 @@ export type PrReviewsDeps = {
   reviewComments?: (repo: string) => ReviewCommentsMode;
   /** After a review is sent: the pane's kept read and the list read again. */
   sent?: (key: string, event: ReviewEvent) => void;
+  /** GitLab merge requests (invariant 410): the reader and writer, loaded on the first GitLab review. */
+  gitlab?: () => Promise<GitlabReviewer>;
 };
 
 export const reviewQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { id state headRefOid viewerDidAuthor body
@@ -53,6 +59,8 @@ export function pendingOf(pr: Node | undefined): PendingReview | null {
 
 export class PrReviews {
   private value: ReviewDrafts | null = null;
+  /** The last GitLab read per key, for the review box's line about drafts the developer started on GitLab. */
+  private labRead = new Map<string, { at: number; mr: Promise<import("./gitlab-review").GitlabMrForReview> }>();
   private store: WriteBehind<ReviewDrafts> | null = null;
   private now: () => number;
   constructor(private d: PrReviewsDeps) { this.now = d.now ?? Date.now; }
@@ -75,7 +83,24 @@ export class PrReviews {
   /** One PR's review as the pane draws it, from what is kept (no GitHub read). */
   async view(key: string, description?: string | null): Promise<ReviewView> {
     const kept = this.d.kept?.(key) ?? null;
-    return reviewView(key, (await this.all())[key], description ?? kept?.body ?? null, kept?.pending?.comments ?? 0);
+    const d = (await this.all())[key];
+    return reviewView(key, d, description ?? kept?.body ?? null, kept?.pending?.comments ?? await this.labDrafts(key, d));
+  }
+  /**
+   * On a GitLab host before 19.7, publishing sends every draft the developer has on the merge request, so the review box
+   * says how many they started on GitLab (invariant 410). Read only while something is written, kept a minute.
+   */
+  private async labDrafts(key: string, d: ReviewDraft | undefined): Promise<number> {
+    if (!this.d.gitlab || forgeOf(parsePrKey(key)?.repo ?? "") !== "gitlab" || !d || !(d.comments.length || d.summary.trim())) return 0;
+    const mr = await this.gitlabRead(key, false).catch(() => null);
+    return mr && !mr.only ? mr.drafts : 0;
+  }
+  private gitlabRead(key: string, fresh: boolean) {
+    const hit = this.labRead.get(key);
+    if (!fresh && hit && this.now() - hit.at < GITLAB_DRAFTS_KEEP_MS) return hit.mr;
+    const mr = this.d.gitlab!().then(g => g.read(key));
+    this.labRead.set(key, { at: this.now(), mr }); void mr.catch(() => this.labRead.delete(key));
+    return mr;
   }
   /** Drafts of PRs no longer open (the list read them merged or closed) go: nothing left to send them to. */
   async prune(closed: readonly string[]) {
@@ -94,7 +119,13 @@ export class PrReviews {
   }
   private async read(key: string): Promise<PrForReview> {
     const ref = parsePrKey(key);
-    if (!ref || !isGithubRepo(ref.repo)) throw new Error("Reviews on GitLab merge requests aren't built yet; open it on GitLab.");
+    if (ref && forgeOf(ref.repo) === "gitlab") {
+      if (!this.d.gitlab) throw new Error("Reviews on GitLab merge requests aren't available on this host.");
+      const mr = await this.gitlabRead(key, true);
+      // A host before 19.7 publishes every draft the developer has there: they go along, as GitHub's pending review does.
+      return { id: key, open: mr.open, head: mr.head, mine: mr.mine, body: mr.body, pending: mr.only || !mr.drafts ? null : { id: "", comments: mr.drafts, body: "" }, ...(mr.canApprove === undefined ? {} : { canApprove: mr.canApprove }) };
+    }
+    if (!ref || !isGithubRepo(ref.repo)) throw new Error("Not a pull request key.");
     const [owner, name] = ref.repo.split("/");
     const reply = await this.d.graphql(ref.repo, reviewQuery(ref.number), { owner: owner!, name: name! });
     const pr = reply?.data?.repository?.pullRequest;
@@ -124,8 +155,10 @@ export class PrReviews {
       const event = a.event ?? "comment";
       const summary = a.summary ?? d?.summary ?? "";
       const pinned = a.head ?? d?.head ?? pr.head;
-      return { ...base, event, head: pinned, onGithub: pr.pending?.comments ?? 0, body: reviewBody(summary, d?.comments ?? [], pr.body, pr.pending?.body),
-        refused: blocked ?? local ?? reviewRefusal({ key: a.key, event, mine: pr.mine, open: pr.open, pinned, head: pr.head, comments: d?.comments.length ?? 0, onGithub: pr.pending?.comments ?? 0, summary }) };
+      const lab = forgeOf(parsePrKey(a.key)?.repo ?? "") === "gitlab";
+      return { ...base, event, head: pinned, onGithub: pr.pending?.comments ?? 0,
+        body: lab ? gitlabPlanBody(parsePrKey(a.key)!.repo, summary, d?.comments ?? [], pr.body, event, pr.pending?.comments ?? 0) : reviewBody(summary, d?.comments ?? [], pr.body, pr.pending?.body),
+        refused: blocked ?? local ?? reviewRefusal({ key: a.key, event, mine: pr.mine, open: pr.open, pinned, head: pr.head, comments: d?.comments.length ?? 0, onGithub: pr.pending?.comments ?? 0, summary, ...(pr.canApprove === undefined ? {} : { canApprove: pr.canApprove }) }) };
     }
     return { ...base, onGithub: this.d.kept?.(a.key)?.pending?.comments ?? 0, refused: blocked ?? local };
   }
@@ -195,8 +228,18 @@ export class PrReviews {
     const event: ReviewEvent = a.event ?? "comment";
     const summary = a.summary ?? draft.summary;
     const pinned = a.head ?? draft.head ?? pr.head;
-    const why = reviewRefusal({ key: a.key, event, mine: pr.mine, open: pr.open, pinned: pinned || pr.head, head: pr.head, comments: draft.comments.length, onGithub: pr.pending?.comments ?? 0, summary });
+    const why = reviewRefusal({ key: a.key, event, mine: pr.mine, open: pr.open, pinned: pinned || pr.head, head: pr.head, comments: draft.comments.length, onGithub: pr.pending?.comments ?? 0, summary, ...(pr.canApprove === undefined ? {} : { canApprove: pr.canApprove }) });
     if (why) throw new Error(why);
+    if (forgeOf(parsePrKey(a.key)!.repo) === "gitlab") {
+      // Invariant 410: draft notes, one publish with the verdict's state, then Approve pinned to the head seen.
+      const mr = await this.gitlabRead(a.key, false);
+      const out = await (await this.d.gitlab!()).submit(a.key, mr, { comments: draft.comments, summary, event, head: pinned || pr.head });
+      const next = { ...all }; delete next[a.key]; this.save(next); this.labRead.delete(a.key);
+      // What GitLab took: an approval that didn't go leaves the sent comments a Comment, and the warning says why.
+      const took: ReviewEvent = out.warning && event === "approve" ? "comment" : event;
+      this.d.sent?.(a.key, took);
+      return { review: await this.view(a.key), sent: { event: took, comments: out.published, url: out.url, ...(out.warning ? { warning: out.warning } : {}) } };
+    }
     const body = reviewBody(summary, draft.comments, pr.body, pr.pending?.body);
     const repo = parsePrKey(a.key)!.repo;
     const reply = pr.pending
