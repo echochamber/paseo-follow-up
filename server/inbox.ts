@@ -25,7 +25,7 @@ import { classify, compactionOnly, finishedReply, turnPrompt, type Sources } fro
 import { isCompactCommand } from "../shared/status";
 import { STALE_BRIEF } from "../shared/errors";
 import type { Question } from "../shared/questions";
-import { OFFLINE_FINISH, askExpired, briefAnswer, briefReply, briefAsks, briefAnswers, briefOrigin, briefQuestionsEvent, briefStep, pickBrief, shouldReopen, validPick, wholeBrief, type Brief, type BriefEvent, type BriefKind, type BriefSources, type NeedsYouRecord, type PrState } from "../shared/brief";
+import { OFFLINE_FINISH, askExpired, briefAnswer, briefReply, briefAsks, briefAnswers, briefOrigin, briefQuestionsEvent, sealedStep, pickBrief, shouldReopen, validPick, wholeBrief, type Brief, type BriefEvent, type BriefKind, type BriefSources, type NeedsYouRecord, type PrState } from "../shared/brief";
 import { OTHER_LABEL, isOther } from "../shared/questions";
 import { foldPointerBrief } from "../shared/needs-block";
 import { cacheAge } from "../shared/cache-age";
@@ -409,7 +409,8 @@ export class Inbox {
     const e = state.entries[agentId];
     if (!e || !this.o.briefs) return;
     if (event.type === "create" && e.goneAt) return;
-    const result = briefStep(e.brief, event, at);
+    const result = sealedStep(e.brief, event, at, this.sealedBriefs.get(agentId) ?? null);
+    if (result.sealed) this.sealedBriefs.set(agentId, result.sealed);
     if (result.brief === e.brief) return;
     // Invariant 280: a card the agent's record_answer settled (its question, or "card") takes its row's finish flag
     // with it, since no developer message follows to clear it. Done and the card's Reply send one, which does.
@@ -431,6 +432,14 @@ export class Inbox {
       if (brief.state !== "open" && brief.questionIds.length) await this.o.briefs?.settled?.(agentId, brief).catch(() => undefined);
     }
   }
+
+  /**
+   * Invariant 392: per agent, the id of the brief a later turn sealed (`sealedStep`). In memory, never in the brief, so
+   * sealing writes nothing; after a worker restart the next turn start seals again.
+   */
+  private sealedBriefs = new Map<string, string>();
+  /** Invariant 392: a later turn sealed this brief, so its chat row is never re-appended (`BriefTimeline`). */
+  sealed(agentId: string, briefId: string): boolean { return this.sealedBriefs.get(agentId) === briefId; }
 
   /** The current turn per agent, from turn starts, so a needs_you call is matched to the turn it was made in. */
   /** Each running root turn: its id, when it started, and `asked`: the developer's own message started it (invariant 281). */

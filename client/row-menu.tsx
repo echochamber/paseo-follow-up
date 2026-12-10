@@ -202,7 +202,7 @@ function MenuRow({ item, theme, touch, child = false, open = false, active = fal
       // The keyboard's focus ring: a 2px ring at 3:1 or better, only while keys drive the menu.
       ...(ring ? { boxShadow: `inset 0 0 0 2px ${withAlpha(c.foreground, 0.55)}` } as object : {}),
       ...(web ? { outlineStyle: "none" } as object : {}) })}>
-    <MenuItemContent theme={theme} touch={touch} glyph={child ? (item.current ? "Check" : null) : item.icon} quietGlyph label={item.label} hint={item.hint}
+    <MenuItemContent theme={theme} touch={touch} glyph={child ? (item.current ? "Check" : null) : item.icon} quietGlyph label={item.label} hint={item.hint} hintLines={2}
       trailing={item.children && <Icon name={open ? "ChevronDown" : "ChevronRight"} size={touch ? 16 : 13} color={c.foregroundMuted} />} />
   </Pressable>;
 }
