@@ -52,7 +52,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-sections", "header-button", "prs-facts", "important"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-sections", "header-button", "prs-facts", "pr-sheet-detail", "important", "sidebar-locate"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -151,7 +151,7 @@ const needs016 = [
   "sidebar", "own-sort", "sidebar-setup", "restart", "notes-after-update", "cards", "instant-remove",
   "feature-switches", "switches", "side-panel", "header-button", "agent-card", "view-r", "question-answers", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs",
   "working-filter", "phone-sidebar", "subagents-idle", "config-options", "needs-you-rows", "updates", "tasks-waiting", "question-number", "question-layout", "phone-answer",
-  "sidebar-search", "sidebar-filter-key", "question-hover", "attention", "approvals", "done-check", "stale-rows", "activity-filter"
+  "sidebar-search", "sidebar-filter-key", "question-hover", "attention", "approvals", "done-check", "stale-rows", "activity-filter", "sidebar-locate"
 ];
 const needs017 = ["badges", "spinner-phase", "one-row", "read-pill"];
 const minimumMinor = only.some(n => needs017.includes(n)) ? 17
@@ -988,8 +988,9 @@ const AF_PINNED = ["acme-payments-runbook", "ops", 25];
 /** The shot's now, in minutes after BASE: 41 days on from VIEW, so the oldest workspace is seeded forward of the clock's start. */
 const AF_NOW_MIN = Math.round(VIEW / 60_000) + 41 * 1440;
 const afGoal = t => t.replace(/^acme-/, "").replace(/-/g, " ").replace(/^./, c => c.toUpperCase());
-const AF_STATES = [
+const afStates = (extra = []) => [
   ...AF_OLD.map(([title, project, days]) => ({ title, project, hours: days * 24, kind: "quiet" })),
+  ...extra.map(([title, project, days]) => ({ title, project, hours: days * 24, kind: "quiet" })),
   ...AF_ASK.map(([title, project, days, q, opts]) => ({ title, project, hours: days * 24, kind: "ask", q, opts })),
   { title: AF_PINNED[0], project: AF_PINNED[1], hours: AF_PINNED[2] * 24, kind: "pinned" },
   ...AF_RECENT.map(([title, project, hours, run]) => ({ title, project, hours, kind: run ? "run" : "quiet" })),
@@ -1001,6 +1002,16 @@ const AF_STATES = [
   if (w.kind === "run") return { ...base, waitFor: "running", flag: false, steps: [rpc("follow.enroll", { goal }), think(`${goal}: reproduce first.`), bash("pnpm test", "pass 42"), { hold: true }] };
   return { ...base, after: "signoff", steps: [rpc("follow.enroll", { goal }), msg(`${goal} is done for now.`)] };
 });
+const AF_STATES = afStates();
+/**
+ * sidebar-locate only (where am I, the-current-row-is-always-drawn): activity-filter's 30 workspaces plus 10 more quiet
+ * ones, 40 in all across app, web and ops. Every name and number is invented.
+ */
+const SL_EXTRA = [
+  ["acme-label-printer", "ops", 2.5], ["acme-gift-wrap", "web", 3], ["acme-sku-import", "app", 3.5], ["acme-rate-limits", "ops", 4.5], ["acme-email-digest", "web", 5],
+  ["acme-order-notes", "app", 5.5], ["acme-pager-rota", "ops", 6.5], ["acme-size-guide", "web", 8], ["acme-bulk-refunds", "app", 23], ["acme-cdn-purge", "ops", 33],
+];
+const SL_STATES = afStates(SL_EXTRA);
 
 /**
  * attention only (invariant 262, another-plugin-s-ask-is-one-needs-you-row): two tracked workspaces; three invented
@@ -2509,7 +2520,7 @@ async function seed({ call, home }) {
   // Two projects, so the sidebar and Quiet's folds don't read as one repo.
   const repos = {};
   // New (`--only new`) starts worktrees, so its projects are Git repositories on main, in folders of their own.
-  for (const name of ["app", "web", ...(only.includes("needs-you-rows") || only.includes("activity-filter") ? ["ops"] : []), ...(only.includes("updates") ? ["lab", "ops", "docs"] : [])]) {
+  for (const name of ["app", "web", ...(only.includes("needs-you-rows") || only.includes("activity-filter") || only.includes("sidebar-locate") ? ["ops"] : []), ...(only.includes("updates") ? ["lab", "ops", "docs"] : [])]) {
     repos[name] = join(tmpdir(), only.includes("pr-now") ? "follow-up-shots-fixture-pr-now" : only.includes("new") ? "follow-up-shots-fixture-new" : "follow-up-shots-fixture", name); await fs.mkdir(repos[name], { recursive: true });
     if ((only.includes("new") || only.includes("pr-now")) && !existsSync(join(repos[name], ".git"))) {
       const git = (...a) => exec("git", ["-C", repos[name], ...a], { timeout: 30000 });
@@ -2543,6 +2554,7 @@ async function seed({ call, home }) {
   if (only.includes("prs-gitlab") && PRS_GL === "only") specs.splice(0, specs.length, ...specs.filter(w => GL_STATES.includes(w)));
   // activity-filter: its own aged workspaces only, oldest first.
   if (only.includes("activity-filter")) specs.splice(0, specs.length, ...AF_STATES);
+  if (only.includes("sidebar-locate")) specs.splice(0, specs.length, ...SL_STATES);
   if (only.includes("stale-rows")) specs.splice(0, specs.length, ...specs.filter(w => STALE_ROWS_STATES.includes(w)));
   if (only.includes("question-layout")) specs.splice(0, specs.length, ...QL_LAYOUT_STATES);
   if (only.includes("phone-answer")) specs.splice(0, specs.length, ...PA_STATES);
@@ -4567,6 +4579,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   }
   if (only.includes("gallery") || only.includes("frames") || only.includes("i18n")) await galleryShots({ shoot, call, home, billing, seeded });
   if (only.includes("dialog-fit")) await dialogFitShots({ shoot, billing });
+  if (only.includes("pr-sheet-detail")) await prSheetDetailShots({ shoot, billing });
   for (const name of [...SHOTS, "local-titles"]) {
     if (!only.includes(name) || name === "setup") continue;
     if (name === "home") await shoot("home", DESKTOP, "dark", async page => {
@@ -4938,6 +4951,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("attention")) await attentionShots({ shoot, call, seeded });
   if (only.includes("approvals")) await approvalShots({ shoot, call, seeded });
   if (only.includes("activity-filter")) await activityFilterShots({ shoot, call, seeded });
+  if (only.includes("sidebar-locate")) await sidebarLocateShots({ shoot, call, seeded });
   if (only.includes("stale-rows")) await staleRowsShots({ shoot, call, seeded });
   if (only.includes("tasks-waiting")) await tasksWaitingShots({ shoot, call, seeded });
   if (only.includes("updates")) await updatesShots({ shoot, call, seeded, home, cli });
@@ -9560,6 +9574,100 @@ async function activityFilterShots({ shoot: shootAny, call, seeded }) {
   }
 }
 
+/**
+ * Where am I (`--only sidebar-locate`, the-current-row-is-always-drawn, the-current-row-is-always-findable), review
+ * only, Paseo 0.16+: 40 invented workspaces with Follow-up as the sidebar view; the open workspace's row on screen,
+ * scrolled off below and above (the edge marker, then pressed), inside a folded Quiet, filtered out by Display's
+ * Active filter, after a switch from outside the list (a deep link), on Home at 1440 with its selected row scrolled
+ * off, and in a phone's drawer. Light and dark. `--before` names every shot `before-` (run it on main's client with
+ * this script copied in). Writes sidebar-locate-<before|after>.json: per shot, whether the current row is drawn, on
+ * screen, and the marker's side.
+ */
+async function sidebarLocateShots({ shoot: shootAny, call, seeded }) {
+  const tag = argv.includes("--before") ? "before" : "after";
+  const shoot = (name, vp, theme, drive) => shootAny(`sl-${tag}-${name}-${theme}`, vp, theme, async page => { await page.clock.setFixedTime(BASE + AF_NOW_MIN * 60_000); return drive(page); },
+    { scale: 2, noWide: true, init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  await setDaemonClock(BASE + AF_NOW_MIN * 60_000);
+  const caller = seeded.workspaces[0].agentId;
+  await actPlanned(call, caller, "set_display", { values: { home_active: "any", sidebar_active: "any" } });
+  await new Promise(r => setTimeout(r, 2000));
+  const report = {};
+  const size = { width: 1440, height: 900 };
+  const bar = page => page.getByTestId("plugin-sidebar-view").filter({ visible: true }).first();
+  const useSidebarView = async page => {
+    await actPlanned(call, caller, "set_display", { values: { sidebar_active: "any" } });
+    await page.goto(`${ORIGIN}/settings/sidebar`);
+    await page.getByText(/^(Follow-up: Needs you|Default view)$/).first().click();
+    await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+    await page.waitForTimeout(300);
+    await openHome(page);
+    await bar(page).locator('[id^="follow-up-row-"]').first().waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(600);
+  };
+  // Quiet and its project folds open (the sidebar folds Quiet per project), then the list back to its top.
+  const unfold = async (page, root) => {
+    for (const b of await root.getByRole("button", { name: /^Quiet, \d+\. Expand$/i }).all()) { await b.click().catch(() => {}); await page.waitForTimeout(300); }
+    for (let i = 0; i < 6; i++) { const b = root.getByRole("button", { name: /^(app|web|ops), \d+\. Expand$/ }).first(); if (!await b.count()) break; await b.click().catch(() => {}); await page.waitForTimeout(300); }
+  };
+  const scroll = (root, to) => root.evaluate((el, to) => { for (const n of el.querySelectorAll("*")) if (n.scrollHeight > n.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(n).overflowY)) n.scrollTop = to === "top" ? 0 : n.scrollHeight; }, to);
+  const pick = async (page, root, title) => { const row = root.getByText(title, { exact: true }).first(); await row.scrollIntoViewIfNeeded(); await row.click(); await page.waitForTimeout(1500); };
+  const state = (page, root, title) => root.evaluate((el, title) => {
+    const box = el.getBoundingClientRect();
+    const row = [...el.querySelectorAll('[id^="follow-up-row-"]')].find(r => r.textContent?.includes(title));
+    const r = row?.getBoundingClientRect();
+    const marker = el.querySelector('[data-testid^="follow-up-current-waypoint-"]');
+    return { drawn: !!row, onScreen: !!r && r.top >= box.top && r.bottom <= box.bottom, marked: !!row?.parentElement?.parentElement?.querySelector('[data-testid="follow-up-current-mark"]'),
+      marker: marker?.dataset.testid?.replace("follow-up-current-waypoint-", "") ?? null, overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+  }, title);
+  const clip = async page => { const b = await bar(page).boundingBox(); return { x: Math.max(0, b.x), y: 0, width: Math.min(b.width + 8, size.width), height: size.height }; };
+  const note = async (name, page, root, title) => { report[name] = await state(page, root, title); log(`sidebar-locate ${name}: ${JSON.stringify(report[name])}`); };
+  const top = AF_RECENT[2][0], deep = "acme-legacy-carts", old = "acme-invoice-numbers";
+  for (const theme of ["light", "dark"]) {
+    await shoot("onscreen", size, theme, async page => { await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, top); await scroll(r, "top"); await page.waitForTimeout(600); await note(`onscreen-${theme}`, page, r, top); return clip(page); });
+    await shoot("below", size, theme, async page => { await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, top); await scroll(r, "bottom"); await page.waitForTimeout(900); await note(`below-${theme}`, page, r, top); return clip(page); });
+    await shoot("above", size, theme, async page => { await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, deep); await scroll(r, "top"); await page.waitForTimeout(900); await note(`above-${theme}`, page, r, deep); return clip(page); });
+    if (tag === "after") await shoot("pressed", size, theme, async page => {
+      await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, deep); await scroll(r, "top"); await page.waitForTimeout(900);
+      await r.locator('[data-testid^="follow-up-current-waypoint-"]').first().click(); await page.waitForTimeout(1200); await note(`pressed-${theme}`, page, r, deep); return clip(page);
+    });
+    await shoot("folded", size, theme, async page => {
+      await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, deep);
+      await r.getByRole("button", { name: /^Quiet, \d+\. Collapse$/i }).first().click(); await page.waitForTimeout(400); await scroll(r, "top"); await page.waitForTimeout(900); await note(`folded-${theme}`, page, r, deep); return clip(page);
+    });
+    await shoot("filtered", size, theme, async page => {
+      await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, old);
+      await actPlanned(call, caller, "set_display", { values: { sidebar_active: "7" } }); await page.waitForTimeout(2500); await scroll(r, "top"); await page.waitForTimeout(900);
+      await note(`filtered-${theme}`, page, r, old); return clip(page);
+    });
+    // A switch from outside the list: the deep row's chat by its link, as a notification or another surface opens it.
+    await shoot("switch", size, theme, async page => {
+      await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, deep); const link = page.url(); await pick(page, r, top); await scroll(r, "top");
+      await page.goto(link); await bar(page).locator('[id^="follow-up-row-"]').first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(2500); await note(`switch-${theme}`, page, bar(page), deep); return clip(page);
+    });
+    await shoot("home", size, theme, async page => {
+      await page.setViewportSize(size); await useSidebarView(page);
+      await page.goto(`${ORIGIN}/settings/sidebar`); await page.getByText(/^(Follow-up: Needs you|Default view)$/).first().click(); await page.getByText("Default view", { exact: true }).last().click(); await openHome(page); await page.waitForTimeout(800);
+      const home = page.locator("main, body").first();
+      for (const b of await page.getByRole("button", { name: /^Quiet, \d+\. Expand$/i }).filter({ visible: true }).all()) { await b.click().catch(() => {}); await page.waitForTimeout(300); }
+      for (let i = 0; i < 6; i++) { const b = page.getByRole("button", { name: /^(app|web|ops), \d+\. Expand$/ }).filter({ visible: true }).first(); if (!await b.count()) break; await b.click().catch(() => {}); await page.waitForTimeout(300); }
+      const row = page.locator('[id^="follow-up-row-"]').filter({ hasText: deep }).filter({ visible: true }).first(); await row.scrollIntoViewIfNeeded(); await row.click(); await page.waitForTimeout(1200);
+      await page.evaluate(() => { for (const n of document.querySelectorAll("*")) if (n.scrollTop > 0 && !n.closest('[data-testid="plugin-sidebar-view"]')) n.scrollTop = 0; }); await page.waitForTimeout(900);
+      report[`home-${theme}`] = await home.evaluate((el, title) => { const row = [...el.querySelectorAll('[id^="follow-up-row-"]')].find(r => r.textContent?.includes(title)); const m = el.querySelector('[data-testid^="follow-up-current-waypoint-"]'); return { drawn: !!row, marker: m?.dataset.testid ?? null }; }, deep);
+      log(`sidebar-locate home-${theme}: ${JSON.stringify(report[`home-${theme}`])}`);
+    });
+    await shoot("phone", PHONE, theme, async page => {
+      await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, deep);
+      await page.setViewportSize(PHONE); await page.waitForTimeout(600);
+      for (let i = 0; i < 3 && !await bar(page).isVisible().catch(() => false); i++) {
+        const lead = await page.evaluate(() => [...document.querySelectorAll('[role="button"], button')].map(b => ({ r: b.getBoundingClientRect() })).filter(({ r }) => r.width && r.top < 100 && r.left < 120).map(({ r }) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }))[0] ?? null);
+        if (!lead) break; await page.mouse.click(lead.x, lead.y); await page.waitForTimeout(1500);
+      }
+      await page.waitForTimeout(1200); await note(`phone-${theme}`, page, bar(page), deep);
+    });
+  }
+  await fs.writeFile(join(out, `sidebar-locate-${tag}.json`), JSON.stringify(report, null, 2));
+}
+
 async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
   const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
   const ws = key => seeded.workspaces.find(w => w.key === key);
@@ -12282,6 +12390,13 @@ const PRS_MARKDOWN_BODY = [
 ].join("\n");
 /** prs-facts (invariant 376): #334's facts ride the pane's read: assignees, the issue it closes, every check on its head. */
 function prsFacts(number) {
+  // pr-sheet-detail (invariant 377): the sheet's #142 shows only what the detail read alone knows (Linked, Assignees);
+  // its passing check stays the sheet's own line, never a second Checks block.
+  if (number === 142) return {
+    assignees: { nodes: [{ login: "rin-park", name: "Rin Park" }] },
+    closingIssuesReferences: { nodes: [{ number: 88, title: "Retries hammer a card that was declined", url: "https://github.com/example/app/issues/88", state: "OPEN", repository: { nameWithOwner: "example/app" } }] },
+    commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { totalCount: 1, nodes: [{ __typename: "CheckRun", name: "unit", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: "https://ci.example.com/runs/unit" }] } } } }] },
+  };
   if (number !== 334) return { assignees: { nodes: [] }, closingIssuesReferences: { nodes: [] }, commits: { nodes: [] } };
   const run = (name, status, conclusion) => ({ __typename: "CheckRun", name, status, conclusion, detailsUrl: `https://ci.example.com/runs/${name}` });
   return {
@@ -12294,12 +12409,12 @@ function prsFacts(number) {
 /** prs only: the pane's description (server/pr-inbox.ts detail), with one image GitHub would sign. */
 function prsDetailReply(number) {
   const id = `5c1f0e2a-${number}`;
-  const body = number === 2205 ? PRS_MARKDOWN_BODY : number === 2210
+  const body = number === 2205 ? PRS_MARKDOWN_BODY : number === 142 ? PR_SHEET_BODY : number === 2210
     ? `Webhook deliveries that fail now retry with backoff: 1 min, 5 min, then every 30 min for a day.\n\n## What changes\n\n- A failed delivery goes to the retry queue instead of the dead-letter table.\n- The delivery log shows each attempt and its status.\n- \`WEBHOOK_RETRY_MAX\` caps the attempts (default 12).\n\n![Delivery log with retries](https://github.com/user-attachments/assets/${id})\n\n## Testing\n\nRan the suite and replayed 40 failed deliveries from staging.`
     : `A short change. See the commits for details.`;
   const html = number === 2210 ? `<p>…</p><img src="https://private-user-images.githubusercontent.com/1/${id}.png?jwt=fixture-signed" alt="Delivery log with retries">` : "<p>A short change.</p>";
   const files = PRS_FILES.get(number) ?? [];
-  return { data: { repository: { pullRequest: { body, bodyHTML: html, headRefOid: `7d1e${number}a`, reviewThreads: prsThreads(number), ...prsFacts(number),
+  return { data: { repository: { pullRequest: { body, bodyHTML: html, headRefOid: `7d1e${number}a`, viewerDidAuthor: number === 142 || undefined, reviewThreads: prsThreads(number), ...prsFacts(number),
     files: { totalCount: files.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: files.map(([path, changeType, additions, deletions]) => ({ path, changeType, additions, deletions })) } } } } };
 }
 /**
@@ -12310,7 +12425,10 @@ function prsDetailReply(number) {
  * prs only: the pane's changed files (invariant 331). #2201 has 14 (+310 −96, its row's numbers); its patches come from
  * the REST files page (prsHandle), and an image and a renamed file have none, as GitHub sends them.
  */
-const PRS_FILES = new Map([[2201, [
+const PRS_FILES = new Map([[142, [
+  ["src/billing/retry.ts", "MODIFIED", 64, 18], ["src/billing/dunning.ts", "ADDED", 41, 0], ["src/billing/backoff.ts", "ADDED", 27, 0],
+  ["test/billing/retry.test.ts", "MODIFIED", 38, 6], ["docs/billing.md", "MODIFIED", 9, 2],
+]], [2201, [
   ["src/audit/writer.ts", "MODIFIED", 96, 35], ["src/audit/queue.ts", "ADDED", 88, 0], ["src/audit/flush.ts", "MODIFIED", 34, 12],
   ["src/audit/index.ts", "MODIFIED", 6, 2], ["src/http/middleware/audit.ts", "MODIFIED", 18, 25], ["src/http/routes/admin.ts", "MODIFIED", 4, 9],
   ["src/config/defaults.ts", "MODIFIED", 3, 1], ["docs/audit.md", "MODIFIED", 22, 4], ["test/audit/writer.test.ts", "ADDED", 31, 0],
@@ -12327,6 +12445,16 @@ function prsThreadList(number) {
     const iso = hoursAgo => new Date(BASE + VIEW - hoursAgo * 3600_000).toISOString();
     const c = (id, login, name, body, h) => ({ id, body, createdAt: iso(h), url: `https://github.com/example/app/pull/${number}#discussion_${id}`, author: { login, name } });
     const t = (id, o) => ({ id, isResolved: false, isOutdated: false, line: null, viewerCanReply: true, viewerCanResolve: true, viewerCanUnresolve: true, ...o });
+    if (number === 142) {
+      PRS_THREADS.set(142, [
+        t("PRRT_b1", { path: "src/billing/retry.ts", line: 41, comments: [
+          c("c31", "rin-q", "Rin Quill", "Should a `card_declined` retry at all? The bank already said no.", 2.4),
+          c("c32", "kai-dev", "Kai Doe", "Only soft declines retry; hard ones go straight to dunning. I'll name the two lists.", 2.1),
+        ] }),
+        t("PRRT_b2", { path: "src/billing/backoff.ts", line: 12, isResolved: true, comments: [c("c41", "rin-q", "Rin Quill", "Cap the delay at a day?", 5)] }),
+      ]);
+      return PRS_THREADS.get(142);
+    }
     PRS_THREADS.set(number, number !== 2201 ? [] : [
       t("PRRT_a1", { path: "src/audit/writer.ts", line: 58, comments: [
         c("c11", "dana-l", "Dana Lee", "If the queue is full this drops the entry silently. Can we count drops and log once a minute?", 4.2),
@@ -12354,6 +12482,58 @@ function prsThreadWrite(query, variables) {
   }
   thread.isResolved = !/unresolveReviewThread/.test(query);
   return { data: { [thread.isResolved ? "resolveReviewThread" : "unresolveReviewThread"]: { thread: { id: thread.id, isResolved: thread.isResolved } } } };
+}
+/** pr-sheet-detail (invariant 377): #142's description in the workspace PR sheet; invented words. */
+const PR_SHEET_BODY = `Failed charges retry with exponential backoff, then the dunning email goes out after the last retry.
+
+## What changes
+
+- Soft declines (\`insufficient_funds\`, network errors) retry at 1 h, 6 h and 24 h.
+- Hard declines skip the retries and go straight to dunning.
+- The dunning email names the amount and links to the billing page.
+
+## How to check
+
+1. Run \`npm test -- billing\`.
+2. In staging, fail a charge with the test card ending 0341 and watch the retry log.`;
+/**
+ * pr-sheet-detail (invariant 377, one-pr-detail): the workspace view's PR sheet for #142 at 1440, 2560 and 390, light
+ * and dark, with its description, conversation and files (the Pull requests page's detail) under the workspace's facts
+ * and merge controls. Checks no sideways scroll and, unless --pr-sheet-before, the description shown; writes
+ * pr-sheet-detail.json. On main's code (--pr-sheet-before) it shoots the same sheet as it was.
+ */
+async function prSheetDetailShots({ shoot, billing }) {
+  const before = argv.includes("--pr-sheet-before");
+  const results = [];
+  const BIG = { width: 2560, height: 1440 }; const MID = { width: 1440, height: 900 };
+  for (const theme of ["light", "dark"]) for (const [size, vp] of [["1440", MID], ["2560", BIG], ["phone", PHONE]]) {
+    const name = `pr-sheet-detail-${size}-${theme}`;
+    await shoot(name, vp, theme, async page => {
+      await page.setViewportSize(MID);
+      await openChat(page, "Billing retries", billing.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await page.getByRole("button", { name: /^Pull request #?142: / }).first().waitFor();
+      if (vp !== MID) { await page.setViewportSize(vp); await page.waitForTimeout(500); }
+      await page.getByRole("button", { name: /^Pull request #?142: / }).filter({ visible: true }).first().click();
+      await page.getByText("Pull request #142").filter({ visible: true }).first().waitFor();
+      if (!before) await page.getByText(/Soft declines/).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      await page.waitForTimeout(900);
+      const s = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > window.innerWidth + 1, text: document.body.innerText,
+        sheet: [...document.querySelectorAll('[role="dialog"]')].map(d => d.innerText).find(t => t.includes("Soft declines")) ?? document.body.innerText }));
+      // One place per fact: Linked and Assignees from the detail, no second Checks or Reviewers block.
+      const linked = s.sheet.includes("Retries hammer a card") && s.sheet.includes("Rin Park");
+      const repeated = /^(CHECKS|REVIEWERS)$/im.test(s.sheet) || /\bView all\b/.test(s.sheet);
+      results.push({ shot: name, overflow: s.overflow, description: s.text.includes("Soft declines"), conversation: s.text.includes("Should a card_declined retry"), files: s.text.includes("dunning.ts"), linked, repeated,
+        ok: !s.overflow && (before || (s.text.includes("Soft declines") && s.text.includes("dunning.ts") && linked && !repeated)) });
+    });
+  }
+  await fs.writeFile(join(out, "pr-sheet-detail.json"), JSON.stringify(results, null, 2));
+  const bad = results.filter(r => !r.ok);
+  if (bad.length) fail(`pr-sheet-detail: ${JSON.stringify(bad)}`);
+}
+/** pr-sheet and gallery: only the PR detail's read (bodyHTML), so the sheet shows its description, nothing else moves. */
+function prsDetailOnly({ path, body }) {
+  return path === "graphql" && typeof body?.query === "string" && /\bbodyHTML\b/.test(body.query) ? prsHandle({ path, body }) : undefined;
 }
 /** The fake GitHub's handle for prs: the page's search and its descriptions; everything else falls through to the fixture gh. */
 function prsHandle({ path, body }) {
@@ -14772,13 +14952,13 @@ async function dialogFitShots({ shoot, billing }) {
   const openPanel = async page => {
     await openChat(page, "Billing retries", billing.prompt);
     await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-    await page.getByRole("button", { name: /^Pull request 142: / }).first().waitFor();
+    await page.getByRole("button", { name: /^Pull request #?142: / }).first().waitFor();
   };
   const settle = async (page, vp) => { await page.setViewportSize(vp); await page.waitForTimeout(700); };
   const dialogs = [
     ["pr-sheet", /^Open .* (in Graphite|on GitHub)$/, async page => {
       await openPanel(page);
-      await page.getByRole("button", { name: /^Pull request 142: / }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: /^Pull request #?142: / }).filter({ visible: true }).first().click();
       await page.getByText(/check.*failed.*test/i).filter({ visible: true }).first().waitFor();
     }],
     ["report", /^(Send to agent|Start agent and send|Start workspace and send|Open on GitHub)$/, async page => {
@@ -15460,10 +15640,14 @@ try {
     await fs.rename(join(bin, "gh"), join(bin, "gh-fixture"));
     await fs.writeFile(join(bin, "gh"), `#!/bin/sh\nif [ "$1" = api ] && [ "$2" = user ]; then echo '{"login":"alice-example"}'; exit 0; fi\nexec ${JSON.stringify(join(bin, "gh-fixture"))} "$@"\n`); await fs.chmod(join(bin, "gh"), 0o700);
   }
-  github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overview-v4") || only.includes("overseer-setup") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
+  github = await fakeGithub({ dir: root, gh: join(bin, "gh"),
+    // The workspace PR sheet reads the PR's detail (invariant 377): pr-sheet and gallery get that read only, and any
+    // set below that brings its own handle keeps it.
+    ...(only.includes("pr-sheet") || only.includes("gallery") ? { handle: prsDetailOnly, handleGraphql: true } : {}),
+    ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overview-v4") || only.includes("overseer-setup") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
-    ...(only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-markdown") || only.includes("prs-facts") || only.includes("prs-gitlab") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+    ...(only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-markdown") || only.includes("prs-facts") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.

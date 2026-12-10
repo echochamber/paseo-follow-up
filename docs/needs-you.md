@@ -397,12 +397,12 @@ Focus is Display's Project and Labels filter, named and carried to every count (
 setting: Display → Focus (Off, the projects, then the labels; picks combine), the row menu's "Focus on <project>"
 (`ROW_ACTIONS.focus`, hidden when that already is the focus) and `set_display` all write those two lists.
 
-- **One test** (`focus-is-one-test`, invariant 314): `focusKeeps(view, { project, labels })`. `arrangeHome` keeps a row
+- **One test** (`focus-is-one-test`, invariant 354): `focusKeeps(view, { project, labels })`. `arrangeHome` keeps a row
   by it, the server's `catch_up_deck`, `inbox_list` and `daily_brief` ask it, and Follow-up's own Needs-you
   notifications, when they come, call it with the row's workspace and the saved `home_view` and send only when it
   says yes. Outside the focus nothing pings; the row still enters Needs you and counts in "elsewhere", and End sends
   nothing late.
-- **Nothing hidden silently** (`focus-hides-nothing-silently`, invariant 313): `ArrangedHome.outsideFocus` counts the
+- **Nothing hidden silently** (`focus-hides-nothing-silently`, invariant 353): `ArrangedHome.outsideFocus` counts the
   Needs-you lines the focus hid (Show background's rows aren't the focus's). Kept Needs you plus elsewhere is every
   Needs-you row Display shows. The focus line above Home's and the sidebar view's lists (`FilterLine`, from
   `narrowParts`) says "Focus: app · 2 need you elsewhere · End".
