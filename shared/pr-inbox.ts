@@ -1073,6 +1073,8 @@ export function checksWords(ck: InboxPr["checks"]): string {
   if (ck.state === "none") return "No checks";
   return [ck.passed && `${ck.passed} passed`, ck.failed && `${ck.failed} failed${ck.failedNames.length ? `: ${ck.failedNames.join(", ")}` : ""}`, ck.running && `${ck.running} running`].filter(Boolean).join(" · ");
 }
+/** A reviewer as the page names them: the developer is "You", never their own name (docs/prs.md). */
+export const reviewerName = (r: Pick<InboxPr["reviewers"][number], "login" | "name" | "team">, me: readonly string[]) => !r.team && isMe(r.login, me) ? "You" : r.name ?? r.login;
 export const reviewerWord = (s: ReviewState) => s === "approved" ? "approved" : s === "changes" ? "asked for changes" : s === "commented" ? "commented" : "requested";
 /**
  * Edit on the developer's own open PR's description: the forge's editor, as a link (DESIGN.md phase 2a; editing in
@@ -1092,10 +1094,10 @@ export type FoldedFact = { id: "checks" | "reviewers" | "linked" | "assignees"; 
  * each one line that opens its block in place. A line that would say nothing (no checks, nothing linked, nobody
  * assigned) is left out; Reviewers always shows, since Add lives there.
  */
-export function foldedFacts(p: InboxPr, d: (Pick<PrDetail, "linked"> & Partial<Pick<PrDetail, "assignees">>) | undefined): FoldedFact[] {
+export function foldedFacts(p: InboxPr, d: (Pick<PrDetail, "linked"> & Partial<Pick<PrDetail, "assignees">>) | undefined, me: readonly string[] = []): FoldedFact[] {
   const out: FoldedFact[] = [];
   if (p.checks.state !== "none") out.push({ id: "checks", label: "Checks", text: checksWords(p.checks) });
-  const who = p.reviewers.map(r => `${(r.name ?? r.login).split(" ")[0]} ${reviewerWord(r.state)}`);
+  const who = p.reviewers.map(r => `${reviewerName(r, me).split(" ")[0]} ${reviewerWord(r.state)}`);
   out.push({ id: "reviewers", label: "Reviewers", text: who.join(" · ") || "Nobody asked yet" });
   const linked = d?.linked ?? [];
   const first = linked[0];

@@ -13327,7 +13327,9 @@ async function prsReviewShots({ shoot, call }) {
       const s = await state(page); const got = PRS_REVIEWS_SENT[sent];
       const body = String(got?.body ?? "");
       results.push({ shot: `prs-review-sent-1440-${theme}`, overflow: s.overflow, event: got?.event, body, ok: !s.overflow && PRS_REVIEWS_SENT.length === sent + 1 && got?.event === "APPROVE" && got?.commit === "7d1e2210a"
-        && body.startsWith("Looks right overall") && body.includes("> every 30 min for a day") && body.indexOf("every 30 min") < body.indexOf("each attempt") && !s.text.includes("Submit review · 2") && /Needs your review\s*2\b/.test(s.text) });
+        && body.startsWith("Looks right overall") && body.includes("> every 30 min for a day") && body.indexOf("every 30 min") < body.indexOf("each attempt") && !s.text.includes("Submit review · 2") && /Needs your review\s*2\b/.test(s.text)
+        // It moves to Waiting for author (invariant 326), and the developer is "You" on the reviewers line.
+        && /Waiting for author\s*2\b/.test(s.text) && s.text.includes("You approved") && !s.text.includes("Kai approved") });
     }, { noWide: true });
     // Phone: long-press a paragraph, Comment on this, the docked composer, then the review sheet from the dock.
     await reset();

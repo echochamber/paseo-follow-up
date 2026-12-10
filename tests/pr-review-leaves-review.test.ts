@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
-import { buildInbox, needsYourReview, reviewCount, reviewWords, sectionOf } from "../shared/pr-inbox";
+import { buildInbox, foldedFacts, needsYourReview, reviewCount, reviewWords, sectionOf, SECTION_IDS, type SectionId } from "../shared/pr-inbox";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 import { WRITE_KEEP_MS } from "../shared/pr-undo";
 
@@ -50,6 +50,25 @@ test("a review sent from the pane leaves Needs your review before GitHub's searc
   assert.equal(row.reviewers.find(r => r.login === "kai-dev")!.state, "approved");
   assert.equal(reviewCount(buildInbox({ prs: after.prs, logins: after.logins, now }), now).count, 1, "the count drops");
   assert.deepEqual((await box.reviewRequests()).map(p => p.number), [6302], "the ranker's read agrees");
+  // It moves, never vanishes (invariant 326): every open PR sits in exactly one built-in section, in Waiting for author
+  // now, and the sections' counts add up to All's before and after.
+  const sectionsOf = (prs: typeof after.prs) => {
+    const inbox = buildInbox({ prs, logins: after.logins, now });
+    const at = new Map<string, string[]>();
+    for (const s of inbox.sections) if (SECTION_IDS.includes(s.id as SectionId)) for (const r of s.rows) at.set(r.key, [...at.get(r.key) ?? [], s.id]);
+    const all = inbox.sections.find(s => s.id === "all")!.count;
+    const counted = inbox.sections.filter(s => SECTION_IDS.includes(s.id as SectionId) && s.id !== "merging").reduce((n, s) => n + s.rows.length, 0);
+    return { at, all, counted };
+  };
+  for (const [when, prs] of [["before", before.prs], ["after", after.prs]] as const) {
+    const { at, all, counted } = sectionsOf(prs);
+    for (const p of prs.filter(p => p.state === "OPEN")) assert.equal(at.get(`${p.repo}#${p.number}`)?.length, 1, `${when}: #${p.number} sits in ${at.get(`${p.repo}#${p.number}`) ?? "no section"}`);
+    assert.equal(counted, all, `${when}: the sections add up to All`);
+  }
+  assert.deepEqual(sectionsOf(after.prs).at.get("example/app#6301"), ["author"]);
+  assert.deepEqual(sectionsOf(before.prs).at.get("example/app#6301"), ["review"]);
+  // The developer is "you" on the reviewers line, never their own name (docs/prs.md).
+  assert.equal(foldedFacts(row, undefined, after.logins).find(f => f.id === "reviewers")!.text, "You approved");
 
   // A fresh search that still lags keeps it out.
   now += 5000;

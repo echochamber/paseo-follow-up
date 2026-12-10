@@ -18,7 +18,7 @@ import { useKept } from "./kept";
 import { useAvatar } from "./face";
 import {
   ago, bodyMarkdown, conversation, conversationCount, initials, threadRefusal, threadWhere, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES,
-  canAddReviewers, checksInOrder, checksUrl, checksWords, foldedFacts, issueRef, paneFacts,
+  canAddReviewers, checksInOrder, checksUrl, checksWords, foldedFacts, issueRef, reviewerName, paneFacts,
   type BatchKind, type FoldedFact, type Outcome, type PrCheck, type PrIssue, type Row, type Tone,
   type PrDetail, type PrFile, type PatchLine, type Reviewer, type ReviewThread, type ThreadAction,
 } from "../shared/pr-inbox";
@@ -460,7 +460,7 @@ export function Facts({ ctx, row, state, compact, folded, detail }: { ctx: Facts
   if (folded) return <View style={{ gap: 6 }}>
     {statusLines}
     <View style={{ borderTopWidth: 1, borderTopColor: c.border }}>
-      {foldedFacts(p, detail).map(f => {
+      {foldedFacts(p, detail, row.me ?? []).map(f => {
         const on = showing(f.id);
         return <View key={f.id} style={{ borderBottomWidth: 1, borderBottomColor: c.border }}>
           <Pressable accessibilityRole="button" aria-expanded={on} accessibilityState={{ expanded: on }} accessibilityLabel={`${f.label}: ${f.text}`}
@@ -545,7 +545,7 @@ function ReviewersFacts({ ctx, row, detail, compact, folded }: { ctx: FactsCtx; 
   return <View style={{ gap: 6 }}>
     {p.reviewers.length ? p.reviewers.map(r => <View key={r.login} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Disc theme={theme} name={r.name ?? r.login} login={r.login} repo={p.repo} size={20} mark={r.state} team={r.team} />
-      <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>{r.name ?? r.login}{r.bot ? <Text style={{ color: c.foregroundMuted }}> · bot</Text> : null}</Text>
+      <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>{reviewerName(r, row.me ?? [])}{r.bot ? <Text style={{ color: c.foregroundMuted }}> · bot</Text> : null}</Text>
       <Text style={{ color: r.state === "approved" ? c.statusSuccess : r.state === "changes" ? warnInk(c) : c.foregroundMuted, fontSize: 12 }}>{r.state === "approved" ? "Approved" : r.state === "changes" ? "Changes" : r.state === "commented" ? "Commented" : "Requested"}</Text>
     </View>) : <Text style={t.meta}>Nobody asked yet</Text>}
     {picking && <ReviewerPicker key={row.key} repo={p.repo} author={p.author.login} theme={theme} compact={compact} busy={ctx.outcomes[row.key]?.phase === "running"}
