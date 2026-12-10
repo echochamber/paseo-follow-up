@@ -47,7 +47,7 @@ const env = (file: string, log?: string) => ({ ...process.env, FOLLOW_UP_GLAB_BI
 
 test("gitlab-mrs-on-the-pr-page: the page lists GitLab too, and GitLab's merge requests act only where GitLab can", () => {
   assert.deepEqual(LISTED_FORGES, ["github", "gitlab"]);
-  assert.deepEqual([...FORGE_ACTIONS.gitlab].sort(), ["add_reviewers", "auto_merge", "auto_merge_off", "merge", "remove_reviewers"]);
+  assert.deepEqual([...FORGE_ACTIONS.gitlab].sort(), ["add_reviewers", "auto_merge", "auto_merge_off", "merge", "remove_reviewers", "send_fix"]);
   assert.equal(forgeActs(REPO, "approve"), false, "approving through glab isn't built: absent, not a dead button");
   assert.equal(forgeActs(REPO, "ready"), false);
   assert.equal(forgeActs(REPO, "merge"), true);

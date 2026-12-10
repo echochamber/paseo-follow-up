@@ -43,10 +43,11 @@ import { startEvent, type ReviewEvent } from "../shared/pr-review";
 /** Kept here too for tests that import it from the page (tests/pr-copy-line.test.ts). */
 export { CodeText } from "./pr-detail";
 import {
-  ago, age, batchOf, forgeActs, buildInbox, drawnSections, searchInbox, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railPill, refusedLine,
+  ago, age, batchOf, forgeActs, buildInbox, inboxInputOf, drawnSections, searchInbox, sectionAsks, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railPill, refusedLine,
   editLink,
   rowLabel, CUSTOM_MAX, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrInboxView, type PrSections, type Row, type Section, type SectionPref, type Tone,
+  refuseWhy,
 } from "../shared/pr-inbox";
 
 /**
@@ -74,7 +75,7 @@ const hovered = (s: unknown) => !!(s as { hovered?: boolean }).hovered;
 const focused = (s: unknown) => (s as { focused?: boolean }).focused;
 
 /** The page's outcome words take the actions a row shows; Undo's two (draft, auto_merge_off) read as their opposite's. */
-const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready" };
+const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix" };
 function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outcome | null {
   const action = OUTCOME_ACTION[o.action];
   if (!action) return null;
@@ -137,7 +138,8 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const [search, setSearch] = useState(""); const [searching, setSearching] = useState(false);
   const searchRef = useRef<import("react-native").TextInput | null>(null);
   const openSearch = () => { setSearching(true); searchRef.current?.focus(); };
-  const read = useMemo(() => buildInbox({ prs: v?.prs ?? [], logins: v?.logins ?? [], now, seen: v?.seen, repo, sections: v?.sections, customKeys: v?.customKeys, customErrors: v?.customErrors, reviews: v?.reviews }), [v, now, repo]);
+  // The worker's read carries whom Add reviewers asks (invariant 395), so the row names who the click asks.
+  const read = useMemo(() => buildInbox(v ? { ...inboxInputOf(v, now), repo } : { prs: [], logins: [], now, repo }), [v, now, repo]);
   const inbox = useMemo(() => searchInbox(read, search), [read, search]);
   /** The review box open on a PR, with its first verdict (invariant 384; the row's Submit review · N opens it too). */
   const [reviewing, setReviewing] = useState<{ key: string; event: ReviewEvent } | null>(null);
@@ -632,6 +634,7 @@ function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Secti
         {section.custom && <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, fontFamily: MONO, marginLeft: 4 }}>{section.custom.filter}</Text>}
       </Pressable>
       {!folded && section.sort !== "updated" && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{SORTS[section.sort]}</Text>}
+      {section.id === "noreviewers" && <AskAll ctx={ctx} section={section} />}
       <GearButton ctx={ctx} section={section} />
     </View>
     {!folded && section.custom && !section.count && <CustomState ctx={ctx} section={section} />}
@@ -641,6 +644,16 @@ function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Secti
         row={(r, i) => wide ? <WideRow key={r.key} ctx={ctx} row={r} first={i === 0} cols={cols} widths={widths} hoverAction={hoverAction} section={section.id} /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} />} />
     </>}
   </View>;
+}
+
+/**
+ * No reviewers yet's own button (invariant 395): asks every row on the card that names someone, each its own people,
+ * in one click through follow.pr-batch (one Undo toast for all). Shown from two such rows; one row has its own button.
+ */
+function AskAll({ ctx, section }: { ctx: RowCtx; section: Section }) {
+  const keys = sectionAsks(section).filter(k => ctx.outcomes[k]?.phase !== "running" && !ctx.outcomes[k]);
+  if (keys.length < 2) return null;
+  return <SmallButton theme={ctx.theme} compact={ctx.compact} title={ctx.compact ? `Add all ${keys.length}` : `Add reviewers to all ${keys.length}`} icon={ctx.compact ? undefined : "UserPlus"} onPress={() => ctx.act("add_reviewers", keys)} />;
 }
 
 // Wide columns (px). The title takes the free width; a column no visible section fills is left out (pageColumns).
@@ -698,13 +711,15 @@ function GlyphIcon({ theme, g, size = 14 }: { theme: Theme; g: Glyph; size?: num
   </View>;
 }
 
-const PRIMARY_ICON: Partial<Record<Action, string>> = { merge: "GitMerge", approve: "Check", add_reviewers: "UserPlus", open: "ExternalLink" };
+const PRIMARY_ICON: Partial<Record<Action, string>> = { merge: "GitMerge", approve: "Check", add_reviewers: "UserPlus", open: "ExternalLink", send_fix: "Send" };
 
 /** Runs a row's primary: Open opens the PR on its forge, every other one goes through follow.pr-batch. */
 function runPrimary(ctx: RowCtx, row: Row, action: Action) {
   if (action === "open") { ctx.openLink(row.pr.url); return; }
   // Written comments are sent with the review, never dropped by a plain Approve (invariant 385).
   if (action === "approve" && row.reviewing) { ctx.openReview(row.key, startEvent({ mine: row.mine, review: row.section === "review" })); return; }
+  // Nobody to suggest (invariant 395): the button reads Pick reviewers… and opens the picker in this PR's pane.
+  if (action === "add_reviewers" && !row.preset) { ctx.setPicking(row.key); ctx.openRow(row.key); return; }
   if (action === "auto_merge" && row.pr.autoMerge) { ctx.act("auto_merge_off", [row.key]); return; }
   ctx.act(action, [row.key]);
 }
@@ -724,7 +739,9 @@ function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: boolean }
   }
   if (!row.primary || !show) return null;
   const primary = row.primary;
-  if (primary.action !== "open" && primary.action !== "approve" && !row.pr.canMerge && primary.action !== "ready") return null;
+  // Send fix messages the developer's own agent (invariant 397) and Add reviewers follows who may request reviews
+  // (Triage and up, invariant 395): neither needs merge rights.
+  if (primary.action !== "open" && primary.action !== "approve" && primary.action !== "send_fix" && primary.action !== "add_reviewers" && !row.pr.canMerge && primary.action !== "ready") return null;
   return <SmallButton theme={theme} compact={compact} title={primary.label} kind="secondary"
     icon={compact ? undefined : row.reviewing && primary.action === "approve" ? "Send" : PRIMARY_ICON[primary.action]} onPress={() => runPrimary(ctx, row, primary.action)} />;
 }
@@ -1019,7 +1036,7 @@ function BatchBar({ ctx, onClear }: { ctx: RowCtx; onClear: () => void }) {
     {/* A phone keeps the count and Clear on one line and the actions on the next, so Clear never wraps alone. */}
     {(() => {
       const count = <Text style={{ color: c.foreground, fontSize: compact ? 14 : 13, fontWeight: "600", fontVariant: ["tabular-nums"], marginRight: 4 }}>{`${selected.length} selected`}</Text>;
-      const buttons = actions.map((a, i) => <SmallButton key={a.action} theme={theme} compact={compact} title={a.label} kind={i === 0 ? "primary" : "secondary"} icon={a.action === "merge" ? "GitMerge" : a.action === "approve" ? "Check" : "Clock"}
+      const buttons = actions.map((a, i) => <SmallButton key={a.action} theme={theme} compact={compact} title={a.label} kind={i === 0 ? "primary" : "secondary"} icon={a.action === "merge" ? "GitMerge" : a.action === "approve" ? "Check" : a.action === "add_reviewers" ? "UserPlus" : a.action === "send_fix" ? "Send" : "Clock"}
         disabled={!a.keys.length} onPress={() => { ctx.act(a.action, a.keys); onClear(); }} />);
       const clear = <Button theme={theme} compact={compact} kind="ghost" title="Clear" onPress={onClear} />;
       if (compact) return <>
@@ -1098,8 +1115,14 @@ function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
   if (row.section === "review" && forgeOf(p.repo) !== "github") add("approve", { title: "Approve", icon: "Check", primary: true, run: () => ctx.act("approve", [row.key]) });
   // Auto-merge is the Status block's "Merge when ready" switch, never a second button here.
   if (row.section === "ready" && row.primary?.action === "merge") add("merge", { title: row.primary.label, icon: "GitMerge", primary: true, run: () => ctx.act("merge", [row.key]) });
-  if (row.section === "noreviewers") add("add_reviewers", { title: "Add reviewers", icon: "UserPlus", primary: true, run: () => ctx.act("add_reviewers", [row.key]) });
+  if (row.section === "noreviewers" && row.primary?.action === "add_reviewers") {
+    add("add_reviewers", { title: row.primary.label, icon: "UserPlus", primary: true, run: () => runPrimary(ctx, row, "add_reviewers") });
+    // Someone else than whom the row names: the picker, one click away beside it.
+    if (row.preset) add("add_reviewers", { title: "Pick others…", run: () => ctx.setPicking(row.key) });
+  }
   if (row.section === "drafts") add("ready", { title: "Ready for review", primary: true, run: () => ctx.act("ready", [row.key]) });
+  // Its workspace has the fix queued (invariant 397): send it to the main agent from here, beside Open workspace.
+  if (refuseWhy("send_fix", row) === null) add("send_fix", { title: "Send fix to its agent", icon: "Send", primary: !b.some(x => x.primary), run: () => ctx.act("send_fix", [row.key]) });
   return b;
 }
 

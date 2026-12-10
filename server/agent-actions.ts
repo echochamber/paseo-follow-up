@@ -21,7 +21,7 @@ import { flagHeadline } from "../shared/headline";
 import { quietFinish, resolveUntil, sectionOf, type InboxRow } from "../shared/inbox";
 import { needKey, needsYou } from "../shared/attention";
 import { completionCheck, type Pr, type State, type Workspace } from "../shared/model";
-import { configuredReviewers, reviewerLoginSchema, noReviewers, resolveReviewers, reviewerConfig, reviewerLabel, withoutAuthor, type ReviewerEntry } from "../shared/reviewers";
+import { askedFor, reviewerLoginSchema, noReviewers, reviewerLabel, withoutAuthor, type ReviewerEntry } from "../shared/reviewers";
 import { findWorkspace } from "./engine";
 import { checkMainClaim, lastMainChange, setMainAgent, type MainAgentInfo } from "./discovery";
 import type { InboxAction } from "./inbox";
@@ -312,7 +312,7 @@ export function prRow(w: Workspace, p: Pr) {
     openThreads: s?.threads.length ?? 0, reviewDecision: s?.reviewDecision ?? null,
     reviewers: s?.reviewers ? { requested: s.reviewers.requested, teams: s.reviewers.teams, reviewed: s.reviewers.reviewed } : null,
     // Read-only: who Add reviewers would ask here and where that list comes from (Settings → Reviewers).
-    configuredReviewers: (({ reviewers, source }) => ({ source, reviewers: reviewers.map(r => ({ login: r.login, name: reviewerLabel(r) })) }))(resolveReviewers(reviewerConfig(), p.repo)),
+    configuredReviewers: (({ reviewers, source }) => ({ source, reviewers: reviewers.map(r => ({ login: r.login, name: reviewerLabel(r) })) }))(askedFor(p.repo, null)),
     needsReviewers: noReviewers(p) && !s!.draft, mergeable: blockers.length === 0, mergeBlockers: blockers,
     // How this PR ships: "github" (gh pr merge, GitHub auto-merge) or "graphite". Older snapshots were Graphite's.
     prWorkflow: s?.prWorkflow ?? "graphite",
@@ -325,7 +325,7 @@ export class AgentActions {
   private plans = new Map<string, Plan>();
   private reviewersFor: (repo: string) => ReviewerEntry[];
   private now: () => number;
-  constructor(private d: AgentActionDeps) { this.reviewersFor = d.reviewersFor ?? configuredReviewers; this.now = d.now ?? Date.now; }
+  constructor(private d: AgentActionDeps) { this.reviewersFor = d.reviewersFor ?? (repo => askedFor(repo, null).reviewers); this.now = d.now ?? Date.now; }
 
   /**
    * Runs one tool for a verified root agent. The caller's identity is checked by the RPC before this. Every reply goes

@@ -4,7 +4,7 @@ import { sniffImageType } from "../shared/images";
 /**
  * People's pictures for every face the client draws (invariant 393, `every-person-draws-one-face`,
  * docs/prs.md#faces). The worker reads each one from the person's forge once and keeps it in memory, bounded:
- * at most `AVATARS_KEPT` pictures, each kept `AVATAR_KEEP_MS` (a miss `AVATAR_MISS_MS`, so a failure isn't retried on
+ * at most `AVATARS_KEPT` pictures and `AVATAR_KEPT_BYTES` in all (the oldest dropped first), each kept `AVATAR_KEEP_MS` (a miss `AVATAR_MISS_MS`, so a failure isn't retried on
  * every draw), one read in flight per key, `AVATAR_TIMEOUT_MS` per read, `MAX_AVATAR_BYTES` per picture and only image
  * bytes. Any failure (the network, a non-image, too big, a timeout, an unknown login) is `null`, and the client keeps
  * the initials. Nothing is written to disk.
@@ -14,6 +14,8 @@ import { sniffImageType } from "../shared/images";
  *   host or Gravatar is fetched.
  */
 export const AVATARS_KEPT = 500;
+/** The kept pictures' total size (their data: URLs), whatever the count; the oldest go first. */
+export const AVATAR_KEPT_BYTES = 8 * 1024 * 1024;
 export const AVATAR_KEEP_MS = 6 * 3600_000;
 export const AVATAR_MISS_MS = 15 * 60_000;
 export const AVATAR_TIMEOUT_MS = 8_000;
@@ -30,10 +32,11 @@ export type AvatarDeps = {
   gitlabAvatarUrl?: (host: string, login: string) => Promise<string | null>;
 };
 
-type Entry = { until: number; value: Promise<string | null> };
+type Entry = { until: number; value: Promise<string | null>; bytes: number };
 
 export class Avatars {
   private kept = new Map<string, Entry>();
+  private keptBytes = 0;
   private running = 0;
   private waiting: (() => void)[] = [];
   constructor(private d: AvatarDeps = {}) {}
@@ -50,11 +53,27 @@ export class Avatars {
     const at = this.now();
     const hit = this.kept.get(key);
     if (hit && hit.until > at) { this.kept.delete(key); this.kept.set(key, hit); return hit.value; }
-    const entry: Entry = { until: at + AVATAR_KEEP_MS, value: Promise.resolve(null) };
-    entry.value = this.slot(() => this.load(key)).catch(() => null).then(v => { if (v === null) entry.until = this.now() + AVATAR_MISS_MS; return v; });
-    this.kept.delete(key); this.kept.set(key, entry);
-    while (this.kept.size > AVATARS_KEPT) this.kept.delete(this.kept.keys().next().value!);
+    const entry: Entry = { until: at + AVATAR_KEEP_MS, value: Promise.resolve(null), bytes: 0 };
+    entry.value = this.slot(() => this.load(key)).catch(() => null).then(v => {
+      if (v === null) entry.until = this.now() + AVATAR_MISS_MS;
+      else if (this.kept.get(key) === entry) { entry.bytes = v.length; this.keptBytes += v.length; this.trim(); }
+      return v;
+    });
+    this.drop(key); this.kept.set(key, entry);
+    this.trim();
     return entry.value;
+  }
+
+  /** Drop the oldest until the count and the bytes fit. */
+  private trim() {
+    while (this.kept.size > AVATARS_KEPT || this.keptBytes > AVATAR_KEPT_BYTES) this.drop(this.kept.keys().next().value!);
+  }
+
+  private drop(key: string) {
+    const e = this.kept.get(key);
+    if (!e) return;
+    this.keptBytes -= e.bytes;
+    this.kept.delete(key);
   }
 
   private async slot<T>(run: () => Promise<T>): Promise<T> {

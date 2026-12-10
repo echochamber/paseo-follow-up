@@ -25,7 +25,16 @@ export const LIVE_MALLOC_ENV = Object.freeze({ MALLOC_ARENA_MAX: "2", MALLOC_MMA
 
 /**
  * test:scale's idle budget (realistic seed), derived from CI's own distribution: test:scale runs on CI's runner, so its
- * budget comes from what that runner reads, not from harness terms. 2026-12-10: main's 43 CI readings of test:scale's
+ * budget comes from what that runner reads, not from harness terms. 2026-12-10 evening (idle-is-judged-per-runner-image):
+ * 102 readings of main and PRs, every attempt, probe/* excluded, 2026-12-10 08:33 to 18:45 UTC (tests/fixtures/
+ * ci-idle-rss.txt, each with its runner image): median 235, spread above it 4.6, budget 248.8 (unchanged). Main alone had
+ * 29 since the step, under MIN_READINGS, and the probes below show the tree doesn't move these readings, so PR runs count.
+ *   Why re-derived: scale-drift failed at -10 (main's last 15 read 228 against 238). Not the code: CI's pool runs a
+ *   second image (v24.23.0 on 7.0.0-1024-azure and -1021-aws, v24.22.3 on 7.0.0-1018-aws) that reads ~10 MB under
+ *   v24.22.3 on 7.0.0-1020-azure at idle, at the same settle positions, ~20 % of runs every hour with no trend; main
+ *   drew them 7 times in 15. Paired probes that evening (six test:scale jobs per tree) read the same on every tree.
+ *   So the drift check now judges each known image on its own (CI_IDLE_IMAGES) and the mix at DRIFT_LIMIT_MB.
+ * Before: 2026-12-10 morning, main's 43 CI readings of test:scale's
  * idle median under LIVE_MALLOC_ENV from 2026-12-09 10:18 to 2026-12-10 08:40 UTC (tests/fixtures/ci-idle-rss.txt, in
  * CI's order, every attempt), read with `node scripts/scale-readings.mjs --since <date> --write`. Main only: PR runs
  * carry other code (an older base read 228 for 15 readings in a row) and scale-drift judges main.
@@ -54,10 +63,8 @@ export const LIVE_MALLOC_ENV = Object.freeze({ MALLOC_ARENA_MAX: "2", MALLOC_MMA
  * +25 MB 91 %; the readings themselves never fail (the highest, 246, is 2.8 MB under).
  * tests/scale-budget.test.ts checks these constants against the fixture.
  */
-export const CI_IDLE_P50_MB = 238;
-export const CI_IDLE_UPPER_SD_MB = 3.6;
-/** The readings' robust spread, 1.4826 × their median absolute deviation (`robustSdMb`): what DRIFT_LIMIT_MB is sized on. */
-export const CI_IDLE_ROBUST_SD_MB = 5.9;
+export const CI_IDLE_P50_MB = 235;
+export const CI_IDLE_UPPER_SD_MB = 4.6;
 export const SPREAD_SDS = 4;
 export const IDLE_SPREAD_SDS = 3;
 /** The fewest CI readings a budget is derived from: a standard deviation from a couple of dozen understates the tail. */
@@ -74,19 +81,58 @@ export function robustSdMb(xs) {
 }
 export const REALISTIC_IDLE_BUDGET_MB = CI_IDLE_P50_MB + IDLE_SPREAD_SDS * CI_IDLE_UPPER_SD_MB;
 /**
- * idle-budget-follows-main: main's latest DRIFT_WINDOW test:scale readings, their median against CI_IDLE_P50_MB. Over
- * DRIFT_LIMIT_MB either way, the budget no longer describes main: a step up (find what grew, or re-derive when it is an
- * intended cost) or down (a loose budget hides the next regression). The limit is 3 standard errors of a 15-reading
- * median, 1.25 × CI_IDLE_ROBUST_SD_MB / √15 each (5.7 MB): a median's error depends on the readings near the median,
- * not on the settles' low tail, so the plain SD (7.6) would overstate it. The fixture's own windows read 234-239.
+ * idle-budget-follows-main: main's latest DRIFT_WINDOW test:scale readings, their median against the budget's. Over the
+ * limit either way, the budget no longer describes main: a step up (find what grew, or re-derive when it is an intended
+ * cost) or down (a loose budget hides the next regression). Judged per runner image (idleDriftVerdicts, below): each
+ * known image at 3 standard errors of its own 15-reading median, and the pooled window at DRIFT_LIMIT_MB.
  * CI's scale-drift job runs it on every push to main (scripts/scale-readings.mjs --drift).
  */
 export const DRIFT_WINDOW = 15;
-export const DRIFT_LIMIT_MB = Math.round(3 * 1.25 * CI_IDLE_ROBUST_SD_MB / Math.sqrt(DRIFT_WINDOW) * 10) / 10;
+/**
+ * The pooled window's limit, from the two-image spread (idle-is-judged-per-runner-image). CI_IDLE_IMAGE_GAP_MB: how far
+ * a window drawn wholly from one image group sits from the pooled median, the larger of |known image's median - pooled|
+ * and |every other image's median - pooled| (2026-12-10: 236.5 and 228 against 235, so 7). CI_IDLE_MIX_WINDOW_SD_MB:
+ * the pooled readings' DRIFT_WINDOW-median spread (medianSpreadMb, 2.1). Their sum, 9.1 MB: which image main draws
+ * never trips it alone (the fixture's own windows read 228-239), and a step on every image, or on one too new for its
+ * own entry, still does. Steps on a known image are its own verdict's, at its tighter limit.
+ */
+export const CI_IDLE_IMAGE_GAP_MB = 7;
+export const CI_IDLE_MIX_WINDOW_SD_MB = 2.1;
+export const DRIFT_LIMIT_MB = Math.round((CI_IDLE_IMAGE_GAP_MB + CI_IDLE_MIX_WINDOW_SD_MB) * 10) / 10;
+/**
+ * Runner images with at least MIN_READINGS readings in the fixture (its second column), each with its own idle median
+ * and robust spread (1.4826 × MAD, `robustSdMb`), judged at imageDriftLimitMb (3.6 MB for 3.7). 2026-12-10: 76 of the
+ * fixture's 102 readings ran on v24.22.3 7.0.0-1020-azure; the other 26 (v24.23.0 on 7.0.0-1024-azure and -1021-aws,
+ * v24.22.3 on 7.0.0-1018-aws) read 228 and have no entry: they count in the pooled window only.
+ */
+export const CI_IDLE_IMAGES = Object.freeze({
+  "v24.22.3 7.0.0-1020-azure": Object.freeze({ p50Mb: 236.5, robustSdMb: 3.7 }),
+});
 export function idleDriftVerdict(readingsMb, { p50Mb = CI_IDLE_P50_MB, window = DRIFT_WINDOW, limitMb = DRIFT_LIMIT_MB } = {}) {
   const last = readingsMb.slice(-window);
   const medianMb = median(last); const shiftMb = medianMb - p50Mb;
   return { readings: last.length, medianMb, p50Mb, shiftMb, limitMb, over: last.length >= window && Math.abs(shiftMb) > limitMb };
+}
+/**
+ * idle-is-judged-per-runner-image (2026-12-10): the runner a reading came from, as scale-diag records it: Node and kernel.
+ * CI's pool runs two images that read ~10 MB apart at idle (v24.22.3 on 7.0.0-1020-azure ~237; v24.23.0 and the aws
+ * kernels ~226), on the same trees. A 15-reading median of the mix moves ~7 MB on which image main happened to draw.
+ */
+export const runnerImage = runner => (runner?.node && runner?.kernel ? `${runner.node} ${runner.kernel}` : null);
+/** The drift limit for one image: 3 standard errors of a DRIFT_WINDOW median, 1.25 × its robust SD / √window each. */
+export const imageDriftLimitMb = robustSd => Math.round(3 * 1.25 * robustSd / Math.sqrt(DRIFT_WINDOW) * 10) / 10;
+/**
+ * Main's idle level, judged per runner image: each image in CI_IDLE_IMAGES (one with at least MIN_READINGS readings in
+ * the fixture) against its own median and limit, plus the pooled window, every image together, against CI_IDLE_P50_MB
+ * with DRIFT_LIMIT_MB (sized from the mix's own window spread). An image with too few readings has no verdict of its
+ * own: it counts only in the pooled window, so a new image rolling out starts quiet instead of red.
+ * `readings`: { idleMb, image } in CI's order. Returns the pooled verdict first (image null), then one per known image.
+ */
+export function idleDriftVerdicts(readings, { images = CI_IDLE_IMAGES, p50Mb = CI_IDLE_P50_MB, limitMb = DRIFT_LIMIT_MB, window = DRIFT_WINDOW } = {}) {
+  const out = [{ image: null, ...idleDriftVerdict(readings.map(r => r.idleMb), { p50Mb, limitMb, window }) }];
+  for (const [image, c] of Object.entries(images))
+    out.push({ image, ...idleDriftVerdict(readings.filter(r => r.image === image).map(r => r.idleMb), { p50Mb: c.p50Mb, limitMb: imageDriftLimitMb(c.robustSdMb), window }) });
+  return out;
 }
 /** The readings in a CI log: one per `scale-diag` line (scale-check prints it once per run), in log order. */
 export function scaleDiagReadings(logText) {
@@ -95,7 +141,7 @@ export function scaleDiagReadings(logText) {
     const i = line.indexOf("scale-diag {"); if (i < 0) continue;
     let d; try { d = JSON.parse(line.slice(i + "scale-diag ".length)); } catch { continue; }
     if (typeof d.idleMedianMb !== "number") continue;
-    out.push({ idleMb: d.idleMedianMb, peakMb: d.judgedPeakMb ?? null, cpu: d.runner?.model ?? null, ...(typeof d.cpuPct === "number" ? { cpuPct: d.cpuPct } : {}) });
+    out.push({ idleMb: d.idleMedianMb, peakMb: d.judgedPeakMb ?? null, cpu: d.runner?.model ?? null, image: runnerImage(d.runner), ...(typeof d.cpuPct === "number" ? { cpuPct: d.cpuPct } : {}) });
   }
   return out;
 }
@@ -135,7 +181,15 @@ export function idleBudgetMb(value) {
 }
 
 /**
- * test:scale's worker peak budget (realistic seed), derived from CI's own distribution the same way. 2026-12-06: 210
+ * test:scale's worker peak budget (realistic seed), derived from CI's own distribution the same way. 2026-12-10: the
+ * judged peaks and their cold starts of the same 101 runs as the idle fixture, 2026-12-10 08:33 to 18:29 UTC
+ * (tests/fixtures/ci-judged-peak.txt, ci-peak-rss.txt): judged median 336 (SD 2.9), starts median 335 (SD 4.2), the
+ * same on both runner images. CI moved, not the code: main read 328 on e108ef55 and 337 from 09200f50 (#686) on, and
+ * paired probes on the same evening's runners (each tree with a workflow that runs only test:scale, six jobs) read
+ * e108ef55's tree 333.5, #686's 332.5 and main's 333, so no merge stepped it. CI_PEAK_SD_MB (4.7) and
+ * CI_PEAK_MEDIAN_SD_MB (3.0) still describe these readings within the fixture tests' tolerances and stay. One first
+ * start read 355, 0.2 MB over ONE_START_PEAK_MB (354.8); that limit judges only scale-check --title-index's one start.
+ * Before: 2026-12-06: 210
  * one-start readings at main's level (tests/fixtures/ci-peak-rss.txt): every cold start of the 42 verify runs of main
  * and PRs from 2026-12-05 20:25 UTC (2.7.0-beta.11) to 2026-12-06 03:05, every attempt, probe/* runs excluded. This is
  * 2.7.0's intended code cost, not CI moving: paired probes on the same day's runners (each old tree committed on top of
@@ -149,7 +203,7 @@ export function idleBudgetMb(value) {
  * #283's pre-fix head (28881bc4), the last large regression, read 412-413; 2026-11-28's #386 (+13 MB) is the small one.
  * tests/scale-budget.test.ts checks these constants against the fixture (drift over 1 MB fails).
  */
-export const CI_PEAK_P50_MB = 329;
+export const CI_PEAK_P50_MB = 336;
 export const CI_PEAK_SD_MB = 4.7;
 /**
  * CI_PEAK_MEDIAN_SD_MB: the spread of the judged peak, the median of PEAK_COLD_STARTS starts, read from CI's judged
