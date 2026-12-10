@@ -7,7 +7,7 @@ import { deliveryStatus } from "./queue";
 import { sentence } from "./errors";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, statusKnown, summary, type Task, type Status } from "./model";
 import type { ListBatch as Batch, ListPr as Pr, ListWorkspace as Workspace } from "./list";
-import { BASELINE_REASON, backlogOnly, MAIN_CLOSED_FINISH, MAIN_CLOSED_SEND, STALE_REASON, MAIN_WAIT, NO_PROGRESS_CAP, QUIET_WAIT, holdsQueue, mainWait, personPart, reviewAsks, stuckBatch } from "./send-decision";
+import { BASELINE_REASON, backlogOnly, MAIN_CLOSED_FINISH, MAIN_CLOSED_SEND, STALE_REASON, MAIN_WAIT, NO_PROGRESS_CAP, QUIET_WAIT, holdsQueue, mainWait, personPart, repairable, reviewAsks, stuckBatch } from "./send-decision";
 import { mainClosed } from "./main-closed";
 import { waitingOn, workingLine } from "./task-status";
 import { owedTask } from "./task-view";
@@ -31,7 +31,8 @@ import { type PrTone, prTone } from "./pr-tone";
 /** PRs that still need repairs from the agent: conflicts, required checks or review feedback. */
 export function needsRepair(pr: Pr): boolean {
   const s = pr.snapshot;
-  return !realPrError(pr.error) && !!s?.complete && s.state === "OPEN" && !s.draft && (s.conflict || !!s.failedChecks?.length || reviewAsks(s));
+  // repairable: the one ownership check (invariant 381), so someone else's PR never reads as the agent's to fix.
+  return repairable(pr) && !!s && (s.conflict || !!s.failedChecks?.length || reviewAsks(s));
 }
 
 /**

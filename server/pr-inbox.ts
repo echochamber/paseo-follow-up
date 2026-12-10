@@ -17,6 +17,7 @@ import { WriteBehind } from "./write-behind";
 import { afterWrite, writeSlot, WRITE_KEEP_MS } from "../shared/pr-undo";
 import type { InboxAction } from "./pr-actions";
 import { PR_ISSUES_MAX, prIssueLinks, type LinkedFile, type PrIssueLink } from "../shared/linked";
+import { changeRequestAnswer } from "../shared/pr-ownership";
 
 /**
  * The Pull requests page's reads (docs/prs.md#the-pull-requests-page). One GraphQL request per gh account holds every
@@ -51,8 +52,8 @@ const PR_FIELDS = `
   commits(last: 1) { nodes { commit { committedDate statusCheckRollup { contexts(first: 50) { nodes {
     __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } }
   reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login name } ... on Team { combinedSlug } ... on Bot { login } } } }
-  latestReviews(first: 20) { nodes { state submittedAt author { __typename login ... on User { name } } } }
-  reviewThreads(first: 50) { totalCount nodes { isResolved comments(last: 1) { nodes { author { login } } } } }
+  latestReviews(first: 20) { nodes { state submittedAt commit { oid } author { __typename login ... on User { name } } } }
+  reviewThreads(first: 50) { totalCount nodes { isResolved first: comments(first: 1) { nodes { author { login } } } comments(last: 1) { nodes { author { login } } } } }
   labels(first: 10) { nodes { name } }`;
 
 const KEY_FIELDS = "nodes { ... on PullRequest { number repository { nameWithOwner } } }";
@@ -158,6 +159,17 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
   const ownRequest = (n.reviewRequests?.nodes ?? []).some((r: Node) => me(r.requestedReviewer?.login));
   const team = reviewers.find(r => r.team)?.login ?? null;
   const merge = n.mergeStateStatus;
+  // Invariant 383: whether the developer answered the change request, by the same rule the repairs read.
+  const asks = (n.latestReviews?.nodes ?? []).filter((r: Node) => r.state === "CHANGES_REQUESTED" && typeof r.submittedAt === "string").sort((a: Node, b: Node) => ms(b.submittedAt) - ms(a.submittedAt));
+  const answered = mine && n.reviewDecision === "CHANGES_REQUESTED" ? changeRequestAnswer({
+    mine: true, reviewDecision: n.reviewDecision, head: String(n.headRefOid ?? ""),
+    changesRequested: asks[0] ? { at: asks[0].submittedAt, commit: asks[0].commit?.oid ?? null, by: asks[0].author?.login ?? null } : null,
+    reviewers: { requested: (n.reviewRequests?.nodes ?? []).flatMap((r: Node) => typeof r.requestedReviewer?.login === "string" ? [r.requestedReviewer.login] : []) },
+    threads: threads.filter((t: Node) => !t.isResolved).map((t: Node, i: number) => {
+      const by = t.first?.nodes?.[0]?.author?.login;
+      return { id: String(i), updatedAt: "", ...(typeof by === "string" ? { by } : {}), ...(me(by) ? { own: true } : {}), ...(me(t.comments?.nodes?.[0]?.author?.login) ? { answered: true } : {}) };
+    }),
+  }) : null;
   const decision = n.reviewDecision === "APPROVED" ? "approved" : n.reviewDecision === "CHANGES_REQUESTED" ? "changes" : n.reviewDecision === "REVIEW_REQUIRED" ? "required" : "none";
   const blockedBy = merge === "BLOCKED" ? decision === "required" ? "Needs review" : decision === "changes" ? "Changes requested" : "Required checks or rules" : undefined;
   const pushedAt = ms(commit?.committedDate) || ms(n.updatedAt);
@@ -171,7 +183,7 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
     threads: { resolved, total: Number(n.reviewThreads?.totalCount) || threads.length, fromOthers },
     reviewers, requested: mine ? null : ownRequest ? "you" : requested.has(key) ? team ?? "you" : null,
     yourReview: mine ? null : yourReview,
-    decision,
+    decision, ...(answered ? { answered } : {}),
     checks: { state: failed ? "failed" : running ? "running" : passed ? "passed" : "none", passed, failed, running, failedNames },
     mergeable: n.mergeable === "CONFLICTING" || merge === "DIRTY" ? "conflicts" : merge === "BEHIND" ? "behind" : merge === "CLEAN" || merge === "HAS_HOOKS" || merge === "UNSTABLE" ? "clean" : "blocked",
     ...(blockedBy ? { blockedBy } : {}),

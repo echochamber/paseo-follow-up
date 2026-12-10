@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { checkName, lastRename, NAME_EXAMPLES, NAME_RULE, RENAME_DAILY_CAP, renamePrompt, undoRefusal, UNDO_WINDOW_MS, type RenameInputs, renameStatusSchema, normalizeSuggestion } from "../shared/rename";
+import { checkName, lastRename, NAME_EXAMPLES, nameLimits, nameRule, NAME_CHARS, NAME_WORDS, RENAME_DAILY_CAP, renamePrompt, undoRefusal, UNDO_WINDOW_MS, type RenameInputs, renameStatusSchema, normalizeSuggestion } from "../shared/rename";
 import { RenameService, RenameStore, renameDaemon, type WorkspaceTitles, renameRunner } from "../server/rename";
 import { AiJobs, type Runner } from "../server/ai-jobs";
-import { resolveRole } from "../shared/agent-settings";
+import { parseAgentSettings, resolveRole, type SavedRole } from "../shared/agent-settings";
 import { AgentActions } from "../server/agent-actions";
 import { rowMenu, ROW_ACTIONS } from "../shared/row-menu";
 
@@ -46,13 +46,13 @@ test("checkName: a linked key goes inline after the verb and isn't counted; lead
   assert.match(reason("#142 retries"), /Start with a verb/);
 });
 
-// One rule, stated once and enforced: the helper under the field and the prompt carry NAME_RULE word for word, and a
+// One rule, stated once and enforced: the helper under the field and the prompt carry nameRule word for word, and a
 // key-led name (the shape the rule forbids) is refused with that rule, so the model's one retry gets it verb-first.
-test("one rule: NAME_RULE is what the dialog states, what the prompt says and what checkName enforces", async () => {
-  assert.equal(NAME_RULE, "Start with a verb. Up to 8 words.");
-  assert.ok(renamePrompt(inputs()).includes(`Rule: ${NAME_RULE}`));
+test("one rule: nameRule is what the dialog states, what the prompt says and what checkName enforces", async () => {
+  assert.equal(nameRule(), "Start with a verb. Up to 8 words.");
+  assert.ok(renamePrompt(inputs()).includes(`Rule: ${nameRule()}`));
   const dialog = await readFile(join(import.meta.dirname, "..", "client", "rename.tsx"), "utf8");
-  assert.match(dialog, /\{NAME_RULE\}/, "the dialog's helper line is NAME_RULE itself");
+  assert.match(dialog, /\{nameRule\(limits\)\}/, "the dialog's helper line is nameRule itself, with the developer's limits");
   assert.doesNotMatch(dialog, /Start with a verb/, "and nowhere restated by hand");
   const ledByKey = checkName("ABC-1234: Retry soft card declines with backoff", { keys: ["ABC-1234"] });
   assert.equal(ledByKey.ok, false);
@@ -81,13 +81,13 @@ function fakeTitles(start: Record<string, { title: string | null; name: string }
   return { titles, rows, sets };
 }
 
-async function setup(replies: string[], o: { room?: string | null; now?: () => number; inputs?: Partial<RenameInputs>; log?: boolean; runner?: Runner } = {}) {
+async function setup(replies: string[], o: { room?: string | null; now?: () => number; inputs?: Partial<RenameInputs>; log?: boolean; runner?: Runner; about?: SavedRole } = {}) {
   const dir = await mkdtemp(join(tmpdir(), "rename-"));
   const seen: { model: string; prompt: string; thinking: string | null }[] = [];
   const runner: Runner = async input => { seen.push({ model: input.model, prompt: input.prompt, thinking: input.thinking }); if (o.runner) return o.runner(input); return { text: replies.shift() ?? '{"name":"Fix retry backoff in billing"}', costUsd: 0.0005, inputTokens: 400, outputTokens: 12 }; };
   const t = fakeTitles({ w1: { title: null, name: "dev-retry-backoff" } });
   const store = testStore(RenameStore, dir);
-  const service = new RenameService({ store, jobs: new AiJobs({ runner, ...(o.log ? { logPath: join(dir, "ai-jobs.jsonl") } : {}) }), role: async () => resolveRole(null, "about"), titles: t.titles, inputs: async (_id, current) => inputs({ ...o.inputs, current }), room: async () => o.room ?? null, now: o.now, pause: async () => undefined });
+  const service = new RenameService({ store, jobs: new AiJobs({ runner, ...(o.log ? { logPath: join(dir, "ai-jobs.jsonl") } : {}) }), role: async () => resolveRole(o.about ? { version: 1, roles: { about: o.about } } : null, "about"), titles: t.titles, inputs: async (_id, current) => inputs({ ...o.inputs, current }), room: async () => o.room ?? null, now: o.now, pause: async () => undefined });
   return { dir, service, seen, t, store, done: () => rm(dir, { recursive: true, force: true }) };
 }
 
@@ -357,4 +357,51 @@ test("the Haiku subprocess has thinking explicitly disabled without changing the
   const output = await renameRunner(process.execPath, () => [script])({ prompt: "fixture", system: "fixture", provider: "claude", model: "haiku", thinking: null, signal: new AbortController().signal, timeoutMs: 1000 });
   assert.deepEqual(JSON.parse(output.text), { budget: "0", disabled: "1" });
   assert.deepEqual({ budget: process.env.MAX_THINKING_TOKENS, disabled: process.env.CLAUDE_CODE_DISABLE_THINKING }, previous);
+});
+
+test("name limits: the developer sets words (4 to 10) and characters on Summaries; out of range falls back", () => {
+  assert.deepEqual(nameLimits(), { words: 8, chars: 60 });
+  assert.deepEqual(nameLimits({ words: 4, chars: 30 }), { words: 4, chars: 30 });
+  assert.deepEqual(nameLimits({ words: 99, chars: 1 }), { words: NAME_WORDS.max, chars: NAME_CHARS.min });
+  assert.deepEqual([NAME_WORDS.min, NAME_WORDS.max], [4, 10]);
+  const about = resolveRole({ version: 1, roles: { about: { renameWords: 5, renameChars: 40 } } }, "about");
+  assert.deepEqual([about.renameWords, about.renameChars, about.isDefault], [5, 40, false]);
+  assert.equal(resolveRole(null, "about").isDefault, true);
+  assert.equal(resolveRole({ version: 1, roles: { ranker: { renameWords: 5 } } }, "ranker").renameWords, null, "only Summaries carries them");
+  const parsed = parseAgentSettings({ roles: { about: { renameWords: 11, renameChars: 50 } } });
+  assert.deepEqual(parsed.invalid, ["about"]);
+  assert.deepEqual(parsed.file.roles.about, { renameChars: 50 }, "an out-of-range word count isn't kept; the default is used");
+});
+
+test("name limits: every prompt example fits the smallest limits the developer can pick", () => {
+  const smallest = { words: NAME_WORDS.min, chars: NAME_CHARS.min };
+  for (const e of NAME_EXAMPLES) assert.equal(checkName(e, { keys: ["ABC-1234"], limits: smallest }).ok, true, `example breaks ${smallest.words} words / ${smallest.chars} characters: ${e}`);
+  const p = renamePrompt(inputs(), null, smallest);
+  for (const e of NAME_EXAMPLES) assert.ok(p.includes(`- ${e}`), e);
+});
+
+test("name limits: checkName, the prompt and the repair all follow the limits given", () => {
+  const four = { words: 4, chars: 30 };
+  assert.equal(checkName("Fix retry backoff in billing", { limits: four }).ok, false);
+  assert.match((checkName("Fix retry backoff in billing", { limits: four }) as { reason: string }).reason, /4 words \(now 5\)/);
+  assert.equal(checkName("Fix ABC-1234 retry backoff now", { keys: ["ABC-1234"], limits: four }).ok, true, "a key still isn't a word");
+  assert.match((checkName("Back off billing retries everywhere", { limits: { words: 10, chars: 30 } }) as { reason: string }).reason, /30 characters \(now 35\)/);
+  assert.equal(checkName("One two three four five six seven eight nine ten", { limits: { words: 10, chars: 120 } }).ok, true);
+  const p = renamePrompt(inputs(), null, four);
+  assert.ok(p.includes("Rule: Start with a verb. Up to 4 words. At most 30 characters."));
+  assert.equal(normalizeSuggestion("Fix retry backoff in the billing worker", [], four), "Fix retry backoff in");
+});
+
+test("name limits: the service suggests, reports and renames under the developer's limits", async () => {
+  const a = await setup(['{"name":"Fix retry backoff in the billing worker"}'], { about: { renameWords: 4, renameChars: 40 } });
+  const status = await a.service.status("w1", true);
+  assert.deepEqual(status.limits, { words: 4, chars: 40 });
+  assert.equal(status.suggestion, "Fix retry backoff in", "the reply is cut to four words without another model call");
+  assert.ok(a.seen[0].prompt.includes("Up to 4 words. At most 40 characters."));
+  await assert.rejects(a.service.rename("w1", { title: "Fix retry backoff in billing" }, "developer"), /4 words/);
+  assert.equal((await a.service.rename("w1", { title: "Fix billing retry backoff" }, "developer")).title, "Fix billing retry backoff");
+  await a.done();
+  const b = await setup(['{"name":"Back off retries in billing worker after soft card declines"}'], { about: { renameWords: 10, renameChars: 80 } });
+  assert.equal((await b.service.status("w1", true)).suggestion, "Back off retries in billing worker after soft card declines");
+  await b.done();
 });

@@ -5,8 +5,8 @@ import { JsonFileStore } from "./json-file-store";
 import { dailyBudget } from "../shared/about";
 import type { RoleConfig } from "../shared/agent-settings";
 import {
-  checkName, normalizeSuggestion, renameIssueKeys, EMPTY_RENAME_FILE, freshEntries, lastRename, RENAME_DAILY_CAP, RENAME_SYSTEM, renameFileSchema, renamePrompt, renameReplySchema, undoRefusal,
-  type RenameFile, type RenameInputs, type RenameResult, type RenameStatus,
+  checkName, nameLimits, normalizeSuggestion, renameIssueKeys, EMPTY_RENAME_FILE, freshEntries, lastRename, RENAME_DAILY_CAP, RENAME_SYSTEM, renameFileSchema, renamePrompt, renameReplySchema, undoRefusal,
+  type NameLimits, type RenameFile, type RenameInputs, type RenameResult, type RenameStatus,
 } from "../shared/rename";
 import { claudeRunner, claudeArgs, type AiJobs, type JobResult, type RunInput } from "./ai-jobs";
 
@@ -68,7 +68,7 @@ export class RenameStore extends JsonFileStore<RenameFile> {
 export type RenameDeps = {
   store: RenameStore;
   jobs: Pick<AiJobs, "run">;
-  /** Summaries' agent (Settings → Agents): provider and model. */
+  /** Summaries' agent (Settings → Agents): provider and model, and the name limits (renameWords, renameChars). */
   role(): Promise<RoleConfig>;
   titles: WorkspaceTitles;
   /** Stored data for the prompt; null for a workspace Follow-up can't see. */
@@ -83,6 +83,11 @@ export class RenameService {
   constructor(private d: RenameDeps) {}
   private now() { return (this.d.now ?? Date.now)(); }
 
+  private async limits(): Promise<NameLimits> {
+    const role = await this.d.role().catch(() => null);
+    return nameLimits({ words: role?.renameWords, chars: role?.renameChars });
+  }
+
   private async current(workspaceId: string) {
     const t = await this.d.titles.get(workspaceId);
     if (!t) throw new Error("Paseo doesn't know that workspace. Refresh and try again.");
@@ -95,11 +100,12 @@ export class RenameService {
     const inputs = await this.d.inputs(workspaceId, cur.shown);
     const keys = renameIssueKeys(inputs?.linked ?? []).slice(0, 20);
     const last = lastRename(await this.d.store.read(), workspaceId, this.now());
-    const result = suggest ? await this.suggest(inputs ?? empty(cur.shown), keys, cur.shown) : null;
-    return { workspaceId, current: cur.shown, suggestion: result?.name ?? null, ...(result?.notice ? { notice: result.notice } : {}), keys, last: last ? { from: last.from ?? cur.name, to: last.to, at: last.at } : null };
+    const limits = await this.limits();
+    const result = suggest ? await this.suggest(inputs ?? empty(cur.shown), keys, cur.shown, limits) : null;
+    return { workspaceId, current: cur.shown, suggestion: result?.name ?? null, ...(result?.notice ? { notice: result.notice } : {}), keys, limits, last: last ? { from: last.from ?? cur.name, to: last.to, at: last.at } : null };
   }
 
-  private async suggest(inputs: RenameInputs, keys: string[], current: string): Promise<{ name: string; notice?: string }> {
+  private async suggest(inputs: RenameInputs, keys: string[], current: string, limits: NameLimits): Promise<{ name: string; notice?: string }> {
     // A developer click is on demand. Pressure can defer it briefly, never refuse it as background work.
     if (await this.d.room().catch(() => null)) await (this.d.pause ?? (ms => new Promise(resolve => setTimeout(resolve, ms))))(250);
     const role = await this.d.role();
@@ -108,16 +114,16 @@ export class RenameService {
     for (let attempt = 0; attempt < 2; attempt++) {
       const allowed = await this.d.store.mutate(file => { const b = dailyBudget(file.daily, this.now(), RENAME_DAILY_CAP); if (b.allowed) file.daily = b.next; return b.allowed; });
       if (!allowed) return { name: best, notice: `Rename title with AI has made its ${RENAME_DAILY_CAP} suggestions for today. Type a name instead.` };
-      const r: JobResult<{ name: string }> = await this.d.jobs.run({ name: "rename", trigger: "developer", prompt: renamePrompt(inputs, rejected), schema: renameReplySchema, system: RENAME_SYSTEM,
+      const r: JobResult<{ name: string }> = await this.d.jobs.run({ name: "rename", trigger: "developer", prompt: renamePrompt(inputs, rejected, limits), schema: renameReplySchema, system: RENAME_SYSTEM,
         provider: role.provider, model: role.model ?? undefined, thinking: null, ...(role.provider === "claude" ? { runner: renameRunner() } : {}), timeoutMs: 45_000, maxPromptChars: 8000, maxOutputChars: 8000,
-        diagnose: reply => { const checked = checkName(reply.name, { keys, current }); return checked.ok ? null : checked.rule; } });
+        diagnose: reply => { const checked = checkName(reply.name, { keys, current, limits }); return checked.ok ? null : checked.rule; } });
       if (!r.ok) {
         if (r.reason === "invalid-json" || r.reason === "invalid-shape" || r.reason === "too-large") { rejected = { name: "", reason: "Reply with the one JSON object asked for." }; continue; }
         if (best) return { name: best };
         throw new Error(`Couldn't suggest a name: ${r.error}`);
       }
-      const candidate = normalizeSuggestion(r.value.name, keys);
-      const check = checkName(candidate, { keys, current });
+      const candidate = normalizeSuggestion(r.value.name, keys, limits);
+      const check = checkName(candidate, { keys, current, limits });
       if (check.ok) return { name: check.name };
       // Preserve the best model candidate for editing when a fresh name still needs human judgment.
       const score = !candidate ? 0 : check.rule === "unchanged" ? 2 : 1;
@@ -141,7 +147,7 @@ export class RenameService {
     }
     if (input.title === undefined) throw new Error("Give the new name, or undo.");
     const keys = renameIssueKeys((await this.d.inputs(workspaceId, cur.shown))?.linked ?? []);
-    const check = checkName(input.title, { keys, current: cur.shown });
+    const check = checkName(input.title, { keys, current: cur.shown, limits: await this.limits() });
     if (!check.ok) throw new Error(check.reason);
     await this.d.titles.set(workspaceId, check.name);
     // Recorded after the title is set, so an entry always names a rename that happened; pruned past 24 h on write.

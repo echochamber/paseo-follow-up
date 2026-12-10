@@ -495,6 +495,10 @@ The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-
 - **Scroll back.** Show earlier messages at the top reads one more turn back (`follow.agent-turn` with `turns`, or a
   longer live tail; at most `MAX_TURNS`), never waking the agent, and keeps what was on screen where it was. How far
   back is kept per agent for the session.
+- **An answer reads as its answer.** A message Follow-up delivered with the developer's answer (one question, or
+  several decisions at once) shows its answer line (`answerLine`, `shared/overseer.ts`: "Answered: B · Wait for
+  review"), as the developer's own rows do; the full view adds Show original, which shows the message as the agent got
+  it.
 - **Open the chat.** The header line's expand button (`Open <agent>'s chat`, a hover tooltip on desktop) opens the agent's
   own tab through the surface's `openAgent`, on every surface that has one, phones included.
 - **Not beside its own chat.** In the side panel next to Paseo's view of the same agent, the card leaves Chat out and
