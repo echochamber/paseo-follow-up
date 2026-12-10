@@ -12,6 +12,7 @@ import { batchOf, batchPlan, buildInbox, inboxForAgent, refuseWhy, BATCH_ACTIONS
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 import { repairOf } from "../server/pr-send-fix";
 import { pr as fixturePr, workspace } from "./fixtures";
+import { checkedApi } from "./support/checked-graphql";
 import type { Batch } from "../shared/model";
 
 const batchFixture = (o: Pick<Batch, "id" | "state" | "tasks">): Batch => ({ createdAt: new Date(NOW_ISO).toISOString(), sentAt: null, settledAt: null, messageId: `m-${o.id}`, attempts: 0, result: "",
@@ -94,8 +95,8 @@ test("a-tracked-pr-sends-its-fix-from-the-page: the worker sends each workspace'
   const deps: PrInboxDeps = {
     dir, now: () => NOW, on: () => true,
     workspaceOf: async key => key === "example/app#5104" ? null : "ws-a",
-    repoApi: { graphql: async () => ({ data: null }) },
-    api: { accounts: async () => ["kai-dev"], graphqlAs: async () => ({ data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [node(5101), node(5102), node(5104)] }, merged: { nodes: [] }, requested: { nodes: [] } } }) },
+    repoApi: checkedApi({ graphql: async () => ({ data: null }) }),
+    api: checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async () => ({ data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [node(5101), node(5102), node(5104)] }, merged: { nodes: [] }, requested: { nodes: [] } } }) }),
     act: async () => { throw new Error("send_fix never goes through the PR write path"); },
     repairOf: async (_w, key) => key === "example/app#5104" ? null : { tasks: 1 },
     sendFix: async workspaceId => { sends.push(workspaceId); return { state: "submitted", result: "Sent 2 repairs to the main agent." }; },
