@@ -448,13 +448,15 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   "Checks failed · after #2220". A narrow row (pane open, phone) leaves out muted words that repeat its section, but
   keeps one that names the PR below it (`narrowWord`), so a stacked row in Ready to merge still says it needs review.
 - **Rows.** The title takes the free width and the page leaves out every column no row of a visible section fills
-  (`pageColumns`: one template for the whole page, so each column sits at the same x in every section; a section with nothing in a column leaves it blank). The columns are Reviewers, Status, Changes and Updated, then the action; a stack's place (1/3) and the review threads (2/3) are sparse, so they ride on the row's meta line after its word, as on a phone. The Status column's three glyphs are checks, review and
+  (`pageColumns`: one template for the whole page, so each column sits at the same x in every section; a section with nothing in a column leaves it blank). The columns are Reviewers, Status, Changes and Updated, then the action; a stack's place (1/3) and the review threads ("2 open", `threadsShort`, counted as the pane's Conversation counts them; "3 resolved" once none is open) are sparse, so they ride on the row's meta line after its word, as on a phone. The second line names the author only on someone else's PR (`rowSubLine`: the developer's own PRs leave their name out, so the repository stays readable), and a narrow row (pane open, phone) keeps a short repository name before the number when the page mixes repositories ("web#318", `compactRef`). On a phone a title takes up to two lines. The Status column's three glyphs are checks, review and
   mergeable, each with its words (`statusGlyphs`) as its hover tip and in the row's accessibility label; the pane's
-  Status block says the same words (`paneFacts`), less what the pane's head says and the checks its Checks block (or folded Checks line) says. A review decision is said once, with who (`reviewWords`: "Changes requested by Dana", "Approved by Dana and Rin", "Review required from Kai"; the developer is "you", never their own name: "Needs your review", "Approved by you", the same in `pr_inbox`'s status), never again as a merge "Blocked" or on the reviewers line, which lists only the rest (`reviewersBesideWords`). A dot marks a PR updated since the developer last opened it
+  Status block says the same words (`paneFacts`), less what the pane's head says and the checks its Checks block (or folded Checks line) says. A review decision is said once, with who (`reviewWords`: "Changes requested by Dana", "Approved by Dana and Rin", "Review required from Kai"; the developer is "you", never their own name: "Needs your review", "Approved by you", the same in `pr_inbox`'s status), never again as a merge "Blocked" or on the reviewers line, which lists only the rest (`reviewersBesideWords`): the pane's Reviewers block and folded line keep the decision's own reviewers by name with no state word (`reviewerStateWord`), and every other state in full ("Changes requested"). A dot marks a PR updated since the developer last opened it
   (`pr-seen.json`, `follow.pr-seen`).
 - **Actions** (invariant 327): a row's primary (Approve, Merge, Add reviewers, Auto-merge, Ready for review; Open opens
-  it on GitHub), the pane's buttons, the stack's Merge stack and the batch bar for selected rows all run
-  `follow.pr-batch`, which `pr_batch` runs too. A tracked PR goes through its workspace's PR actions; any other through
+  it on GitHub), shown at rest on every size the same way (Approve, Merge, Add reviewers and Send fix; the others on
+  hover on desktop, and on a phone, which has no hover, from the pane and the row menu), the pane's buttons, the stack's Merge stack and the batch bar for selected rows all run
+  `follow.pr-batch`, which `pr_batch` runs too. The batch bar says what each action skips, each reason once after its
+  PRs ("Auto-merge skips #318, #2215 (not yours)", `refusedLine`). A tracked PR goes through its workspace's PR actions; any other through
   `PrActions.inboxAct`, pinned to the head the row showed.
 - **Add reviewers in one click** (invariant 395, `add-reviewers-is-one-click-everywhere`; `shared/reviewer-preset.ts`).
   Every row on No reviewers yet knows whom its click asks and says where they came from in its word ("Rin Quill, asked
@@ -515,14 +517,17 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   signed load through `follow.pr-image` as data URLs (`SIGNED_HOSTS`, at most 5 MB, image bytes; `IMAGES_MAX` a
   description); any other image is a link chip (invariant 185). Files come in a later release.
 - **Facts** (invariant 376): beside the description on a wide pane (720 px and over), a 280 px column: Status (the
-  merge words and Merge when ready), Checks (a pass/fail/running bar, the failed by name, View all: up to 100 checks in
+  merge words and Merge when ready, on the developer's own PR, or someone else's only while it is on so it can be
+  turned off: `mergeWhenReadyShown`), Checks (a pass/fail/running bar, the failed by name, View all: up to 100 checks in
   place a page at a time, failed first, each opening its run, the rest a link to the forge's checks; else the forge's
   Checks tab), Reviewers (people and bots with their state, Add with the reviewer picker in place on your own open PR,
   asking only those not already asked, so Undo takes back just them; Refresh), Linked (the issues it closes, its branch's
   Linear keys, only those whose team prefix is on a Linear item Follow-up already holds, so "kai/change-2210" is no
-  key, and its workspace's linked issues, each opening where it lives), Assignees and Labels. Everything rides
+  key, and its workspace's linked issues, each opening where it lives; its state in sentence case, `issueStateWord`,
+  green when done and muted otherwise, `issueTone`, never the merged purple), Assignees and Labels. Everything rides
   the pane's one request or linked.json; nothing reads Linear for it. On a narrow pane or a phone the column folds into
-  Checks · Reviewers · Linked · Assignees lines under the head, each opening in place. Your own open PR's Description has Edit (a pencil
+  Checks · Reviewers · Linked · Assignees lines under the head, each opening in place (with nothing left for Status to
+  say, the lines start right under the head's divider, without a second rule). Your own open PR's Description has Edit (a pencil
   in its header row, like Reviewers' Refresh), which opens the forge's editor (GitHub's PR page, GitLab's edit page). `pr_detail` returns the same assignees,
   linked issues and checks.
 - **Conversation** (invariants 329, 330): under the description, the PR's review threads, read in the same request as
@@ -542,13 +547,14 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   and then "N more lines · Open on GitHub"; a file GitHub shows no patch for (binary, too large) says so. Past 100
   files, Show more files reads the next page (`follow.pr-detail` with `filesAfter`). No line comments yet. A line
   under the head, held at the pane's top while it scrolls, reads Description · Conversation N · Files N and jumps to
-  each. Agents read the files in `pr_detail` (`files_after` pages them) and one file's patch with `pr_patch`
+  each, landing the section's heading below the line's drawn height (`ANCHOR_GAP` under it). Agents read the files in `pr_detail` (`files_after` pages them) and one file's patch with `pr_patch`
   (clipped at 20,000 characters).
 - **One PR detail** (invariant 377, `one-pr-detail`): the description, conversation, files and facts are one component,
   `PrDetailBody` (`client/pr-detail.tsx`), drawn by the pane and by the workspace view's PR sheet
   (`client/pr-sheet.tsx`, Home, the panel, the pill and the brief open it). Each brings its own facts: the pane its
   status glyphs, checks, reviewers and labels; the sheet its workspace's facts (required and optional checks with Add to
-  repairs, threads, reviewers, the deploy, how fresh the read is) and its merge and reviewer controls, kept in its
+  repairs, threads, reviewers drawn as the page draws people, a face, a name where the detail read knows one and
+  Requested or Reviewed, `sheetReviewers`, the deploy, how fresh the read is) and its merge and reviewer controls, kept in its
   `DialogFrame` with the links under the body (invariant 43). The facts column (invariant 376) lives there too, one
   place per fact: the sheet's own lines already say the checks and reviewers, so under them it shows only what the
   detail read alone knows, Linked and Assignees; Description's Edit is the same on both, shown on the sheet only when
@@ -627,7 +633,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   "Workspace · <name>" on its second line, and the field says how many it found. Esc clears
   and closes it. `pr_inbox` takes the same `query`. A custom section's PRs also stay in their built-in sections; the
   gear's Edit filter… says so under the filter.
-- **Send to an agent** (the menu and the pane's actions row, where a tracked PR shows Open workspace instead): opens
+- **Send to an agent** (the menu and the pane's actions row, "Send to agent" in a phone's dock, where a tracked PR shows Open workspace instead): opens
   Dispatch's form with the PR's link as the source and "Fix review comments" (the developer's own with unresolved
   threads or changes requested), "Work on this PR" (the developer's own with nothing to fix) or "Review this PR"
   (someone else's; "MR" on GitLab) in its note (`sendWords`, `NewRequest.note`). It starts nothing; the developer picks
@@ -635,7 +641,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   with the PR as the source and the same words unless they give a note.
 - **Copy stack** (the stack rail's copy icon): the stack as one `#N title` line per PR, head first as the rail draws
   it (`stackLines`, `refOf`, so GitLab reads `!N`). It only copies text; agents read the stack from `pr_inbox`.
-- **Stats** is the page's header switch: PR statistics ([pr-stats.md](pr-stats.md)) under the same header
+- **Stats** is the page's header switch, List | Stats (the host bar and the heading already name the page): PR statistics ([pr-stats.md](pr-stats.md)) under the same header
   (`?view=stats`). Every way to PR stats opens it there while the page is on, including Home's older `?view=stats`.
 - **Reads** (invariants 328, 398): every 60 s while it is on screen, never while it is hidden. With the feature on, the
   worker also reads every 10 minutes in the background (from a minute after start-up) and saves the last search to

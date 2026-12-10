@@ -1,0 +1,1 @@
+- On the Pull requests page, each fact is said once and the same way: threads read "2 open", your own name drops off your rows, linked issues use plain colours, and phone rows show two-line titles with the same buttons as desktop.

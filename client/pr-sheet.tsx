@@ -17,7 +17,8 @@ import { PrControls } from "./pr-controls";
 import { DialogFrame } from "./dialog-frame";
 import { toneColor } from "./theme";
 import { useFeatureOn } from "./features";
-import { DetailFacts, PrDetailBody, useDescription } from "./pr-detail";
+import { DetailFacts, Disc, PrDetailBody, useDescription } from "./pr-detail";
+import { sheetReviewers, type PrDetail as PrDetailRead } from "../shared/pr-inbox";
 import { sheetEdit, sheetReads, subjectOfWorkspacePr } from "../shared/pr-subject";
 
 function Fact({ icon, color, children, theme }: { icon: string; color?: string; children: React.ReactNode; theme: Theme }) {
@@ -33,11 +34,12 @@ function Fact({ icon, color, children, theme }: { icon: string; color?: string; 
  * new view's reader (`PrDetail`). Required checks, each failing optional check with Add to repairs (invariant 222),
  * threads, reviewers, the deploy and how fresh the read is, then the controls.
  */
-function WorkspacePrFacts({ workspace: w, pr, intent, theme, compact, browserReady }: { workspace: Workspace; pr: Pr; intent: "merge" | "reviewers" | null; theme: Theme; compact: boolean; browserReady: boolean }) {
+function WorkspacePrFacts({ workspace: w, pr, intent, theme, compact, browserReady, detail }: { workspace: Workspace; pr: Pr; intent: "merge" | "reviewers" | null; theme: Theme; compact: boolean; browserReady: boolean; detail?: PrDetailRead }) {
   const c = theme.colors;
   const s = pr.snapshot;
   const parent = pr.parent ? w.prs.find(p => p.key === pr.parent) : null;
-  const reviewers = s?.reviewers?.complete ? [...new Set([...s.reviewers.requested, ...s.reviewers.teams.map(team => `team/${team}`), ...s.reviewers.reviewed])] : [];
+  // Each reviewer as the page draws them (invariant 393): their face, a name where the detail read knows one, their state.
+  const reviewers = sheetReviewers(s?.reviewers, detail);
   return <View style={{ gap: compact ? 16 : 14 }}>
     <View style={{ gap: 8 }}>
       {/* A known status stays; a failed read after it only makes the Checked line say how old it is. */}
@@ -54,7 +56,16 @@ function WorkspacePrFacts({ workspace: w, pr, intent, theme, compact, browserRea
       {s?.state === "OPEN" && checksState(s) === "not-started" && <Fact theme={theme} icon="CircleDashed">Required checks haven't started on this PR</Fact>}
       {!!s?.threads.length && <Fact theme={theme} icon="MessageSquare" color={c.statusWarning}>{s.threads.length} unresolved review thread{s.threads.length === 1 ? "" : "s"}</Fact>}
       {s?.reviewDecision === "CHANGES_REQUESTED" && <Fact theme={theme} icon="MessageSquareWarning" color={c.statusWarning}>Changes requested</Fact>}
-      {reviewers.length > 0 && <Fact theme={theme} icon="Users">Reviewers: {reviewers.join(", ")}</Fact>}
+      {reviewers.length > 0 && <View accessibilityLabel={`Reviewers: ${reviewers.map(r => `${r.name} ${r.state}`).join(", ")}`} style={{ flexDirection: "row", gap: 9 }}>
+        <View style={{ paddingTop: 3 }}><Icon name="Users" size={14} color={c.foregroundMuted} /></View>
+        <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", columnGap: 12, rowGap: 6 }}>
+          {reviewers.map(r => <View key={`${r.team ? "team/" : ""}${r.login}`} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Disc theme={theme} name={r.name} login={r.login} repo={pr.repo} size={18} team={r.team} />
+            <Text style={[text(c).meta, { color: c.foreground }]}>{r.name}</Text>
+            <Text style={text(c).meta}>{r.state === "reviewed" ? "Reviewed" : "Requested"}</Text>
+          </View>)}
+        </View>
+      </View>}
       {s?.deployment?.environment && <Fact theme={theme} icon="Rocket">{s.deployment.evidence}</Fact>}
       {s?.observedAt && <Fact theme={theme} icon="Clock">{staleHint(pr, ago) ?? `Checked ${ago(s.observedAt)}`}</Fact>}
     </View>
@@ -129,7 +140,7 @@ function SheetBody({ workspace: w, pr, intent, theme, compact, browserReady }: {
         detail's facts it adds only what the detail read alone knows (Linked, Assignees). */}
     <PrDetailBody ctx={ctx} s={subject ?? fallback} description={description} edit={sheetEdit(pr, description.detail)}
       facts={() => <View style={{ gap: compact ? 16 : 14 }}>
-        <WorkspacePrFacts workspace={w} pr={pr} intent={intent} theme={theme} compact={compact} browserReady={browserReady} />
+        <WorkspacePrFacts workspace={w} pr={pr} intent={intent} theme={theme} compact={compact} browserReady={browserReady} detail={description.detail} />
         <DetailFacts ctx={ctx} detail={description.detail} />
       </View>} />
   </>;

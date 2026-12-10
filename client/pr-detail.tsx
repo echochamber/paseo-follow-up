@@ -21,6 +21,7 @@ import {
   canAddReviewers, checksInOrder, checksUrl, checksWords, foldedFacts, issueRef, reviewerName, paneFacts,
   type BatchKind, type FoldedFact, type Outcome, type PrCheck, type PrIssue, type Row, type Tone,
   type PrDetail, type PrFile, type PatchLine, type Reviewer, type ReviewThread, type ThreadAction,
+  issueStateWord, issueTone, mergeWhenReadyShown, reviewerStateWord,
 } from "../shared/pr-inbox";
 import { fileTotals, type PrSubject } from "../shared/pr-subject";
 
@@ -182,9 +183,11 @@ export function Conversation({ ctx, s, detail, queryKey }: { ctx: DetailCtx; s: 
 export type Measured = { measureInWindow(cb: (x: number, y: number, w: number, h: number) => void): void };
 export type Anchor = "description" | "conversation" | "files";
 export const ANCHOR_H = 40;
+/** Room a jump leaves between the held line and the section's heading, so the heading reads whole under it. */
+export const ANCHOR_GAP = 8;
 
 /** Description · Conversation 4 · Files 7, held at the pane's top while it scrolls; each jumps to its section. */
-export function AnchorLine({ ctx, detail, onJump }: { ctx: DetailCtx; detail: PrDetail; onJump: (to: Anchor) => void }) {
+export function AnchorLine({ ctx, detail, onJump, onHeight }: { ctx: DetailCtx; detail: PrDetail; onJump: (to: Anchor) => void; onHeight?: (h: number) => void }) {
   const { theme, compact } = ctx; const c = theme.colors;
   const open = conversation(detail.threads).open.length;
   const items: { to: Anchor; label: string; count?: number }[] = [
@@ -192,7 +195,7 @@ export function AnchorLine({ ctx, detail, onJump }: { ctx: DetailCtx; detail: Pr
     ...(detail.threads.length ? [{ to: "conversation" as const, label: "Conversation", count: open }] : []),
     ...(detail.files.length ? [{ to: "files" as const, label: "Files", count: detail.filesTotal || detail.files.length }] : []),
   ];
-  return <View accessibilityRole="toolbar" accessibilityLabel="Jump to" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, minHeight: ANCHOR_H, paddingHorizontal: compact ? 12 : 16, backgroundColor: c.surface0, borderBottomWidth: 1, borderBottomColor: c.border }}>
+  return <View accessibilityRole="toolbar" accessibilityLabel="Jump to" onLayout={e => onHeight?.(e.nativeEvent.layout.height)} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, minHeight: ANCHOR_H, paddingHorizontal: compact ? 12 : 16, backgroundColor: c.surface0, borderBottomWidth: 1, borderBottomColor: c.border }}>
     {items.map((it, i) => <View key={it.to} style={{ flexDirection: "row", alignItems: "center" }}>
       {i > 0 && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>·</Text>}
       <Pressable accessibilityRole="link" accessibilityLabel={it.count === undefined ? it.label : `${it.label}, ${it.count}`} onPress={() => onJump(it.to)}
@@ -444,7 +447,7 @@ export function Facts({ ctx, row, state, compact, folded, detail }: { ctx: Facts
   // reviewers… from the row menu opens Reviewers, where the picker is.
   const [opened, setOpened] = useKept<string | null>(`prs:${row.key}:fact`, null);
   const showing = (id: string) => opened === id || (id === "reviewers" && ctx.picking === row.key);
-  const canAuto = p.state === "OPEN" && !p.draft && p.canMerge;
+  const canAuto = mergeWhenReadyShown(row);
   const statusLines = <View style={{ gap: compact ? 4 : 2 }}>
     {glyphs.map(g => <View key={g.what} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 32 : 24 }}>
       <Icon name={GLYPH_ICON[g.kind] ?? "Minus"} size={13} color={g.kind === "none" ? c.foregroundMuted : toneInk(c, g.tone)} />
@@ -457,9 +460,10 @@ export function Facts({ ctx, row, state, compact, folded, detail }: { ctx: Facts
     linked: <LinkedFacts ctx={ctx} detail={detail} compact={compact} />,
     assignees: detail?.assignees.length ? <People theme={theme} repo={p.repo} people={detail.assignees} t={t} /> : null,
   };
+  // With nothing left for Status to say, the folded lines start right under the head's own divider: no second rule.
   if (folded) return <View style={{ gap: 6 }}>
-    {statusLines}
-    <View style={{ borderTopWidth: 1, borderTopColor: c.border }}>
+    {glyphs.length > 0 && statusLines}
+    <View style={glyphs.length ? { borderTopWidth: 1, borderTopColor: c.border } : undefined}>
       {foldedFacts(p, detail, row.me ?? []).map(f => {
         const on = showing(f.id);
         return <View key={f.id} style={{ borderBottomWidth: 1, borderBottomColor: c.border }}>
@@ -546,7 +550,8 @@ function ReviewersFacts({ ctx, row, detail, compact, folded }: { ctx: FactsCtx; 
     {p.reviewers.length ? p.reviewers.map(r => <View key={r.login} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Disc theme={theme} name={r.name ?? r.login} login={r.login} repo={p.repo} size={20} mark={r.state} team={r.team} />
       <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>{reviewerName(r, row.me ?? [])}{r.bot ? <Text style={{ color: c.foregroundMuted }}> · bot</Text> : null}</Text>
-      <Text style={{ color: r.state === "approved" ? c.statusSuccess : r.state === "changes" ? warnInk(c) : c.foregroundMuted, fontSize: 12 }}>{r.state === "approved" ? "Approved" : r.state === "changes" ? "Changes" : r.state === "commented" ? "Commented" : "Requested"}</Text>
+      {/* The decision's own reviewers show no state word: Status already says it with who (reviewWords). */}
+      {reviewerStateWord(r, p) && <Text style={{ flexShrink: 0, color: r.state === "approved" ? c.statusSuccess : r.state === "changes" ? warnInk(c) : c.foregroundMuted, fontSize: 12 }}>{reviewerStateWord(r, p)}</Text>}
     </View>) : <Text style={t.meta}>Nobody asked yet</Text>}
     {picking && <ReviewerPicker key={row.key} repo={p.repo} author={p.author.login} theme={theme} compact={compact} busy={ctx.outcomes[row.key]?.phase === "running"}
       onCancel={() => ctx.setPicking(null)} onRequest={(picked, remember) => ctx.pickReviewers(row.key, picked, remember)} />}
@@ -562,7 +567,8 @@ function LinkedFacts({ ctx, detail, compact }: { ctx: DetailCtx; detail: PrDetai
   const { theme } = ctx; const c = theme.colors; const t = text(c, compact);
   const items = detail?.linked ?? [];
   if (!items.length) return <Text style={t.meta}>Nothing linked</Text>;
-  const tone = (x: PrIssue["tone"]) => x === "done" ? mergedColor(c) : x === "active" ? c.accent : x === "cancelled" ? c.foregroundMuted : c.foregroundMuted;
+  // Colour carries meaning (DESIGN.md): done is green, anything else pending; never the merged purple.
+  const tone = (x: PrIssue["tone"]) => toneInk(c, issueTone(x));
   return <View style={{ gap: 4 }}>{items.map(issue => <Pressable key={issue.key} accessibilityRole={issue.url ? "link" : undefined} disabled={!issue.url} onPress={() => issue.url && ctx.openLink(issue.url)}
     accessibilityLabel={[issue.key, issue.title, issue.status].filter(Boolean).join(", ")}
     style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 26, borderRadius: 4, backgroundColor: hovered(state) && issue.url ? c.surface1 : "transparent" })}>
@@ -571,6 +577,6 @@ function LinkedFacts({ ctx, detail, compact }: { ctx: DetailCtx; detail: PrDetai
       <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{issueRef(issue)}</Text>
       {issue.title ? <RichText plain>{` ${issue.title}`}</RichText> : null}
     </Text>
-    {issue.status && <Text style={{ color: tone(issue.tone), fontSize: 12 }}>{issue.status}</Text>}
+    {issue.status && <Text style={{ color: tone(issue.tone), fontSize: 12 }}>{issueStateWord(issue.status)}</Text>}
   </Pressable>)}</View>;
 }
