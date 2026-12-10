@@ -103,6 +103,10 @@ Follow-up's MCP tool calls, and its CLI fallback in a shell call, render as one-
 
 Project tracking uses Paseo's settings kit: one switch per project, with its remote or path as the hint and the explanation in the section's info tip. Display settings are grouped by what they touch: Chats & display's "In your chats" holds the composer pill, Cards in chats, Ask agents to state what they need, Agent cards and Questions you ask in chat; "Where it shows" holds the sidebar item, header button and the Needs-you inbox switches. Dispatch's own sidebar row is the exception: its switch is the last section of Settings → Dispatch, next to what it opens. A Questions section above the projects holds the question mode select (Stop, Work around, Keep building) with the chosen mode's rule as its hint, Chats & display's "Opening from the sidebar and Home" pairs the Open a workspace on select with the Show Follow-up beside the chat switch.
 
+## Faces
+
+A person is drawn one way everywhere (invariant 393): `Disc`, a circle with their GitHub or GitLab picture over their initials, sized 20 to 22 px, with a reviewer's state as a small dot on its edge. The picture loads through the worker as a `data:` URL, never as a remote image in the client; the initials show while it loads and whenever it fails, and a team keeps its team glyph. This replaces the Pull requests page's first rule ("initials only, no remote avatar loads"): 2026-12-10, the developer asked for the pictures ("I noticed the gh users images don't show"), and the worker read keeps the tracking-pixel concern out, since only the forge that already serves the PR is asked.
+
 ## Empty, loading and error
 
 A workspace with nothing to follow says so; on phones it teaches with the panel's own rail (three nodes for what Follow-up does) and a Project settings button. Never a Track prompt. Loading shows a skeleton of the header and two cards. A failed first load shows a card with the error and Try again.

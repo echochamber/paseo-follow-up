@@ -15,6 +15,7 @@ import { Button, errorText, IconButton, PrLinkButton, space, text, useNow, type 
 import { PrStatsSettings } from "./pr-stats-settings";
 import { Pressable, Text } from "./text";
 import { withAlpha } from "./theme";
+import { Disc } from "./pr-detail";
 
 /**
  * The PR stats page (Home's view `stats`, docs/pr-stats.md#the-page): the leaderboard. One row per person with
@@ -231,11 +232,9 @@ function cellText(p: Person, key: SortKey): { text: string; hover?: string; valu
   return { text: String(n), value: n, hover: stacks && stacks < n ? `${n} PRs in ${stacks} stacks` : undefined };
 }
 
+/** A person's face (invariant 393): the one `Disc`, on GitHub (statistics read GitHub repositories only). */
 function Avatar({ theme, login }: { theme: Theme; login: string }) {
-  const c = theme.colors;
-  return <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
-    <Text style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 14, fontWeight: "600" }}>{login.slice(0, 1).toUpperCase()}</Text>
-  </View>;
+  return <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Disc theme={theme} name={login} login={login} repo={null} size={22} /></View>;
 }
 
 const BAR_W = 72;
