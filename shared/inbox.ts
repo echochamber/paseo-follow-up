@@ -1,7 +1,9 @@
+import { realPrError } from "./pr-error";
 import { z } from "zod";
 import { briefAsks, briefSchema, cardHoldsRow, BRIEF_KINDS, BRIEF_SOURCES, BRIEF_STATES, reviewersBriefPr, reviewersBriefWithdrawn } from "./brief";
 export { reviewersBriefPr, reviewersBriefWithdrawn };
 import { agentMergesKey, developerMerges } from "./pr-workflow";
+import { numberOfKey, parsePrKey, refOf, prRef, KEY_PREFIX_SOURCE } from "./forge";
 
 /**
  * The "Needs you" inbox: one flag per root agent that only the developer clears, by signing it off or
@@ -189,7 +191,7 @@ function add(e: Entry, reason: Reason, detail: string, dedupeKey: string, at: st
 }
 /** A PR flag's dedupe key ("owner/repo#7:<head>:checks", "…#7:MERGED"), split into its PR, flag kind and state. */
 export function prNotice(key: string): { pr: string; kind: string; value: string } | null {
-  const m = /^([^:\s]+#\d+):(.+)$/.exec(key);
+  const m = new RegExp(`^(${KEY_PREFIX_SOURCE}):(.+)$`).exec(key);
   if (!m) return null;
   const [, pr, rest] = m;
   if (rest === "MERGED" || rest === "CLOSED") return { pr, kind: "end", value: rest };
@@ -557,7 +559,9 @@ export function resolveUntil(until: string, now: Date, timeZone?: string | null)
   const u = until.trim().toLowerCase();
   if (u === "1h" || u === "hour") return snoozeUntil("hour", now);
   if (u === "tonight" || u === "tomorrow" || u === "next-event") return snoozeUntil(u, now, timeZone);
-  if (/^pr:[\w.-]+\/[\w.-]+#\d+$/i.test(until.trim())) return until.trim();
+  // The key as validated (parsePrKey trims), so the stored `pr:<key>` matches the merge's key exactly and wakes it.
+  const key = u.startsWith("pr:") ? until.trim().slice(3).trim() : "";
+  if (key && parsePrKey(key)) return `pr:${key}`;
   return /^\d{4}-\d{2}-\d{2}T/.test(until.trim()) && Number.isFinite(Date.parse(until)) ? new Date(until).toISOString() : null;
 }
 
@@ -568,7 +572,7 @@ export function resolveUntil(until: string, now: Date, timeZone?: string | null)
 export function wakeShort(until: string | null | undefined, now: number): string {
   if (!until) return "";
   if (until === "next-event") return "next event";
-  if (until.startsWith("pr:")) return `#${until.split("#")[1]} merges`;
+  if (until.startsWith("pr:")) return `${prRef(until)} merges`;
   const at = Date.parse(until);
   if (!Number.isFinite(at)) return "";
   const m = Math.ceil((at - now) / 60_000);
@@ -587,7 +591,7 @@ export function backLabel(until: string, now: number): string {
 
 export function wakeLabel(snooze: Snooze, now: number): string {
   if (snooze.until === "next-event") return "next event";
-  if (snooze.until.startsWith("pr:")) return `when #${snooze.until.split("#")[1]} merges`;
+  if (snooze.until.startsWith("pr:")) return `when ${prRef(snooze.until)} merges`;
   const at = new Date(snooze.until);
   if (!Number.isFinite(at.getTime())) return "";
   const sameDay = new Date(now).toDateString() === at.toDateString();
@@ -639,13 +643,6 @@ export const inboxRowSchema = z.object({
     /** An add-reviewers brief's PR, so the client withdraws it with the PR's reviewers flag (`withoutWithdrawnAsks`). */ prKey: z.string().optional() }).nullable().optional(),
   /** When the agent's current turn started, if the worker saw it start (status invariant running-is-not-stale). */
   turnStartedAt: z.string().nullable().optional(),
-  /**
-   * Its unsettled subagents by Paseo's parentAgentId, any depth (invariant 221): not closed (Paseo's idle unload ends a
-   * finished subagent, never archives it; invariant 271); absent means none. follow.agent-tree lists them.
-   */
-  subagents: z.number().int().positive().optional(),
-  /** Every live (not archived) subagent, closed ones included: the "Show all N" count; absent means none. */
-  subagentsAll: z.number().int().positive().optional(),
   /** Paseo 0.16: the agent's live background work (shells, tasks); absent means none or a 0.15 host. */
   backgroundWork: z.number().int().positive().optional(),
 });
@@ -719,10 +716,11 @@ export function sectionRows(rows: InboxRow[], section: Section, now: number): In
 /**
  * "Sign off & next" opens the top of Needs you, never the row below, so it can't walk past a permission. Only a row
  * Home shows is next (briefs-from-closed-agents): a row `flagFate` drops or folds into Older never is. `archived` holds
- * the archived workspaces' ids, as Home reads them from tracked state.
+ * the archived workspaces' ids, as Home reads them from tracked state. `keep` is Focus (shared/focus.ts): next never
+ * leaves it, so "& next" opens the focus's next ask, never a row the list hides.
  */
-export function nextAfter(rows: InboxRow[], currentAgentId: string | null, now: number, archived: ReadonlySet<string> = new Set()): InboxRow | null {
-  return sectionRows(rows, "needs", now).find(r => r.agentId !== currentAgentId && flagFate(r, now, !!r.workspaceId && archived.has(r.workspaceId)) === "show") ?? null;
+export function nextAfter(rows: InboxRow[], currentAgentId: string | null, now: number, archived: ReadonlySet<string> = new Set(), keep: (r: InboxRow) => boolean = () => true): InboxRow | null {
+  return sectionRows(rows, "needs", now).find(r => r.agentId !== currentAgentId && flagFate(r, now, !!r.workspaceId && archived.has(r.workspaceId)) === "show" && keep(r)) ?? null;
 }
 
 /**
@@ -745,7 +743,7 @@ export function prEndEvent(pr: { key: string; repo: string; number: number; agen
   const s = pr.snapshot;
   if (!s?.complete || (s.state !== "MERGED" && s.state !== "CLOSED")) return null;
   const merged = s.state === "MERGED";
-  return { type: "pr_closed", dedupeKey: `${pr.key}:${s.state}`, detail: `#${pr.number} ${merged ? "merged" : "closed"}`, prKey: pr.key, merged, ...(s.title ? { title: s.title } : {}), ...(merged && !developerMerges(pr) ? { quiet: true } : {}) };
+  return { type: "pr_closed", dedupeKey: `${pr.key}:${s.state}`, detail: `${refOf(pr.repo, pr.number)} ${merged ? "merged" : "closed"}`, prKey: pr.key, merged, ...(s.title ? { title: s.title } : {}), ...(merged && !developerMerges(pr) ? { quiet: true } : {}) };
 }
 
 /**
@@ -758,7 +756,7 @@ export function endedPrs(workspaces: readonly { enable_tracking: boolean; archiv
   for (const w of workspaces) {
     if (!w.enable_tracking || w.archived) continue;
     for (const pr of w.prs) {
-      if (pr.error || !prEndEvent(pr)) { unknownOrOpen.add(pr.key); continue; }
+      if (realPrError(pr.error) || !prEndEvent(pr)) { unknownOrOpen.add(pr.key); continue; }
       ended.set(pr.key, Math.max(ended.get(pr.key) ?? -Infinity, Date.parse(pr.snapshot?.closedAt ?? "") || -Infinity));
     }
   }
@@ -777,6 +775,26 @@ export function sameAsk(a: string, b: string): boolean {
 /** What needs_you tells an agent whose restated ask the developer had dismissed. */
 export const DISMISSED_ASK_NOTE = "The developer dismissed this ask: it no longer needs them, so it wasn't flagged again and nothing was sent. Don't raise it again; if something really changed, say what changed in a new ask.";
 
+/**
+ * An agent's subagents by Paseo's parentAgentId, any depth (invariant 221): `live` its unsettled ones, not closed (Paseo's
+ * idle unload ends a finished subagent, never archives it; invariant 271), `all` every live (not archived) one, closed
+ * ones included (the "Show all N" count). follow.agent-tree lists them.
+ */
+export const subagentCountSchema = z.object({ live: z.number().int().nonnegative(), all: z.number().int().positive() });
+/**
+ * Every agent's subagent counts by agent id (follow.inbox-list `subagents`); an agent with none is absent. Kept apart
+ * from the inbox rows (invariant 316, a-subagent-count-is-the-tree-s): a row exists only while its agent is flagged,
+ * running or signed off today, and the count doesn't depend on the parent's run state.
+ */
+export const subagentCountsSchema = z.record(z.string(), subagentCountSchema);
+export type SubagentCounts = z.infer<typeof subagentCountsSchema>;
+/** One empty map, never a fresh {} per read: readers memoize on it. */
+export const NO_SUBAGENTS: SubagentCounts = Object.freeze({}) as SubagentCounts;
+/** One agent's counts from a list's `subagents` (absent: none). */
+export function subagentsOf(counts: SubagentCounts | null | undefined, agentId: string): { live: number; all: number } {
+  const c = counts?.[agentId];
+  return c ? { live: c.live, all: Math.max(c.live, c.all) } : { live: 0, all: 0 };
+}
 /** The most subagents follow.agent-tree lists for one agent (the rest are counted, not listed). */
 export const AGENT_TREE_MAX = 200;
 /** One subagent under a root agent (follow.agent-tree): its parent, its depth under the root (1 = a child) and its state. */

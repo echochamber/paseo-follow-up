@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useOpenLink } from "./open-link";
-import { SpecCardChip } from "./shown-cards";
-import { useCardsOn } from "./display";
+import { SpecCardChip } from "./spec-card-chip";
+import { useCardsOn } from "./display-store";
 import { Platform, View, type TextInput as NativeTextInput } from "react-native";
 import { Pressable, Text } from "./text";
 import { useRpc } from "@getpaseo/plugin/client";
@@ -19,7 +19,7 @@ import { Skeleton } from "./motion";
 import { SpecChip, SpecSheet } from "./spec";
 import type { Colors } from "./theme";
 import { Field } from "./field";
-import { LayoutNotice } from "./home-chrome";
+import { LayoutNotice } from "./layout-notice";
 import { usePhysicalQuery } from "./layout-capture";
 
 /**

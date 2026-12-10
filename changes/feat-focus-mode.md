@@ -1,0 +1,1 @@
+- Focus on one project: from a row's menu or Display → Focus, Home, the sidebar view, the badge and Catch up show only its work, with one line saying how many need you elsewhere.

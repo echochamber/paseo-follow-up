@@ -4,7 +4,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { Field, type FieldRef } from "./field";
 import { Marked } from "./section-search";
-import { LayoutNotice } from "./home-chrome";
+import { LayoutNotice } from "./layout-notice";
 import { usePhysicalQuery } from "./layout-capture";
 import { openFold } from "./fold";
 import { useKept } from "./kept";

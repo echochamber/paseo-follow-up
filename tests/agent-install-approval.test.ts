@@ -121,7 +121,7 @@ test("the same request twice is one row, and a looping agent can't flood Needs y
 test("class: every agent tool whose RPC installs or starts outside code is a planned tool behind the gate", async () => {
   const { OUTSIDE_CODE, outsideCode } = await import("../shared/approvals");
   const gated = RPC_TOOLS.filter(t => t.rpc in OUTSIDE_CODE);
-  assert.deepEqual(gated.map(t => t.name).sort(), ["install_update", "retry_move", "set_up_send_to_paseo", "set_updates"]);
+  assert.deepEqual(gated.map(t => t.name).sort(), ["install_update", "retry_move", "set_up_send_to_paseo", "set_updates", "source_connect"]);
   for (const t of gated) assert.equal(t.kind, "planned", `${t.name} must dry-run so its confirm can become a request`);
   // Settings that install nothing stay the agent's to change.
   assert.equal(outsideCode("follow.set-updates", { mode: "notify" }), null);
@@ -130,6 +130,9 @@ test("class: every agent tool whose RPC installs or starts outside code is a pla
   assert.ok(outsideCode("follow.set-updates", { channel: "beta" }));
   assert.ok(outsideCode("follow.install-update", { version: "9.9.9" }));
   assert.ok(outsideCode("follow.retry-move", {}));
+  // Setup's connect: a stdio command Claude Code will start asks; a remote address starts nothing here.
+  assert.ok(outsideCode("follow.source-connect", { name: "acme-local", command: "npx", args: ["-y", "acme-mcp"] }));
+  assert.equal(outsideCode("follow.source-connect", { name: "acme-issues", url: "https://mcp.acme.example/mcp" }), null);
 });
 
 test("each gated tool's confirm files a request and never reaches its handler", async () => {

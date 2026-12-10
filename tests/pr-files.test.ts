@@ -1,0 +1,160 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { checkedApi } from "./support/checked-graphql";
+import { PrInbox, detailQuery, type PrInboxDeps } from "../server/pr-inbox";
+import { filesForAgent, patchForAgent, patchLines, patchGutter, gutterDigits, hangingIndent, fileName, prDetailSchema, FILES_PAGE, PATCH_LINES, AGENT_PATCH_CHARS } from "../shared/pr-inbox";
+
+// Invented data only: the pane's changed files and their patches (invariant 331).
+const NOW = Date.parse("2026-03-10T12:00:00Z");
+const KEY = "example/app#2140";
+
+const fileNode = (path: string, o: Record<string, unknown> = {}) => ({ path, additions: 12, deletions: 3, changeType: "MODIFIED", ...o });
+const FILES = [fileNode("src/webhooks/retry.ts"), fileNode("src/webhooks/queue.ts", { additions: 40, deletions: 0, changeType: "ADDED" }), fileNode("docs/old.md", { additions: 0, deletions: 9, changeType: "DELETED" })];
+const detailReply = (head: string, files: unknown[], more = false) => ({ data: { repository: { pullRequest: {
+  body: "Retries a failed delivery.", bodyHTML: "<p>Retries a failed delivery.</p>", headRefOid: head,
+  reviewThreads: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
+  files: { totalCount: files.length + (more ? 130 : 0), pageInfo: { hasNextPage: more, endCursor: more ? "FCUR1" : null }, nodes: files },
+} } } });
+const PATCH = "@@ -40,3 +40,5 @@ export function retry() {\n   const delay = base;\n-  return delay;\n+  const next = delay * 2;\n+  return Math.min(next, cap);\n }";
+const restFile = (filename: string, patch?: string) => ({ filename, status: "modified", additions: 2, deletions: 1, ...(patch === undefined ? {} : { patch }) });
+
+type Call = { kind: "graphql" | "rest"; query: string; variables?: Record<string, string> };
+function deps(o: { calls: Call[]; head?: () => string; files?: unknown[]; more?: boolean; pages?: Record<number, unknown[]> }): PrInboxDeps {
+  return {
+    dir: "", now: () => NOW, on: () => true, workspaceOf: async () => null,
+    api: { accounts: async () => ["kai-dev"] },
+    act: async () => ({ state: "submitted", result: "ok" }),
+    repoApi: checkedApi({
+      graphql: async (_repo: string, query: string, variables: Record<string, string>) => {
+        o.calls.push({ kind: "graphql", query, variables });
+        if (variables.filesAfter) return detailReply(o.head?.() ?? "abc1234", [fileNode("src/z/later.ts")]);
+        return detailReply(o.head?.() ?? "abc1234", o.files ?? FILES, o.more ?? false);
+      },
+      rest: async (_repo: string, path: string) => {
+        o.calls.push({ kind: "rest", query: path });
+        const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
+        return o.pages?.[page] ?? (page === 1 ? [restFile("src/webhooks/retry.ts", PATCH), restFile("src/webhooks/queue.ts", "@@ -0,0 +1 @@\n+export {};"), restFile("docs/old.md")] : []);
+      },
+    }),
+  };
+}
+
+test("pr-files-ride-the-description-read: the changed files come in the description's one request", async t => {
+  const dir = await tempDir(t, "pr-files-");
+  const calls: Call[] = [];
+  const inbox = trackPersistence(dir, new PrInbox(deps({ calls })));
+  const d = await inbox.detail(KEY);
+  assert.equal(calls.length, 1, "one request for the description, its threads and its files");
+  assert.match(calls[0]!.query, new RegExp(`files\\(first: ${FILES_PAGE}\\)`));
+  assert.match(detailQuery(2140), /files\(first: 100\) \{ totalCount pageInfo \{ hasNextPage endCursor \} nodes \{ path additions deletions changeType \} \}/);
+  assert.doesNotMatch(calls[0]!.query, /patch/, "no patch rides the read");
+  assert.deepEqual(d.files, [
+    { path: "src/webhooks/retry.ts", change: "modified", additions: 12, deletions: 3 },
+    { path: "src/webhooks/queue.ts", change: "added", additions: 40, deletions: 0 },
+    { path: "docs/old.md", change: "removed", additions: 0, deletions: 9 },
+  ]);
+  assert.equal(d.filesTotal, 3);
+  assert.equal(d.filesCursor, null);
+  assert.deepEqual(prDetailSchema.parse({ key: KEY, body: "", images: {} }).files, [], "an older read without files parses");
+});
+
+test("more files are read only on ask, and join the kept read", async t => {
+  const dir = await tempDir(t, "pr-files-");
+  const calls: Call[] = [];
+  const inbox = trackPersistence(dir, new PrInbox(deps({ calls, more: true })));
+  const d = await inbox.detail(KEY);
+  assert.equal(d.filesCursor, "FCUR1");
+  assert.equal(d.filesTotal, 133);
+  const page = await inbox.filesPage(KEY, "FCUR1");
+  assert.equal(calls.length, 2);
+  assert.match(calls[1]!.query, /files\(first: 100, after: \$filesAfter\)/);
+  assert.equal(calls[1]!.variables!.filesAfter, "FCUR1");
+  assert.doesNotMatch(calls[1]!.query, /bodyHTML|reviewThreads/, "the page reads files only");
+  assert.deepEqual(page.files.map(f => f.path), ["src/z/later.ts"]);
+  const again = await inbox.detail(KEY);
+  assert.equal(calls.length, 2, "the kept read answers");
+  assert.deepEqual(again.files.map(f => f.path), [...FILES.map(f => f.path), "src/z/later.ts"]);
+});
+
+test("pr-files-patches-read-on-open: a patch is read when its file opens, a page at a time, and kept for the head", async t => {
+  const dir = await tempDir(t, "pr-files-");
+  const calls: Call[] = [];
+  let head = "abc1234";
+  const inbox = trackPersistence(dir, new PrInbox(deps({ calls, head: () => head })));
+  await inbox.detail(KEY);
+  assert.equal(calls.filter(c => c.kind === "rest").length, 0, "opening the pane reads no patch");
+  const p = await inbox.patch(KEY, "src/webhooks/retry.ts");
+  assert.deepEqual(p, { key: KEY, path: "src/webhooks/retry.ts", patch: PATCH, why: null });
+  const rest = calls.filter(c => c.kind === "rest");
+  assert.deepEqual(rest.map(c => c.query), ["repos/example/app/pulls/2140/files?per_page=100&page=1"]);
+  const q = await inbox.patch(KEY, "src/webhooks/queue.ts");
+  assert.equal(q.patch, "@@ -0,0 +1 @@\n+export {};");
+  assert.equal(calls.filter(c => c.kind === "rest").length, 1, "the page read once answers every file on it");
+  const none = await inbox.patch(KEY, "docs/old.md");
+  assert.equal(none.patch, null);
+  assert.match(none.why ?? "", /no patch/i, "a file GitHub shows no patch for says so");
+  await assert.rejects(inbox.patch(KEY, "src/elsewhere.ts"), /isn't in #2140/, "only a file the read listed");
+  assert.equal(calls.filter(c => c.kind === "rest").length, 1, "a path the read didn't list reads nothing");
+  head = "def5678";
+  (inbox as unknown as { details: Map<string, unknown> }).details.clear();
+  await inbox.detail(KEY);
+  await inbox.patch(KEY, "src/webhooks/retry.ts");
+  assert.equal(calls.filter(c => c.kind === "rest").length, 2, "a new head reads its patch again");
+});
+
+test("a file past the first hundred reads its own page", async t => {
+  const dir = await tempDir(t, "pr-files-");
+  const calls: Call[] = [];
+  const many = Array.from({ length: 100 }, (_, i) => fileNode(`src/f${String(i).padStart(3, "0")}.ts`));
+  const inbox = trackPersistence(dir, new PrInbox(deps({ calls, files: many, more: true, pages: { 1: many.map(f => restFile(f.path, "@@ -1 +1 @@\n-a\n+b")), 2: [restFile("src/z/later.ts", "@@ -1 +1 @@\n-x\n+y")] } })));
+  await inbox.detail(KEY);
+  await inbox.filesPage(KEY, "FCUR1");
+  const p = await inbox.patch(KEY, "src/z/later.ts");
+  assert.equal(p.patch, "@@ -1 +1 @@\n-x\n+y");
+  assert.deepEqual(calls.filter(c => c.kind === "rest").map(c => c.query), ["repos/example/app/pulls/2140/files?per_page=100&page=2"], "only the page that holds it");
+});
+
+test("a patch draws as lines, and an agent reads files and patches bounded", () => {
+  const lines = patchLines(PATCH);
+  assert.deepEqual(lines.map(l => l.kind), ["hunk", "context", "del", "add", "add", "context"]);
+  assert.deepEqual(lines[2], { kind: "del", text: "  return delay;", old: 41, new: null });
+  assert.deepEqual(lines[3], { kind: "add", text: "  const next = delay * 2;", old: null, new: 41 });
+  const long = patchLines(`@@ -1,${PATCH_LINES + 50} +1,${PATCH_LINES + 50} @@\n${Array.from({ length: PATCH_LINES + 50 }, (_, i) => ` line ${i}`).join("\n")}`);
+  assert.equal(long.length, PATCH_LINES, "a long patch draws its first lines");
+  assert.deepEqual(fileName("src/webhooks/retry.ts"), { dir: "src/webhooks/", name: "retry.ts" });
+  assert.deepEqual(fileName("README.md"), { dir: "", name: "README.md" });
+
+  const d = prDetailSchema.parse({ key: KEY, body: "", images: {}, files: [{ path: "a.ts", change: "modified", additions: 1, deletions: 2 }], filesTotal: 140, filesCursor: "FCUR1" });
+  assert.deepEqual(filesForAgent(d), { files: [{ path: "a.ts", change: "modified", additions: 1, deletions: 2 }], more: 139, filesAfter: "FCUR1" });
+  const big = patchForAgent({ key: KEY, path: "a.ts", patch: "x".repeat(AGENT_PATCH_CHARS + 10), why: null });
+  assert.equal(big.patch!.length, AGENT_PATCH_CHARS + 1);
+  assert.equal(big.clipped, true);
+  assert.deepEqual(patchForAgent({ key: KEY, path: "a.ts", patch: null, why: "No patch." }), { key: KEY, path: "a.ts", patch: null, why: "No patch." });
+});
+
+test("a patch's gutter: old | new on desktop, new with a removed line's old dimmed on a phone", () => {
+  // A hunk where old and new numbers drift apart, so a single mixed column would read 29, 21, 30.
+  const lines = patchLines("@@ -17,4 +28,5 @@\n ctx a\n-gone one\n+new one\n+new two\n ctx b\n\\ No newline at end of file");
+  const two = lines.map(l => patchGutter(l, "two").map(c => c.text));
+  assert.deepEqual(two, [["", ""], ["17", "28"], ["18", ""], ["", "29"], ["", "30"], ["19", "31"], ["", ""]],
+    "context lines show both numbers, a removed line only its old, an added line only its new");
+  assert.ok(lines.flatMap(l => patchGutter(l, "two")).every(c => !c.dim), "desktop dims nothing");
+  const one = lines.map(l => patchGutter(l, "one"));
+  assert.deepEqual(one.map(c => c.map(x => x.text)), [[""], ["28"], ["18"], ["29"], ["30"], ["31"], [""]],
+    "a phone's one gutter is the new numbers, a removed line its old one");
+  assert.deepEqual(one.map(c => c[0].dim), [false, false, true, false, false, false, false], "only the removed line's old number is dimmed");
+  assert.equal(gutterDigits(lines, "old"), 2);
+  assert.equal(gutterDigits(patchLines("@@ -998,2 +1000,2 @@\n-a\n+b\n c"), "new"), 4, "a gutter is as wide as its biggest number");
+});
+
+test("a wrapped diff line hangs under its own indent, tabs to the next stop", () => {
+  assert.deepEqual(hangingIndent("    return delay;"), { columns: 4, rest: "return delay;" });
+  assert.deepEqual(hangingIndent("plain();"), { columns: 0, rest: "plain();" });
+  assert.deepEqual(hangingIndent("\t\tif (x) {"), { columns: 8, rest: "if (x) {" }, "a tab is four columns");
+  assert.deepEqual(hangingIndent("  \tmixed"), { columns: 4, rest: "mixed" }, "a tab goes to the next stop, not four more");
+  assert.deepEqual(hangingIndent("\tx", 8), { columns: 8, rest: "x" });
+  assert.deepEqual(hangingIndent("      "), { columns: 0, rest: "" }, "a blank line has nothing to hang");
+  assert.deepEqual(hangingIndent(" ".repeat(60) + "deep", 4, 16), { columns: 16, rest: " ".repeat(44) + "deep" },
+    "past the cap the rest keeps its spaces, so nothing of the line is lost");
+});

@@ -174,7 +174,7 @@ test("a phone pick's Undo is on its row: the window runs with no toast over the 
   } finally { hosts.splice(hosts.indexOf(98), 1); for (const x of toastsNow()) dismissToast(x.id); t.mock.timers.reset(); }
 });
 
-test("a held row is its own Undo on every surface: a desktop pick or sign-off draws no toast over the list", { timeout: 120_000 }, async () => {
+test("a held row is its own Undo on every surface: a desktop pick draws no toast over the list, and Read is never held", { timeout: 120_000 }, async () => {
   const { createElement } = await import("react");
   const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -194,7 +194,8 @@ test("a held row is its own Undo on every surface: a desktop pick or sign-off dr
   try {
     await act(() => { act1!({ key: "question", workspaceId: "acme-1", chips }, chips.chips[0]!); act1!(agentRow, signoff); });
     const all = (m.toastsNow as never as () => { message: string }[])();
-    assert.equal(all.length, 2, "both windows run (Ctrl+Z still finds them)");
+    // Read leaves at once (a-read-only-item-has-one-read): no window to undo, so only the pick's runs.
+    assert.equal(all.length, 1, "the pick's window runs (Ctrl+Z still finds it); Read has none");
     assert.deepEqual((m.shownToasts as never as () => unknown[])(), [], "and no Undo toast is drawn over the list");
   } finally { for (const x of (m.toastsNow as never as () => { id: number }[])()) (m.dismissToast as never as (id: number) => void)(x.id); hosts.splice(hosts.indexOf(97), 1); await act(() => r!.unmount()); }
 });

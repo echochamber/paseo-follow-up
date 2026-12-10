@@ -45,6 +45,29 @@ test("hook installation preserves other handlers, backs up once, remains idempot
     assert.ok(command.includes("a'\\''b"));
   } finally { await f.close(); }
 });
+test("a hook script under the home dir is spelled from $HOME, so a settings file in a dotfiles repo reads the same for every user", async () => {
+  const commandFor = (script: string, home: string) => reconcileHooks({}, script, home).hooks!.Stop[0].hooks![0].command!;
+  const first = commandFor("/home/first/.paseo/plugin-data/follow-up/agent-hook.mjs", "/home/first");
+  const second = commandFor("/Users/second/.paseo/plugin-data/follow-up/agent-hook.mjs", "/Users/second");
+  assert.equal(first, second, "two users with the default Paseo home get the same command");
+  assert.ok(first.includes(`"$HOME"/'.paseo/plugin-data/follow-up/agent-hook.mjs'`), first);
+  assert.ok(!first.includes("/home/first"), first);
+  assert.ok(commandFor("/opt/paseo/plugin-data/follow-up/agent-hook.mjs", "/home/first").includes("'/opt/paseo/plugin-data/follow-up/agent-hook.mjs'"), "a data dir outside the home dir keeps its absolute path");
+
+  // The shell expands it: the hook runs for whoever's $HOME holds the script, even with quotes and $ in the path.
+  const home = await mkdtemp(join(tmpdir(), "follow-home-"));
+  try {
+    const directory = join(home, `odd "dir" $name \`x\` it's`);
+    await mkdir(directory, { recursive: true });
+    const script = join(directory, "agent-hook.mjs");
+    await writeFile(script, `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(join(home, "ran"))}, "yes");`);
+    const command = commandFor(script, home);
+    assert.ok(command.includes('"$HOME"/'), command);
+    const child = spawn("sh", ["-c", command], { env: { ...process.env, HOME: home }, stdio: "ignore" });
+    assert.equal(await new Promise(resolve => child.once("exit", resolve)), 0);
+    assert.equal(await readFile(join(home, "ran"), "utf8"), "yes");
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
 test("only an enabled, unarchived main agent receives normal-turn instructions, including custom Claude main agents", async () => {
   const f = await fixture();
   try {

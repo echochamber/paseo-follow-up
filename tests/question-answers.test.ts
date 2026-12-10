@@ -76,7 +76,7 @@ test("the client: the card toggles the answer and reads it; the reader reads it 
   const view = await src("view-r.tsx");
   assert.match(view, /function AnswerReader[\s\S]*?action: "seen"/, "opening the row reads it");
   assert.match(view, /key: "questions", section: "needs"/, "settled questions fold behind one row");
-  assert.match(view, /r\.open\.kind !== "questions"\)/, "that row is not an ask: no auto-select, no count");
+  assert.match(view, /!quietNeedsRow\(r\)\)/, "that row is not an ask: no auto-select, no count (quietNeedsRow)");
   const panel = await src("panel.tsx");
   assert.match(panel, /needsCount\(needsYou\(w, now\), \{[^}]*answers: asked \}\)/, "the header's N need you counts the answers too");
 });

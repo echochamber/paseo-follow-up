@@ -1,7 +1,9 @@
+import { realPrError } from "./pr-error";
 import { z } from "zod";
 import type { ListObligation as Obligation, ListWorkspace as Workspace, ListPr as Pr } from "./list";
 import { deployed } from "./follow-up";
 import { dueLabel } from "./task-due";
+import { pendingAt } from "./task-due";
 
 /**
  * A task's trigger: what sends it to its agent as a message. now, merge and deploy join the next message and follow
@@ -44,8 +46,6 @@ export function storedTrigger(input: TaskTriggerInput | TaskTrigger | null | und
   const at = new Date(Math.floor(ms / 1000) * 1000).toISOString();
   return { event: "at", delayDays: 0, at };
 }
-/** An at trigger still waiting to go out: not sent and not refused. */
-export function pendingAt(t: TaskTrigger | null | undefined): t is TaskTrigger & { at: string } { return t?.event === "at" && !!t.at && !t.queuedAt && !t.sentAt && !t.notSent; }
 /** The message an at trigger sends: its header, the time as the agent reads it (ISO with offset) and what to do. */
 export const SCHEDULED_HEADER = "Follow-up scheduled task";
 export function scheduledText(o: Pick<Obligation, "id" | "title" | "evidence">, at: string, now: number): string {
@@ -95,7 +95,7 @@ export function taskSchedule(o: Obligation, w: Workspace, now = Date.now()): { r
   // No deploy check for a dependency's repository: wait, say why, and never read a kept observation as a deploy.
   const unchecked = t.event === "deploy" ? prs.find(p => p?.snapshot?.state === "MERGED" && p.snapshot.deployment?.notSetUp) : undefined;
   if (unchecked) return { ready: false, dueAt: null, label: `Deploy check not set up for ${unchecked.repo}` };
-  if (prs.some(p => !p || p.error || !p.snapshot?.complete || p.snapshot.state !== "MERGED" || t.event === "deploy" && !deployed(p, now))) return { ready: false, dueAt: null, label };
+  if (prs.some(p => !p || realPrError(p.error) || !p.snapshot?.complete || p.snapshot.state !== "MERGED" || t.event === "deploy" && !deployed(p, now))) return { ready: false, dueAt: null, label };
   const times = (prs as Pr[]).map(p => t.event === "merge" ? timestamp(p.snapshot?.mergedAt) : p.deploymentAnchor?.mergeCommit === p.snapshot?.mergeCommit ? timestamp(p.deploymentAnchor?.at) : null);
   if (times.some(t => t === null)) return { ready: t.delayDays === 0, dueAt: null, label };
   const due = Math.max(...times as number[]) + t.delayDays * 86_400_000;

@@ -114,7 +114,7 @@ function senderTurn() {
     user('<paseo-system version="1" kind="agent-message" source-agent-id="agent-captain" message-id="m1" source-agent-title="Release captain">\nThe export truncates rows over 10k. Fix it before the 1.4 cut.\n</paseo-system>'),
     user('<paseo-system version="1" kind="agent-notification" source-agent-id="agent-tests" message-id="m2" source-agent-title="Test runner" event="finished">\nAgent agent-tests (Test runner) finished.\n\n&lt;agent-response&gt;\nAll 42 export tests pass, including the 50k-row case.\n&lt;/agent-response&gt;\n</paseo-system>'),
     user("Follow-up batch b-7\n\n- Fix CI on example/app#412: lint"),
-    user("From the developer via Overseer: also keep the header row on every page"),
+    user("From the developer via the Assistant: also keep the header row on every page"),
     // An answer another agent sent on the developer's behalf (brief_action): "Answer from Release captain", never "You".
     user(`Follow-up answer D1 (Which encoding?): B — UTF-8 with BOM\nContinue with this choice.\nAnswered by Release captain (agent agent-captain) for the developer.`),
     user("Looks good. Ship it after CI is green."),
