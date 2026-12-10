@@ -825,7 +825,7 @@ function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   const num = { fontSize: fs, lineHeight: lh, fontVariant: ["tabular-nums"] as ("tabular-nums")[] };
   const parts: ReactNode[] = [
     <Text style={[num, { color: c.foregroundMuted }]}>{`${refOf(p.repo, p.number)}`}</Text>,
-    !!word.text && (o || narrowWord(row, false)) && <Text numberOfLines={1} style={{ maxWidth: compact ? 150 : 180, color: toneInk(c, word.tone), fontSize: fs, lineHeight: lh, fontWeight: o ? "600" : "400" }}>{word.text}</Text>,
+    !!word.text && (o || narrowWord(row, false)) && <Text numberOfLines={1} style={{ maxWidth: compact ? (!o && word.tone === "muted" ? 190 : 150) : 180, color: toneInk(c, word.tone), fontSize: fs, lineHeight: lh, fontWeight: o ? "600" : "400" }}>{word.text}</Text>,
     row.stack && <><Icon name="Layers" size={ic} color={c.foregroundMuted} /><Text style={[num, { color: c.foregroundMuted }]}>{`${row.stack.at}/${row.stack.of}`}</Text></>,
     p.threads.total > 0 && <><Icon name="MessageSquare" size={ic} color={toneInk(c, threadsTone(p))} /><Text style={[num, { color: toneInk(c, threadsTone(p)) }]}>{`${p.threads.resolved}/${p.threads.total}`}</Text></>,
     <View style={{ flexDirection: "row", marginHorizontal: -4 }}>{statusGlyphs(p, row.me).filter(g => !g.unknown).map(g => <GlyphIcon key={g.what} theme={theme} g={g} size={ic} />)}</View>,
