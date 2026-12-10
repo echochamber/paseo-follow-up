@@ -178,6 +178,14 @@ setInterval(read, 100).unref();
 const now = () => Math.round(clock.fake + (realNow() - clock.real) * clock.rate);
 class ShiftedDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(now()); } static now() { return now(); } }
 globalThis.Date = ShiftedDate;
+// prs-markdown: the worker fetches a description's signed images from GitHub (server/pr-inbox.ts image); here the
+// signed host answers from FOLLOW_SHOTS_IMAGES (an invented chart, writePrImages), and a file it lacks goes on to fetch.
+const imageDir = process.env.FOLLOW_SHOTS_IMAGES;
+if (imageDir) { const realFetch = globalThis.fetch; globalThis.fetch = async (input, init) => {
+  try { const u = new URL(String(input && input.url || input)); if (u.hostname === "private-user-images.githubusercontent.com") {
+    const bytes = fs.readFileSync(require("node:path").join(imageDir, u.pathname.split("/").pop()));
+    return new Response(bytes, { status: 200, headers: { "content-type": "image/png" } }); } } catch {}
+  return realFetch(input, init); }; }
 // The resource governor reads host-wide pressure, CPU and Paseo's cgroup memory. On a shared VM those move at random:
 // they pause polling and print a live "Paseo memory · CPU" meter on Home. This isolated daemon can't read them, which
 // the governor treats as unknown (never "over budget") and Home shows no meter.
@@ -12479,7 +12487,8 @@ async function deployCheckShots({ shoot: shootAny, call }) {
  */
 const PRS_FIXTURE = { empty: false };
 /** prs only: the PRs left unread (the rest are marked read before the shots), so each section mixes read and unread rows. */
-const PRS_UNREAD = [318, 2222, 334, 2201, 330];
+// Never a PR a shot opens (opening marks it read, so a later theme's list would draw a dot fewer): #2201 is the threads shot's.
+const PRS_UNREAD = [318, 2222, 334, 2198, 330];
 function prsSearchReply(variables = {}) {
   const now = BASE + VIEW, iso = hoursAgo => new Date(now - hoursAgo * 3600_000).toISOString();
   const check = (name, state = "SUCCESS") => state === "RUNNING" ? { __typename: "CheckRun", name, status: "IN_PROGRESS", conclusion: null } : { __typename: "CheckRun", name, status: "COMPLETED", conclusion: state };
@@ -12539,6 +12548,29 @@ function prsSearchReply(variables = {}) {
   return { data: { viewer: { login: "kai-dev" }, rateLimit: { cost: 2, remaining: 4870, limit: 5000, resetAt: new Date(now + 40 * 60_000).toISOString() },
     open: { nodes: empty ? [] : open }, merged: { nodes: empty ? [] : merged }, requested: { nodes: empty ? [] : [open[2]].map(key) }, ...aliases }, ...(errors.length ? { errors } : {}) };
 }
+/**
+ * prs-markdown: #2205's description image, an invented bar chart (plan queries per request, before in grey and after
+ * in green, for three endpoints), written as a PNG with zlib so no browser or file in the repo is needed.
+ */
+async function writePrImages(dir) {
+  const zlib = await import("node:zlib");
+  const w = 960, h = 400, px = Buffer.alloc(w * h * 4);
+  const fill = (x0, y0, x1, y1, [r, g, b]) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * w + x) * 4; px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = 255; } };
+  fill(0, 0, w, h, [246, 247, 249]);
+  for (let i = 1; i <= 4; i++) fill(60, 340 - i * 70, w - 40, 341 - i * 70, [226, 229, 234]);
+  fill(60, 340, w - 40, 342, [150, 156, 166]);
+  [[14, 1], [9, 1], [6, 2]].forEach(([before, after], k) => {
+    const x = 120 + k * 280;
+    fill(x, 340 - before * 20, x + 70, 340, [140, 150, 168]);
+    fill(x + 90, 340 - after * 20, x + 160, 340, [46, 140, 90]);
+  });
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) px.copy(raw, y * (w * 4 + 1) + 1, y * w * 4, (y + 1) * w * 4);
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td)); return Buffer.concat([len, td, crc]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(join(dir, "5c1f0e2a-2205.png"), Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]));
+}
 /** prs-markdown (invariant 374): #2205's description holds GitHub's extras, a table, a task list and a <details>. */
 const PRS_MARKDOWN_BODY = [
   "Plan lookups hit the database on every call in a request; this caches the plan for the request's lifetime.", "",
@@ -12546,6 +12578,7 @@ const PRS_MARKDOWN_BODY = [
   "| Endpoint | Before | After | Change |", "| :--- | ---: | ---: | :---: |",
   "| `GET /invoices` | 182 ms | 121 ms | **-34%** |", "| `GET /usage` | 96 ms | 71 ms | -26% |",
   "| `POST /seats` (adds a seat, then reads the plan again to check the new limit) | 240 ms | 233 ms | -3% |", "",
+  "![Plan queries per request, before and after](https://github.com/user-attachments/assets/5c1f0e2a-2205)", "",
   "## Checklist", "",
   "- [x] Clear the cache at the end of each request", "- [x] Test a plan change in the middle of a request", "- [ ] Watch the hit rate on staging for a day", "",
   "<details>", "<summary>Query log, before and after</summary>", "",
@@ -12577,7 +12610,7 @@ function prsDetailReply(number) {
   const body = number === 2205 ? PRS_MARKDOWN_BODY : number === 142 ? PR_SHEET_BODY : number === 2210
     ? `Webhook deliveries that fail now retry with backoff: 1 min, 5 min, then every 30 min for a day.\n\n## What changes\n\n- A failed delivery goes to the retry queue instead of the dead-letter table.\n- The delivery log shows each attempt and its status.\n- \`WEBHOOK_RETRY_MAX\` caps the attempts (default 12).\n\n![Delivery log with retries](https://github.com/user-attachments/assets/${id})\n\n## Testing\n\nRan the suite and replayed 40 failed deliveries from staging.`
     : `A short change. See the commits for details.`;
-  const html = number === 2210 ? `<p>…</p><img src="https://private-user-images.githubusercontent.com/1/${id}.png?jwt=fixture-signed" alt="Delivery log with retries">` : "<p>A short change.</p>";
+  const html = number === 2210 || number === 2205 ? `<p>…</p><img src="https://private-user-images.githubusercontent.com/1/${id}.png?jwt=fixture-signed" alt="${number === 2210 ? "Delivery log with retries" : "Plan queries per request, before and after"}">` : "<p>A short change.</p>";
   const files = PRS_FILES.get(number) ?? [];
   return { data: { repository: { pullRequest: { body, bodyHTML: html, headRefOid: `7d1e${number}a`, viewerDidAuthor: number === 142 || undefined, reviewThreads: prsThreads(number), ...prsFacts(number),
     files: { totalCount: files.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: files.map(([path, changeType, additions, deletions]) => ({ path, changeType, additions, deletions })) } } } } };
@@ -12943,6 +12976,9 @@ async function prsShots({ shoot, call }) {
   for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     await shoot(`prs-empty-${size}-${theme}`, vp, theme, async page => { await open(page, vp, {}, /Nothing to review, merge or answer/); await check(page, `prs-empty-${size}-${theme}`); });
   }
+  // Back to the full list, so a flow after this one in the same run (prs-markdown, prs-keys) reads the PRs.
+  PRS_FIXTURE.empty = false;
+  await call("follow.pr-inbox", { fresh: true });
   await fs.writeFile(join(out, "prs.json"), JSON.stringify(results, null, 2));
   const bad = results.filter(r => r.overflow || r.error);
   if (bad.length) fail(`prs: ${JSON.stringify(bad)}`);
@@ -15849,6 +15885,7 @@ try {
     await fs.writeFile(join(sendStub, "index.server.ts"), await fs.readFile("scripts/send-to-paseo-stub.ts", "utf8"));
   }
   await fs.writeFile(join(root, "clock.cjs"), CLOCK_PRELOAD);
+  await writePrImages(join(root, "pr-images"));
   await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") ? prsUndoPulls() : {}) }));
   if (only.includes("pr-stats-settings")) await seedPrStatsSettings(join(home, "plugin-data", "follow-up"));
   if (only.includes("pr-stats") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-markdown") || only.includes("prs-facts")) await seedPrStats(join(home, "plugin-data", "follow-up"));
@@ -15901,7 +15938,7 @@ try {
   // view-r: the same file, off (no meter, nothing held) until the ov-held-* shots put the host's CPU under load.
   if (only.includes("view-r") && !process.env.FOLLOW_SHOTS_CGROUP) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 220, on: false })); }
 
-  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, FOLLOW_UP_HOOKED_PROVIDERS: FIXTURE_PROVIDER, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("day-message") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) || only.includes("your-questions") ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), ...(only.includes("send-setup") || only.includes("approvals") ? { FOLLOW_UP_SEND_TO_PASEO_SOURCE: join(root, "send-to-paseo-stub") } : {}), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? { FOLLOW_UP_GLAB_BIN: fileURLToPath(new URL("../tests/fixtures/fake-glab.mjs", import.meta.url)), FAKE_GLAB_FIXTURE: join(root, "glab-fixture.json") } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...((variant && !variant.gh) || (only.includes("prs-gitlab") && PRS_GL === "only") ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
+  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, FOLLOW_UP_HOOKED_PROVIDERS: FIXTURE_PROVIDER, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("day-message") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) || only.includes("your-questions") ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), ...(only.includes("send-setup") || only.includes("approvals") ? { FOLLOW_UP_SEND_TO_PASEO_SOURCE: join(root, "send-to-paseo-stub") } : {}), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? { FOLLOW_UP_GLAB_BIN: fileURLToPath(new URL("../tests/fixtures/fake-glab.mjs", import.meta.url)), FAKE_GLAB_FIXTURE: join(root, "glab-fixture.json") } : {}), FOLLOW_SHOTS_IMAGES: join(root, "pr-images"), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...((variant && !variant.gh) || (only.includes("prs-gitlab") && PRS_GL === "only") ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
   // No gh at all: harnessEnv stubs it with an exit-127 script, and a stranger's host has none.
   if (variant && !variant.gh) await fs.rm(join(root, ".harness-stubs", "gh"), { force: true });
   // overseer-setup: no mcpproxy anywhere on PATH (spawning it is ENOENT, as on a host that never installed it): the stub
