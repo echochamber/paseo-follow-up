@@ -177,7 +177,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      readings at the new level, with the probe that shows the old code moved too.
      **Seed dates are ages** (`seed-dates-are-ages`): every date the harness seeds (merged PRs, review comments, due
      dates) is an age from the run's start, never a fixed day, or the measured cold start moves with the calendar.
-     **`REALISTIC_IDLE_BUDGET_MB` idle RSS** (248.1: CI's median 231 plus `IDLE_SPREAD_SDS` (3) standard deviations, `scripts/scale-budget.mjs`, checked against `tests/fixtures/ci-idle-rss.txt`).
+     **`REALISTIC_IDLE_BUDGET_MB` idle RSS** (248.8: CI's median 238 plus `IDLE_SPREAD_SDS` (3) times the readings' spread above it, `scripts/scale-budget.mjs`, checked against `tests/fixtures/ci-idle-rss.txt`).
+     **The idle budget measures the side it guards** (`idle-budget-measures-the-side-it-guards`): the gate fails only
+     high readings, and a settle in or just before the window only pulls one down (40-60 MB), so the budget's spread is
+     the readings' RMS distance above their median (`upperSpreadMb`), never the plain SD, and the drift limit's is
+     1.4826 × MAD (`robustSdMb`). 2026-12-10: settled runs widened main's plain SD 5.7 → 7.6 while the high side
+     tightened (4.6 → 3.6); the plain rule would have raised the budget to 261, where a +20 MB regression fails 1 run
+     in 10. Guarded by `tests/scale-budget.test.ts` (10 % more settled runs move the budget under 1 MB; the plain rule
+     15).
      **Readings count every attempt** (`readings-count-every-attempt`, `runAttempts`): a re-run replaces the attempt
      GitHub shows, so reading only the latest dropped the very attempts that failed (2026-12-04: #492's 248 hid behind
      its re-run's 236) and the derived spread never saw its own tail. **The idle reading names its settles**
@@ -186,8 +193,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      low reading can be told from a settled one.
      **The idle budget follows main** (`idle-budget-follows-main`): CI's `scale-drift` job (every push to main,
      `scripts/scale-readings.mjs --drift`) fails when the median of main's latest `DRIFT_WINDOW` (15) idle readings
-     sits over `DRIFT_LIMIT_MB` (5) from `CI_IDLE_P50_MB`, either way (`idleDriftVerdict`). Then find what grew, or, for
+     sits over `DRIFT_LIMIT_MB` (5.7: 3 standard errors of a 15-reading median, 1.25 × `CI_IDLE_ROBUST_SD_MB` / √15) from
+     `CI_IDLE_P50_MB`, either way (`idleDriftVerdict`). Then find what grew, or, for
      an intended cost, re-derive from readings after the step (`scale-readings.mjs --since <date> --write`).
+     2026-12-10: main crept 231 → 238 with no code step: paired probes read the 12-04 tree the same as main on the same
+     day's runners (236 vs 236 in verify's context, 12 each) while the peak followed the code; re-derived from main's
+     43 readings since 2026-12-09 10:18 UTC.
      2026-11-25 to 12-01: main stepped 217 → 222 (the seed's Progress runs) → 230 (agent cards), each step under one
      run's noise, and PRs that changed nothing failed the 235.4 budget by chance (236-238),
      both read with the daemon on the live host's allocator env (`LIVE_MALLOC_ENV`, the `MALLOC_*` lines of Paseo's env
