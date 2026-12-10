@@ -145,6 +145,8 @@ const LIMIT = 4 * 1024 * 1024;
 /** In-process HTTPS with one token per owner, refreshed once on a 401. `FOLLOW_UP_GITHUB_API` points tests at a fake. */
 /** Requests in flight per token: GitHub's secondary limits punish bursts, and one account backs many owners. */
 export const PER_TOKEN_CONCURRENCY = 4;
+/** How often a pinned owner whose account was denied is probed again in order (invariant 394). */
+export const PIN_REPROBE_MS = 10 * 60_000;
 /** GitHub's GraphQL answer when the account's budget is spent: HTTP 200 with this error type (2026-11-12 live). */
 const LIMIT_TYPES = new Set(["RATE_LIMIT", "RATE_LIMITED"]);
 const limitError = (resetAt: number, status: number) => Object.assign(new Error("GitHub API rate limit exceeded"), { status, rateLimited: true, resetAt });
@@ -192,8 +194,8 @@ export function httpApi(o: { setup?: Pick<GithubSetup, "current" | "invalidate">
   // hands in its own tokens alone reads only them.
   const probe = !o.tokens || !!o.status;
   const kept = new Map<string, string>();
-  const ownerKeys = async (owner: string): Promise<string[]> => {
-    const pin = kept.get(owner); if (pin) return [`@${pin}`];
+  const ownerKeys = async (owner: string, fresh = false): Promise<string[]> => {
+    const pin = fresh ? null : kept.get(owner); if (pin) return [`@${pin}`];
     const unmapped = (tokens as Partial<{ unmapped(owner: string): Promise<boolean> }>).unmapped;
     if (!probe || !unmapped || !await unmapped(owner).catch(() => false)) return [owner];
     const list = await readAccounts().catch(() => [] as string[]);
@@ -242,20 +244,43 @@ export function httpApi(o: { setup?: Pick<GithubSetup, "current" | "invalidate">
   };
   const ownerOf = (repo: string) => repo.split("/")[0];
   /** One read for a repository's owner: with several candidate accounts, the first that can see it, kept for the owner. */
+  const reprobed = new Map<string, number>();
   const ownerCall = async (repo: string, url: string, init: { method: string; body?: string }, raw = false): Promise<unknown> => {
     const owner = ownerOf(repo);
+    const attempt = async (key: string) => {
+      try { const value = await call(key, repo, url, init, false, raw); return { ok: !deniedAnswer(value, raw), value }; } catch (error) { if (!deniedError(error)) throw error; return { ok: false, value: error as unknown }; }
+    };
+    const answer = (a: { ok: boolean; value: unknown }, denied: boolean) => { if (denied && a.value instanceof Error) throw a.value; return a.value; };
+    // The first account in order that can see the owner, kept for it; none: the first answer, nothing kept.
+    const probeFrom = async (keys: string[], skip: string | null) => {
+      let first: { ok: boolean; value: unknown } | null = null;
+      for (const key of keys) {
+        if (key === skip) continue;
+        const a = await attempt(key);
+        if (a.ok) { kept.set(owner, key.slice(1)); return a; }
+        first ??= a;
+      }
+      return first;
+    };
+    const pin = kept.get(owner);
+    if (pin) {
+      const a = await attempt(`@${pin}`);
+      if (a.ok) return a.value;
+      // A pin heals (invariant 394): an account that lost access, or a pin made while every account was denied, is
+      // probed again in order, at most once per PIN_REPROBE_MS per owner, so a repository nobody can see costs one read.
+      if (now() - (reprobed.get(owner) ?? -Infinity) >= PIN_REPROBE_MS) {
+        reprobed.set(owner, now());
+        const keys = await ownerKeys(owner, true);
+        if (keys.length > 1) { const healed = await probeFrom(keys, `@${pin}`); if (healed?.ok) return healed.value; }
+      }
+      return answer(a, true);
+    }
     const keys = await ownerKeys(owner);
     if (keys.length === 1) return call(keys[0], repo, url, init, false, raw);
-    let first: { ok: boolean; value: unknown } | null = null;
-    for (const key of keys) {
-      let answer: { ok: boolean; value: unknown };
-      try { answer = { ok: true, value: await call(key, repo, url, init, false, raw) }; } catch (error) { if (!deniedError(error)) throw error; answer = { ok: false, value: error }; }
-      if (answer.ok && !deniedAnswer(answer.value, raw)) { kept.set(owner, key.slice(1)); return answer.value; }
-      first ??= answer;
-    }
-    kept.set(owner, keys[0].slice(1));
-    if (!first!.ok) throw first!.value;
-    return first!.value;
+    const found = await probeFrom(keys, null);
+    if (found!.ok) return found!.value;
+    kept.set(owner, keys[0].slice(1)); reprobed.set(owner, now());
+    return answer(found!, true);
   };
   return {
     graphql: async (repo, query, variables) => ownerCall(repo, `${base}/graphql`, { method: "POST", body: JSON.stringify({ query, variables }) }) as Promise<Node>,

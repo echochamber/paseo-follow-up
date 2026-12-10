@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tempDir } from "./support/store-temp-dir";
-import { httpApi, ghTokens, ghAccountToken } from "../server/github-api";
+import { httpApi, ghTokens, ghAccountToken, PIN_REPROBE_MS } from "../server/github-api";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 import { ghWriteEnvironment } from "../server/github";
 
@@ -48,6 +48,31 @@ test("an unmapped owner only one account can read is found by trying the account
     const { reply } = await ownerRead({ login }, "pine-labs/site", { "pine-labs": ["tok-oak"] });
     assert.deepEqual(reply, { data: { ok: true } }, `read with ${login} active`);
   }
+});
+
+test("a kept account that loses access heals: the owner is probed again in order, at most once per PIN_REPROBE_MS", async () => {
+  const run = gh({ login: "ivy-home" });
+  let now = NOW; let readers = ["tok-ivy"]; const sent: string[] = [];
+  const api = httpApi({
+    tokens: ghTokens(ENV, run), accountToken: ghAccountToken(ENV, run), status: async () => STATUS, env: ENV, base: "https://github.test", now: () => now,
+    request: (async (_url: string, init: RequestInit) => {
+      const token = (init.headers as Record<string, string>).authorization.replace("bearer ", ""); sent.push(token);
+      const ok = readers.includes(token);
+      return { status: ok ? 200 : 404, ok, text: async () => JSON.stringify(ok ? { data: { ok: true } } : { message: "Not Found" }) };
+    }) as unknown as typeof fetch,
+  });
+  const read = () => api.rest("pine-labs/site", "repos/pine-labs/site").then(r => r, e => e as Error);
+  assert.deepEqual(await read(), { data: { ok: true } }); assert.deepEqual(sent, ["tok-ivy"], "kept: ivy-home");
+  readers = ["tok-oak"]; sent.length = 0;
+  assert.deepEqual(await read(), { data: { ok: true } }, "the kept account lost access: the next in order answers");
+  assert.deepEqual(sent, ["tok-ivy", "tok-oak"]);
+  sent.length = 0; await read();
+  assert.deepEqual(sent, ["tok-oak"], "and is kept");
+  readers = []; sent.length = 0; now += PIN_REPROBE_MS;
+  assert.ok(await read() instanceof Error, "nobody can see it: the kept account's answer");
+  assert.deepEqual(sent, ["tok-oak", "tok-ivy"], "probed once");
+  sent.length = 0; await read(); await read();
+  assert.deepEqual(sent, ["tok-oak", "tok-oak"], "then one read each until PIN_REPROBE_MS passes");
 });
 
 test("a gh CLI write acts as the account the repository's reads use, whichever gh account is active", async () => {
