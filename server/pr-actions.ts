@@ -10,7 +10,7 @@ import { Store } from "./store";
 import type { Github } from "./github";
 import { GraphiteWriteError, type Graphite } from "./graphite";
 import { BrowserBridge } from "./browser-bridge";
-import { allAssigned, configuredReviewers, noReviewers, reviewerLabel, sameLogin, withoutAuthor, type ReviewerEntry } from "../shared/reviewers";
+import { allAssigned, alreadyAsked, configuredReviewers, noReviewers, reviewerLabel, sameLogin, withoutAuthor, type ReviewerEntry } from "../shared/reviewers";
 import { chooseMethod, GithubWriteError, ReviewRequestError } from "./github";
 import { errorText, plainError } from "../shared/errors";
 import { forgeOf, repoOfKey, refOf } from "../shared/forge";
@@ -151,15 +151,21 @@ export class PrActions {
     const chosen: ReviewerEntry[] = logins?.length ? logins.map(login => saved.find(r => sameLogin(r.login, login)) ?? { login, name: null }) : saved;
     if (!chosen.length) throw new Error(`No reviewers set for ${pr.repo}. Pick who to ask, or set them in Settings → Reviewers.`);
     if (!this.github.requestReviewers) throw new Error("Requesting reviewers isn't available here.");
-    if (!noReviewers(pr)) return { state: "submitted" as const, result: "Reviewers already assigned." };
-    const reviewers = withoutAuthor(chosen, pr.snapshot!.reviewers!.author);
-    if (!reviewers.length) throw new Error("Only the PR author was picked. Pick someone else to review.");
+    // The default list keeps today's rule (a PR with reviewers is left alone); a pick asks only those not already asked,
+    // so the page's Undo takes back this click's requests and never one that was open before it (invariant 376).
+    const picked = !!logins?.length;
+    if (!picked && !noReviewers(pr)) return { state: "submitted" as const, result: "Reviewers already assigned." };
+    const pickable = withoutAuthor(chosen, pr.snapshot!.reviewers!.author);
+    if (!pickable.length) throw new Error("Only the PR author was picked. Pick someone else to review.");
+    const reviewers = picked ? pickable.filter(r => !alreadyAsked(r.login, pr.snapshot!.reviewers!)) : pickable;
+    if (!reviewers.length) throw new Error("Everyone picked is already asked.");
     const id = randomUUID();
     await this.store.mutate(state => {
       const current = findWorkspace(state, workspaceId); active(current);
       if (current.prActions.some(a => prActionBlocks(a, [key]))) throw new Error("Check the previous PR action before sending another.");
       const latest = current.prs.find(p => p.key === key);
-      if (!latest || latest.snapshot?.head !== pr.snapshot!.head || !noReviewers(latest)) throw new Error("PR status changed. Refresh before requesting reviews.");
+      const moved = picked ? !latest?.snapshot?.reviewers || reviewers.some(r => alreadyAsked(r.login, latest.snapshot!.reviewers!)) : !latest || !noReviewers(latest);
+      if (!latest || latest.snapshot?.head !== pr.snapshot!.head || moved) throw new Error("PR status changed. Refresh before requesting reviews.");
       current.prActions.push({ id, kind: "request_reviewers", reviewers: reviewers.map(r => r.login), prs: [key], heads: { [key]: pr.snapshot!.head }, createdAt: new Date(this.now()).toISOString(), state: "sending", result: `Waiting for ${forgeName(pr.snapshot)} to confirm the review request.` });
     });
     let state: "submitted" | "failed" | "uncertain" = "uncertain";
@@ -229,8 +235,11 @@ export class PrActions {
           const saved = this.reviewersFor(target.repo);
           const chosen: ReviewerEntry[] = logins?.length ? logins.map(login => saved.find(r => sameLogin(r.login, login)) ?? { login, name: null }) : saved;
           if (!chosen.length) throw new Error(`No reviewers set for ${target.repo}. Pick who to ask, or set them in Settings → Reviewers.`);
-          const reviewers = s.reviewers ? withoutAuthor(chosen, s.reviewers.author) : chosen;
-          if (!reviewers.length) throw new Error("Only the PR author was picked. Pick someone else to review.");
+          const pickable = s.reviewers ? withoutAuthor(chosen, s.reviewers.author) : chosen;
+          if (!pickable.length) throw new Error("Only the PR author was picked. Pick someone else to review.");
+          // Only new requests: Undo takes back what this click asked, never a request that was open before it.
+          const reviewers = s.reviewers ? pickable.filter(r => !alreadyAsked(r.login, s.reviewers!)) : pickable;
+          if (!reviewers.length) throw new Error("Everyone picked is already asked.");
           await gh.requestReviewers(target, reviewers.map(r => r.login));
           return { state: "submitted" as const, result: `Requested ${names(reviewers.map(reviewerLabel))}.`, asked: reviewers.map(r => r.login) };
         }
