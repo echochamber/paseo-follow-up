@@ -298,6 +298,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.pr-detail": { tools: ["pr_detail"] },
   "follow.pr-patch": { tools: ["pr_patch"] },
   "follow.pr-image": { exempt: "Draws a description image GitHub signed as a thumbnail, read-only; pr_detail gives the agent the description and its image links." },
+  "follow.avatars": { exempt: "Draws each person's forge picture on their face (invariant 393), read-only; agents already get every login." },
   "follow.pr-seen": { exempt: "Marks a PR read when the developer opens it in the pane: their own read marks, nothing an agent reads for them." },
   "follow.set-pr-sections": { tools: ["set_pr_sections"] },
   "follow.pr-batch": { tools: ["pr_batch"] },
