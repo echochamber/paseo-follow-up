@@ -123,6 +123,8 @@ export const prInboxViewSchema = z.object({
    * offered (no sidebar row, no ⌘K item) and its route draws a plain empty state. Absent reads as listable (invariant 7).
    */
   listable: z.boolean().optional(),
+  /** Unsent review comments per PR key (invariant 385): the row's Submit review · N and Approve's refusal. */
+  reviews: z.record(z.string(), z.number()).optional(),
 });
 export type PrInboxView = z.infer<typeof prInboxViewSchema>;
 /** Whether the page is offered for a read: only a host with nothing to list says no (unknown is listable). */
@@ -198,6 +200,10 @@ export type ThreadPlan = z.infer<typeof threadPlanSchema>;
 /** What an action on a row is doing or did (drawn on the row; rows keep their place: keepInPlace). */
 export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string };
 
+/** The row's and the pane's button once review comments are written (invariant 385): "Submit review · 2". */
+export const submitLabel = (n: number) => `Submit review · ${n}`;
+/** A batch's refusal for a PR with unsent review comments (invariant 385). */
+export const unsentWhy = (n: number) => `has ${n} ${n === 1 ? "comment" : "comments"} not sent`;
 export const prKey = (p: Pick<InboxPr, "repo" | "number">) => prKeyOf(p.repo, p.number);
 export const mineOf = (p: InboxPr, logins: readonly string[]) => logins.some(l => l.toLowerCase() === p.author.login.toLowerCase());
 /**
@@ -315,6 +321,8 @@ export type Row = {
   unread: boolean;
   /** The developer's logins, so the review words say "you" for them (`reviewWords`). */
   me?: readonly string[];
+  /** Review comments written on it and not sent yet (invariant 385): its Approve is "Submit review · N". */
+  reviewing?: number;
 };
 
 export type Section = { id: AnySection; name: string; nav: string; rows: Row[]; count: number; folded: boolean; hidden: boolean; sort: SortKey; custom?: CustomSection;
@@ -427,13 +435,15 @@ export type InboxInput = {
   customKeys?: Record<string, readonly string[]>;
   /** A custom section's refused filter, in GitHub's words. */
   customErrors?: Record<string, string>;
+  /** Unsent review comments per PR key (`pr-review-drafts.json`, invariant 385). */
+  reviews?: Record<string, number>;
 };
 export type Inbox = { sections: Section[]; rows: Map<string, Row>; stacks: Map<string, Stack>; repos: string[]; oneRepo: boolean; all: Row[]; noun: PageNoun;
   /** While searching: a row the search found by a field the row doesn't show says it ("Workspace · Billing retries"). */
   matchedBy?: Map<string, string> };
 
 /** Every section with its rows. A stack sits whole in the section of its lowest open PR, base first. */
-export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections: prefs = EMPTY_SECTIONS, customKeys = {}, customErrors = {} }: InboxInput): Inbox {
+export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections: prefs = EMPTY_SECTIONS, customKeys = {}, customErrors = {}, reviews = {} }: InboxInput): Inbox {
   const repos = [...new Set(prs.map(p => p.repo))].sort();
   const shown = repo ? prs.filter(p => p.repo === repo) : prs;
   const stacks = stacksOf(shown);
@@ -453,9 +463,11 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     const stack = open.length > 1 && p.state === "OPEN" ? { at: i + 1, of: open.length, id: s.id } : null;
     const n = section === "ready" ? mergeCount(p, stacks) : 1;
     const key = prKey(p);
+    const reviewing = p.state === "OPEN" ? reviews[key] ?? 0 : 0;
+    const primary = primaryOf(section, p, n);
     rows.set(key, {
-      key, pr: p, section, mine: mineOf(p, logins), stack, parent, me: logins,
-      word: wordOf(p, section, parent, now, logins), primary: primaryOf(section, p, n), restful: RESTFUL.includes(section),
+      key, pr: p, section, mine: mineOf(p, logins), stack, parent, me: logins, ...(reviewing ? { reviewing } : {}),
+      word: wordOf(p, section, parent, now, logins), primary: primary?.action === "approve" && reviewing ? { action: "approve", label: submitLabel(reviewing) } : primary, restful: RESTFUL.includes(section),
       unread: p.state === "OPEN" && (seen[key] ?? 0) < p.updatedAt,
     });
   }
@@ -670,6 +682,8 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
       return p.draft ? "draft" : p.checks.state === "failed" ? "checks failed" : p.mergeable === "conflicts" ? "conflicts" : p.checks.state === "running" ? "checks running" : !p.canMerge ? "waits on maintainers" : p.decision === "changes" ? "changes requested" : p.decision === "required" ? "needs review" : "not ready";
     case "approve":
       if (r.mine) return `your own ${abbrOf(p.repo)}`;
+      // Nothing written is sent or dropped behind the developer's back (invariant 385): Submit review sends it.
+      if (r.reviewing) return unsentWhy(r.reviewing);
       return r.section === "review" ? null : "already reviewed";
     case "auto_merge":
       if (!r.mine) return theirs;
@@ -840,7 +854,7 @@ export const AGENT_ROWS = 25;
 /** pr_inbox's answer: each section with each PR's key, url, word, status words and the pr_batch actions it takes. */
 export function inboxForAgent(v: PrInboxView, now: number, query?: string) {
   const q = query?.trim() ? query.trim() : undefined;
-  const inbox = searchInbox(buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys, customErrors: v.customErrors }), q ?? "");
+  const inbox = searchInbox(buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys, customErrors: v.customErrors, reviews: v.reviews }), q ?? "");
   return {
     noun: inbox.noun.Many, ...(q ? { query: q } : {}), logins: v.logins, readAt: v.at ? new Date(v.at).toISOString() : null, error: v.error,
     ...(v.waitUntil ? { githubWait: `GitHub limit low · updates again at ${new Date(v.waitUntil).toISOString()}` } : {}),
@@ -855,6 +869,7 @@ export function inboxForAgent(v: PrInboxView, now: number, query?: string) {
         ...(r.pr.threads.total ? { threads: threadsWords(r.pr) } : {}),
         ...(r.pr.workspace ? { workspace: r.pr.workspace } : {}),
         ...(r.pr.workspaceTitle ? { workspaceTitle: r.pr.workspaceTitle } : {}),
+        ...(r.reviewing ? { unsentReviewComments: r.reviewing } : {}),
         actions: BATCH_ACTIONS.filter(a => !refuseWhy(a, r)),
         ...(v.outcomes[r.key] ? { outcome: v.outcomes[r.key]!.result || v.outcomes[r.key]!.state } : {}),
       })),

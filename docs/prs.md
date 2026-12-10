@@ -525,6 +525,33 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   on (invariant 328; off, it shows its status as before), keyed by the PR's head and newest thread
   (`subjectOfWorkspacePr`, `shared/pr-subject.ts`), the same read, cache and budget as the pane's. A GitLab merge
   request shows its description only, as in the pane.
+- **Reviews on the description** (invariants 384, 385; `shared/pr-review.ts`, `server/pr-review.ts`,
+  `client/pr-review.tsx`): on a GitHub PR, select text in the description (the pane and the workspace PR sheet, one
+  `PrDetailBody`) and a **Comment** button shows at the end of the selection; `C` does the same. The composer opens under
+  the paragraph the selection ends in (the description is drawn a block at a time, `descriptionBlocks`): the quote in a
+  ruled block, the words, Add to review (⌘↵) and Cancel (Esc). The comment then stays there as a **Pending** card with
+  its number, Edit and Delete ("Added by <agent>" for an agent's), and its quote stays highlighted (the CSS Custom
+  Highlight API on web; no DOM change). On a phone a long-press on a paragraph, list or table offers **Comment on this**;
+  the composer docks in Paseo's sheet with that block as the quote, which a tap lets the developer trim. Comments live
+  per host in `pr-review-drafts.json` (a text-quote selector: the quote plus 32 characters each side, `quoteOf`,
+  `locateQuote`), so they survive a reload and every device shows them; nothing reaches GitHub until Submit. A quote no
+  longer in the description says "This text isn't in the description anymore" and still sends. The pane's **Approve**
+  is a split button (`ReviewButton`): one click approves while nothing is written; its chevron offers Request changes…
+  and Comment…; once a comment or a summary is written it reads **Submit review · N** and opens the **review box** (a
+  popover; a sheet on a phone): each comment (a click goes to it), Summary, Comment / Approve / Request changes, Submit
+  and Discard review (two clicks). It starts on Approve where the developer's review is asked and on Comment on their own
+  PR, where Approve and Request changes are off with GitHub's reason. **Submit** sends one review (design option A,
+  2026-12-10): the body is the summary, then one `> quote` plus words section per comment in description order, rules
+  between (`reviewBody`), with the verdict and `commit_id` pinned to the head the developer saw; a push since refuses
+  Approve and Request changes ("Commits were pushed since you looked") and keeps everything, while Comment still sends. A pending
+  review the developer started on github.com (the viewer's PENDING review, read in the pane's request and again at
+  Submit) is sent along with `submitPullRequestReview`, its words after the summary; else `addPullRequestReview`. One
+  read of the PR and one write per Submit. A toast follows ("Approved #2210 with 2 comments", Open on GitHub; no Undo:
+  GitHub can't take a review back), and a failure keeps everything and quotes GitHub. A row with unsent comments reads
+  **Submit review · N** and opens the pane's review box; batch Approve, `A` and `pr_batch approve` skip it and say why
+  ("has 2 comments not sent", `unsentWhy`). Agents: `pr_review` (planned; its plan shows the exact body GitHub gets and
+  any refusal; an agent's quote must be in the description as written; refused where Review comments is Fix only or Off,
+  like `pr_reply`), and `pr_detail` returns `review`. Image boxes, image files and GitLab come later (the design's parts 2-4).
 - **Keys** (desktop web, invariant 370; `shared/prs-keys.ts`): J/K or ↑/↓ move a row cursor (Home/End jump), G jumps
   to the next section's first row, ↵ or O opens the row in the pane (with the pane open, the cursor carries it), X
   selects the row, ⇧J/⇧K and ⇧click select up or down from where the selection started, M merges and A approves the

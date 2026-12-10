@@ -10,6 +10,7 @@ import { isLight, mergedColor, withAlpha, type Colors } from "./theme";
 import { usePagedList } from "./paged-list";
 import { ReviewerPicker } from "./reviewers";
 import { RichText } from "./rich-text";
+import { ReviewDescription } from "./pr-review";
 import { changeNoun, forgeOf } from "../shared/forge";
 import { prDetailRpc, prImageRpc, prPatchRpc, prThreadRpc } from "../shared/contracts";
 import { Field } from "./field";
@@ -55,7 +56,7 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
   const github = forgeOf(s.repo) === "github";
   const reading = description.enabled ? <View style={{ flex: 1, minWidth: 0, maxWidth: 760, gap: 18 }}>
     <View ref={anchors?.description} collapsable={false}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
-      {description.body ? <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
+      {description.body ? github && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} style={t.body} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
         : description.loading ? <Text style={[t.body, { color: c.foregroundMuted }]}>Reading the description…</Text>
         : description.error ? <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
         : <Text style={[t.body, { color: c.foregroundMuted }]}>No description.</Text>}

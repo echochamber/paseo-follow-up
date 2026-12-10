@@ -52,7 +52,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-sections", "header-button", "prs-facts", "prs-review", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -4983,6 +4983,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("prs-markdown")) await prsMarkdownShots({ shoot, call });
   if (only.includes("prs-facts")) await prsFactsShots({ shoot, call });
   if (only.includes("prs-instant")) await prsInstantShots({ shoot, call, cli, out });
+  if (only.includes("prs-review")) await prsReviewShots({ shoot, call });
   if (only.includes("prs-gitlab")) await prsGitlabShots({ shoot, call });
   if (only.includes("running-needs")) await runningNeedsShots({ shoot, call, seeded, home });
   if (only.includes("working-filter")) await workingFilterShots({ shoot, seeded });
@@ -12573,13 +12574,27 @@ function prsFacts(number) {
 /** prs only: the pane's description (server/pr-inbox.ts detail), with one image GitHub would sign. */
 function prsDetailReply(number) {
   const id = `5c1f0e2a-${number}`;
-  const body = number === 2205 ? PRS_MARKDOWN_BODY : number === 142 ? PR_SHEET_BODY : number === 2210
-    ? `Webhook deliveries that fail now retry with backoff: 1 min, 5 min, then every 30 min for a day.\n\n## What changes\n\n- A failed delivery goes to the retry queue instead of the dead-letter table.\n- The delivery log shows each attempt and its status.\n- \`WEBHOOK_RETRY_MAX\` caps the attempts (default 12).\n\n![Delivery log with retries](https://github.com/user-attachments/assets/${id})\n\n## Testing\n\nRan the suite and replayed 40 failed deliveries from staging.`
-    : `A short change. See the commits for details.`;
+  const body = prsBody(number);
   const html = number === 2210 ? `<p>…</p><img src="https://private-user-images.githubusercontent.com/1/${id}.png?jwt=fixture-signed" alt="Delivery log with retries">` : "<p>A short change.</p>";
   const files = PRS_FILES.get(number) ?? [];
   return { data: { repository: { pullRequest: { body, bodyHTML: html, headRefOid: `7d1e${number}a`, viewerDidAuthor: number === 142 || undefined, reviewThreads: prsThreads(number), ...prsFacts(number),
     files: { totalCount: files.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: files.map(([path, changeType, additions, deletions]) => ({ path, changeType, additions, deletions })) } } } } };
+}
+function prsBody(number) {
+  const id = `5c1f0e2a-${number}`;
+  return number === 2205 ? PRS_MARKDOWN_BODY : number === 142 ? PR_SHEET_BODY : number === 2210
+    ? `Webhook deliveries that fail now retry with backoff: 1 min, 5 min, then every 30 min for a day.\n\n## What changes\n\n- A failed delivery goes to the retry queue instead of the dead-letter table.\n- The delivery log shows each attempt and its status.\n- \`WEBHOOK_RETRY_MAX\` caps the attempts (default 12).\n\n![Delivery log with retries](https://github.com/user-attachments/assets/${id})\n\n## Testing\n\nRan the suite and replayed 40 failed deliveries from staging.`
+    : `A short change. See the commits for details.`;
+}
+/** prs-review (invariant 384): the reviews the fake GitHub took, so a shot can check the one body it got. */
+const PRS_REVIEWS_SENT = [];
+function prsReviewWrite(query, variables) {
+  if (/addPullRequestReview\(/.test(query)) {
+    PRS_REVIEWS_SENT.push({ ...variables, commit: /commitOID: "([0-9a-f]+)"/.exec(query)?.[1], event: /event: (\w+)/.exec(query)?.[1] });
+    const n = /PR_(\d+)/.exec(String(variables?.pr))?.[1] ?? "0";
+    return { data: { addPullRequestReview: { pullRequestReview: { id: `PRR_${PRS_REVIEWS_SENT.length}`, url: `https://github.com/example/app/pull/${n}#pullrequestreview-${PRS_REVIEWS_SENT.length}`, state: /event: COMMENT\b/.test(query) ? "COMMENTED" : /event: APPROVE\b/.test(query) ? "APPROVED" : "CHANGES_REQUESTED" } } } };
+  }
+  return { data: null, errors: [{ message: "Could not resolve to a node with the global id." }] };
 }
 /**
  * prs only: the pane's review threads (invariant 329), kept in memory so a reply or resolve from a shot shows in the
@@ -12745,6 +12760,12 @@ function prsHandle({ path, body }) {
   if (/\bopen: search\(/.test(body.query)) return { status: 200, body: prsSearchReply(body.variables) };
   if (/\bbodyHTML\b/.test(body.query)) return { status: 200, body: prsDetailReply(Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1])) };
   if (/\bmutation\b/.test(body.query) && /ReviewThread/.test(body.query)) return { status: 200, body: prsThreadWrite(body.query, body.variables) };
+  // prs-review: Submit's read of the PR (no bodyHTML) and its one addPullRequestReview.
+  if (/reviews\(states: \[PENDING\]/.test(body.query) && !/\bmutation\b/.test(body.query)) {
+    const n = Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1]);
+    return { status: 200, body: { data: { repository: { pullRequest: { id: `PR_${n}`, state: "OPEN", headRefOid: `7d1e${n}a`, viewerDidAuthor: n === 2201, body: prsBody(n), reviews: { nodes: [] } } } } } };
+  }
+  if (/\bmutation\b/.test(body.query) && /PullRequestReview\(/.test(body.query)) return { status: 200, body: prsReviewWrite(body.query, body.variables) };
   return undefined;
 }
 /**
@@ -13152,6 +13173,167 @@ async function prsFactsShots({ shoot, call }) {
   await fs.writeFile(join(out, "prs-facts.json"), JSON.stringify(results, null, 2));
   const bad = results.filter(r => !r.ok);
   if (bad.length) fail(`prs-facts: ${JSON.stringify(bad)}`);
+}
+
+/**
+ * prs-review (invariants 384, 385; docs/prs.md#reviews-on-the-description): #2210's description reviewed in the pane at
+ * 1440 and on a 390x844 phone, light and dark. Desktop: text selected (the Comment button), the composer under its
+ * paragraph, two Pending cards with their quotes highlighted, the split button's menu, the review box, the list row's
+ * "Submit review · 2", and Submit's toast (the fake GitHub's one addPullRequestReview, its body checked). Phone: the
+ * long-press offer, the docked composer, a Pending card and the review sheet. `--prs-review-before` shoots only the pane
+ * as main draws it and checks nothing. Writes prs-review.json.
+ */
+async function prsReviewShots({ shoot, call }) {
+  const before = argv.includes("--prs-review-before");
+  const results = [];
+  const key = "example/app#2210";
+  const title = "Retry failed webhook deliveries with backoff";
+  const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  const visible = l => l.filter({ visible: true }).first();
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  const reset = async () => { if (!before) await call("follow.pr-review-act", { key, op: "discard" }).catch(() => {}); };
+  const open = async (page, vp, phone) => {
+    await page.setViewportSize(vp); await openHome(page);
+    if (phone) await page.goto(url({ item: key }));
+    else { await page.goto(url()); await visible(page.getByRole("button", { name: new RegExp(title) })).click(); }
+    await visible(page.getByText(/every 30 min for a day/)).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(900);
+  };
+  const state = page => page.evaluate(() => {
+    const pane = [...document.querySelectorAll('[data-testid="follow-up-pr-pane"]')].find(el => el.getBoundingClientRect().width > 0) ?? document.body;
+    return { text: document.body.innerText, pane: pane.innerText, overflow: document.documentElement.scrollWidth > window.innerWidth + 1 };
+  });
+  // Select a phrase the way a mouse would: a DOM range over the text node holding it (selectionchange follows).
+  const select = (page, phrase) => page.evaluate(p => {
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const i = n.data.indexOf(p); if (i < 0 || !n.parentElement || n.parentElement.getBoundingClientRect().width === 0) continue;
+      const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + p.length);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      n.parentElement.scrollIntoView({ block: "center" }); document.dispatchEvent(new Event("selectionchange")); return true;
+    }
+    return false;
+  }, phrase);
+  const add = async (page, phrase, words, viaKey) => {
+    if (!await select(page, phrase)) throw new Error(`prs-review: no "${phrase}" on screen`);
+    await page.waitForTimeout(400);
+    if (viaKey) await page.keyboard.press("c"); else await visible(page.getByRole("button", { name: /^Comment(?![… ])/ })).click();
+    const field = visible(page.getByRole("textbox", { name: "Your comment" }));
+    await field.fill(words); return field;
+  };
+  const MID = { width: 1440, height: 900 };
+  for (const theme of ["light", "dark"]) {
+    if (before) {
+      for (const [size, vp] of [["1440", MID], ["phone", PHONE]]) await shoot(`prs-review-before-${size}-${theme}`, vp, theme, async page => {
+        await open(page, vp, size === "phone"); const s = await state(page);
+        results.push({ shot: `prs-review-before-${size}-${theme}`, overflow: s.overflow, ok: true });
+      }, { noWide: true });
+      continue;
+    }
+    await reset();
+    await shoot(`prs-review-select-1440-${theme}`, MID, theme, async page => {
+      await open(page, MID, false);
+      await select(page, "every 30 min for a day"); await page.waitForTimeout(500);
+      const shown = await visible(page.getByRole("button", { name: /^Comment(?![… ])/ })).isVisible().catch(() => false);
+      const s = await state(page);
+      results.push({ shot: `prs-review-select-1440-${theme}`, overflow: s.overflow, button: shown, ok: shown && !s.overflow });
+    }, { noWide: true });
+    await shoot(`prs-review-composer-1440-${theme}`, MID, theme, async page => {
+      await open(page, MID, false);
+      await add(page, "every 30 min for a day", "Stop after 6 hours? A day of retries can hit a customer's endpoint long after they fixed it.", true);
+      await page.waitForTimeout(400); const s = await state(page);
+      results.push({ shot: `prs-review-composer-1440-${theme}`, overflow: s.overflow, ok: !s.overflow && s.text.includes("Add to review") });
+    }, { noWide: true });
+    await shoot(`prs-review-pending-1440-${theme}`, MID, theme, async page => {
+      await open(page, MID, false);
+      await add(page, "every 30 min for a day", "Stop after 6 hours? A day of retries can hit a customer's endpoint long after they fixed it.");
+      await visible(page.getByRole("button", { name: /Add to review/ })).click();
+      await visible(page.getByLabel("Pending comment 1")).waitFor();
+      await add(page, "shows each attempt and its status", "Does it show the response code too? That's what support asks for first.");
+      await visible(page.getByRole("button", { name: /Add to review/ })).click();
+      await visible(page.getByLabel("Pending comment 2")).waitFor();
+      await page.evaluate(() => window.getSelection()?.removeAllRanges());
+      await visible(page.getByLabel("Pending comment 1")).evaluate(el => el.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(500); const s = await state(page);
+      const lit = await page.evaluate(() => { const h = globalThis.CSS?.highlights?.get?.("follow-up-review"); return h ? h.size : -1; });
+      results.push({ shot: `prs-review-pending-1440-${theme}`, overflow: s.overflow, highlights: lit, ok: !s.overflow && s.text.includes("Submit review · 2") && /Pending/i.test(s.text) && lit !== 0 });
+    }, { noWide: true });
+    await shoot(`prs-review-menu-1440-${theme}`, MID, theme, async page => {
+      await open(page, MID, false);
+      await visible(page.getByRole("button", { name: "More ways to review" })).click(); await page.waitForTimeout(400);
+      const s = await state(page);
+      results.push({ shot: `prs-review-menu-1440-${theme}`, overflow: s.overflow, ok: !s.overflow && s.text.includes("Request changes") });
+    }, { noWide: true });
+    await shoot(`prs-review-box-1440-${theme}`, MID, theme, async page => {
+      await open(page, MID, false);
+      await visible(page.getByRole("button", { name: /Submit review · 2/ })).click(); await page.waitForTimeout(400);
+      const summary = visible(page.getByRole("textbox", { name: "Summary" }));
+      await summary.fill("Looks right overall; two questions on the retry window."); await summary.blur(); await page.waitForTimeout(500);
+      const s = await state(page);
+      results.push({ shot: `prs-review-box-1440-${theme}`, overflow: s.overflow, ok: !s.overflow && s.text.includes("Discard review") && s.text.includes("Approve") });
+    }, { noWide: true });
+    await shoot(`prs-review-row-1440-${theme}`, MID, theme, async page => {
+      await page.setViewportSize(MID); await openHome(page); await page.goto(url());
+      const row = visible(page.getByRole("button", { name: new RegExp(title) }));
+      await row.waitFor({ timeout: 60_000 }); await row.hover(); await page.waitForTimeout(500);
+      const s = await state(page);
+      results.push({ shot: `prs-review-row-1440-${theme}`, overflow: s.overflow, ok: !s.overflow && s.text.includes("Submit review · 2") });
+    }, { noWide: true });
+    await shoot(`prs-review-sent-1440-${theme}`, MID, theme, async page => {
+      await open(page, MID, false);
+      const sent = PRS_REVIEWS_SENT.length;
+      await visible(page.getByRole("button", { name: /Submit review · 2/ })).click(); await page.waitForTimeout(400);
+      await visible(page.getByRole("button", { name: /^Submit(?! review)/ }).last()).click();
+      await visible(page.getByText(/Approved #2210 with 2 comments/)).waitFor({ timeout: 30_000 }); await page.waitForTimeout(300);
+      const s = await state(page); const got = PRS_REVIEWS_SENT[sent];
+      const body = String(got?.body ?? "");
+      results.push({ shot: `prs-review-sent-1440-${theme}`, overflow: s.overflow, event: got?.event, body, ok: !s.overflow && PRS_REVIEWS_SENT.length === sent + 1 && got?.event === "APPROVE" && got?.commit === "7d1e2210a"
+        && body.startsWith("Looks right overall") && body.includes("> every 30 min for a day") && body.indexOf("every 30 min") < body.indexOf("each attempt") && !s.text.includes("Submit review · 2") });
+    }, { noWide: true });
+    // Phone: long-press a paragraph, Comment on this, the docked composer, then the review sheet from the dock.
+    await reset();
+    await shoot(`prs-review-phone-offer-${theme}`, PHONE, theme, async page => {
+      await open(page, PHONE, true);
+      const para = visible(page.getByText(/Ran the suite and replayed/));
+      await para.scrollIntoViewIfNeeded(); const b = await para.boundingBox();
+      await page.mouse.move(b.x + 20, b.y + 8); await page.mouse.down(); await page.waitForTimeout(700); await page.mouse.up(); await page.waitForTimeout(400);
+      const s = await state(page);
+      results.push({ shot: `prs-review-phone-offer-${theme}`, overflow: s.overflow, ok: !s.overflow && s.text.includes("Comment on this") });
+    });
+    await shoot(`prs-review-phone-composer-${theme}`, PHONE, theme, async page => {
+      await open(page, PHONE, true);
+      const para = visible(page.getByText(/Ran the suite and replayed/));
+      await para.scrollIntoViewIfNeeded(); const b = await para.boundingBox();
+      await page.mouse.move(b.x + 20, b.y + 8); await page.mouse.down(); await page.waitForTimeout(700); await page.mouse.up(); await page.waitForTimeout(300);
+      await visible(page.getByRole("button", { name: "Comment on this" })).click();
+      await visible(page.getByRole("textbox", { name: "Your comment" })).fill("Which 40? A note on how they were picked would help the next person.");
+      await page.waitForTimeout(400); const s = await state(page);
+      results.push({ shot: `prs-review-phone-composer-${theme}`, overflow: s.overflow, ok: !s.overflow && s.text.includes("Add to review") });
+    });
+    await shoot(`prs-review-phone-pending-${theme}`, PHONE, theme, async page => {
+      await open(page, PHONE, true);
+      const para = visible(page.getByText(/Ran the suite and replayed/));
+      await para.scrollIntoViewIfNeeded(); const b = await para.boundingBox();
+      await page.mouse.move(b.x + 20, b.y + 8); await page.mouse.down(); await page.waitForTimeout(700); await page.mouse.up(); await page.waitForTimeout(300);
+      await visible(page.getByRole("button", { name: "Comment on this" })).click();
+      await visible(page.getByRole("textbox", { name: "Your comment" })).fill("Which 40? A note on how they were picked would help the next person.");
+      await visible(page.getByRole("button", { name: /Add to review/ })).click();
+      await visible(page.getByLabel("Pending comment 1")).evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400);
+      const s = await state(page);
+      results.push({ shot: `prs-review-phone-pending-${theme}`, overflow: s.overflow, ok: !s.overflow && s.text.includes("Submit review · 1") });
+    });
+    await shoot(`prs-review-phone-sheet-${theme}`, PHONE, theme, async page => {
+      await open(page, PHONE, true);
+      await visible(page.getByRole("button", { name: /Submit review · 1/ })).click(); await page.waitForTimeout(600);
+      const s = await state(page);
+      results.push({ shot: `prs-review-phone-sheet-${theme}`, overflow: s.overflow, ok: !s.overflow && s.text.includes("Discard review") });
+    });
+    await reset();
+  }
+  await fs.writeFile(join(out, "prs-review.json"), JSON.stringify(results, null, 2));
+  const bad = results.filter(r => !r.ok);
+  if (bad.length && !before) fail(`prs-review: ${JSON.stringify(bad)}`);
 }
 
 async function prsMenuShots({ shoot, call }) {
@@ -15847,7 +16029,7 @@ try {
   await fs.writeFile(join(root, "clock.cjs"), CLOCK_PRELOAD);
   await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") ? prsUndoPulls() : {}) }));
   if (only.includes("pr-stats-settings")) await seedPrStatsSettings(join(home, "plugin-data", "follow-up"));
-  if (only.includes("pr-stats") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-markdown") || only.includes("prs-facts")) await seedPrStats(join(home, "plugin-data", "follow-up"));
+  if (only.includes("pr-stats") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-markdown") || only.includes("prs-facts") || only.includes("prs-review")) await seedPrStats(join(home, "plugin-data", "follow-up"));
   if (!variant || variant.gh) { await fs.writeFile(join(bin, "gh"), fakeGh(join(home, "gh-fixture.json"))); await fs.chmod(join(bin, "gh"), 0o700); }
   // Stand-ins Paseo finds on PATH (it only checks the binary resolves): never the host's real CLI, and they never run a model.
   for (const id of (variant?.providers ?? []).filter(p => p === "claude" || p === "codex")) { await fs.writeFile(join(bin, id), id === "codex" && variant.codexTrust ? codexHooksStandIn(variant.codexTrust) : `#!/bin/sh\ncase "$1" in --version|-v) echo "${id} 1.0.0 (stand-in)"; exit 0;; esac\nexec cat >/dev/null\n`); await fs.chmod(join(bin, id), 0o700); }
@@ -15865,7 +16047,7 @@ try {
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
-    ...(only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-markdown") || only.includes("prs-facts") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+    ...(only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-markdown") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.

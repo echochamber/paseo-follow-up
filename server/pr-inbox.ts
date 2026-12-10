@@ -19,6 +19,8 @@ import { afterWrite, writeSlot, WRITE_KEEP_MS } from "../shared/pr-undo";
 import type { InboxAction } from "./pr-actions";
 import { PR_ISSUES_MAX, prIssueLinks, type LinkedFile, type PrIssueLink } from "../shared/linked";
 import { changeRequestAnswer } from "../shared/pr-ownership";
+import { pendingOf } from "./pr-review";
+import type { PendingReview } from "../shared/pr-review";
 
 /**
  * The Pull requests page's reads (docs/prs.md#the-pull-requests-page). One GraphQL request per gh account holds every
@@ -76,6 +78,7 @@ const KEY_FIELDS = "nodes { ... on PullRequest { number repository { nameWithOwn
  * same values), and GitHub refuses "631" for an `Int!`.
  */
 export const detailQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { body bodyHTML headRefOid headRefName viewerDidAuthor
+  reviews(states: [PENDING], first: 5) { nodes { id body viewerDidAuthor comments { totalCount } } }
   reviewThreads(first: ${THREADS_PAGE}) { ${THREAD_FIELDS} }
   files(first: ${FILES_PAGE}) { ${FILE_FIELDS} }
   ${FACT_FIELDS} } } }`;
@@ -240,6 +243,11 @@ export type PrInboxDeps = {
    * GitLab's merge requests (invariant 347): the GitLab hosts the developer works on, and one host's list. The worker
    * loads the reader (server/gitlab.ts) on the first `list`, so a host with no GitLab never loads it (invariant 335).
    */
+  /**
+   * Unsent review comments per PR key (server/pr-review.ts, invariant 385): the rows' Submit review · N and Approve's
+   * refusal; `prune` drops the reviews of PRs the list read merged.
+   */
+  reviews?: { counts(): Promise<Record<string, number>>; prune(closed: string[]): Promise<void> };
   /** linked.json (shared/linked.ts), for the pane's Linked (invariant 376): read only, never written here. */
   linkedFile?: () => Promise<LinkedFile>;
   gitlab?: { hosts(): readonly string[] | Promise<readonly string[]>; list(host: string, since: number): Promise<{ login: string | null; prs: InboxPr[]; bodies: Record<string, string> }>;
@@ -268,7 +276,7 @@ export class PrInbox {
   /** The pane's reads, kept per head and per the list's update time (a new comment moves it), and updated by a write. */
   /** GitLab descriptions from the last list (the pane's read for a merge request: no request of its own). */
   private bodies = new Map<string, string>();
-  private details = new Map<string, { head: string; updatedAt: number; at: number; value: PrDetail; branch: string; closing: PrIssueLink[] }>();
+  private details = new Map<string, { head: string; updatedAt: number; at: number; value: PrDetail; branch: string; closing: PrIssueLink[]; pending: PendingReview | null }>();
   /** Patches read when a file opens, by REST page, kept for the head they were read at (invariant 331). */
   private patches = new Map<string, { head: string; pages: Map<number, Map<string, string | null>> }>();
   private seenStore: WriteBehind<Record<string, number>> | null = null;
@@ -500,7 +508,19 @@ export class PrInbox {
     for (const [k, at] of Object.entries(seen)) if (!keys.has(k) && cacheAge(this.now(), at) > SEEN_KEEP_MS) { delete seen[k]; changed = true; }
     if (changed) this.seenStore?.set({ ...seen });
   }
-  private async view(c: Cache | null): Promise<PrInboxView> { return this.viewSync(c, await this.seen(), await this.sections()); }
+  private async view(c: Cache | null): Promise<PrInboxView> {
+    const v = this.viewSync(c, await this.seen(), await this.sections());
+    const reviews = await this.reviewCounts();
+    return Object.keys(reviews).length ? { ...v, reviews } : v;
+  }
+  private async reviewCounts(): Promise<Record<string, number>> {
+    if (!this.d.reviews) return {};
+    const counts: Record<string, number> = await this.d.reviews.counts().catch(() => ({}));
+    // A review of a PR the list read merged has nothing left to go to.
+    const merged = (this.cache?.prs ?? []).filter(p => p.state !== "OPEN").map(p => prKeyOf(p.repo, p.number)).filter(k => counts[k]);
+    if (merged.length) { await this.d.reviews.prune(merged).catch(() => undefined); for (const k of merged) delete counts[k]; }
+    return counts;
+  }
   private viewSync(c: Cache | null, seen: Record<string, number>, sections: PrSections): PrInboxView {
     for (const [k, o] of this.outcomes) if (cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
@@ -534,7 +554,7 @@ export class PrInbox {
   /** What one batch action would do with these keys, from the last read. */
   async plan(action: BatchKind, keys: readonly string[], reviewers?: readonly string[]): Promise<BatchPlan> {
     const v = await this.read({ wait: true });
-    return batchPlan(action, keys, buildInbox({ prs: this.withWrites(v.prs), logins: v.logins, now: this.now() }), reviewers);
+    return batchPlan(action, keys, buildInbox({ prs: this.withWrites(v.prs), logins: v.logins, now: this.now(), reviews: v.reviews }), reviewers);
   }
   /**
    * Runs a batch: each run in order (a merge's stack base first), one stack after another; a failure stops only its
@@ -545,7 +565,7 @@ export class PrInbox {
     if (reviewers?.length && action !== "add_reviewers" && action !== "remove_reviewers") throw new Error("Reviewers go only with add_reviewers or remove_reviewers.");
     if (action === "remove_reviewers" && !reviewers?.length) throw new Error("remove_reviewers takes reviewers: the logins whose review request to take back.");
     const v = await this.read({ wait: true });
-    const inbox = buildInbox({ prs: this.withWrites(v.prs), logins: v.logins, now: this.now() });
+    const inbox = buildInbox({ prs: this.withWrites(v.prs), logins: v.logins, now: this.now(), reviews: v.reviews });
     const plan = batchPlan(action, keys, inbox, reviewers);
     const results: { key: string; state: string; result: string; reviewers?: string[] }[] = [];
     const failedStacks = new Set<string>();
@@ -610,7 +630,7 @@ export class PrInbox {
     const branch = String(pr.headRefName ?? known?.headRef ?? "");
     const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...threads, ...filesOf(pr.files), ...facts, linked: await this.linkedOf(key, branch, closing),
       ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}) };
-    this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value, branch, closing });
+    this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value, branch, closing, pending: pendingOf(pr) });
     if (this.details.size > 50) this.details.delete(this.details.keys().next().value!);
     return value;
   }
@@ -622,6 +642,19 @@ export class PrInbox {
     const file = await this.d.linkedFile?.().catch(() => null) ?? null;
     const workspace = await this.d.workspaceOf(key).catch(() => null);
     return prIssueLinks({ file, workspace, branch, closing });
+  }
+  /**
+   * The description and the developer's pending github.com review the pane last read (no request), for the review
+   * box (server/pr-review.ts); null when nothing is kept.
+   */
+  kept(key: string): { body: string; pending: PendingReview | null } | null {
+    const k = this.details.get(key);
+    return k ? { body: k.value.body, pending: k.pending } : null;
+  }
+  /** After a review is sent: the pane reads again (the review is in the conversation) and so does the list. */
+  reviewSent(key: string) {
+    this.details.delete(key);
+    if (this.cache) this.cache = { ...this.cache, stale: true };
   }
   /** The next page of a PR's review threads, on ask only (the pane's "Show more", pr_detail's threads_after). */
   async threadsPage(key: string, after: string): Promise<Pick<PrDetail, "threads" | "threadsTotal" | "threadsCursor">> {
