@@ -106,10 +106,11 @@ export function normalizeSuggestion(raw: string, keys: readonly string[] = [], l
 
 export const RENAME_SYSTEM = "You name software workspaces. Reply with one JSON object only, no prose and no code fence. Use only facts in the material.";
 
-/** Real-shaped examples (anonymised) of how the developer's workspaces read. */
+/** Real-shaped examples (anonymised) of how the developer's workspaces read. Each fits the smallest limits the developer can
+ * pick (NAME_WORDS.min, NAME_CHARS.min), so the prompt never shows an example its own rule refuses. */
 export const NAME_EXAMPLES = [
-  "Fix retry backoff in billing",
-  "Add ABC-1234 CSV export",
+  "Fix billing retries",
+  "Add ABC-1234 export",
 ];
 
 const clip = (s: string, n: number) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };

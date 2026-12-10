@@ -373,6 +373,13 @@ test("name limits: the developer sets words (4 to 10) and characters on Summarie
   assert.deepEqual(parsed.file.roles.about, { renameChars: 50 }, "an out-of-range word count isn't kept; the default is used");
 });
 
+test("name limits: every prompt example fits the smallest limits the developer can pick", () => {
+  const smallest = { words: NAME_WORDS.min, chars: NAME_CHARS.min };
+  for (const e of NAME_EXAMPLES) assert.equal(checkName(e, { keys: ["ABC-1234"], limits: smallest }).ok, true, `example breaks ${smallest.words} words / ${smallest.chars} characters: ${e}`);
+  const p = renamePrompt(inputs(), null, smallest);
+  for (const e of NAME_EXAMPLES) assert.ok(p.includes(`- ${e}`), e);
+});
+
 test("name limits: checkName, the prompt and the repair all follow the limits given", () => {
   const four = { words: 4, chars: 30 };
   assert.equal(checkName("Fix retry backoff in billing", { limits: four }).ok, false);
