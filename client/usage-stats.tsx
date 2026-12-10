@@ -4,7 +4,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { setAgentSettingRpc, setCompassRpc, setFeatureRpc, setFollowSettingsRpc, usageStatsRpc } from "../shared/contracts";
-import { FEATURE_INFO, PERIOD_LABEL, PERIODS, SMALL_SHARE, costWords, headline, heldLines, lineTokens, offWords, recordedWords, shareHover, unknownWords, pctWords, tokenWords, type Bucket, type FeatureLine, type TipAction, type UsagePeriod, type UsageStats } from "../shared/usage-stats";
+import { FEATURE_INFO, PERIOD_LABEL, PERIODS, SMALL_SHARE, headline, heldLines, lineTokens, offWords, recordedWords, shareHover, unknownWords, pctWords, priceWords, tokenWords, type Bucket, type FeatureLine, type TipAction, type UsagePeriod, type UsageStats } from "../shared/usage-stats";
 import { resetLabel } from "../shared/usage";
 import { Button, Switch, errorText, IconButton, space, text, useNow, type Theme } from "./kit";
 import { Hover, Segmented } from "./pr-stats";
@@ -142,7 +142,6 @@ function FeatureRow({ theme, compact, f, first, s }: { theme: Theme; compact: bo
   const bar = <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 6, borderRadius: 3, backgroundColor: withAlpha(c.foreground, 0.07), overflow: "hidden", ...(compact ? {} : { width: 120 }) }}>
     <View style={{ width: `${Math.max(2, Math.round(f.share * 100))}%`, height: 6, borderTopRightRadius: 3, borderBottomRightRadius: 3, backgroundColor: withAlpha(c.foreground, f.heavy && !off ? 0.8 : 0.45) }} />
   </View>;
-  const cost = costWords(f.costUsd);
   return <View accessibilityLabel={`${f.title}: ${f.unknown === f.calls ? "no token count" : `${tokenWords(f.tokens)} tokens`}, ${share} of Follow-up's use, ${f.calls} calls${f.models.length ? ` on ${f.models.join(" and ")}` : ""}${off ? `. ${off}` : ""}`}
     style={{ paddingVertical: compact ? 14 : 12, gap: 10, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
     {compact
@@ -160,7 +159,7 @@ function FeatureRow({ theme, compact, f, first, s }: { theme: Theme; compact: bo
           <Text style={t.label}>{f.title}</Text>
           <Text numberOfLines={2} style={t.meta}>{meta}</Text>
         </View>
-        <Hover text={cost ? `${cost} at API prices` : undefined}><Text style={[t.label, { fontVariant: ["tabular-nums"], width: 64, textAlign: "right" }]}>{lineTokens(f)}</Text></Hover>
+        <Hover text={priceWords(f.costUsd, f.calls, f.uncosted) ?? undefined}><Text style={[t.label, { fontVariant: ["tabular-nums"], width: 64, textAlign: "right" }]}>{lineTokens(f)}</Text></Hover>
         {bar}
         <Text numberOfLines={1} style={[t.meta, { width: 64, textAlign: "right" }]}>{share}</Text>
       </View>}

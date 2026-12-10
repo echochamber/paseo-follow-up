@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { turnRow, type TurnCause } from "../server/turn-usage";
 import { parseUsageLine } from "../shared/usage-record";
-import { headline, limitShare, usageStats, type TipContext, type UsageRecord } from "../shared/usage-stats";
+import { headline, limitShare, priceWords, usageStats, type TipContext, type UsageRecord } from "../shared/usage-stats";
 
 const NOW = Date.parse("2031-04-15T12:00:00Z");
 const cause: TurnCause = { name: "auto-send", trigger: "background", workspaceId: "ws-a", startedAt: NOW - 60_000 };
@@ -57,12 +57,18 @@ test("an uncosted call never reads as $0: totals cover priced calls and say how 
   assert.equal(limitShare(rows, NOW, w, 2)!.uncosted, 2);
   const ws = usageStats(rows, { period: "window", now: NOW, ctx, window: w, machineWindowCostUsd: 2, autoTurnsPerHour: 6 });
   assert.match(headline(ws).big, /^At least /);
+  // A feature's hover says what its sum covers too.
+  const auto = s.features.find(f => f.feature === "autosend")!;
+  assert.equal(auto.costUsd, null);
+  assert.equal(priceWords(0.5, 3, 2), "$0.50 at API prices for 1 of 3 calls");
+  assert.equal(priceWords(null, 3, 3), null);
 });
 
 test("the turn's start total is read only for a turn Follow-up started, and handed to its row", () => {
   const s = readFileSync(new URL("../index.server.ts", import.meta.url), "utf8");
   const start = s.slice(s.indexOf("const turnStarts = new Map"), s.indexOf("server.on(\"agent.permission_requested\", async event => gateway"));
   assert.match(start, /turnCostAtStart\.set\(/, "the start total is kept per agent");
-  assert.match(start, /turnCause\([^)]*startedAt: now/, "only for a turn Follow-up started");
-  assert.match(start, /turnRow\(cause, [^;]*turnCostAtStart/, "the row gets it");
+  assert.match(start, /if \(!turnCause\(await store\.snapshot\(\), event\.agent\.id, \{ overseerAgentId, startedAt: now, now \}\)\) return;/, "only for a turn Follow-up started");
+  assert.match(start, /const costBefore = turnCostAtStart\.get\(event\.agent\.id\)/, "the turn's end takes it");
+  assert.match(start, /turnRow\(cause, [^;]*costBefore\)\)/, "the row gets it");
 });
