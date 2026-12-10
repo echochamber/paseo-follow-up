@@ -8,7 +8,7 @@ import { useRpc, type PluginClientContext, type PluginTimelineItemProps } from "
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { dailyMessageRpc, dailyMessageSeenRpc, dispatchActionsRpc, dispatchRecordsRpc, dispatchRpc, dispatchUndoRpc, regenerateDayRpc } from "../shared/contracts";
 import { clock, type DayLine } from "../shared/daily-brief";
-import { DAY_CARD_KIND, DAY_CARD_VERSION, dayCardSchema, dispatchFor, quoteSaysMore, type ActionItem, type DailyMessage, type DayCard, type MessageLine, type MessageOpen } from "../shared/daily-message";
+import { DAY_CARD_KIND, DAY_CARD_VERSION, dayCardSchema, dispatchFor, META_LINES, quoteSaysMore, type ActionItem, type DailyMessage, type DayCard, type MessageLine, type MessageOpen } from "../shared/daily-message";
 import type { DispatchRecord } from "../shared/dispatch";
 import { errorText } from "../shared/errors";
 import { Button, IconButton, text, type Theme } from "./kit";
@@ -81,13 +81,14 @@ export function Section({ theme, compact, title, count, open: initial = true, ch
 
 export function LineRow({ theme, compact, icon, iconColor, title, meta, onPress, lead }: { theme: Theme; compact: boolean; icon?: string; iconColor?: string; title: string; meta: string | null; onPress?: () => void; lead?: ReactNode }) {
   const c = theme.colors; const t = text(c, compact);
-  return <Pressable accessibilityRole={onPress ? "button" : undefined} onPress={onPress} disabled={!onPress}
+  return <Pressable accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={meta ? `${title}. ${meta}` : title} onPress={onPress} disabled={!onPress}
     style={(s: Hover) => ({ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: compact ? 8 : 5, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: 6, minHeight: compact ? 44 : undefined,
       backgroundColor: onPress && s.hovered ? c.surface1 : "transparent" })}>
     {lead ?? <View style={{ width: 16, alignItems: "center", paddingTop: 2 }}><Icon name={icon ?? "Dot"} size={compact ? 15 : 14} color={iconColor ?? c.foregroundMuted} /></View>}
     <View style={{ flex: 1, minWidth: 0 }}>
       <Text style={lead ? t.label : t.body}>{title}</Text>
-      {!!meta && <Text style={t.meta}>{meta}</Text>}
+      {/* Clamped as Home's row clamps its line (invariant 388); the whole line is in the label above. */}
+      {!!meta && <Text style={t.meta} numberOfLines={META_LINES(compact)}>{meta}</Text>}
     </View>
     {lead && onPress ? <Icon name="ChevronRight" size={14} color={c.foregroundMuted} /> : null}
   </Pressable>;
