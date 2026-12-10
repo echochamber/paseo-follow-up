@@ -7,7 +7,7 @@ import type { ListKeyEvent } from "./list-keys";
 import { batchOf, type BatchAction, type Inbox } from "./pr-inbox";
 import { prRef } from "./forge";
 
-export type PrsKeyAction = "walk" | "edge" | "section" | "open" | "select" | "extend" | "merge" | "approve" | "close" | "clear" | "keys";
+export type PrsKeyAction = "search" | "walk" | "edge" | "section" | "open" | "select" | "extend" | "merge" | "approve" | "close" | "clear" | "keys";
 
 /**
  * Every key the page handles, in the sheet's order. `combos` in Paseo's spelling, checked against PASEO_BOUND
@@ -25,11 +25,12 @@ export const PRS_KEYS: readonly { key: string; what: string; action: PrsKeyActio
   { key: "A", what: "Approve", action: "approve", combos: ["A"], when: "approve" },
   { key: "Esc", what: "Close the pane", action: "close", combos: ["Escape"], when: "pane" },
   { key: "Esc", what: "Clear the selection", action: "clear", combos: ["Escape"], when: "selection" },
+  { key: "/", what: "Search the list", action: "search", combos: ["/"], when: "rows" },
   { key: "S", what: "Show the keys", action: "keys", combos: ["S"] },
 ];
 
 /** The page's own keys, past the shared walk: what a key does, or null (another control's, or nothing). */
-export type PrsKey = "select" | "extend-next" | "extend-prev" | "merge" | "approve" | "section" | "esc";
+export type PrsKey = "search" | "select" | "extend-next" | "extend-prev" | "merge" | "approve" | "section" | "esc";
 
 /**
  * Which page key an event is. Plain keys only (Shift for the two extends); never with ⌘, Ctrl or Alt, which stay
@@ -39,6 +40,7 @@ export function prsKey(e: ListKeyEvent, typing: boolean): PrsKey | null {
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return null;
   if (e.shiftKey) return e.key === "J" || e.key === "j" ? "extend-next" : e.key === "K" || e.key === "k" ? "extend-prev" : null;
   switch (e.key) {
+    case "/": return "search";
     case "x": return "select";
     case "m": return "merge";
     case "a": return "approve";
