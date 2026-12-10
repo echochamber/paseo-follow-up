@@ -222,3 +222,18 @@ test("D-P2-1: on a phone, an unknown project is asked in the dock on the list sc
     assert.ok(byLabel(r, /^ACME-142 Retry failed charges, .*→ acme\/web$/).length, "the selected row says the picked project at once");
   } finally { rpc.reply = before; r?.unmount(); }
 });
+
+test("Dispatch's keys run this render's actions, never the ones from when it opened", async () => {
+  // The desktop key listener is bound once per open ([compact]), so an action it calls directly is the first render's
+  // closure: Enter would start the source and choices on screen when Dispatch opened. Every action goes through `live`.
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile(new URL("../client/new.tsx", import.meta.url), "utf8");
+  const at = src.indexOf("const onKey = (e: DomKey) =>");
+  assert.ok(at > 0, "Dispatch's key listener");
+  const body = src.slice(at, src.indexOf("doc.addEventListener(\"keydown\", onKey", at));
+  const live = src.slice(src.lastIndexOf("live.current = {", at), at);
+  for (const action of ["start", "search", "openWorkspace"]) {
+    assert.match(live, new RegExp(`\\b${action}\\b`), `${action} is on the live ref`);
+    assert.doesNotMatch(body, new RegExp(`(?<![.\\w])${action}\\(`), `the listener calls a stale ${action}`);
+  }
+});
