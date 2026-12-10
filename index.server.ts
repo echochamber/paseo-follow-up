@@ -1629,7 +1629,7 @@ export default function contribute(server: PluginServerContext) {
     return { view: parseHomeView((settings as { home_view?: unknown }).home_view), facts: (id: string) => byId.get(id) };
   };
   const overseerOn = () => gate("overseer:run");
-  overseer = new Overseer({ directory, store, inbox, titles: renameDaemon(withDaemon as never, () => gateway.directory.markDirty()), renameAgent: (agentId, name) => withDaemon(c => c.updateAgent(agentId, { name })), enqueue: enqueueMessage, sources: senderSources, priorities: priorityStore, workspaces: paseoWorkspaces, enabled: overseerOn, linearTeams: async () => knownTeams(await linkedStore.read()), paseoHome, tight: async () => !governor.allowsBackground(),
+  overseer = new Overseer({ directory, store, inbox, titles: renameDaemon(withDaemon as never, () => gateway.directory.markDirty()), renameAgent: (agentId, name) => withDaemon(c => c.updateAgent(agentId, { name })), enqueue: enqueueMessage, sources: senderSources, priorities: priorityStore, workspaces: paseoWorkspaces, enabled: overseerOn, linearTeams: async () => knownTeams(await linkedStore.read()), catalog: () => providerCatalog.read(), paseoHome, tight: async () => !governor.allowsBackground(),
     windowMs: async () => activeWindowMs(await store.snapshot()), agent: () => agentSettings.role("overseer"),
     // Compass's digest block (compass-without-the-overseer): built only with the digest, only when a note is live.
     focus: async () => focusOf((await focusNow()).view)?.name ?? null,
@@ -2063,6 +2063,7 @@ export default function contribute(server: PluginServerContext) {
       baseCache.set(projectId, { at: Date.now(), value });
       return value;
     },
+    catalog: () => providerCatalog.read(),
     // The action's own agent, else New's default: Settings → Agents → New work, which is the Overseer's agent until
     // someone picks one ("Same as the Overseer").
     agent: async action => {

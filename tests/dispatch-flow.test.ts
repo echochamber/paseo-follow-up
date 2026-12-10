@@ -421,3 +421,22 @@ test("only gitProjectRepo reads a project's repository: no other production modu
   // Every caller passes Paseo's projectKind: Settings' project rows carry none (2026-11-28, a git spawn per project).
   assert.equal(worker.match(/await gitProjectRepo\(\{ kind: p\.projectKind,/g)?.length, 3, "each call names the project's kind");
 });
+
+test("invariant 369: a dispatch's own pick is checked against Paseo's catalog, kept as ids, refused with a reason", async t => {
+  const asked: unknown[] = [];
+  const catalog = { error: null, fetchedAt: null, providers: [{ id: "codex", label: "Codex", available: true, reason: null, modes: [], defaultMode: null, models: [
+    { id: "lumen-9-pro", label: "Lumen 9 Pro", isDefault: true, thinking: [{ id: "xhigh", label: "Extra high", isDefault: false }] }] }] };
+  const { service } = await setup(t, {
+    catalog: async () => catalog,
+    agent: async action => { asked.push(action.agent); return { config: {}, label: "x", picked: action.agent ?? undefined }; },
+  });
+  const bad = await service.preview({ source: "ACME-142", projectId: "web", agent: { provider: "codex", model: "lumen-12" } });
+  assert.match(bad.blockers.join(" "), /Codex has no model "lumen-12"/);
+  const pick = { provider: "Codex", model: "Lumen 9 Pro", thinking: "extra high" };
+  const good = await service.preview({ source: "ACME-142", projectId: "web", agent: pick });
+  assert.deepEqual(good.blockers, []);
+  assert.deepEqual(asked.at(-1), { provider: "codex", model: "lumen-9-pro", thinking: "xhigh" });
+  const { record } = await service.dispatch({ source: "ACME-142", projectId: "web", agent: pick });
+  assert.deepEqual(record.agent, { provider: "codex", model: "lumen-9-pro", thinking: "xhigh" });
+  await assert.rejects(service.dispatch({ source: "ACME-142", projectId: "web", agent: { provider: "nimbus" } }), /No agent provider "nimbus"/);
+});

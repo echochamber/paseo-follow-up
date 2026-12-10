@@ -4372,6 +4372,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (#680): approvals read "SONNET-5" from a model name and "A9C1-4820" from an agent id as the only keys approved, and
    start_workspace refused the work the developer had just said yes to. A regex that checks one whole token (an RPC
    field, a pasted key) is not a scan and is listed with why. Guarded by `tests/linear-key-matcher.test.ts`.
+369. **The Assistant starts the agent the developer asked for** (`start-workspace-picks-the-agent`). `start_workspace`
+   takes `provider`, `model` and `thinking`, the choices Dispatch's Agent chip offers, and passes them as the dispatch's
+   own `agent` through the same Create PR, dry run and confirm; `dispatch` lists `agent` too. Every agent pick, the
+   chip's included, goes through one check against Paseo's catalog (`resolveAgentPick`, `shared/agent-settings.ts`): ids
+   or labels in any spelling come back as ids, a model alone finds its one provider, and a pick that can't run here is
+   a dry-run blocker naming what can. No catalog (not read, or a failed read) passes the pick through (unknown is not
+   off). 2026-12-10 (#680): "run this on <model>, extra high" had no tool, so the Assistant created the worktree and
+   agent itself and the new workspace sat under its own like a subagent. Guarded by
+   `tests/start-workspace-agent.test.ts` and `tests/dispatch-flow.test.ts`.
 370. **The Pull requests page's keys are Home's walk plus its buttons** (`prs-keys-are-the-walk-plus-its-buttons`).
    On desktop web the page walks its rows through Home's one hook (`useListKeys`, invariant 27: J/K, ↑/↓, Home/End,
    ↵/O, S), with its own keys through the hook's `onExtra` under the same guards (never typing, never under a menu or

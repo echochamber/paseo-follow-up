@@ -173,7 +173,11 @@ screen, never a hidden one; Report an issue and Rename title with AI use the sam
   the remedy's field open. Home's row for a failure (kept for the hour) says why first and offers Try again (Dispatch,
   on that source).
 - **Agent:** the chip picks the provider, model and mode for this dispatch only (`agent` on the input, kept on the
-  record so a retry starts the same agent).
+  record so a retry starts the same agent). An agent passes the same `agent` to `dispatch`, and the Assistant passes
+  `provider`, `model` and `thinking` to `start_workspace`. The preview checks every pick against Paseo's provider
+  catalog with one function (`resolveAgentPick`, `shared/agent-settings.ts`, invariant 369): ids or labels in any
+  spelling come back as ids (those are what the record keeps), and a pick that can't run here is a blocker naming what
+  can. With no catalog the pick goes through as given.
 - **Home's row:** dispatches in progress, failed in the last hour, or still undoable come on the home feed
   (`dispatches`), so Home reads nothing of its own; on a Paseo without feeds (0.15) Home reads them once on start,
   once each time Dispatch closes and once when a dispatch the toast follows settles (`onDispatchSettled`), never on a
