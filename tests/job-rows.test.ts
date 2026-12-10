@@ -74,7 +74,7 @@ test("Codex only: unsaved jobs are filled in quietly; a saved Claude choice is f
 test("Use recommended changes provider, model and effort only; limits stay; the Assistant's mode follows a new provider", () => {
   const cat = catalog(p("claude", [], false), CODEX);
   const about = view("about", { provider: "claude", model: "haiku", dailyCap: 20 });
-  assert.deepEqual(recommendedEntry(about, jobRow(about, cat).rec!), { dailyCap: 20, maxPromptChars: 40_000, provider: "codex", model: "gpt-6-luna-mini", thinking: "minimal" });
+  assert.deepEqual(recommendedEntry(about, jobRow(about, cat).rec!), { dailyCap: 20, maxPromptChars: 40_000, renameWords: 8, renameChars: 60, provider: "codex", model: "gpt-6-luna-mini", thinking: "minimal" });
   const ranker = view("ranker", { provider: "claude", cadenceMinutes: 120 });
   assert.equal(recommendedEntry(ranker, jobRow(ranker, cat).rec!).cadenceMinutes, 120);
   const overseer = view("overseer");
@@ -114,6 +114,7 @@ test("Reset to defaults never leaves a job that won't run: without Claude it res
   assert.deepEqual(resetEntry("recovery", noClaude), { entry: null, label: null }, "recovery copies the main agent, so its default always runs");
   assert.equal(isReset(view("about", about.entry!), noClaude), true, "after the reset there's nothing left to reset");
   assert.equal(isReset(view("about", { ...about.entry!, dailyCap: 20 }), noClaude), false, "a changed limit still resets");
+  assert.equal(isReset(view("about", { ...about.entry!, renameWords: 5 }), noClaude), false, "a changed name limit still resets");
   assert.equal(isReset(view("about"), catalog(CLAUDE)), true);
 });
 

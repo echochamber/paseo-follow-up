@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { communicationReady } from "../shared/communication";
 import { taskSchedule } from "../shared/task-trigger";
 import { isWorkspaceRoot, type WorkspaceAgent } from "./workspace-agent";
-import { addedChecks, mergedParent, personPart, repairable, reviewAsks, taskUpdate } from "../shared/send-decision";
+import { addedChecks, mergedParent, personPart, repairable, reviewAsks, taskUpdate, threadsToFix } from "../shared/send-decision";
 import { FIX_ONLY_LINE, type ReviewComments } from "../shared/pr-workflow";
 import { fullRefOf } from "../shared/forge";
 
@@ -32,9 +32,12 @@ export function tasksFor(w: Workspace, now = Date.now(), wording: TaskWording = 
     // Review comments Off: no review-comment repair at all; the threads stay on the PR row for people.
     const comments = wording.reviewComments?.(pr.repo) ?? "reply";
     if (comments !== "off" && reviewAsks(s)) {
+      // Only the threads that are the agent's to fix (invariant 382): never the developer's own, never one answered.
+      // Each as { id, updatedAt } so the fingerprint is what it was before threads carried their authors.
+      const threads = threadsToFix(s).map(t => ({ id: t.id, updatedAt: t.updatedAt }));
       // a-person-part-is-a-person-item: the agent's count leaves out the part it said waits on a person (the PR row keeps all).
-      const n = s.threads.length - (s.threads.length > 1 && personPart(w, `review:${pr.key}`) ? 1 : 0);
-      const reason = s.threads.length ? `${n} open thread${n === 1 ? "" : "s"}` : "changes requested";
+      const n = threads.length - (threads.length > 1 && personPart(w, `review:${pr.key}`) ? 1 : 0);
+      const reason = threads.length ? `${n} open thread${n === 1 ? "" : "s"}` : "changes requested";
       const fix = wording.reviewFix ? wording.reviewFix(pr.repo) : "/fix-pr";
       // Fix only: the title asks for the fix and says people own every comment; no word of a reply reaches the agent.
       const title = comments === "fix"
@@ -42,8 +45,8 @@ export function tasksFor(w: Workspace, now = Date.now(), wording: TaskWording = 
         : fix ? `Use ${fix} for ${fullRefOf(pr.repo, pr.number)} (${reason})` : `Address review comments on ${fullRefOf(pr.repo, pr.number)} (${reason}): read the unresolved threads, fix, push, then reply and resolve`;
       // Invariant 305: a change request with no open thread is the review itself, never the head, so the agent's own push
       // doesn't make the same review new work; a newer review is. Without the review's identity (older snapshots) the head stands in.
-      const identity = !s.threads.length && s.changesRequested ? ["changes-requested", s.changesRequested.at] : s.head;
-      add("review", pr.key, title, [identity, s.reviewDecision, [...s.threads].sort((a, b) => a.id.localeCompare(b.id))], s.threads.length ? s.threads.map(t => `${t.id}@${t.updatedAt}`).sort() : undefined);
+      const identity = !threads.length && s.changesRequested ? ["changes-requested", s.changesRequested.at] : s.head;
+      add("review", pr.key, title, [identity, s.reviewDecision, [...threads].sort((a, b) => a.id.localeCompare(b.id))], threads.length ? threads.map(t => `${t.id}@${t.updatedAt}`).sort() : undefined);
     }
     // Add to repairs (invariant 222, an-added-check-is-repaired): an optional check the developer added joins the PR's
     // checks repair while it fails. Without one the repair's title and fingerprint are what they always were.

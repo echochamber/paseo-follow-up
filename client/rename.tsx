@@ -5,7 +5,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { renameStatusRpc, renameWorkspaceRpc } from "../shared/contracts";
-import { checkName, NAME_MAX_CHARS, NAME_RULE, type RenameStatus } from "../shared/rename";
+import { checkName, nameLimits, nameRule, type RenameStatus } from "../shared/rename";
 import { ago } from "../shared/attention";
 import { errorText } from "../shared/errors";
 import { Button, SubmitScope, text, type Theme } from "./kit";
@@ -76,7 +76,9 @@ export function RenameDialog({ request, theme, compact, onClose }: { request: Re
   useEffect(() => { void suggest(); return () => { run.current++; }; }, [suggest]);
 
   const now = info?.current ?? request.title ?? "";
-  const check = checkName(name, { keys: info?.keys ?? [], current: now || null });
+  // The developer's limits (Settings → Agents → Summaries) arrive with the first status read; the defaults until then.
+  const limits = nameLimits(info?.limits);
+  const check = checkName(name, { keys: info?.keys ?? [], current: now || null, limits });
   const invalidHint = (edited || phase === "ready") && !check.ok && !!name.trim();
   const hintColor = edited ? c.statusDanger : c.statusWarning;
   const canRename = check.ok && (phase !== "suggesting" || edited);
@@ -101,7 +103,7 @@ export function RenameDialog({ request, theme, compact, onClose }: { request: Re
     borderColor: invalidHint ? hintColor : c.border };
   const counter = name.trim().length;
   // Only near the limit: the reason text covers the rest (words, keys, branch names).
-  const showCounter = counter > NAME_MAX_CHARS - 15;
+  const showCounter = counter > limits.chars - 15;
   const waiting = phase === "suggesting" && !name;
   return <Modal title="Rename title with AI" icon={<Icon name="Sparkles" size={18} color={c.foregroundMuted} />} open onOpenChange={next => { if (!next) onClose(); }}>
     {/* Rename and Undo stay under the body in a short window (invariant 43, DialogFrame). */}
@@ -129,12 +131,12 @@ export function RenameDialog({ request, theme, compact, onClose }: { request: Re
         <View style={{ gap: 6 }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
             <Text style={t.label}>New name</Text>
-            {showCounter && <Text style={[t.small, { fontVariant: ["tabular-nums"] }, counter > NAME_MAX_CHARS ? { color: c.statusDanger } : null]}>{counter}/{NAME_MAX_CHARS}</Text>}
+            {showCounter && <Text style={[t.small, { fontVariant: ["tabular-nums"] }, counter > limits.chars ? { color: c.statusDanger } : null]}>{counter}/{limits.chars}</Text>}
           </View>
           <View>
             <Field ref={input} accessibilityLabel="New name" accessibilityHint="Suggested from the Summary, PRs and linked items" value={name} autoFocus={!compact} selectTextOnFocus
               placeholder={waiting ? "" : "Type a name"} placeholderTextColor={c.foregroundMuted}
-              onChangeText={v => { typed.current = true; setName(v); setEdited(true); }} autoCapitalize="sentences" maxLength={NAME_MAX_CHARS + 20} style={field} />
+              onChangeText={v => { typed.current = true; setName(v); setEdited(true); }} autoCapitalize="sentences" maxLength={limits.chars + 20} style={field} />
             {waiting && <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: "absolute", left: 10, top: 0, bottom: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
               <Spinner color={c.foregroundMuted} size={12} />
               <Text style={[t.meta, { color: c.foregroundMuted }]}>Suggesting a name…</Text>
@@ -153,7 +155,7 @@ export function RenameDialog({ request, theme, compact, onClose }: { request: Re
             <View style={{ paddingTop: 1 }}><Icon name="CircleAlert" size={13} color={hintColor} /></View>
             <Text style={[t.small, { flex: 1, color: hintColor }]}>{check.reason}</Text>
           </View>}
-          {(!edited || !name.trim()) && !invalidHint && phase !== "error" && <Text style={t.small}>{NAME_RULE}</Text>}
+          {(!edited || !name.trim()) && !invalidHint && phase !== "error" && <Text style={t.small}>{nameRule(limits)}</Text>}
           {phase === "ready" && !edited && !!info?.notice && <Text accessibilityLiveRegion="polite" style={[t.small, { color: c.statusWarning }]}>{info.notice}</Text>}
         </View>
     </DialogFrame>

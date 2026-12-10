@@ -608,7 +608,7 @@ export type DispatchPlan = {
   takesWorktree: boolean;
   agent: string;
   /** The agent as resolved (provider, model, mode, thinking) and whether it is the default, for the Agent chip. */
-  agentPick: { picked: ActionAgent | null; isDefault: boolean };
+  agentPick: { picked: ActionAgent | null; isDefault: boolean; /** This dispatch's own pick as checked (ids, invariant 369): what its record keeps. */ own?: ActionAgent };
   instructions: string;
   hash: string;
   existing: ExistingWorkspace | null;

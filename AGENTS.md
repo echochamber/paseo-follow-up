@@ -83,7 +83,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Subsystem | Files | Doc |
 | --- | --- | --- |
 | Worker entry, RPC wiring, session attach, teardown | `index.server.ts`, `shared/contracts.ts`, `server/feeds.ts`, `server/rpc-timing.ts`, `server/teardown.ts`, `server/daemon.ts`, `server/shared-file.ts`, `server/directory.ts`, `server/request-trace.ts`, `server/store.ts`, `server/cow.ts`, `server/json-file-store.ts`, `server/write-behind.ts`, `server/list-cache.ts`, `shared/list.ts`, `server/etag.ts` | [architecture](docs/architecture.md) |
-| Discovery, ownership, main agent | `server/discovery.ts`, `server/turn-events.ts`, `server/workspace-agent.ts`, `server/background-agents.ts`, `server/submissions.ts`, `server/pr-owner.ts`, `server/exclusions.ts`, `server/history-cache.ts`, `server/recovery-handoff.ts`, `server/recovery-config.ts`, `shared/settings.ts`, `shared/reopen.ts` | [workspaces](docs/workspaces.md) |
+| Discovery, ownership, main agent | `server/discovery.ts`, `server/turn-events.ts`, `server/workspace-agent.ts`, `server/background-agents.ts`, `server/submissions.ts`, `server/pr-owner.ts`, `shared/pr-ownership.ts`, `server/exclusions.ts`, `server/history-cache.ts`, `server/recovery-handoff.ts`, `server/recovery-config.ts`, `shared/settings.ts`, `shared/reopen.ts` | [workspaces](docs/workspaces.md) |
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `shared/spin.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
@@ -4383,6 +4383,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    item's wrapped lines rebuild the link from the span (`spansSource`), so a path with spaces, `%` or brackets reads
    the same after a wrap. 2026-12-10, an outside contributor: agents' file citations showed as long `file:///` text.
    Guarded by `tests/markdown.test.ts`.
+361. **A rename's length limits are one setting** (`rename-limits-are-one-setting`). Rename title with AI's longest
+   name, in words (4 to 10, linked issue keys not counted) and characters (20 to 120), is one pair saved on Summaries'
+   role (`renameWords`, `renameChars` in `agents.json`; Settings → Agents → Summaries' More, agents through
+   `set_agent_setting`). `nameLimits` (`shared/rename.ts`) reads it, holding a missing or out-of-range value to its
+   bounds and defaults (8 words, 60 characters, so nothing changes until the developer picks), and every reader takes
+   that one value: the prompt's rule, `normalizeSuggestion`'s cut, `checkName` on the model's reply and on the
+   developer's edit, and the dialog's rule line and counter (`renameStatusSchema.limits`); the prompt's examples fit the
+   smallest pair, so no example breaks the rule it sits under. 2026-12-10, an outside
+   contributor: 8 words was too long for their workspace list. Guarded by `tests/rename.test.ts`.
 365. **One Linear key matcher for free text** (`one-linear-key-matcher`). Every place that reads Linear keys out of
    prose, a title, a card, a meeting, a plan or the developer's message goes through `linearKeyMatches` /
    `linearKeysIn` (`shared/about.ts`), and branch names through `keysFromBranch`; nothing scans text with its own
@@ -4411,6 +4420,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Project the section head already names the project, so no row repeats it. 2026-12-10 (#655): on wide Home rows
    Branch, Project and Labels moved only their checkmark. Guarded by `tests/show-means-shown.test.ts`, which toggles
    each Show item in each layout and fails when a row draws the same with it on and off.
+369. **The Assistant starts the agent the developer asked for** (`start-workspace-picks-the-agent`). `start_workspace`
+   takes `provider`, `model` and `thinking`, the choices Dispatch's Agent chip offers, and passes them as the dispatch's
+   own `agent` through the same Create PR, dry run and confirm; `dispatch` lists `agent` too. Every agent pick, the
+   chip's included, goes through one check against Paseo's catalog (`resolveAgentPick`, `shared/agent-settings.ts`): ids
+   or labels in any spelling come back as ids, and a pick that can't run here is a dry-run blocker naming what can.
+   **A partial pick keeps the configured rest**: it's laid over the agent the action would start without it (the
+   action's own, else New's default), so thinking alone keeps the provider and model, a model of the same provider keeps
+   its mode and thinking (dropping a level the new model lacks), and only a change of provider (named, or a model only
+   another provider has) starts from what the pick says. No catalog (not read, or a failed read) passes the pick through (unknown is not
+   off). 2026-12-10 (#680): "run this on <model>, extra high" had no tool, so the Assistant created the worktree and
+   agent itself and the new workspace sat under its own like a subagent. Guarded by
+   `tests/start-workspace-agent.test.ts` and `tests/dispatch-flow.test.ts`.
 370. **The Pull requests page's keys are Home's walk plus its buttons** (`prs-keys-are-the-walk-plus-its-buttons`).
    On desktop web the page walks its rows through Home's one hook (`useListKeys`, invariant 27: J/K, ↑/↓, Home/End,
    ↵/O, S), with its own keys through the hook's `onExtra` under the same guards (never typing, never under a menu or
@@ -4522,6 +4543,29 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    worker's host went away right after its claim was written; `stop()` captured the still-null release, so the worker
    exited 1.25 s later holding the lock (about 1 run in 15 under load). Guarded by `tests/worker-lock.test.ts`
    (`SLOW_LOCK_RETURN_MS` holds the window open, so it fails every time without the rule).
+
+381. **Only the developer's PR is repaired** (`only-the-developers-pr-is-repaired`). Follow-up never sends repair work
+   (review threads, conflicts, failed checks, restacks) for a PR someone else opened, and never tells an agent to push
+   to its branch; it may still show the PR. Push rights are not ownership: a branch in the repository itself counts
+   like a fork. One check decides it, `developersPr` in `shared/pr-ownership.ts` (`Snapshot.mine`: GitHub's
+   `viewerDidAuthor`, GitLab's author against the signed-in user, read once an hour per host), and every "this PR needs
+   work from our agent" decision goes through it: `repairable` (tasks and `taskGone`), `reviewAsks`, `needsRepair`, the
+   Needs-you events in `server/inbox.ts` and the Overview's reason ("waiting for its author"). Unknown (a snapshot
+   from before the field) reads as the developer's, as before; the next read says. 2026-12-10, a developer's report:
+   their review on a teammate's same-repository PR was picked up, and the agent pushed to the teammate's branch.
+   Guarded by `tests/pr-ownership.test.ts` and `INVARIANTS`.
+382. **The developer's own comments are never fix work** (`own-comments-are-never-fix-work`). A thread the developer
+   started, or whose newest comment is theirs (a reply hands it back to the reviewer), or whose reviewer they asked to
+   review again, is never something their agent fixes (`threadsToFix`). The review task's fingerprint keeps only each
+   thread's id and time, so thread authors never make an old review new work. Guarded by `tests/pr-ownership.test.ts`.
+383. **An answered change request waits on the reviewer** (`an-answered-change-request-waits-on-the-reviewer`, which
+   widens invariant 305). On the developer's own PR a change request is fix work until they answer it
+   (`changeRequestAnswer`): a push after the review's commit (GitHub), a re-request of that reviewer, or their reply
+   last on each of that reviewer's threads. Then no fix batch goes out, the PR row says "Waiting on <reviewer>"
+   (`waitsOnReviewer`), and the Pull requests page moves it out of Returned to you (`InboxPr.answered`). GitLab's
+   merge request doesn't name the commit a review was on, so there a push alone doesn't answer it; a re-request clears
+   GitLab's own state. 2026-12-10, a developer's report: a PR marked Changes requested by someone else read as
+   something to update while they were waiting on that reviewer. Guarded by `tests/pr-ownership.test.ts` and `INVARIANTS`.
 
 ## Bugs
 

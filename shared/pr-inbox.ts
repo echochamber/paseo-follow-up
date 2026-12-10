@@ -10,6 +10,7 @@
 import { z } from "zod";
 import { PAGE } from "./paged";
 import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
+import { waitingOnWords } from "./pr-ownership";
 
 /** The page's name before any read, and in Settings (the feature's own name; the settings index reads static labels). */
 export const PRS_NAME = "Pull requests";
@@ -39,6 +40,11 @@ export const inboxPrSchema = z.object({
   yourReview: z.object({ state: z.enum(["approved", "changes", "commented"]), at: z.number() }).nullable(),
   /** GitHub's review decision. `none`: the repository needs no review. */
   decision: z.enum(["approved", "changes", "required", "none"]),
+  /**
+   * The developer answered the change request (invariant 383, `changeRequestAnswer` in shared/pr-ownership.ts): pushed
+   * past the reviewed commit, asked the reviewer again, or replied on each of their threads. It then waits on them.
+   */
+  answered: z.enum(["pushed", "re-requested", "replied"]).optional(),
   checks: z.object({ state: z.enum(["passed", "failed", "running", "none"]), passed: z.number(), failed: z.number(), running: z.number(), failedNames: z.array(z.string()) }),
   mergeable: z.enum(["clean", "conflicts", "behind", "blocked"]),
   /** GitHub's words for what blocks it, when it is blocked ("Needs 1 more approval"). */
@@ -249,6 +255,9 @@ export function stacksOf(prs: readonly InboxPr[]): Map<string, Stack> {
   return byPr;
 }
 
+/** The developer's PR has a change request they haven't answered yet (invariant 383). */
+export const changesAsk = (p: Pick<InboxPr, "decision" | "answered">) => p.decision === "changes" && !p.answered;
+
 /** The section a lone PR takes (a stack then takes its lowest open PR's, buildInbox). Null: nothing asks the developer. */
 export function sectionOf(p: InboxPr, logins: readonly string[], now: number): SectionId | null {
   if (p.state === "MERGED") return p.mergedAt && now - p.mergedAt <= RECENT_MS && mineOf(p, logins) ? "merging" : null;
@@ -258,7 +267,7 @@ export function sectionOf(p: InboxPr, logins: readonly string[], now: number): S
     if (p.yourReview) return "author";
     return null;
   }
-  if (p.decision === "changes" || p.threads.fromOthers && p.threads.total > p.threads.resolved) return "returned";
+  if (changesAsk(p) || p.threads.fromOthers && p.threads.total > p.threads.resolved) return "returned";
   if (p.inQueue || p.autoMerge) return "merging";
   if (p.draft) return "drafts";
   if (p.mergeable === "clean" && p.canMerge && (p.decision === "approved" || p.decision === "none") && p.checks.state !== "failed" && p.checks.state !== "running") return "ready";
@@ -319,7 +328,7 @@ export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, n
   if (section === "returned") {
     const open = p.threads.total - p.threads.resolved;
     const who = reviewerOf(p, "changes");
-    return p.decision === "changes" ? { text: `Changes requested${who ? ` · ${who}` : ""}`, tone: "warning" } : { text: `${open} unresolved`, tone: "warning" };
+    return changesAsk(p) ? { text: `Changes requested${who ? ` · ${who}` : ""}`, tone: "warning" } : { text: `${open} unresolved`, tone: "warning" };
   }
   if (section === "ready") return parent ? stackedWord(p, parent) : { text: p.decision === "none" ? "" : "Approved", tone: "approved" };
   if (section === "noreviewers") return parent ? { text: `No reviewers · after ${refOf(parent.repo, parent.number)}`, tone: "muted" } : { text: "", tone: "muted" };
@@ -334,6 +343,7 @@ export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, n
   if (p.decision === "approved" && p.checks.state === "running") return { text: "Approved · checks running", tone: "approved" };
   if (p.checks.state === "running") return { text: "Checks running", tone: "muted" };
   if (!p.canMerge && p.decision === "approved") return { text: "Waits on maintainers", tone: "muted" };
+  if (p.decision === "changes" && p.answered) return { text: waitingOnWords(reviewerOf(p, "changes") ?? ""), tone: "muted" };
   const waiting = p.reviewers.filter(r => r.state === "waiting").map(firstName);
   return { text: waiting.length ? `Waiting on ${waiting.slice(0, 2).join(", ")}` : p.blockedBy ?? "Waiting on review", tone: "muted" };
 }
@@ -711,7 +721,7 @@ export function mergeState(r: Row): { text: string; tone: Tone } {
   if (p.draft) return { text: "Draft", tone: "muted" };
   if (p.mergeable === "conflicts") return { text: "Conflicts with the base branch", tone: "danger" };
   if (p.checks.state === "failed") return { text: `${p.checks.failed} check${p.checks.failed === 1 ? "" : "s"} failed`, tone: "danger" };
-  if (p.decision === "changes") return { text: reviewWords(p, r.me), tone: "warning" };
+  if (p.decision === "changes") return p.answered ? { text: waitingOnWords(reviewerOf(p, "changes") ?? ""), tone: "muted" } : { text: reviewWords(p, r.me), tone: "warning" };
   if (!p.canMerge) return { text: "Waits on its maintainers", tone: "muted" };
   if (reviewBlocks(p)) return { text: reviewWords(p, r.me), tone: "muted" };
   if (p.blockedBy) return { text: p.blockedBy, tone: "muted" };

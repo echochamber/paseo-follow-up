@@ -13,6 +13,7 @@ import { WAIT_HOST_NOTE, WAIT_NOT_ATTACHED, waitNote, waitSwitchCopy } from "../
 import { hasSame, isJobRole, type AgentRole, type AgentSettingsView, type SavedRole } from "../shared/agent-settings";
 import { NO_PROMPT_MODE, SETTINGS_ORDER, isReset, resetEntry } from "../shared/job-rows";
 import { providerNotes } from "../shared/provider-support";
+import { NAME_CHARS, NAME_WORDS } from "../shared/rename";
 import { JobRows, agentSettingsKey, useAgentSettings, type JobExtra } from "./job-rows";
 import { Button, errorText, text, type Theme } from "./kit";
 
@@ -143,7 +144,8 @@ function RoleMore({ r, save, busy, theme, compact, invalid }: { r: Role; save: (
   const jobs = isJobRole(role);
   const current = catalog.find(p => p.id === r.provider);
   const base: SavedRole = { provider: r.provider, model: r.model, thinking: r.thinking, ...(jobs ? {} : { mode: r.mode }), ...(hasSame(role) ? { same: r.same } : {}),
-    ...(jobs ? { dailyCap: r.dailyCap ?? undefined, maxPromptChars: r.maxPromptChars ?? undefined } : {}), ...(role === "ranker" ? { cadenceMinutes: r.cadenceMinutes ?? undefined } : {}) };
+    ...(jobs ? { dailyCap: r.dailyCap ?? undefined, maxPromptChars: r.maxPromptChars ?? undefined } : {}), ...(role === "ranker" ? { cadenceMinutes: r.cadenceMinutes ?? undefined } : {}),
+    ...(role === "about" ? { renameWords: r.renameWords ?? undefined, renameChars: r.renameChars ?? undefined } : {}) };
   const set = (patch: SavedRole) => save({ ...base, ...patch });
   const modes = current?.modes ?? [];
   const modeDefault = modes.find(m => m.id === current?.defaultMode);
@@ -161,6 +163,13 @@ function RoleMore({ r, save, busy, theme, compact, invalid }: { r: Role; save: (
     {role === "about" && <SettingsSelect label="Written ahead per day" hint="Summaries written in the background for workspaces in Needs you. Opening a workspace always writes one when needed."
       value={String(r.dailyCap ?? 60)} options={withCurrent([0, 20, 60, 120, 200], r.dailyCap ?? 60).map(n => ({ value: String(n), label: n === 0 ? "None" : String(n) }))} disabled={busy}
       onValueChange={value => set({ dailyCap: Number(value) })} />}
+    {role === "about" && <SettingsSelect label="Rename title with AI: words" hint="The longest name it suggests or accepts. Linked issue keys don't count."
+      value={String(r.renameWords ?? NAME_WORDS.default)} disabled={busy}
+      options={range(NAME_WORDS.min, NAME_WORDS.max).map(n => ({ value: String(n), label: `Up to ${n} words` }))}
+      onValueChange={value => set({ renameWords: Number(value) })} />}
+    {role === "about" && <SettingsSelect label="Rename title with AI: characters" value={String(r.renameChars ?? NAME_CHARS.default)} disabled={busy}
+      options={withCurrent([NAME_CHARS.min, 30, 40, 50, 60, 80, 100, NAME_CHARS.max], r.renameChars ?? NAME_CHARS.default).map(n => ({ value: String(n), label: `Up to ${n} characters` }))}
+      onValueChange={value => set({ renameChars: Number(value) })} />}
     {role === "ranker" && <SettingsSelect label="Ranks every" value={String(r.cadenceMinutes ?? 60)} disabled={busy}
       options={withCurrent([15, 30, 60, 120, 240], r.cadenceMinutes ?? 60).map(n => ({ value: String(n), label: n < 60 ? `${n} minutes` : n === 60 ? "Hour" : `${n / 60} hours` }))}
       onValueChange={value => set({ cadenceMinutes: Number(value) })} />}
@@ -175,4 +184,5 @@ function RoleMore({ r, save, busy, theme, compact, invalid }: { r: Role; save: (
 }
 
 const roleDefaultText = (role: AgentRole) => role === "recovery" ? "the main agent's setup" : role === "dispatch" ? "the Assistant's agent" : role === "overseer" ? "Claude, newest Opus" : role === "about" ? "Claude Haiku" : "Claude Sonnet, hourly";
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const withCurrent = (list: number[], value: number) => [...new Set([...list, value])].sort((a, b) => a - b);

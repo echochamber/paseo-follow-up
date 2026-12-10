@@ -2,6 +2,7 @@ import { GUARDED_PHRASE, guardedProvider } from "./provider-support";
 import { z } from "zod";
 import { waitStatusSchema } from "./wait";
 import { NEW_NAME, NEW_WORK } from "./new-name";
+import { NAME_CHARS, NAME_WORDS } from "./rename";
 
 /**
  * Which agent each of Follow-up's special roles uses (Settings → Agents), kept in `agents.json` next to state.json.
@@ -54,6 +55,9 @@ export const savedRoleSchema = z.object({
   dailyCap: z.number().int().min(0).max(500).optional(),
   maxPromptChars: z.number().int().min(4000).max(200_000).optional(),
   cadenceMinutes: z.number().int().min(5).max(24 * 60).optional(),
+  /** Summaries only: Rename title with AI's longest name, in words (issue keys not counted) and characters. */
+  renameWords: z.number().int().min(NAME_WORDS.min).max(NAME_WORDS.max).optional(),
+  renameChars: z.number().int().min(NAME_CHARS.min).max(NAME_CHARS.max).optional(),
 });
 export type SavedRole = z.infer<typeof savedRoleSchema>;
 /** `enable_wait`: Wait for background jobs (shared/wait.ts); absent means on. */
@@ -75,16 +79,19 @@ export type RoleConfig = {
   dailyCap: number | null;
   maxPromptChars: number | null;
   cadenceMinutes: number | null;
+  /** Summaries only: Rename title with AI's name limits (shared/rename.ts nameLimits). */
+  renameWords: number | null;
+  renameChars: number | null;
   /** True when nothing saved differs from the default. */
   isDefault: boolean;
 };
 
 export const ROLE_DEFAULTS: Record<AgentRole, Omit<RoleConfig, "role" | "isDefault">> = {
-  about: { provider: "claude", model: "haiku", thinking: null, mode: null, same: false, dailyCap: 60, maxPromptChars: 40_000, cadenceMinutes: null },
-  overseer: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: false, dailyCap: null, maxPromptChars: null, cadenceMinutes: null },
-  recovery: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null },
-  ranker: { provider: "claude", model: "sonnet", thinking: null, mode: null, same: false, dailyCap: 24, maxPromptChars: 60_000, cadenceMinutes: 60 },
-  dispatch: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null },
+  about: { provider: "claude", model: "haiku", thinking: null, mode: null, same: false, dailyCap: 60, maxPromptChars: 40_000, cadenceMinutes: null, renameWords: NAME_WORDS.default, renameChars: NAME_CHARS.default },
+  overseer: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: false, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
+  recovery: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
+  ranker: { provider: "claude", model: "sonnet", thinking: null, mode: null, same: false, dailyCap: 24, maxPromptChars: 60_000, cadenceMinutes: 60, renameWords: null, renameChars: null },
+  dispatch: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
 };
 
 /** Each job's name and what it does: the one copy setup's step, Settings → Agents and agent tools share. */
@@ -145,9 +152,11 @@ export function resolveRole(file: AgentSettingsFile | null | undefined, role: Ag
     dailyCap: jobs ? saved.dailyCap ?? base.dailyCap : null,
     maxPromptChars: jobs ? saved.maxPromptChars ?? base.maxPromptChars : null,
     cadenceMinutes: role === "ranker" ? saved.cadenceMinutes ?? base.cadenceMinutes : null,
+    renameWords: role === "about" ? saved.renameWords ?? base.renameWords : null,
+    renameChars: role === "about" ? saved.renameChars ?? base.renameChars : null,
     isDefault: false,
   };
-  out.isDefault = (["provider", "model", "thinking", "mode", "same", "dailyCap", "maxPromptChars", "cadenceMinutes"] as const).every(k => out[k] === base[k]);
+  out.isDefault = (["provider", "model", "thinking", "mode", "same", "dailyCap", "maxPromptChars", "cadenceMinutes", "renameWords", "renameChars"] as const).every(k => out[k] === base[k]);
   return out;
 }
 
@@ -191,7 +200,9 @@ export const providerSettling = (p: { available: boolean; reason: string | null 
 
 export const roleConfigSchema = z.object({
   role: z.enum(AGENT_ROLES), provider: z.string(), model: z.string().nullable(), thinking: z.string().nullable(), mode: z.string().nullable(), same: z.boolean(),
-  dailyCap: z.number().nullable(), maxPromptChars: z.number().nullable(), cadenceMinutes: z.number().nullable(), isDefault: z.boolean(),
+  dailyCap: z.number().nullable(), maxPromptChars: z.number().nullable(), cadenceMinutes: z.number().nullable(),
+  // Optional so an older worker's reply still parses.
+  renameWords: z.number().nullable().default(null), renameChars: z.number().nullable().default(null), isDefault: z.boolean(),
 });
 const catalogModelSchema = z.object({ id: z.string(), label: z.string(), isDefault: z.boolean(), description: z.string().optional(), thinking: z.array(z.object({ id: z.string(), label: z.string(), isDefault: z.boolean() })) });
 export const catalogSchema = z.object({
@@ -221,4 +232,65 @@ export function labelsFor(c: RoleConfig, catalog: Catalog | null | undefined): {
   const m = c.model ? p.models.find(x => x.id === c.model) : null;
   const t = c.thinking ? m?.thinking.find(x => x.id === c.thinking) : null;
   return { provider: p.label, ...(m ? { model: m.label } : {}), ...(t ? { thinking: t.label } : {}) };
+}
+
+/** A one-off agent pick (Dispatch's Agent chip, an action's agent, start_workspace's provider/model/thinking). */
+export type AgentPick = { provider?: string; model?: string; mode?: string; thinking?: string };
+const loose = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const named = <T extends { id: string; label: string }>(list: readonly T[], want: string): T | undefined =>
+  list.find(x => x.id === want) ?? list.find(x => loose(x.id) === loose(want) || loose(x.label) === loose(want));
+const some = (list: readonly { id: string; label: string }[]) => list.slice(0, 8).map(x => x.label && x.label !== x.id ? `${x.label} (${x.id})` : x.id).join(", ");
+
+/**
+ * The one check of an agent pick against Paseo's catalog (invariant 369): the provider, model and thinking level each
+ * by its id or its label in any spelling ("Opus 5.5", "extra high"), handed back as ids, or the reason it can't run
+ * here, naming what can. "provider/model" in `model` names both. `base`: the agent the pick overrides (the action's
+ * own, else New's default), so a partial pick keeps the configured rest: thinking alone keeps the provider and model,
+ * a model of the same provider keeps its mode and thinking (dropping a thinking level the new model lacks), and only a
+ * change of provider (named, or a model only another provider has) starts from what the pick says. Without a base a
+ * model alone finds its one provider. Unknown is not off: no catalog (not read, or a read that failed) still lays the
+ * pick over the base and passes it through, and Paseo decides when the agent starts.
+ */
+export function resolveAgentPick(pick: AgentPick, catalog: Catalog | null | undefined, base?: AgentPick | null): { pick: AgentPick; refusal: string | null } {
+  let out: AgentPick = { ...pick };
+  if (out.model?.includes("/") && !out.provider) { const [p, ...m] = out.model.split("/"); out.provider = p; out.model = m.join("/"); }
+  const providers = catalog && !catalog.error ? catalog.providers : [];
+  const inherited = new Set<keyof AgentPick>();
+  if (base?.provider && (out.provider || out.model || out.thinking || out.mode)) {
+    const baseProvider = named(providers, base.provider);
+    const sameProvider = out.provider ? (named(providers, out.provider)?.id ?? out.provider) === (baseProvider?.id ?? base.provider)
+      : !out.model || !providers.length || !baseProvider || !!named(baseProvider.models, out.model) || !providers.some(p => named(p.models, out.model!));
+    if (sameProvider) {
+      const laid: AgentPick = { provider: base.provider };
+      for (const k of ["model", "mode", "thinking"] as const) {
+        if (out[k]) laid[k] = out[k];
+        // A new model keeps the configured mode; its thinking only if that model offers it (checked below).
+        else if (base[k] && (k !== "model" || !out.model)) { laid[k] = base[k]; inherited.add(k); }
+      }
+      out = laid;
+    }
+  }
+  if (!providers.length || (!out.provider && !out.model && !out.thinking)) return { pick: out, refusal: null };
+  let provider = out.provider ? named(providers, out.provider) : undefined;
+  if (out.provider && !provider) return { pick: out, refusal: `No agent provider "${out.provider}" here. Providers: ${some(providers)}.` };
+  if (!provider && out.model) {
+    const has = providers.filter(p => named(p.models, out.model!));
+    if (has.length !== 1) return { pick: out, refusal: has.length ? `"${out.model}" is a model of ${has.map(p => p.label).join(" and ")}; give provider too.` : `No model "${out.model}" here. Give provider and model (agent_settings lists them).` };
+    provider = has[0];
+  }
+  if (!provider) return { pick: out, refusal: "Give provider with thinking (agent_settings lists them)." };
+  out.provider = provider.id;
+  if (!provider.available && !providerSettling(provider)) return { pick: out, refusal: `${provider.label} isn't available here${provider.reason ? `: ${provider.reason}` : ""}.` };
+  let model = out.model ? named(provider.models, out.model) : provider.models.find(m => m.isDefault) ?? provider.models[0];
+  // A configured model the catalog no longer lists isn't the pick's fault: the provider's default stands in.
+  if (out.model && !model && inherited.has("model")) { delete out.model; model = provider.models.find(m => m.isDefault) ?? provider.models[0]; }
+  if (out.model && !model) return { pick: out, refusal: provider.models.length ? `${provider.label} has no model "${out.model}". Models: ${some(provider.models)}.` : null };
+  if (out.model && model) out.model = model.id;
+  if (out.thinking) {
+    const level = model ? named(model.thinking, out.thinking) : undefined;
+    if (level) out.thinking = level.id;
+    else if (inherited.has("thinking")) delete out.thinking;
+    else return { pick: out, refusal: model?.thinking.length ? `${model.label} has no thinking level "${out.thinking}". Levels: ${some(model.thinking)}.` : `${model?.label ?? provider.label} has no thinking levels.` };
+  }
+  return { pick: out, refusal: null };
 }

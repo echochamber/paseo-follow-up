@@ -221,6 +221,17 @@ wording. Nothing
 is stored per repair: a row comes from the message it rides (the pending or sent batch), the tasks `reconcile` held
 back (`heldTasks`), or a settled message (Done). The batch is the internal delivery record and never shows.
 
+- **Only the developer's own PRs get repairs** (invariants 381-383, `shared/pr-ownership.ts`). Every "this PR needs
+  work from our agent" decision goes through `repairable` and `reviewAsks` there: a PR someone else opened
+  (`Snapshot.mine` false: GitHub's `viewerDidAuthor`, GitLab's author against the signed-in user) gets no repair, and
+  push rights don't count, so a branch in the repository itself is treated like a fork. It still shows, with its
+  facts, and the Overview says "waiting for its author". A thread the developer started, or answered last, is never
+  fix work (`threadsToFix`). A change request on the developer's PR is fix work until they answer it
+  (`changeRequestAnswer`): a push past the reviewed commit (GitHub only; GitLab doesn't say which commit a review was
+  on), a re-request of that reviewer (GitLab clears its own state on a re-request), or a reply last on each of that
+  reviewer's threads (on GitLab, which doesn't name who asked, every open thread someone else started). Then the PR
+  row says "Waiting on <reviewer>" and no fix batch goes out. A snapshot from before 2.8 (no `mine`) reads as the
+  developer's until its next read.
 - **One rule for every task in a message.** Repairs and Auto tasks (obligations with Auto and a due trigger) ride the
   same message and get the same states: Queued, Sent, Needs you (capped), Done. The Done check isn't a task: it stays
   "Ready to finish" in Needs you.
