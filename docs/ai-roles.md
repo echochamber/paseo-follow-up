@@ -178,7 +178,8 @@ One long-lived agent the developer talks to about all workspaces. It routes asks
   while background work is paused. The hook injects it at each UserPromptSubmit.
 - **Its tools** come through `follow.overseer-act`: `workstreams`, `agent_digest` (the transcript on disk for an
   unloaded agent, never its timeline), `route_candidates`, `send_to_agent`, `start_workspace` (dry run, then
-  confirm; it runs as Dispatch's Create PR, [dispatch.md](dispatch.md)) and `rerank`.
+  confirm; it runs as Dispatch's Create PR, [dispatch.md](dispatch.md); `provider`, `model` and `thinking` pick the new
+  agent, as Dispatch's Agent chip does) and `rerank`.
 - **Past conversations.** Transcript Search's native tools (`transcript_search_conversations`,
   `transcript_read_conversation`) reach the Assistant like any interactive Claude or Codex agent with a workspace;
   Follow-up adds nothing. The prompt points "when did we decide X" questions at them with scope `host`, since the
