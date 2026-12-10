@@ -1,13 +1,13 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { useOpenLink } from "./open-link";
 import { Platform, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
-import { copyText } from "@getpaseo/plugin/client/ui";
-import { Text } from "./text";
+import { Pressable, Text } from "./text";
+import { copyText, Icon } from "@getpaseo/plugin/client/ui";
 import { linkify, type NumberedPr } from "../shared/links";
 import { highlightRuns, type Range } from "../shared/search";
 import { withAlpha, type Colors } from "./theme";
 import { notice } from "./toast-store";
-import { FILE_LINK, hasImage, imageAt, looksLikeMarkdown, parseMarkdown, type MdBlock, type MdSpan } from "../shared/markdown";
+import { FILE_LINK, hasImage, imageAt, looksLikeMarkdown, parseMarkdown, tableFits, taskGlyph, type MdAlign, type MdBlock, type MdSpan } from "../shared/markdown";
 import { ImageChip, TextImage } from "./text-image";
 
 /** A search hit's words: the hit colour, semibold, on a light warning tint (Home's rows, the sidebar filter, section search). */
@@ -59,8 +59,11 @@ function LinkRun({ url, label, linkColor, open, children }: { url: string; label
     style={[{ textDecorationLine: "underline" }, linkColor ? { color: linkColor } : null]}>{children}</Text>;
 }
 
-/** Inline monospace chip for a local file:// link: shows short name + lines, hovers full path, clicks to copy. */
-function FileRun({ file, colors: c, codeSize, style, children }: { file: string; colors?: Colors; codeSize: number; style?: TextStyle; children: ReactNode }) {
+/**
+ * Inline monospace chip for a local file:// link: shows short name + lines, hovers full path, clicks to copy. The one
+ * file chip: RichText and agent cards (client/card-blocks.tsx) both draw it.
+ */
+export function FileRun({ file, colors: c, codeSize, style, children }: { file: string; colors?: Colors; codeSize: number; style?: TextStyle; children: ReactNode }) {
   const copy = (e?: { preventDefault?: () => void; stopPropagation?: () => void }) => {
     e?.preventDefault?.(); e?.stopPropagation?.();
     void copyText(file).then(() => notice(`Copied ${file}`), () => undefined);
@@ -271,9 +274,12 @@ function flatSpans(blocks: MdBlock[], sep: string): MdSpan[] {
   for (const b of blocks) {
     switch (b.kind) {
       case "paragraph": case "heading": add(b.spans); break;
-      case "list": for (const it of b.items) add([{ text: `${it.marker} ` }, ...it.spans]); break;
+      case "list": for (const it of b.items) add([{ text: `${it.task ? taskGlyph(it.task) : it.marker} ` }, ...it.spans]); break;
       case "code": add([{ text: sep === " " ? b.text.replace(/\s*\n\s*/g, " ") : b.text, code: true }]); break;
       case "quote": add(flatSpans(b.blocks, sep)); break;
+      // A table's rows as lines (cells joined by " · "), a fold as its summary and then its words.
+      case "table": for (const r of [b.head, ...b.rows]) add(r.flatMap((cell, j) => j ? [{ text: " · " }, ...cell] : cell)); break;
+      case "details": add(b.summary); add(flatSpans(b.blocks, sep)); break;
       case "rule": break;
     }
   }
@@ -335,8 +341,10 @@ function renderBlocks(blocks: MdBlock[], budget: number, p: MdProps, muted = fal
           const it = b.items[j]!;
           const n = spanLines(it.spans, p.thumbs);
           const block = SpanBlock({ spans: it.spans, textStyle: base, numberOfLines: bounded ? left : undefined, ...p });
+          // A task item: its box in place of the bullet (a numbered one keeps its number, the box after it).
           rows.push(<View key={j} style={{ flexDirection: "row", gap: 6, paddingLeft: it.depth * step, minWidth: 0 }}>
-            <Text style={[base, { flexShrink: 0, minWidth: numbered(it.marker) ? numW : 10, fontVariant: ["tabular-nums"] }, c ? { color: c.foregroundMuted } : { opacity: 0.75 }]}>{it.marker}</Text>
+            {it.task && !numbered(it.marker) ? null : <Text style={[base, { flexShrink: 0, minWidth: numbered(it.marker) ? numW : 10, fontVariant: ["tabular-nums"] }, c ? { color: c.foregroundMuted } : { opacity: 0.75 }]}>{it.marker}</Text>}
+            {it.task ? <TaskBox done={it.task === "done"} colors={c} size={boxSize(p.style)} /> : null}
             {block ?? <Text style={[base, { flex: 1, minWidth: 0 }]} numberOfLines={bounded ? left : undefined} selectable={p.selectable}><Spans spans={it.spans} {...p} /></Text>}
           </View>);
           if (n > left) cut = true;
@@ -361,9 +369,97 @@ function renderBlocks(blocks: MdBlock[], budget: number, p: MdProps, muted = fal
         left -= inner.used; break;
       }
       case "rule": out.push(<View key={i} style={{ height: 1, backgroundColor: lineOf(c), marginVertical: 2 }} />); left -= 1; break;
+      case "table": {
+        // Rows past the budget are left out, and the cut says so; the head always shows.
+        const fit = bounded ? Math.max(0, Math.min(b.rows.length, left - 1)) : b.rows.length;
+        out.push(<MdTable key={i} block={fit < b.rows.length ? { ...b, rows: b.rows.slice(0, fit) } : b} total={b.rows.length} {...p} />);
+        if (fit < b.rows.length) cut = true;
+        left -= fit + 1; break;
+      }
+      // A fold is its summary line until opened; what it opens to isn't bounded (the developer asked for it).
+      case "details": out.push(<Fold key={i} block={b} {...p} />); left -= 1; break;
     }
   }
   // Cut between blocks (or a block cut short): one muted "…" so the reply doesn't look complete.
   if (cut && !muted) out.push(<Text key="more" accessibilityLabel="More below" style={[base, c ? { color: c.foregroundMuted } : { opacity: 0.75 }]}>…</Text>);
   return { nodes: out, used: budget - Math.max(0, left), cut };
+}
+
+// ---------- GitHub's extras: task boxes, tables, folds (invariant 374, `pr-bodies-read-githubs-markdown`) ----------
+
+/** A task box sized to the words beside it: about their cap height plus a little. */
+const boxSize = (style: StyleProp<TextStyle>) => { const f = textOf(style).fontSize; return typeof f === "number" ? Math.max(12, Math.round(f * 0.95)) : 14; };
+
+/** A task list item's box, read-only: a checkbox to assistive tech (checked or not, disabled), never pressable. */
+function TaskBox({ done, colors: c, size }: { done: boolean; colors: Colors | undefined; size: number }) {
+  const on = c?.accent ?? NEUTRAL;
+  // Line-height-ish top margin so the box sits on the first line of the item's words, not above them.
+  return <View accessibilityRole="checkbox" accessibilityLabel={done ? "Done" : "Not done"} accessibilityState={{ checked: done, disabled: true }} aria-checked={done} aria-disabled
+    style={{ width: size, height: size, marginTop: Math.round(size * 0.22), flexShrink: 0, borderRadius: 3, borderWidth: 1.5,
+      borderColor: done ? on : withAlpha(c?.foregroundMuted ?? NEUTRAL, 0.7), backgroundColor: done ? on : "transparent", alignItems: "center", justifyContent: "center" }}>
+    {done ? <Icon name="Check" size={size - 4} color={c?.surface0 ?? "#ffffff"} /> : null}
+  </View>;
+}
+
+const alignOf = (a: MdAlign): TextStyle => a === "center" ? { textAlign: "center" } : a === "right" ? { textAlign: "right" } : {};
+const cellText = (cell: MdSpan[]) => cell.map(s => s.text).join("");
+/** Each column's share of the width: its longest cell's length up to 40, never under 10 or its head's length plus a little (a head never breaks mid-word), so short columns stay narrow and none starves. */
+export const columnWeights = (head: MdSpan[][], rows: MdSpan[][][]) => head.map((h, j) => Math.max(10, cellText(h).length + 4, Math.min(40, Math.max(...[h, ...rows.map(r => r[j] ?? [])].map(x => cellText(x).length)))));
+
+/**
+ * A table that wraps: as a grid when every column gets room (tableFits), each cell's words wrapping inside it, else
+ * each row stacked as "head  cell" lines. Never wider than its box, so the page never scrolls sideways (invariant 155).
+ */
+function MdTable({ block: b, total, ...p }: { block: Extract<MdBlock, { kind: "table" }>; total: number } & MdProps) {
+  const [width, setWidth] = useState(0);
+  const c = p.colors;
+  const words = textOf(p.style);
+  const base: StyleProp<TextStyle> = [words, wrap];
+  const muted: TextStyle = c ? { color: c.foregroundMuted } : { opacity: 0.75 };
+  const line = lineOf(c);
+  const cols = b.head.length;
+  const label = `Table, ${cols} column${cols === 1 ? "" : "s"}, ${total} row${total === 1 ? "" : "s"}`;
+  const more = total > b.rows.length ? <Text style={[base, muted]}>{`${total - b.rows.length} more row${total - b.rows.length === 1 ? "" : "s"}…`}</Text> : null;
+  const onLayout = (e: { nativeEvent: { layout: { width: number } } }) => { const w = Math.round(e.nativeEvent.layout.width); if (w !== width) setWidth(w); };
+  const frame: ViewStyle = { minWidth: 0, alignSelf: "stretch", borderWidth: 1, borderColor: line, borderRadius: 6, overflow: "hidden" };
+  if (!tableFits(width, cols)) {
+    return <View accessibilityLabel={label} onLayout={onLayout} style={{ minWidth: 0, alignSelf: "stretch", gap: 6 }}>
+      {b.rows.map((r, i) => <View key={i} accessibilityLabel={`Row ${i + 1}`} style={[frame, { paddingHorizontal: 10, paddingVertical: 6, gap: 3 }]}>
+        {r.map((cell, j) => cellText(cell).trim() || cellText(b.head[j]!).trim() ? <Text key={j} style={base} selectable={p.selectable}>
+          <Text style={[muted, { fontWeight: "600" }]}><Spans spans={b.head[j]!} {...p} /></Text>{"  "}<Spans spans={cell} {...p} />
+        </Text> : null)}
+      </View>)}
+      {b.rows.length ? null : <View style={[frame, { paddingHorizontal: 10, paddingVertical: 6 }]}><Text style={[base, { fontWeight: "600" }]}>{b.head.map(cellText).join(" · ")}</Text></View>}
+      {more}
+    </View>;
+  }
+  const weights = columnWeights(b.head, b.rows);
+  const sum = weights.reduce((a, w) => a + w, 0);
+  const row = (cells: MdSpan[][], head: boolean, i: number) => <View key={i} style={[{ flexDirection: "row", minWidth: 0 },
+    head ? { backgroundColor: tintOf(c, 0.08) } : null, i > 0 || !head ? { borderTopWidth: head ? 0 : 1, borderTopColor: line } : null]}>
+    {cells.map((cell, j) => <View key={j} style={{ width: `${(weights[j]! / sum) * 100}%`, flexShrink: 0, minWidth: 0, paddingHorizontal: 10, paddingVertical: 6, borderLeftWidth: j ? 1 : 0, borderLeftColor: line }}>
+      <Text style={[base, alignOf(b.align[j] ?? null), head ? { fontWeight: "600" } : null]} selectable={p.selectable}><Spans spans={cell} {...p} /></Text>
+    </View>)}
+  </View>;
+  return <View accessibilityLabel={label} onLayout={onLayout} style={{ minWidth: 0, alignSelf: "stretch", gap: 4 }}>
+    <View style={frame}>{row(b.head, true, 0)}{b.rows.map((r, i) => row(r, false, i + 1))}</View>
+    {more}
+  </View>;
+}
+
+/** `<details>`: its summary as a button with a chevron, closed unless the tag says open; opening shows its blocks. */
+function Fold({ block: b, ...p }: { block: Extract<MdBlock, { kind: "details" }> } & MdProps) {
+  const [open, setOpen] = useState(b.open);
+  const c = p.colors;
+  const words = textOf(p.style);
+  const size = typeof words.fontSize === "number" ? Math.max(12, Math.round(words.fontSize)) : 14;
+  const summary = b.summary.map(s => s.text).join("");
+  return <View style={{ minWidth: 0, alignSelf: "stretch", gap: 6 }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={summary} accessibilityHint={open ? "Hides what it holds" : "Shows what it holds"} accessibilityState={{ expanded: open }}
+      onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "flex-start", gap: 4, alignSelf: "flex-start", maxWidth: "100%", minWidth: 0 }}>
+      <View style={{ marginTop: Math.round(size * 0.2) }}><Icon name={open ? "ChevronDown" : "ChevronRight"} size={size} color={c?.foregroundMuted ?? NEUTRAL} /></View>
+      <Text style={[words, wrap, { fontWeight: "600", flexShrink: 1, minWidth: 0 }]}><Spans spans={b.summary} {...p} plain /></Text>
+    </Pressable>
+    {open && b.blocks.length ? <View style={{ minWidth: 0, gap: 6, paddingLeft: size + 4, borderLeftWidth: 0 }}>{renderBlocks(b.blocks, Infinity, p).nodes}</View> : null}
+  </View>;
 }

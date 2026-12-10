@@ -1,5 +1,5 @@
 import { rmSync as removeSync } from "node:fs";
-import { mkdtemp, rm as remove } from "node:fs/promises";
+import { mkdtemp, realpath, rm as remove } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -10,7 +10,8 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
  * fails with ENOTEMPTY (2026-11, compass-suggestions on CI). tests/store-temp-dir.test.ts fails on a bare fs rm.
  */
 export async function tempDir(t: { after(fn: () => Promise<void> | void): void }, prefix: string): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), prefix));
+  // Resolved, so paths a test builds match the ones code under test resolves (macOS: /var is /private/var).
+  const directory = await realpath(await mkdtemp(join(tmpdir(), prefix)));
   t.after(() => rm(directory, { recursive: true, force: true }));
   return directory;
 }

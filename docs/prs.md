@@ -297,8 +297,8 @@ reviewers) still run `gh`. `FOLLOW_UP_GITHUB_API` points the client at a fake fo
 
 Every worker read shares that one client (`githubApi()`): PR polling, the deploy probe's ancestry compare
 (`server/deployments.ts`), Summary's PR read (`server/about.ts`), reviewer suggestions (`server/reviewer-config.ts`)
-and the ranker's review-requested search (`server/ranker.ts`, `restAs` once per logged-in account; the account list
-comes from `gh auth status` once an hour). 2026-11-12: the rc.3 live check still saw ~50 `gh api …/compare/…`
+and the Pull requests page's search, which the ranker's review requests share (`server/pr-inbox.ts`, `graphqlAs` once
+per logged-in account, invariant 373; the account list comes from `gh auth status` once an hour). 2026-11-12: the rc.3 live check still saw ~50 `gh api …/compare/…`
 spawns after a start or a deploy; `tests/worker-reads-github-in-process.test.ts` (invariant
 `worker-reads-github-in-process`) runs every read path with its default wiring and fails if one spawns gh, and scans
 `server/` for new gh spawns that aren't writes or token lookups. The setup flow's readiness check still runs
@@ -415,8 +415,8 @@ the cold start's spawns and compares).
 
 ## The Pull requests page
 
-Since 2.8 Follow-up has a page of its own for pull requests: screen `prs`, opened from its sidebar row (under
-Follow-up and Dispatch, `enable_prs_sidebar_row`), Home's header icon, ⌘K "Follow-up: Pull requests" and agents'
+Since 2.8 Follow-up has a page of its own for pull requests: screen `prs`, opened from its sidebar row ("Follow-up: Pull requests",
+`enable_prs_sidebar_row`, switched in Settings → Chats & display → In the sidebar), Home's header icon, ⌘K "Follow-up: Pull requests" and agents'
 `pr_inbox`. One switch turns it off (`prs`, Settings → Following → Pull requests; invariant 242): then the row, the icon
 and the ⌘K item go, ⌘K offers "Follow-up: PR stats" again and the worker reads nothing for it. It says "merge requests"
 where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
@@ -436,10 +436,14 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   Waiting on others, Waiting on the author, Drafts, Merging and recently merged (folded), then All and up to 6 custom
   sections (`set_pr_sections`). Each section keeps its sort, fold and hide per host (`pr-sections.json`). The sections
   column names each by its short name (`SECTION_NAV`), which wraps instead of being cut; a press shows only that section.
+  A stack sits whole in its lowest open PR's section, and each stacked row says its own state then the PR below it
+  (`stackedWord`): "Ready · after #2220" in green only when it is approved, else "Needs review · after #2220" or
+  "Checks failed · after #2220". A narrow row (pane open, phone) leaves out muted words that repeat its section, but
+  keeps one that names the PR below it (`narrowWord`), so a stacked row in Ready to merge still says it needs review.
 - **Rows.** The title takes the free width and the page leaves out every column no row of a visible section fills
   (`pageColumns`: one template for the whole page, so each column sits at the same x in every section; a section with nothing in a column leaves it blank). The columns are Reviewers, Status, Changes and Updated, then the action; a stack's place (1/3) and the review threads (2/3) are sparse, so they ride on the row's meta line after its word, as on a phone. The Status column's three glyphs are checks, review and
   mergeable, each with its words (`statusGlyphs`) as its hover tip and in the row's accessibility label; the pane's
-  Status block says the same words (`paneFacts`), less what the pane's head says. A review decision is said once, with who (`reviewWords`: "Changes requested by Dana", "Approved by Dana and Rin", "Review required from Kai"), never again as a merge "Blocked" or on the reviewers line, which lists only the rest (`reviewersBesideWords`). A dot marks a PR updated since the developer last opened it
+  Status block says the same words (`paneFacts`), less what the pane's head says and the checks its Checks block (or folded Checks line) says. A review decision is said once, with who (`reviewWords`: "Changes requested by Dana", "Approved by Dana and Rin", "Review required from Kai"; the developer is "you", never their own name: "Needs your review", "Approved by you", the same in `pr_inbox`'s status), never again as a merge "Blocked" or on the reviewers line, which lists only the rest (`reviewersBesideWords`). A dot marks a PR updated since the developer last opened it
   (`pr-seen.json`, `follow.pr-seen`).
 - **Actions** (invariant 327): a row's primary (Approve, Merge, Add reviewers, Auto-merge, Ready for review; Open opens
   it on GitHub), the pane's buttons, the stack's Merge stack and the batch bar for selected rows all run
@@ -453,12 +457,33 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   …/requested_reviewers`, GitLab `glab mr update --reviewer -login`). An agent undoes the same way: each inverse is a
   `pr_batch` action with the same plan → confirm. Merge and Approve have no Undo. A batch's plan reads the page's own
   writes for `WRITE_KEEP_MS` (`afterWrite`), since GitHub's search lags a write and a row read as before would refuse
-  the Undo ("auto-merge is off"); the rows stay as read, so none jumps section under the developer.
+  the Undo ("auto-merge is off"); the rows stay as read, so none jumps section under the developer. The toast shows the
+  moment the action is pressed (`undoFlow`), naming every PR the batch asked for, and the forge's answer narrows it to
+  what changed or takes it away; an Undo pressed before the answer runs once it says what to take back. Its `UNDO_MS`
+  window starts when the answer lands, so a slow write still leaves all of it (`UNDO_WAIT_MS` caps the wait). Add reviewers'
+  toast waits for the answer, which says who was asked. While a row's action runs, its word says what it is doing
+  ("Turning on…") and its button keeps its own name, spinning (`outcomeButton`); once done, the cell only marks it.
 - **The pane** opens beside the list (a resizable split; on a phone, its own screen): the title, branch and changes, the
   actions, the stack, and the description (`follow.pr-detail`). GitHub bodies mix in HTML, which the page never renders
-  as HTML: `bodyMarkdown` turns `<img>` into Markdown images and drops other tags, keeping their words. Images GitHub
+  as HTML: `bodyMarkdown` turns `<img>` into Markdown images, keeps `<details>` and `<summary>` for the parser and drops
+  other tags, keeping their words. The parser (`shared/markdown.ts`, invariant 374) reads GitHub's extras: a table is a
+  grid whose cells wrap, aligned by its delimiter row, and on a box too narrow for its columns (`tableFits`) each row
+  stacks as "head cell" lines, never a sideways scroll; a task item shows a read-only box (checked or not); a
+  `<details>` is a fold, its summary line with a chevron, closed unless the tag says `open`. Every other surface that
+  reads Markdown (chat, Home, briefs) gets the same. Images GitHub
   signed load through `follow.pr-image` as data URLs (`SIGNED_HOSTS`, at most 5 MB, image bytes; `IMAGES_MAX` a
   description); any other image is a link chip (invariant 185). Files come in a later release.
+- **Facts** (invariant 376): beside the description on a wide pane (720 px and over), a 280 px column: Status (the
+  merge words and Merge when ready), Checks (a pass/fail/running bar, the failed by name, View all: up to 100 checks in
+  place a page at a time, failed first, each opening its run, the rest a link to the forge's checks; else the forge's
+  Checks tab), Reviewers (people and bots with their state, Add with the reviewer picker in place on your own open PR,
+  asking only those not already asked, so Undo takes back just them; Refresh), Linked (the issues it closes, its branch's
+  Linear keys, only those whose team prefix is on a Linear item Follow-up already holds, so "kai/change-2210" is no
+  key, and its workspace's linked issues, each opening where it lives), Assignees and Labels. Everything rides
+  the pane's one request or linked.json; nothing reads Linear for it. On a narrow pane or a phone the column folds into
+  Checks · Reviewers · Linked · Assignees lines under the head, each opening in place. Your own open PR's Description has Edit (a pencil
+  in its header row, like Reviewers' Refresh), which opens the forge's editor (GitHub's PR page, GitLab's edit page). `pr_detail` returns the same assignees,
+  linked issues and checks.
 - **Conversation** (invariants 329, 330): under the description, the PR's review threads, read in the same request as
   the description (`detailQuery`, 1 point measured either way) and kept per head and per the list's update time.
   Open threads come first, oldest first, each with its file and line ("· outdated" when its lines are gone), its
@@ -478,6 +503,21 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   under the head, held at the pane's top while it scrolls, reads Description · Conversation N · Files N and jumps to
   each. Agents read the files in `pr_detail` (`files_after` pages them) and one file's patch with `pr_patch`
   (clipped at 20,000 characters).
+- **One PR detail** (invariant 377, `one-pr-detail`): the description, conversation, files and facts are one component,
+  `PrDetailBody` (`client/pr-detail.tsx`), drawn by the pane and by the workspace view's PR sheet
+  (`client/pr-sheet.tsx`, Home, the panel, the pill and the brief open it). Each brings its own facts: the pane its
+  status glyphs, checks, reviewers and labels; the sheet its workspace's facts (required and optional checks with Add to
+  repairs, threads, reviewers, the deploy, how fresh the read is) and its merge and reviewer controls, kept in its
+  `DialogFrame` with the links under the body (invariant 43). The facts column (invariant 376) lives there too, one
+  place per fact: the sheet's own lines already say the checks and reviewers, so under them it shows only what the
+  detail read alone knows, Linked and Assignees; Description's Edit is the same on both, shown on the sheet only when
+  the read says the developer opened the PR (GitHub's `viewerDidAuthor`, GitLab's author among their logins). The read
+  carries the head the caller knows (`follow.pr-detail` `head`), so the sheet never shows an older head's files, and a
+  tracked merge request the list never read gets its description from GitLab once. In a box 680 px and over the facts stand in a column beside
+  the reading, else above it. The sheet reads `follow.pr-detail` only while it is open and the Pull requests feature is
+  on (invariant 328; off, it shows its status as before), keyed by the PR's head and newest thread
+  (`subjectOfWorkspacePr`, `shared/pr-subject.ts`), the same read, cache and budget as the pane's. A GitLab merge
+  request shows its description only, as in the pane.
 - **Keys** (desktop web, invariant 370; `shared/prs-keys.ts`): J/K or ↑/↓ move a row cursor (Home/End jump), G jumps
   to the next section's first row, ↵ or O opens the row in the pane (with the pane open, the cursor carries it), X
   selects the row, ⇧J/⇧K and ⇧click select up or down from where the selection started, M merges and A approves the
@@ -498,8 +538,23 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   reviewers… opens the pane with the reviewer picker (`ReviewerPicker`, Remember saves the list) and asks the picked
   logins through `follow.pr-batch` `reviewers` (`pr_batch` takes the same). Each item's `ROW_ACTIONS` entry names its
   tool (`runPrAction`, `client/row-actions.ts`).
+- **Custom sections and the gear** (invariant 375; `shared/pr-sections.ts`): Add section, at the end of the sections
+  column (after the last card once a PR is open, and on a phone), asks for a name and a filter in GitHub's search words
+  (`author:dana`, `base:release`, `repo:example/app label:billing`), at most 6. The filter is searched as
+  `is:pr is:open archived:false <filter>`, one more alias in the page's one request, and the section shows the
+  developer's open PRs that match, as a card after the built-in ones. It searches GitHub only: GitLab merge requests
+  never show in one, the form says so on a page that lists GitLab, and a GitLab-only page offers no Add section. Each
+  card's gear holds Sort (the four orders, the current one checked), Start folded or Start open, and Hide (the sections
+  column brings it back); a custom one adds Rename…, Edit filter…, Move up and Move down, and Delete (with a confirm).
+  Every item sends the whole sections value through `follow.set-pr-sections`, as `set_pr_sections` does. A filter
+  GitHub refuses (a login or repository that doesn't exist, say) comes back as an error on its alias: that card says
+  "GitHub couldn't search this filter" with GitHub's words and an Edit filter button, and `pr_inbox` carries it as the
+  section's `filterError`. A new or changed filter is read at once (`filtersChanged`: the page reads again after the
+  save, the worker searches on that read), and until its search lands the card and the sections column show a spinner
+  where the count goes (`sectionTally`), never an empty count; `pr_inbox` marks it `reading`.
 - **Send to an agent** (the menu and the pane's actions row, where a tracked PR shows Open workspace instead): opens
-  Dispatch's form with the PR's link as the source and "Fix review comments" (the developer's own) or "Review this PR"
+  Dispatch's form with the PR's link as the source and "Fix review comments" (the developer's own with unresolved
+  threads or changes requested), "Work on this PR" (the developer's own with nothing to fix) or "Review this PR"
   (someone else's; "MR" on GitLab) in its note (`sendWords`, `NewRequest.note`). It starts nothing; the developer picks
   the action there (docs/dispatch.md). Agents do the same with `pr_send_to_agent`: dispatch's dry run and confirm,
   with the PR as the source and the same words unless they give a note.
@@ -510,6 +565,13 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **Reads** (invariant 328): nothing before the page is first opened, every 60 s while it is on screen, never while it
   is hidden or off. The sidebar row's count reads the worker's copy every 10 minutes (`follow.pr-inbox-badge`). Under
   GitHub's reserve it waits and says until when.
+- **One review-requested search** (invariant 373): the ranker, the daily message and Settings → Sources' Retry read
+  the page's search (`PrInbox.reviewRequests`), never one of their own: its copy while under 10 minutes old
+  (`BADGE_MS`), else that same search once, joined with one in flight; Retry reads fresh. Before the page was opened,
+  or with the feature off, that read is GitHub only and never wakes the page or its badge (the copy is marked partial,
+  so the page reads again before it shows it). An account whose search fails leaves the others' rows. Measured with
+  a fake GitHub over an hour, two accounts: page open 124 calls before, 120 after; page closed 16 before, 12 after;
+  feature off 4 before, 4 after (the ranker's two reads, now through the same search).
 
 ## Reviewers
 

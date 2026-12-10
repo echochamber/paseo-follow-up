@@ -1,1 +1,1 @@
-- Render local `file://` markdown links as compact clickable monospace chips that copy the file path instead of displaying raw file URIs.
+- Links to files on your computer in agent text show as short file chips, such as `retry.ts:42`. Click one to copy its full path.

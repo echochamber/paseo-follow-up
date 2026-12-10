@@ -1,6 +1,7 @@
 import { parseOutsideId } from "../shared/outside-run";
 import { actorBy, type Actor } from "../shared/actor";
-import { allNeeds, dismissPrint, isDismissedNeed, type NeedItem } from "../shared/attention";
+import { allNeeds, dismissPrint, isDismissedNeed, needsYou, type NeedItem } from "../shared/attention";
+import { groupMembers, groupNeeds, isGroupKey } from "../shared/needs-group";
 import type { Workspace } from "../shared/model";
 import { dismissQuestion, undoDismiss } from "./questions";
 
@@ -29,6 +30,14 @@ function refuseOwn(w: Workspace, actor: Actor): void {
 }
 
 export function dismissItem(w: Workspace, key: string, actor: Actor, now: number): { name: string; owner?: string } {
+  // alike-asks-are-one-row: a group's x removes each of its members still in Needs you, as one Remove with one Undo.
+  if (isGroupKey(key)) {
+    const g = needsYou(w, now).find(i => i.key === key);
+    if (g?.kind !== "group") throw new Error(`${key} is already gone from Needs you.`);
+    refuseOwn(w, actor);
+    for (const m of g.members) dismissItem(w, m.key, actor, now);
+    return { name: dismissName(g) };
+  }
   const question = /^question:(Q\d+)$/.exec(key)?.[1];
   if (question) { dismissQuestion(w, question, actor, now); return { name: question }; }
   const item = allNeeds(w, now).find(i => i.key === key);
@@ -47,7 +56,14 @@ export function dismissItem(w: Workspace, key: string, actor: Actor, now: number
 }
 
 /** Undo: the item is back in Needs you as it was. */
-export function undoDismissItem(w: Workspace, key: string, actor: Actor): { name: string } {
+export function undoDismissItem(w: Workspace, key: string, actor: Actor, now = Date.now()): { name: string } {
+  if (isGroupKey(key)) {
+    const members = groupMembers(allNeeds(w, now), key).filter(m => w.dismissed?.some(d => d.key === m.key));
+    if (!members.length) throw new Error(`${key} isn't dismissed, so there is nothing to undo.`);
+    refuseOwn(w, actor);
+    w.dismissed = w.dismissed!.filter(d => !members.some(m => m.key === d.key));
+    return { name: dismissName(groupNeeds(members)[0] ?? members[0]!) };
+  }
   const question = /^question:(Q\d+)$/.exec(key)?.[1];
   if (question) { undoDismiss(w, question); return { name: question }; }
   const entry = w.dismissed?.find(d => d.key === key);

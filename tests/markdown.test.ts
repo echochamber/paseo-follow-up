@@ -282,3 +282,11 @@ test("RichText renders file:// spans as copyable button chips and inert monospac
   }
 });
 
+
+test("360: one file chip: agent cards draw RichText's FileRun, with no second copy of it", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  const cards = await readFile(join(import.meta.dirname, "..", "client/card-blocks.tsx"), "utf8");
+  assert.match(cards, /if \(r\.file\) return <FileRun [^>]*file=\{r\.file\}/, "a card's file run is the one chip");
+  assert.doesNotMatch(cards, /Copy path/, "no second chip with its own copy and label");
+});

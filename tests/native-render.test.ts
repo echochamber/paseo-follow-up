@@ -276,7 +276,8 @@ test("What's new on a phone and on desktop: every version links its full changel
 test("a shown card on a phone renders under the phone's rules: all eight blocks, folded, the menu, the question's row", async () => {
   const { QueryClientProvider } = await import("@tanstack/react-query");
   const { showInputSchema, cardSummary, cardContents } = await import("../shared/cards");
-  const { ShownCard, CardLinkRow } = await import("../client/shown-cards");
+  const { ShownCard } = await import("../client/shown-cards");
+  const { CardLinkRow } = await import("../client/card-link");
   const input = showInputSchema.parse({ id: "renders", title: "Checkout redesign", blocks: [
     { type: "text", md: "All **six** screens in the dark look. See [the page](https://example.com/p).\n\n- one\n- two" },
     { type: "media", layout: "pairs", items: [{ src: "ui/after-1.png", before: "ui/before-1.png", label: "Cart" }, { src: "ui/after-2.png", before: "ui/before-2.png", label: "Pay" }] },

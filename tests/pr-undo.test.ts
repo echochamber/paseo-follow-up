@@ -154,7 +154,7 @@ test("prs-undo-takes-it-back: pr_batch takes every inverse with the same plan â†
 
 test("prs-undo-takes-it-back: the page shows the toast and drops the pane's separate Back to draft", async () => {
   const src = await readFile(new URL("../client/prs.tsx", import.meta.url), "utf8");
-  assert.match(src, /undoToast\(/);
+  assert.match(src, /undoFlow\(/, "the toast shows at once (undoFlow over undoToast)");
   assert.match(src, /UNDO_MS/);
   assert.doesNotMatch(src, /Back to draft/);
   assert.match(src, /<ToastHost /, "Paseo's own toast carries no button, so the page mounts Follow-up's");

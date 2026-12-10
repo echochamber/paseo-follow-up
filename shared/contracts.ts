@@ -121,7 +121,8 @@ export const obligationRpc = defineRpc({ name: "follow.obligation", input: z.str
 export const declareDoneRpc = defineRpc({ name: "follow.done", input: z.strictObject({ agentId: idSchema, summary: textSchema }), output: z.object({ workspace: workspaceSchema, blockers: z.array(z.string()), unconfirmed: z.array(z.string()).default([]), alreadyDone: z.boolean().default(false), next: z.string().default("") }) });
 export const acknowledgeRpc = defineRpc({ name: "follow.acknowledge", input: z.strictObject({ agentId: idSchema, batchId: idSchema, /** in_progress: the agent or its own subagent is already on it (Batch.inProgress). */ outcome: z.enum(["completed", "blocked", "in_progress"]), result: textSchema, /** With blocked: only a person can move what is still open (Batch.humanOnly). */ humanOnly: z.boolean().optional(), /** The part only a person can move, with any outcome (Batch.waitingOn). */ waitingOn: z.string().max(500).optional() }), output: workspaceSchema });
 export const controlRpc = defineRpc({ name: "follow.control", input: z.object({ workspaceId: idSchema, /** Add to repairs (invariant 222): a failing optional check joins the PR's checks repair. */ repairCheck: z.strictObject({ prKey: idSchema, check: z.string().trim().min(1).max(200) }).optional(), enable_auto_sends: z.boolean().optional(), clearHold: z.boolean().optional(), retryBatchId: idSchema.optional(), /** Retry one capped task (Q49): its key. */ retryTask: z.string().max(400).optional(), /** Auto per task: a task key and whether Follow-up sends it. */ taskAuto: z.object({ key: z.string().max(400), auto: z.boolean() }).optional(), /** The developer's "Make main agent": one of the workspace's other root agents. */ mainAgentId: idSchema.optional(),
-  /** Later on a workspace-only Needs-you row; null is Bring back now. */ snooze: z.object({ until: z.string().trim().min(1).max(200) }).nullable().optional() }), output: workspaceSchema });
+  /** Later on a workspace-only Needs-you row; null is Bring back now. */ snooze: z.object({ until: z.string().trim().min(1).max(200) }).nullable().optional(),
+  /** Mark important / Not important (invariant 319): its Needs-you rows lead Needs you, after blocking asks. */ important: z.boolean().optional() }), output: workspaceSchema });
 export const refreshRpc = defineRpc({ name: "follow.refresh", input: z.object({ workspaceId: idSchema.optional() }), output: z.object({ ok: z.boolean() }) });
 
 export const activateRpc = defineRpc({ name: "follow.activate", input: z.object({ workspaceId: idSchema }), output: workspaceSchema });
@@ -381,6 +382,9 @@ export const questionActionRpc = defineRpc({ name: "follow.question-action", inp
   output: z.object({ request: contextRequestSchema, reply: contextRequestSchema.optional(), taskId: z.string().optional() }) });
 /** Catch up's deck as the developer's Home would deal it (agent parity: an agent sees what the developer goes through). */
 export const catchUpDeckRpc = defineRpc({ name: "follow.catch-up-deck", input: z.strictObject({}), output: z.object({
+  /** Focus (shared/focus.ts): the deck deals only it; outsideFocus counts the Needs-you lines waiting elsewhere. */
+  focus: z.object({ projects: z.array(z.string()), labels: z.array(z.string()), name: z.string() }).nullable().optional(),
+  outsideFocus: z.number().int().nonnegative().optional(),
   cards: z.array(z.object({ key: z.string(), kind: z.string(), workspaceId: z.string().nullable(), agentId: z.string().nullable(), title: z.string(), line: z.string(),
     questionId: z.string().nullable(), item: z.string().nullable(), context: contextRequestSchema.pick({ id: true, state: true, target: true }).nullable() })) }) });
 /**
@@ -444,7 +448,8 @@ export const prInboxBadgeRpc = defineRpc({ name: "follow.pr-inbox-badge", input:
 // The pane's read (invariant 329): the description and the first page of review threads; `after` reads only the next
 // page of threads (body and images empty). A reply, resolve or unresolve acts on one thread a read returned (invariant
 // 330); the plan is the dry run of pr_reply and pr_resolve, and the developer's click runs at once.
-export const prDetailRpc = defineRpc({ name: "follow.pr-detail", input: z.object({ key: prKeyInput, after: z.string().min(1).max(500).optional(), filesAfter: z.string().min(1).max(500).optional() }), output: prDetailSchema });
+// `head`: the head the caller knows (invariant 377); a kept read for another head is read again.
+export const prDetailRpc = defineRpc({ name: "follow.pr-detail", input: z.object({ key: prKeyInput, after: z.string().min(1).max(500).optional(), filesAfter: z.string().min(1).max(500).optional(), head: z.string().min(1).max(200).optional() }), output: prDetailSchema });
 // One changed file's patch, read when the pane opens the file (invariant 331); `filesAfter` above pages the file list.
 export const prPatchRpc = defineRpc({ name: "follow.pr-patch", input: z.object({ key: prKeyInput, path: z.string().min(1).max(1000) }), output: prPatchSchema });
 const threadInput = { key: prKeyInput, thread: z.string().trim().min(1).max(200), action: z.enum(THREAD_ACTIONS), body: z.string().max(REPLY_MAX).optional() };
@@ -456,7 +461,7 @@ export const prSectionsRpc = defineRpc({ name: "follow.pr-sections", input: z.ob
 export const setPrSectionsRpc = defineRpc({ name: "follow.set-pr-sections", input: prSectionsSchema, output: prSectionsSchema });
 /** Pick reviewers… (invariant 371): add_reviewers asks these logins (or org/team) instead of the saved list. */
 const batchReviewers = z.array(reviewerLoginSchema).min(1).max(MAX_REVIEWERS).optional();
-export const prBatchPlanRpc = defineRpc({ name: "follow.pr-batch-plan", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX) }), output: z.object({ action: batchKindSchema, runs: z.array(z.object({ key: z.string(), head: z.string() })), refused: z.array(refusalSchema), first: z.array(z.string()) }) });
+export const prBatchPlanRpc = defineRpc({ name: "follow.pr-batch-plan", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX), reviewers: batchReviewers }), output: z.object({ action: batchKindSchema, runs: z.array(z.object({ key: z.string(), head: z.string() })), refused: z.array(refusalSchema), first: z.array(z.string()) }) });
 export const prBatchRpc = defineRpc({ name: "follow.pr-batch", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX), reviewers: batchReviewers }), output: z.object({ results: z.array(z.object({ key: z.string(), state: z.string(), result: z.string(), reviewers: z.array(z.string()).optional() })), refused: z.array(refusalSchema) }) });
 
 // PR statistics (docs/pr-stats.md): the model the page and pr_stats read, Settings → PR statistics, and its writes.

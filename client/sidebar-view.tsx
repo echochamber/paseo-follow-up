@@ -1,21 +1,26 @@
 import { countedAlerts, isInvite } from "../shared/source-setup";
 import * as sdk from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/client";
-import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ComponentType } from "react";
+import { ScrollView } from "@getpaseo/plugin/client/ui";
+import { assignHostSections, hostListNote, LIST_SETTLE_MS, type SidebarHost } from "../shared/sidebar-hosts";
+import { CardBoundary } from "./card-boundary";
 import { AlertRows } from "./alert-rows";
 import { Platform, View } from "react-native";
-import { displayValues } from "./display";
+import { displayValues } from "./display-store";
 import { rowOpenSteps } from "../shared/display";
 import { dockBesideChat, runOpenSteps } from "./open-steps";
-import { Text } from "./text";
+import { Pressable, Text } from "./text";
 import { UndoBar, useInbox, useSidebarViewMounted } from "./inbox";
 import { livePeekQuestion, useRowChipActions, type ChipRow } from "./row-chips";
 import { PeekHost } from "./turn-view";
 import { HomeList, OVERSEER_KEY, type OverseerRowState } from "./home-list";
 import { sidebarSelected, withAlpha } from "./theme";
-import { BADGE_TUCK, DisplayMenu, FilterAgainLine, FilterField, filterKey, FilterLine, LayoutNotice, OVERSEER_FIRST, StatusBadges, useListFilter } from "./home-chrome";
+import { BADGE_TUCK, DisplayMenu, FilterAgainLine, FilterField, filterKey, FilterLine, OVERSEER_FIRST, StatusBadges, useListFilter } from "./home-chrome";
+import { LayoutNotice } from "./layout-notice";
 import { searchFooter } from "../shared/search";
 import { homeViewFiltered, type ActiveWindow } from "../shared/home-arrange";
+import { focusName } from "../shared/focus";
 import type { HomeGroupId } from "../shared/home";
 import { useArranged, useHomeCounts, useHomeModel, type HomeSources } from "./home-data";
 import { useRowMenu } from "./row-actions";
@@ -42,6 +47,8 @@ type RefSdk = {
   useProjects(query?: { orderBy?: unknown }): readonly Ref[];
   useWorkspace(ref: Ref): { title: string | null; name: string; indicatorLabel?: string; pinnedAt?: string | null } | null;
   useProject(ref: Ref): { displayName: string } | null;
+  /** Every host the app knows (Paseo 0.19+); absent on older hosts, which then draw one host as before. */
+  useHosts?(): readonly SidebarHost[];
 };
 type SidebarViewHost = { addSidebarView(contribution: { id: string; title: string; description?: string; Component: ComponentType<SidebarViewProps> }): () => void };
 
@@ -67,7 +74,8 @@ const modifiedPick = () => lastPress.modified && Date.now() - lastPress.at < 1_0
 const noSubscribe = () => () => undefined;
 const noLabel = () => null;
 export function inboxSidebarView(sources: HomeSources, openOverseer: () => void, openView: (workspaceId: string) => void, dockSide: (workspaceId: string) => void, searchKey?: SearchKey) {
-  return function NeedsYouSidebar(view: SidebarViewProps) {
+  /** This copy's list, bound to its own host (`hostId`, null when it is the only host drawn). */
+  function NeedsYouBody({ view, hostId }: { view: SidebarViewProps; hostId: string | null }) {
     const refs = sdk as unknown as RefSdk;
     useSidebarViewMounted();
     // The search key's label: its first press lands in the filter (the-search-key-tries-the-sidebar-filter-first).
@@ -90,22 +98,28 @@ export function inboxSidebarView(sources: HomeSources, openOverseer: () => void,
     const model = full;
     const [filterFocused, setFilterFocused] = useState(false);
     // Display's Pinned (Paseo's own pins), grouping and filters, the same arrangement as Home (shared/home-arrange.ts).
-    const { arranged, view: display, facts, within } = useArranged(sources, model, "sidebar");
+    // A peek at everything while Focus stays on: this list's own, until Back to focus (Home keeps its focus).
+    const [peek, setPeek] = useState(false);
+    const { arranged, view: display, facts, within } = useArranged(sources, model, "sidebar", peek);
     const setActive = useCallback((w: ActiveWindow) => sources.extras.setActive("sidebar", w), [sources.extras]);
+    const focusKey = focusName(display);
+    useEffect(() => { setPeek(false); }, [focusKey]);
     // The status badges: counts as the list shows them, and the one-group filter Home's strip sets.
     const [status, setStatus] = useState<HomeGroupId | null>(null);
-    const counts = useHomeCounts(sources, model, "sidebar");
+    const counts = useHomeCounts(sources, model, "sidebar", peek);
     const rank = useSyncExternalStore(sources.extras.subscribe, sources.extras.rank, sources.extras.rank);
-    const agents = refs.useAgents({});
-    const workspaces = refs.useWorkspaces({});
+    // Refs of this copy's own host only: another host may list a workspace or agent under the same id.
+    const agents = refs.useAgents(hostId ? { hosts: [hostId] } : {});
+    const workspaces = refs.useWorkspaces(hostId ? { hosts: [hostId] } : {});
     const agentRef = useMemo(() => new Map(agents.map(r => [r.id, r])), [agents]);
     const workspaceRef = useMemo(() => new Map(workspaces.map(r => [r.id, r])), [workspaces]);
     const overseer: OverseerRowState | null = listOverseerRow(overseerStatus, overseerInbox, filter.query, day);
     const overseerAgent = overseerStatus?.agentId ?? null;
     const touch = view.layout.compact;
     const c = view.theme.colors;
-    const activeAgent = view.active.agent?.id ?? null;
-    const activeWorkspace = view.active.workspace?.id ?? null;
+    const mine = (r: Ref | null) => (r && (!hostId || r.hostId === hostId) ? r.id : null);
+    const activeAgent = mine(view.active.agent);
+    const activeWorkspace = mine(view.active.workspace);
     const selectedKey = useMemo(() => {
       if (overseer && activeAgent && activeAgent === overseerAgent) return OVERSEER_KEY;
       const all = [...full.byKey.values()];
@@ -159,7 +173,7 @@ export function inboxSidebarView(sources: HomeSources, openOverseer: () => void,
           <DisplayMenu theme={view.theme} mode={full.sort} onSort={sources.extras.setSidebarSort} view={display} onView={sources.extras.setView} projects={arranged.projects} labels={arranged.labels} rankedAt={full.rankedAt} touch={touch} rank={rank} onRerank={sources.extras.rankNow} active={within} onActive={setActive} /></View>
           <FilterAgainLine theme={view.theme} keyLabel={filterKey(touch, sources.extras.filterStep, keyLabel)} shown={filterFocused} />
           {/* As on Home, a search lists past Display's filters, so their line steps aside while it shows. */}
-          {!filter.results && <FilterLine theme={view.theme} view={display} onView={sources.extras.setView} touch={touch} active={within} inactive={arranged.inactive} onActive={setActive} />}
+          {!filter.results && <FilterLine theme={view.theme} view={display} onView={sources.extras.setView} touch={touch} active={within} inactive={arranged.inactive} onActive={setActive} outside={arranged.outsideFocus} peek={peek} onPeek={setPeek} />}
           <LayoutNotice theme={view.theme} query={filter.layoutHint} dense={touch} />
           {/* Home hides its status strip while search results show; so does the sidebar. */}
           {!filter.results && <StatusBadges theme={view.theme} counts={counts} filter={status} onFilter={setStatus} touch={touch} />}
@@ -170,5 +184,108 @@ export function inboxSidebarView(sources: HomeSources, openOverseer: () => void,
       <RenameHost theme={view.theme} compact={touch} />
       </PeekHost>
     </View>;
-  };
+  }
+  const Body = NeedsYouBody as SidebarSection["Body"];
+  return Object.assign(function NeedsYouSidebar(view: SidebarViewProps) {
+    // app-wide-surfaces-cover-every-host: with two hosts or more, a section per host, each drawn by its own copy.
+    const hosts = (sdk as unknown as RefSdk).useHosts?.() ?? [];
+    return hosts.length > 1 ? <HostSections {...view} /> : <NeedsYouBody view={view} hostId={null} />;
+  }, { Body });
+}
+
+/**
+ * app-wide-surfaces-cover-every-host (invariant 356). Paseo mounts the sidebar view from one installation, but each
+ * host runs its own copy of Follow-up (its own bundle, sources and RPCs). Every copy registers its section here, on
+ * `globalThis` (the one thing the copies share), and the mounted view draws one section per host: a host whose copy
+ * registered draws that copy's own list, bound to its own model and actions; any other host (no Follow-up, or an older
+ * one) draws its workspaces as plain rows that open on that host. Nothing is merged across hosts.
+ */
+export type SidebarSection = {
+  /** The workspace ids this copy's host lists (its own model's source). */
+  workspaceIds(): readonly string[];
+  subscribe(listener: () => void): () => void;
+  /** The host a mounted surface of this copy was given, if any. */
+  knownHost(): string | null;
+  Body: ComponentType<{ hostId: string | null; view: SidebarViewProps }>;
+};
+type SectionRegistry = { sections: Map<string, SidebarSection>; listeners: Set<() => void>; version: number; next: number };
+const sectionRegistry = (): SectionRegistry =>
+  ((globalThis as { __followUpSidebarSections?: SectionRegistry }).__followUpSidebarSections ??= { sections: new Map(), listeners: new Set(), version: 0, next: 0 });
+const bumpSections = (reg: SectionRegistry) => { reg.version++; for (const l of [...reg.listeners]) l(); };
+
+export function registerSidebarSection(section: SidebarSection): () => void {
+  const reg = sectionRegistry();
+  const key = `section-${String(reg.next++).padStart(4, "0")}`;
+  reg.sections.set(key, section);
+  bumpSections(reg);
+  return () => { if (reg.sections.delete(key)) bumpSections(reg); };
+}
+
+function useSections(): ReadonlyMap<string, SidebarSection> {
+  const reg = sectionRegistry();
+  useSyncExternalStore(useCallback((f: () => void) => { reg.listeners.add(f); return () => { reg.listeners.delete(f); }; }, [reg]), () => reg.version, () => reg.version);
+  // A copy's workspace list moving can move its placement (its first list arriving), so each one re-renders this.
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  const all = [...reg.sections.values()];
+  useEffect(() => { const offs = all.map(s => s.subscribe(bump)); return () => offs.forEach(off => off()); }, [reg.version]);
+  return reg.sections;
+}
+
+export function HostSections(view: SidebarViewProps) {
+  const refs = sdk as unknown as RefSdk;
+  const hosts = refs.useHosts?.() ?? [];
+  const all = refs.useWorkspaces({});
+  const sections = useSections();
+  const placed = assignHostSections(hosts, all, [...sections].map(([key, s]) => ({ key, workspaceIds: s.workspaceIds(), knownHost: s.knownHost() })));
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const c = view.theme.colors;
+  const touch = view.layout.compact;
+  return <View style={{ flex: 1 }}>
+    {placed.map(({ host, section }) => {
+      const open = !folded.has(host.serverId);
+      const Body = section ? sections.get(section)?.Body : undefined;
+      const offline = host.status !== "online";
+      return <View key={host.serverId} style={{ flex: open ? 1 : 0, minHeight: 0 }}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${host.label}${offline ? ", offline" : ""}`}
+          onPress={() => setFolded(f => { const n = new Set(f); if (n.has(host.serverId)) n.delete(host.serverId); else n.add(host.serverId); return n; })}
+          style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: touch ? 44 : 28, paddingHorizontal: touch ? 12 : 8, borderBottomWidth: 1, borderBottomColor: c.border }}>
+          <Text style={{ color: c.foregroundMuted, fontSize: touch ? 13 : 11 }}>{open ? "▾" : "▸"}</Text>
+          <Text numberOfLines={1} style={{ flexShrink: 1, color: c.foreground, fontSize: touch ? 14 : 12, fontWeight: "600" }}>{host.label}</Text>
+          {offline ? <Text style={{ color: c.foregroundMuted, fontSize: touch ? 13 : 11 }}>offline</Text> : null}
+        </Pressable>
+        {open ? (Body
+          // Another copy's list: its failure stays inside its own section.
+          ? <CardBoundary theme={view.theme} compact={touch} name={`${host.label} section`} resetKey={section}><Body hostId={host.serverId} view={view} /></CardBoundary>
+          : <PlainRows hostId={host.serverId} status={host.status} view={view} />) : null}
+      </View>;
+    })}
+  </View>;
+}
+
+/** A host without a Follow-up copy here: its workspaces as plain rows, each opening on its own host. */
+function PlainRows({ hostId, status, view }: { hostId: string; status: string; view: SidebarViewProps }) {
+  const refs = sdk as unknown as RefSdk;
+  const workspaces = refs.useWorkspaces({ hosts: [hostId] });
+  const c = view.theme.colors;
+  // Since when this section has seen the host online: an empty list right after it connects may not have arrived yet.
+  const [onlineAt, setOnlineAt] = useState<number | null>(() => status === "online" ? Date.now() : null);
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => { setOnlineAt(status === "online" ? Date.now() : null); }, [status]);
+  useEffect(() => { if (onlineAt === null) return; const t = setTimeout(tick, LIST_SETTLE_MS); return () => clearTimeout(t); }, [onlineAt]);
+  const note = hostListNote(status, workspaces.length, onlineAt === null ? 0 : Date.now() - onlineAt);
+  return <ScrollView style={{ flex: 1 }}>
+    {workspaces.length ? workspaces.map(r => <PlainRow key={r.key} r={r} view={view} />)
+      : <Text style={{ color: c.foregroundMuted, fontSize: view.layout.compact ? 13 : 11, padding: 8 }}>{note}</Text>}
+  </ScrollView>;
+}
+
+function PlainRow({ r, view }: { r: Ref; view: SidebarViewProps }) {
+  const w = (sdk as unknown as RefSdk).useWorkspace(r);
+  const title = w?.title || w?.name || r.id;
+  const touch = view.layout.compact;
+  const active = view.active.workspace?.key === r.key;
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={() => view.navigation.openWorkspace(r)}
+    style={{ minHeight: touch ? 44 : 28, justifyContent: "center", paddingHorizontal: touch ? 12 : 8, backgroundColor: active ? sidebarSelected(view.theme.colors) : undefined }}>
+    <Text numberOfLines={1} style={{ color: view.theme.colors.foreground, fontSize: touch ? 14 : 12 }}>{title}</Text>
+  </Pressable>;
 }

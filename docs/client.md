@@ -7,7 +7,7 @@
 - **Workspace panels:** `PANEL` (`follow-up`, the right side panel) and `VIEW` (`follow-up-view`, the workspace view
   as a main-area tab). Both draw the workspace view (invariant 135).
 - **Header button:** one per workspace.
-- **Sidebar item.**
+- **Sidebar rows** ([below](#sidebar-rows)): Follow-up (Home), Catch up, Dispatch and Pull requests, each optional.
 - **Command Center items:** open (the view tab), open in the side panel, spec, Home, Search, Done while you were away, settings, Set up
   again, and Ask the Assistant.
 - **Slash command:** `/follow-up`.
@@ -105,21 +105,25 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 
 | File | What it is |
 | --- | --- |
-| `client/home.tsx` | Home: the list and the detail pane, the Assistant card, setup's Finish setup line. `DisplaySplit` is a ResizableSplit whose width is a Display field (Home's right pane, Catch up's rail). |
+| `client/home.tsx` | Home: the list and the detail pane, the Assistant card, setup's Finish setup line. |
+| `client/display-split.tsx` | `DisplaySplit`: a ResizableSplit whose width is a Display field (Home's right pane, Catch up's rail). |
+| `client/agent-live.tsx`, `client/reply-box.tsx` | An agent's live state and its permission block (`useAgentLive`, `PermissionBlock`), and the reply box under an agent's question (`ReplyBox`). Home's detail pane, Catch up, the workspace view, the peek and the Assistant's panel share them without importing Home (invariant 357). |
+| `client/layout-notice.tsx`, `client/priority-line.tsx`, `client/note-link.tsx` | Small pieces several surfaces draw: the search box's layout notice, a row's reason line, the icon link under a question. Each is its own module so no surface imports a hub for it (invariant 357). |
 | `client/catch-up.tsx` | Catch up ([needs-you.md](needs-you.md#catch-up)): Needs you one card at a time over the pure session in `shared/catch-up.ts`. Each card renders the shared components (QuestionBody, NeedsYouList, BriefCard, the permission block); More context asks through `follow.context-ask` and parks the workstream; answers arrive on Home's feed (`extras.context`). Phones: one card with the moves in thumb reach, swipe to skip or go back. Desktop: the queue rail in a `DisplaySplit` (`catch_up_rail_fraction`) and the keys. `CatchUpButton` is Home's way in. |
 | `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts` | The reply box's `/` list ([Slash commands](#slash-commands)): `useSlashCommands` (reads, cache, keys on the field) and `SlashCommandList`; the pure filter, query and key rules. |
 | `client/image-attach.tsx` | Pasted images ([Pasted images](#pasted-images)): `useImageAttachments`, `ImageField`, `ImageAttachmentsRow`, `useImagePaste`. The one component every agent-bound field uses. |
 | `client/more-context.tsx` | More context for every question surface ([needs-you.md](needs-you.md#more-context)): `MorePanel`, `MoveResult` and `ContextAnswer` (Catch up's), and `QuestionMoreContext`, the quiet link `QuestionBody` draws on an open question outside Catch up. Reads the asks from one store, Home's extras (`setContextSource`, set in `index.client.tsx`). |
 | `client/last-known.ts`, `shared/last-known.ts` | What each store kept when the client stopped, drawn by the next client on its first frame ([A client restart](#a-client-restart), invariant 213). |
 | `client/feeds.ts` | `openFeed`, `hasFeeds`: the stores subscribe to the worker's feeds on Paseo 0.16 (resubscribing after a worker restart) and poll on 0.15. See [Feeds](#feeds). |
-| `client/shared-read.ts` | `sharedRead`: a read the client's modules make together at mount (the Display document on Paseo 0.15, the usage meters) goes out once; a caller joins the read in flight or, for `freshMs`, reuses its answer (one-read-per-key-at-mount, invariant 142). On Paseo 0.16 the feeds' first events are the documents, so Home's order and the search shortcut read none, and each feed is subscribed once: Home's order follows the Display store's feed (`followDisplayDoc`, `client/display.tsx`). |
+| `client/shared-read.ts` | `sharedRead`: a read the client's modules make together at mount (the Display document on Paseo 0.15, the usage meters) goes out once; a caller joins the read in flight or, for `freshMs`, reuses its answer (one-read-per-key-at-mount, invariant 142). On Paseo 0.16 the feeds' first events are the documents, so Home's order and the search shortcut read none, and each feed is subscribed once: Home's order follows the Display store's feed (`followDisplayDoc`, `client/display-store.ts`). |
 | `client/home-list.tsx`, `shared/list-entries.ts` | The one virtualised list, used by Home and the sidebar view; `listEntries` builds what it draws, in order. A desktop row's badges and PR chip sit in `ChipRail`, which yields (shrinks, drops the last chip in `railChips`' red-amber-green-grey order, truncates) before the time column moves (invariant `row-chips-never-cover-the-time`, `tests/row-chips.test.ts`). A red chip (Conflict, failed checks) never folds: the rail holds its width (`railHolds`, capped by the room the row leaves, `holdsCss`) and the line gives way first (invariant `a-red-chip-never-folds`, `tests/red-chip-never-folds.test.ts`). A phone row draws the same chips as text in its meta line, badges and the PR in the rail's order, from `metaChips` (`shared/home.ts`); the sidebar view's one-line rows keep the PR alone (invariant `a-phone-row-says-what-the-desktop-row-says`, `tests/phone-row-says-the-rail.test.ts`). A row draws again only when what it shows moved: `Row` compares its search hit by value (`sameHit`), the result pick is one stable callback, and `ChipRail` and the time are memoised on the row's `sig`, so a key in the search redraws only rows whose highlight moved (invariant `typing-never-redraws-unchanged-rows`, `tests/search-rows.test.ts`). |
 | `client/home-chrome.tsx` | Omnibox (the field takes each key at once; results follow the typed query through `useDeferredValue`, and Enter reads the typed query's own results with `enterItem`), Display menu (`DisplayMenu`) and its filter line, status strip, provider and memory meters. |
 | `client/list-keys.ts`, `shared/list-keys.ts` | The keyboard walk through a list's rows, for Home and the sidebar view. See [Keyboard walk](#keyboard-walk). |
+| `client/current-row.tsx`, `shared/current-row.ts` | Where am I (AGENTS.md invariant 355): the current row's foreground bar and once-only pulse (`CurrentMark`), the edge marker with its name while it is scrolled off (`CurrentWaypoint`), and the reveal on a switch that never moves a list being scrolled (`useCurrentRow`, `mayReveal`). `listEntries`' `current` keeps the row drawn through folds, pages and Display's filters. |
 | `client/row-menu.tsx`, `client/menu-item.tsx`, `client/row-actions.ts`, `shared/row-menu.ts`, `client/panel-menu.tsx`, `client/rename.tsx` | The row menu: right-click, long-press or the menu key (Shift+F10) on a Home row or search result. See [Row menu](#row-menu). |
 | `client/home-view.ts` | Home's derived model: sort choice, priorities, titles for search, limits. |
-| `client/home-data.ts` | Paseo's own workspace list, for untracked rows (Quiet) and header buttons; `useHomeModel`, Home's model for every surface that draws it (Home, Catch up, the sidebar view, the sidebar item's badge), built once per store change and shared (`sharedHome`, invariant 141). |
-| `client/sidebar-view.tsx`, `client/sidebar-visibility.ts` | Home's list as Paseo's sidebar (on hosts that support it), and its registration. |
+| `client/home-data.ts` | Paseo's own workspace list, for untracked rows (Quiet) and header buttons; `useHomeModel`, Home's model for every surface that draws it (Home, Catch up, the sidebar view, the sidebar rows' count), built once per store change and shared (`sharedHome`, invariant 141). |
+| `client/sidebar-view.tsx`, `client/sidebar-visibility.ts`, `shared/sidebar-hosts.ts` | Home's list as Paseo's sidebar (on hosts that support it), and its registration. With two hosts or more it draws a section per host: each host's own copy of Follow-up draws its section (`registerSidebarSection`, placed by `assignHostSections`), and a host without one draws its workspaces as plain rows (AGENTS.md invariant 356, `app-wide-surfaces-cover-every-host`). |
 | `client/tab-showing.ts` | Whether a workspace's Follow-up tab is on screen (`useTabShowing`) and whether the side panel's column is (`useColumnShowing`); each reports its own root (web only). Beside the tab the side panel draws the new view's column, which drives the tab's reader (`tabLink`: the tab publishes its row, the panel sends picks); the tab gives the reader its whole width while the column shows (invariant 278). Pure part: `shared/tab-showing.ts`. |
 | `client/open-steps.ts` | Runs a picked row's open steps (`rowOpenSteps`, invariant 135): the workspace view's tab alone, or the agent's chat with the view docked in the side panel; `openRowChat` is Open chat's plan wherever it's offered (the view's More, the tab's Open chat). |
 | `client/row-badges.tsx`, `shared/row-badges.ts` | Paseo 0.17.1+: Follow-up's badges on Paseo's own sidebar workspace rows (`addWorkspaceRowBadgeItem`). One item, "Follow-up: Done" in the sidebar's Show menu: a green Done where Home shows the workspace as Done, read from the live store (no poll of its own). It replaces the worker's Done label there; older hosts register nothing and keep the label (invariant 113). |
@@ -155,6 +159,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/live.tsx`, `client/workspace-data.ts`, `shared/list.ts` | The shared workspace poll (diffed `follow.list`, list forms only) and the per-workspace full read (`follow.get`). Opening a workspace reads it once: the check it asks for (`follow.refresh`) reaches the view as a list change (one re-read) or as read stamps over the copy it holds (`newerReadStamps`), and new reviewer lists redraw that copy, never a read (invariant `opening-reads-the-workspace-once`, `tests/panel-open-reads.test.ts`). |
 | `client/visibility.ts` | Foreground detection; hidden means no polling. |
 | `client/display.tsx`, `client/button-visibility.ts` | Settings → Display, and button visibility (unknown is not off). `button-visibility.test.mjs` covers the lifecycle. |
+| `client/display-store.ts` | The Display store: the host's Display values as this client last read them (`displayValues`, `subscribeDisplay`, `useCardsOn` and the other live reads) and the Display document's followers. `contributeDisplay` (`client/display.tsx`) feeds it; it imports no screen, so anything can read it (invariant 357). |
 | `client/settings.tsx`, `client/settings-shell.tsx`, `client/settings-screens.ts` | The settings screens (one per category on Paseo 0.16, one with Follow-up's own tabs on 0.15) and their collapsible sections. |
 | `client/view-store.ts` | The device settings document `follow-up-view` (Paseo 0.16): view state per device, seeded once from localStorage; `<ViewSync />` mounts it on each surface ([settings.md](settings.md#where-settings-live)). |
 | `client/agents.tsx` | Settings → Agents: the shared job rows with each row's More, and Background jobs (Wait). |
@@ -175,6 +180,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/field.tsx`, `shared/placeholder-fit.ts` | A placeholder never wraps (invariant 153, `a-placeholder-never-wraps`). Android draws a one-line field's hint as wrapping text, and the web clips it mid-word, so `Field` measures its text room on layout and shows the longest of its wordings that fits the drawn font (`fitPlaceholder`: a conservative Roboto estimate times the system font scale on a phone, canvas `measureText` on the web), else the shortest cut after a whole word with "…" (never inside a word), else none. `placeholder` takes one string or wordings longest first (`QueryField` passes them through; Home's are `searchPlaceholder`). The field is named by its full wording whatever the width shows; on a phone it shows its shortest wording until its width is known. Multi-line fields are left alone. Guarded by `tests/placeholder-fit.test.ts`. |
 | `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts` | `ResizableSplit`: a pane beside a flexible side with a draggable divider (11 px hit area, col-resize cursor, hover and drag highlight, a grip), keyboard moves (arrows 2 %, Shift 10 %, Home and End to the ends, Enter or double-click resets) and a separator role; the width updates locally per frame and commits once on release. `shared/split.ts` holds its clamping. Home's list and right pane use it, saving `home_detail_fraction`. Phones keep their stacked layout. Layouts allowed to stay fixed are in `client/pane-allowlist.ts` with a reason (invariant `side-panes-are-resizable`, `tests/side-panes.test.ts`). |
 | `client/search-key.ts`, `shared/search-key.ts` | Search from anywhere: one capture-phase `keydown` listener (web and desktop) that opens Home with the cursor in its search, or only moves the cursor when Home is on screen; the key (⌘⇧K / Ctrl+Shift+K by default) is the Display field `search_shortcut`, read at start and from the Display feed. `shared/search-key.ts` holds the presets, the exact-modifier matcher, the labels each platform prints and `PASEO_BOUND`, Paseo's own combos, which no preset may take. The ⌘K "Follow-up: Search" row and Home's search chip name the key (`createSearchKey`). Where the caret lands is `client/search-focus.ts` and `shared/search-focus.ts`: one owner holds a search request until the developer acts (the request's own key, repeating or with a modifier pressed alone, is not an act; characters typed before the caret lands become the query) and gives it to the Home search on screen (AGENTS.md invariant 116, `every-search-request-lands-in-the-visible-search`). With Follow-up's sidebar view on screen the key's first stop is its filter (`createFilterStep`, `useFilterStepField`); a second press goes on to Home's search with the filter's text (AGENTS.md invariant 190, `the-search-key-tries-the-sidebar-filter-first`). Dispatch from anywhere (`new_shortcut`, `createNewKey`) is matched by the same listener ([dispatch.md](dispatch.md#the-dialog)). |
+| `client/anywhere-actions.ts`, `client/key-badge.tsx` | Paseo 0.20+ (`addAction` and `addKeybinding` on the client): Search and New from anywhere are Paseo actions instead of the listener (AGENTS.md invariant 33, `keys-are-paseo-actions-on-0-20`). `installAnywhereActions` registers each with its ⌘K row and a keybinding whose default is the Display pick; the developer changes the key in Paseo's Settings → Shortcuts. `useKeyBadge` draws Paseo's `<Shortcut>` badge wherever Follow-up names the key, and is null on older Paseo, where the labels stay. |
 | `client/scroll-allowlist.ts` | The React Native ScrollView/FlatList imports allowed to stay native, each with why it never renders inside a host sheet or popover; every other scroll view is the kit's (invariant `sheet-content-scrolls-with-the-sheet`, `tests/sheet-scroll.test.ts`). |
 | `client/kit.tsx`, `client/motion.tsx`, `shared/motion.ts`, `client/theme.ts`, `client/keys.ts` | The type scale, motion (and the first-render reduced-motion read), theme helpers and query keys. |
 | `client/rich-text.tsx`, `shared/links.ts`, `shared/markdown.ts` | The one renderer for agent-written text, the linkifier behind it, and its Markdown parser. |
@@ -227,9 +233,10 @@ the active one. The line under the results says "Searching all workspaces" ("pas
 is on; `searchFooter` in `shared/search.ts`). It never says "Search" or takes a shortcut, because Paseo's own sidebar
 Search opens the Command Center (⌘K). The Display menu (`DisplayMenu`, the same one as Home's, Paseo's Settings2 icon
 and menu shape) holds Grouping (Status, Project, None), Sort, Title (title or branch name), Show (branch, project, pull
-request, labels, last activity), the Project and Labels filters and Show background. It is one Display field,
-`home_view` (`shared/home-arrange.ts`), shared with Home; a filter on puts a neutral dot on the icon and one
-"Project: acme/app · Clear" line above the list. Paseo's pins (`pinnedAt`) are the Pinned section on top, the Assistant
+request, labels, last activity; each draws in every layout, wide Home rows put branch, project and labels on a
+line under the row, invariant `show-means-shown`), Focus (the Project and Labels filter as one page, [needs-you.md](needs-you.md#focus))
+and Show background. It is one Display field, `home_view` (`shared/home-arrange.ts`), shared with Home; a focus on puts
+a neutral dot on the icon and one "Focus: acme/app · 2 need you elsewhere · End" line above the list. Paseo's pins (`pinnedAt`) are the Pinned section on top, the Assistant
 first; a host without pins draws none (invariant `sidebar-view-is-paseo-s-sidebar-plus-follow-up-s-line`). Under the
 filter bar, above Pinned, one wrapping row of status badges ("12 Needs you", "4 Working"; `StatusBadges` in
 `client/home-chrome.tsx`) counts each status group the list holds, in its order, zero counts left out. A tap is the
@@ -768,6 +775,14 @@ both), parsed by `followChatItem` (`shared/moments.ts`) and drawn by `client/mom
 - **Skipped on purpose:** `register_pr` and `update_obligation` are frequent bookkeeping; a card would pull them out of
   the group, and PR chips already show on the created cards.
 
+## File links in agent text
+
+Invariant 360 (`a-file-link-is-a-chip`): a Markdown link to a local file (`[retry.ts](file:///work/app/src/retry.ts#L42)`)
+is a `file` span (`parseInline`, `shared/markdown.ts`), drawn by `FileRun` (`client/rich-text.tsx`) in every RichText
+and in agent cards: a monospace chip with the short name and lines (`retry.ts:42`), the full path on hover and to
+screen readers, and a click, tap, Enter or Space that copies the full path with its lines. In a `plain` line it is
+inert monospace text. It never opens as a URL.
+
 ## Images in agent text
 
 A message can carry an image as Markdown, `![alt](src)`: Paseo writes an image the developer attached, or one a tool
@@ -1003,3 +1018,38 @@ back out of a row confirmation and then close its restored menu. Native hardware
 Keys help uses `modal={false}`: it stays a nonmodal ARIA dialog so Home's keyboard walk keeps working. Without a
 public context-preserving nonmodal portal, it is clamped to the intersection of its pane and the visual viewport
 and scrolls there, instead of drawing into host chrome. Action menus and popovers retain the modal portal.
+
+## Sidebar rows
+
+Follow-up adds up to four rows at the top of Paseo's sidebar (invariants 332 and 333; `client/sidebar-rows.tsx`,
+`shared/sidebar-rows.ts`):
+
+| Row | Opens | Display field | Icon |
+| --- | --- | --- | --- |
+| Follow-up | Home, Needs you first (`sidebarItem`, `client/live.tsx`) | `showSidebar` | `FOLLOW_UP_ICON` |
+| Catch up | Catch up, full width (`contributeCatchUpRow`) | `enable_catch_up_sidebar_row` | Layers |
+| Dispatch | Dispatch (`contributeNewRow`, `client/new-entry.tsx`) | `enable_new_sidebar_row` | ClipboardPlus (`NEW_ICON`) |
+| Pull requests | the Pull requests page (`contributePrsRow`, `client/prs-entry.tsx`) | `enable_prs_sidebar_row` | GitPullRequest |
+
+- **One place to switch them:** Settings → Chats & display → In the sidebar, a card with a live picture of the
+  sidebar beside a switch per row (`SidebarRowsCard`). Each is a host-scoped Display field, on by default, live on
+  every device, and `set_display` sets it. Dispatch's tab keeps its own switch and points here; Pull requests' tab only
+  points here. With Dispatch or Pull requests off, that row's switch is disabled and says where to turn it on. Every
+  row registered with `addSidebarHeaderItem` is listed in `SIDEBAR_CARD_ROWS` with its field, and
+  `tests/sidebar-rows.test.ts` fails on one that isn't.
+- **Off removes only the row.** What it opens stays reachable: Home from ⌘K's "Follow-up: Home", the search key and
+  Back to Home; Catch up from Home's button and ⌘K; Dispatch from Home, its key and ⌘K; Pull requests from Home's header icon and ⌘K.
+- **Paseo owns order and per-device hiding.** Paseo 0.20's Settings → Sidebar lists every row, Paseo's and plugins',
+  with up/down and a switch, per device. A plugin can't read or set that order or open that page, and it lists every
+  plugin row with one shared icon, so each Follow-up row's title names its owner (`ownedTitle`: "Follow-up: Catch up")
+  and each draws a plain icon no other Follow-up surface uses (`ROW_ICONS`). **One feature, one icon:** Dispatch's is
+  `NEW_ICON` (ClipboardPlus, `shared/new-name.ts`) on its row, Home's Dispatch buttons, ⌘K and its Settings tab, so
+  Plus stays Paseo's New workspace alone. Candidates checked against Follow-up's icons and Paseo's app: Send (Send and
+  the Sending section), Plus (Paseo's New workspace), SquarePen (Paseo's New agent), ListPlus (Merge's queue button),
+  SquarePlus (Paseo's file changes), CopyPlus (Paseo's file menu), CirclePlus (Plus again); tool and magic metaphors
+  (Pickaxe, Hammer, WandSparkles, Rocket) are out. ClipboardPlus, adding a task, is used by neither.
+- **The count shows once** (`countRow`): on Catch up while its row is on, else on Follow-up's. Both read the same Home
+  counts (`useHomeCounts`, invariant 249), and so does the card's picture. With nothing to catch up on the Catch up row
+  stays, without a count, and opens Catch up's "Nothing needs you" end.
+- **One row is lit at a time** (`followUpRowActive`): Catch up is Home's screen with `view: "catchup"`, so while the
+  Catch up row is on that view lights Catch up's row only; with it off, Follow-up's row stays lit for Catch up.

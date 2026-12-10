@@ -6,38 +6,44 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { markPrsShown, notePrsNoun, PRS_KEY } from "./prs-entry";
 import { useFeatureOn } from "./features";
 import { Pressable, Text } from "./text";
-import { Button, errorText, IconButton, SubmitScope, Switch, bottomInset, text, focusRing, rowDomId, useNow, type Theme } from "./kit";
+import { Button, errorText, IconButton, SubmitScope, bottomInset, text, focusRing, rowDomId, useNow, type Theme } from "./kit";
 import { focusRow, useListKeys } from "./list-keys";
 import { KeysSheet } from "./catch-up";
 import { extendSelection, keyBatch, keyTargets, nextSectionKey, prsKey, prsKeysSheet } from "../shared/prs-keys";
-import { isLight, mergedColor, withAlpha, type Colors } from "./theme";
+import { isLight, withAlpha } from "./theme";
 import { ResizableSplit } from "./split";
-import { RichText } from "./rich-text";
 import { useOpenLink } from "./open-link";
 import { PagedRows } from "./paged-list";
 import { useHoverWithin } from "./hover-within";
-import { changeNoun, forgeOf, numberOfKey, parsePrKey, refOf, prRef } from "../shared/forge";
-import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prPatchRpc, prSeenRpc, prThreadRpc, setPrSectionsRpc } from "../shared/contracts";
+import { changeNoun, forgeOf, parsePrKey, refOf, prRef } from "../shared/forge";
+import { prBatchRpc, prInboxRpc, prSeenRpc, setPrSectionsRpc } from "../shared/contracts";
 import { Field } from "./field";
 import { copyText } from "@getpaseo/plugin/client/ui";
 import { RowMenu, useRowMenuTrigger, type DomNode, type MenuAnchor, type RowMenuOpen } from "./row-menu";
-import { runPrAction } from "./row-actions";
-import { pushToast, runAction } from "./toast-store";
+import { runPrAction, runSectionAction } from "./row-actions";
+import { applySectionOp, checkSection, filtersChanged, SECTION_WORDS, sectionMenu, sectionTally, type SectionOp } from "../shared/pr-sections";
+import { Modal } from "@getpaseo/plugin/client/ui";
+import { DialogFrame } from "./dialog-frame";
+import { dismissToast, pushToast, runAction, updateToast } from "./toast-store";
 import { ToastHost } from "./toasts";
-import { UNDO_MS, undoToast } from "../shared/pr-undo";
+import { UNDO_MS, UNDO_WAIT_MS, undoFlow } from "../shared/pr-undo";
 import { openNew } from "./new";
-import { ReviewerPicker, reviewerSettingsKey } from "./reviewers";
+import { reviewerSettingsKey } from "./reviewers";
 import { setReviewerConfig } from "../shared/reviewers";
 import { prRowMenu, retryReviewers, sendWords, stackLines } from "../shared/pr-menu";
 import { saveReviewersRpc } from "../shared/contracts";
 import type { RowMenuItem } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
 import { useKept } from "./kept";
+import { ANCHOR_H, AnchorLine, Disc, Facts, GLYPH_ICON, MONO, PrDetailBody, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
+import { subjectOfInbox } from "../shared/pr-subject";
+/** Kept here too for tests that import it from the page (tests/pr-copy-line.test.ts). */
+export { CodeText } from "./pr-detail";
 import {
-  ago, age, batchOf, bodyMarkdown, forgeActs, pageNoun, buildInbox, conversation, conversationCount, countLine, initials, mergeState, outcomeWord, pageColumns, pageOffered, paneFacts, prKey, PREVIEW, railPill, refusedLine,
-  reviewersBesideWords, threadRefusal, threadWhere, type ReviewThread, type ThreadAction, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES, type PrFile, type PatchLine,
-  rowLabel, SORT_KEYS, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
-  type Outcome, type PageNoun, type PrDetail, type PrInboxView, type PrSections, type Reviewer, type Row, type Section, type SectionPref, type Tone,
+  ago, age, batchOf, forgeActs, buildInbox, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railPill, refusedLine,
+  editLink,
+  rowLabel, CUSTOM_MAX, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
+  type Outcome, type PageNoun, type PrInboxView, type PrSections, type Row, type Section, type SectionPref, type Tone,
 } from "../shared/pr-inbox";
 
 /**
@@ -57,16 +63,10 @@ const WIDE_PANE = 720;
 const COLUMN_W = 200;
 /** The pane opens wide enough for its facts column (WIDE_PANE) when the list keeps 380 px, else half. */
 const paneFraction = (total: number) => total >= WIDE_PANE + 380 ? Math.min(0.7, Math.max(0.5, (WIDE_PANE + 2) / total)) : 0.5;
-const FACTS_W = 280;
 const POLL_MS = 60_000;
 /** How soon the page reads again while the worker's search runs. */
 const READING_MS = 1_500;
-/** At most this many signed images load in one description. */
-const IMAGES_MAX = 12;
 
-const toneInk = (c: Colors, t: Tone) => t === "danger" ? c.statusDanger : t === "warning" ? warnInk(c) : t === "approved" ? c.statusSuccess : t === "merged" ? mergedColor(c) : c.foregroundMuted;
-/** Amber text on a light page needs a darker ink to read (DESIGN.md's readable rule). */
-const warnInk = (c: Colors) => isLight(c) ? "#a15c00" : c.statusWarning;
 const hovered = (s: unknown) => !!(s as { hovered?: boolean }).hovered;
 const focused = (s: unknown) => (s as { focused?: boolean }).focused;
 
@@ -130,7 +130,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const range = useRef<{ anchor: string; base: string[] } | null>(null);
   const rootRef = useRef<View>(null);
   const v = query.data;
-  const inbox = useMemo(() => buildInbox({ prs: v?.prs ?? [], logins: v?.logins ?? [], now, seen: v?.seen, repo, sections: v?.sections, customKeys: v?.customKeys }), [v, now, repo]);
+  const inbox = useMemo(() => buildInbox({ prs: v?.prs ?? [], logins: v?.logins ?? [], now, seen: v?.seen, repo, sections: v?.sections, customKeys: v?.customKeys, customErrors: v?.customErrors }), [v, now, repo]);
   useEffect(() => { if (v) notePrsNoun(inbox.noun); }, [v === undefined, inbox.noun.Many]);
   const outcomes = useMemo(() => {
     const out: Record<string, Outcome> = {};
@@ -148,16 +148,23 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     const shown = OUTCOME_ACTION[action];
     if (shown) setPending(p => ({ ...p, ...Object.fromEntries(keys.map(k => [k, { action: shown, phase: "running" } as Outcome])) }));
     const clear = () => setPending(p => { const n = { ...p }; for (const k of keys) delete n[k]; return n; });
+    // Undo (invariant 372): one toast for the whole batch, whose Undo runs the inverse through follow.pr-batch. It
+    // shows at once (undoFlow), and the forge's answer narrows it to what changed. An Undo's own run offers no Undo.
+    const undoAction = (onUndo: () => void) => [{ label: "Undo", onPress: onUndo }];
+    const undo = undoing ? null : undoFlow(action, keys, {
+      push: (message, onUndo, waiting) => pushToast("success", message, undoAction(onUndo), { durationMs: waiting ? UNDO_WAIT_MS : UNDO_MS, keep: true }),
+      update: (id, message, onUndo) => { updateToast(id, "success", message, undoAction(onUndo), { durationMs: UNDO_MS, keep: true }); },
+      dismiss: dismissToast,
+      run: (a, k, who) => act(a, k, who, true),
+    });
     batch({ action, keys, ...(reviewers?.length ? { reviewers } : {}) }).then(async r => {
       if (r.refused.length) toast.show(r.refused.length === 1 ? r.refused[0]!.why : `${r.refused.length} weren't changed: ${r.refused[0]!.why}`, { variant: "warning" });
-      // Undo (invariant 372): one toast for the whole batch, whose Undo runs the inverse through follow.pr-batch.
-      // An Undo's own run offers no Undo of its own.
-      const undo = undoing ? null : undoToast(action, r.results);
-      if (undo) pushToast("success", undo.message, [{ label: "Undo", onPress: () => { for (const run of undo.runs) act(run.action, run.keys, run.reviewers, true); } }], { durationMs: UNDO_MS, keep: true });
+      undo?.settle(r.results);
       // The server's outcome (follow.pr-inbox `outcomes`) takes over from the local "running" once it's read.
       await cache.invalidateQueries({ queryKey: PRS_KEY });
       clear();
     }, e => {
+      undo?.settle([]);
       toast.error(errorText(e));
       if (shown) setPending(p => ({ ...p, ...Object.fromEntries(keys.map(k => [k, { action: shown, phase: "failed", reason: errorText(e) } as Outcome])) }));
     });
@@ -168,12 +175,24 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     setView({ ...v, seen: { ...v.seen, [key]: row.pr.updatedAt } });
     seenRpc({ key, updatedAt: row.pr.updatedAt }).catch(() => undefined);
   };
-  const savePref = (id: string, patch: SectionPref) => {
+  /**
+   * One section edit (invariant 375): the gear, Add section and a card's fold all send the whole new value through
+   * follow.set-pr-sections, which set_pr_sections runs with plan → confirm. Shown at once; a refusal puts it back.
+   */
+  const editSections = (op: SectionOp) => {
     if (!v) return;
-    const next: PrSections = { ...v.sections, prefs: { ...v.sections.prefs, [id]: { ...v.sections.prefs[id], ...patch } } };
+    let next: PrSections;
+    try { next = applySectionOp(v.sections, op); } catch (e) { toast.error(errorText(e)); return; }
     setView({ ...v, sections: next });
-    saveSections(next).catch(e => { toast.error(errorText(e)); void cache.invalidateQueries({ queryKey: PRS_KEY }); });
+    // A new or changed filter is searched on the next read, so read now: its section shows its count in seconds.
+    saveSections(next).then(saved => { const now = cache.getQueryData<PrInboxView>(PRS_KEY); if (now) setView({ ...now, sections: saved }); if (filtersChanged(v.sections, saved)) void cache.invalidateQueries({ queryKey: PRS_KEY }); },
+      e => { toast.error(errorText(e)); void cache.invalidateQueries({ queryKey: PRS_KEY }); });
   };
+  const savePref = (id: string, patch: SectionPref) => editSections({ op: "pref", id, patch });
+  /** The gear open now: its section, where it opens (null: the phone's sheet) and where focus goes back. */
+  const [gear, setGear] = useState<{ id: string; anchor: MenuAnchor; returnTo: DomNode | null } | null>(null);
+  /** The section form: Add section (no id), or Rename… / Edit filter… on a custom one. */
+  const [form, setForm] = useState<{ id?: string; field: "name" | "filter" } | null>(null);
   const toggle = (key: string) => {
     const next = selected.includes(key) ? selected.filter(k => k !== key) : [...selected, key];
     setSelected(next); setCursor(key); range.current = { anchor: key, base: next };
@@ -183,7 +202,9 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   // The rows as the list draws them (folds and pages are the sections' own), read at the key press or click.
   const drawn = (): { key: string; section: string }[] => {
     const root = rootRef.current as unknown as { querySelectorAll?(s: string): Iterable<{ getAttribute(n: string): string | null }> } | null;
-    return [...(root?.querySelectorAll?.("[data-pr-key]") ?? [])].map(el => ({ key: el.getAttribute("data-pr-key") ?? "", section: el.getAttribute("data-pr-section") ?? "" })).filter(r => r.key);
+    // A PR in a custom section is drawn twice; the walk takes it where it is first drawn.
+    const seen = new Set<string>();
+    return [...(root?.querySelectorAll?.("[data-pr-key]") ?? [])].map(el => ({ key: el.getAttribute("data-pr-key") ?? "", section: el.getAttribute("data-pr-section") ?? "" })).filter(r => r.key && !seen.has(r.key) && !!seen.add(r.key));
   };
   /** ⇧click or ⇧J/K: every row from where the range started to `to`, on top of what was selected then. */
   const extendTo = (to: string, order: readonly string[] = drawn().map(r => r.key)) => {
@@ -198,11 +219,15 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const keyApprove = keyBatch("approve", targets, inbox, running);
   const ctx: RowCtx = {
     theme, compact, now, inbox, selected, outcomes, open, selecting: selecting || selected.length > 0, toggle, openRow, act, savePref,
+    openGear: (id, anchor, returnTo) => setGear({ id, anchor: compact ? null : anchor, returnTo }), gearId: gear?.id ?? null,
+    addSection: canAddSection(inbox, v?.sections) ? () => setForm({ field: "name" }) : null,
+    editFilter: id => setForm({ id, field: "filter" }),
     openLink, openWorkspace: deps.openWorkspace, cursor, extendTo,
     retry: (row, action) => action === "add_reviewers" ? act("add_reviewers", [row.key], retryReviewers(action, pickedLogins.current[row.key])) : runPrimary(ctx, row, action),
     dispatchOn, menuKey: menu?.key ?? null,
     openMenu: (key, anchor, returnTo, keyboard) => setMenu({ key, anchor: compact ? null : anchor, returnTo, keyboard }),
     picking, setPicking,
+    refresh: () => { refresh(); void cache.invalidateQueries({ queryKey: ["follow-up", "pr-detail"] }); }, refreshing: refreshing || !!v?.reading,
     pickReviewers: (key, reviewers, remember) => {
       setPicking(null);
       const repo = parsePrKey(key)?.repo;
@@ -224,7 +249,17 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     });
   };
   const menuOpen: RowMenuOpen | null = menuRow && menuItems.length ? { s: { key: menuRow.key, title: menuRow.pr.title } as unknown as Workstream, anchor: menu!.anchor, sections: [{ key: "pr", items: menuItems }], returnTo: menu!.returnTo, keyboard: menu!.keyboard } : null;
-  const rowMenu = menuOpen ? <RowMenu menu={menuOpen} theme={theme} onClose={() => setMenu(null)} onPick={pickItem} /> : null;
+  const gearSection = gear ? inbox.sections.find(s => s.id === gear.id) ?? null : null;
+  const customs = inbox.sections.filter(s => s.custom);
+  const gearItems = gearSection ? sectionMenu(gearSection, gearSection.custom ? { index: customs.indexOf(gearSection), of: customs.length } : null) : [];
+  const gearOpen: RowMenuOpen | null = gearSection && gear ? { s: { key: gearSection.id, title: gearSection.name } as unknown as Workstream, anchor: gear.anchor, sections: [{ key: "section", items: gearItems }], returnTo: gear.returnTo } : null;
+  const rowMenu = menuOpen ? <RowMenu menu={menuOpen} theme={theme} onClose={() => setMenu(null)} onPick={pickItem} />
+    : gearOpen ? <RowMenu menu={gearOpen} theme={theme} onClose={() => setGear(null)} onPick={item => {
+      const s = gearSection!;
+      void runSectionAction(item, { id: s.id, customId: s.custom?.id, edit: editSections, form: field => setForm({ id: s.custom?.id, field }) });
+    }} /> : null;
+  const formDialog = form && v ? <SectionForm theme={theme} compact={compact} sections={v.sections} id={form.id} field={form.field} mixed={inbox.repos.some(r => forgeOf(r) !== "github")}
+    onClose={() => setForm(null)} onSave={op => { editSections(op); setForm(null); }} /> : null;
   const listOn = on && view === "list" && !compact && !!v && pageOffered(v);
   // The page's keys (desktop web, invariant 370): Home's walk (J/K, ↑/↓, Home/End, ↵/O, S) plus the page's own.
   useListKeys({
@@ -304,7 +339,8 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
 
   const empty = inbox.rows.size === 0;
   const paneRow = open && !compact ? inbox.rows.get(open) ?? null : null;
-  const shownSections = focus ? inbox.sections.filter(s => s.id === focus) : inbox.sections.filter(s => builtIn(s) && s.count && !s.hidden);
+  // Custom sections follow the built-in ones as cards of their own, even empty (their card says why), unless hidden.
+  const shownSections = focus ? inbox.sections.filter(s => s.id === focus) : inbox.sections.filter(s => !s.hidden && (builtIn(s) ? s.count : !!s.custom));
   const bar = selected.length > 0 ? <BatchBar ctx={ctx} onClear={() => { clearSelection(); if (compact) setSelecting(false); }} /> : null;
   const focusLine = focus ? <FocusLine theme={theme} compact={compact} name={inbox.sections.find(s => s.id === focus)?.name ?? ""} onClear={() => setFocus(null)} /> : null;
 
@@ -312,13 +348,16 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bar ? 168 : 48 }}>
       {header}
       {empty ? <EmptyPage theme={theme} compact repos={inbox.repos} noun={inbox.noun} /> : shownSections.map(s => <PhoneSection key={s.id} ctx={ctx} section={s} />)}
+      {!empty && !focus && <AddSectionButton ctx={ctx} />}
     </ScrollView>
     {bar && <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface0, paddingHorizontal: 16, paddingTop: 10, ...bottomInset(true) }}>{bar}</View>}
     {rowMenu}
+    {formDialog}
     {toasts}
   </View>;
 
-  const list = (narrowCounts: boolean) => <ListColumn ctx={ctx} header={header} bar={bar} empty={empty} counts={narrowCounts} sections={shownSections} focusLine={focusLine} />;
+  const list = (narrowCounts: boolean) => <ListColumn ctx={ctx} header={header} bar={bar} empty={empty} counts={narrowCounts} sections={shownSections} focusLine={focusLine}
+    add={narrowCounts && !focus} />;
   return <View ref={rootRef} style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
     {paneRow
       ? <ResizableSplit theme={theme} main={list(true)} side={<PrPane ctx={ctx} row={paneRow} width={Math.round(width * paneFraction(width))} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)} />}
@@ -329,6 +368,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
       </View>}
     {sheet}
     {rowMenu}
+    {formDialog}
     {toasts}
   </View>;
 }
@@ -358,6 +398,12 @@ type RowCtx = {
   pickReviewers: (key: string, reviewers: { login: string; name: string | null }[], remember: boolean) => void;
   /** A failed outcome's Retry: the same action, and for Add reviewers the logins Pick reviewers… asked. */
   retry: (row: Row, action: Action) => void;
+  /** The pane's Refresh: the page's own fresh read (pr_inbox fresh), and the open PR's pane read again. */
+  refresh: () => void; refreshing: boolean;
+  /** Opens a section card's gear (invariant 375); the card whose gear is open keeps it drawn. */
+  openGear: (id: string, anchor: MenuAnchor, returnTo: DomNode | null) => void; gearId: string | null;
+  /** Add section's form, or null at the cap or where custom sections can't search (a GitLab-only page). */ addSection: (() => void) | null;
+  /** A refused filter's Edit filter. */ editFilter: (customId: string) => void;
 };
 
 /** A press with Shift held (react-native-web hands the DOM event over; native has none). */
@@ -434,18 +480,26 @@ function SectionsColumn({ ctx, focus, onFocus }: { ctx: RowCtx; focus: string | 
   const { theme, inbox } = ctx; const c = theme.colors;
   const item = (s: Section) => {
     const active = focus === s.id;
-    const muted = !s.count || s.hidden;
+    const tally = sectionTally(s);
+    const muted = tally === 0 || s.hidden;
     const press = () => s.hidden ? ctx.savePref(s.id, { hidden: false }) : onFocus(active ? null : s.id);
-    return <Pressable key={s.id} accessibilityRole="button" aria-selected={active} accessibilityLabel={`${s.name}, ${s.count}${s.hidden ? ", hidden. Show it" : ""}`} onPress={press}
+    return <Pressable key={s.id} accessibilityRole="button" aria-selected={active} accessibilityLabel={`${s.name}, ${tally === "refused" ? SECTION_WORDS.refused : tally === "reading" ? SECTION_WORDS.reading(s.custom?.filter ?? "") : tally}${s.hidden ? ", hidden. Show it" : ""}`} onPress={press}
       style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 8, minHeight: 30, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 6, backgroundColor: active ? c.surface2 : hovered(state) ? c.surface1 : "transparent" })}>
       <Text numberOfLines={2} style={{ flex: 1, minWidth: 0, color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, lineHeight: 18, fontWeight: active ? "600" : "400" }}>{s.nav}</Text>
-      {s.hidden ? <Icon name="EyeOff" size={12} color={c.foregroundMuted} /> : <Text style={{ color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{s.count}</Text>}
+      {s.hidden ? <Icon name="EyeOff" size={12} color={c.foregroundMuted} />
+        // A refused filter never reads as "0 match" (invariant 375); one not searched yet spins, never an empty count.
+        : tally === "refused" ? <Icon name="CircleAlert" size={12} color={c.statusDanger} />
+        : <Tally theme={theme} tally={tally} size={12} />}
     </Pressable>;
   };
   return <View accessibilityLabel="Sections" style={{ width: COLUMN_W, borderRightWidth: 1, borderRightColor: c.border, paddingHorizontal: 8, paddingTop: 20, gap: 1 }}>
     {inbox.sections.filter(builtIn).map(item)}
     <View style={{ height: 1, backgroundColor: c.border, marginVertical: 8, marginHorizontal: 10 }} />
     {inbox.sections.filter(s => !builtIn(s)).map(item)}
+    {ctx.addSection && <Pressable accessibilityRole="button" accessibilityLabel="Add section" onPress={ctx.addSection}
+      style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 6, minHeight: 30, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
+      <Icon name="Plus" size={13} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 18 }}>Add section</Text>
+    </Pressable>}
   </View>;
 }
 
@@ -457,7 +511,8 @@ function FocusLine({ theme, compact, name, onClear }: { theme: Theme; compact: b
   </View>;
 }
 
-function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine }: { ctx: RowCtx; header: ReactNode; bar: ReactNode; empty: boolean; counts: boolean; sections: Section[]; focusLine: ReactNode }) {
+function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add }: { ctx: RowCtx; header: ReactNode; bar: ReactNode; empty: boolean; counts: boolean; sections: Section[]; focusLine: ReactNode;
+  /** Add section ends the cards (the sections column, which has it, isn't drawn: a PR is open). */ add: boolean }) {
   const { theme, inbox } = ctx; const c = theme.colors;
   const [w, setW] = useState(0);
   const wide = w >= WIDE_LIST;
@@ -471,6 +526,7 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine }: { 
     {bar && <View style={{ paddingHorizontal: 20, paddingBottom: 10 }}>{bar}</View>}
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 48, gap: 12 }}>
       {empty ? <EmptyPage theme={theme} compact={false} repos={inbox.repos} noun={inbox.noun} /> : sections.map(s => <SectionCard key={s.id} ctx={ctx} section={s} wide={wide} grid={grid} />)}
+      {!empty && add && <AddSectionButton ctx={ctx} />}
     </ScrollView>
   </View>;
 }
@@ -521,27 +577,34 @@ function pageGrid(sections: readonly Section[], ctx: RowCtx): Grid {
   };
 }
 
+/** A section's count beside its name: the number, or a spinner while its search hasn't run yet (never an empty count). */
+function Tally({ theme, tally, size }: { theme: Theme; tally: ReturnType<typeof sectionTally>; size: number }) {
+  const c = theme.colors;
+  if (tally === "refused") return null;
+  if (tally === "reading") return <Icon name="LoaderCircle" size={size} color={c.foregroundMuted} />;
+  return <Text style={{ color: c.foregroundMuted, fontSize: size, fontVariant: ["tabular-nums"] }}>{tally}</Text>;
+}
+const tallyWords = (s: Section) => { const t = sectionTally(s); return t === "refused" ? SECTION_WORDS.refused : t === "reading" ? SECTION_WORDS.reading(s.custom?.filter ?? "") : String(t); };
+
 function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Section; wide: boolean; grid: Grid }) {
   const { theme } = ctx; const c = theme.colors;
   const [all, setAll] = useState(false);
   const folded = section.folded;
   const { cols, widths, hoverAction } = grid;
   const muted = section.id === "merging";
-  const nextSort = SORT_KEYS[(SORT_KEYS.indexOf(section.sort) + 1) % SORT_KEYS.length]!;
   return <View accessibilityLabel={section.name} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, overflow: "hidden" }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 12, paddingRight: 6, minHeight: 38, backgroundColor: withAlpha(c.foregroundMuted, isLight(c) ? 0.04 : 0.06), borderBottomWidth: folded ? 0 : 1, borderBottomColor: c.border }}>
-      <Pressable accessibilityRole="button" aria-expanded={!folded} accessibilityLabel={`${section.name}, ${section.count}`} onPress={() => ctx.savePref(section.id, { folded: !folded })} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32 }}>
+      <Pressable accessibilityRole="button" aria-expanded={!folded} accessibilityLabel={`${section.name}, ${tallyWords(section)}`} onPress={() => ctx.savePref(section.id, { folded: !folded })} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32 }}>
         <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={13} color={c.foregroundMuted} />
         <Text accessibilityRole="header" style={{ color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>{section.name}</Text>
-        <Text style={{ color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{section.count}</Text>
+        <Tally theme={theme} tally={sectionTally(section)} size={12} />
+        {section.custom && <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, fontFamily: MONO, marginLeft: 4 }}>{section.custom.filter}</Text>}
       </Pressable>
-      {!folded && <Pressable accessibilityRole="button" accessibilityLabel={`Sort: ${SORTS[section.sort]}. Change to ${SORTS[nextSort]}`} onPress={() => ctx.savePref(section.id, { sort: nextSort })}
-        style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", gap: 4, minHeight: 28, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(state) ? c.surface2 : "transparent" })}>
-        <Icon name="ArrowDownWideNarrow" size={13} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{SORTS[section.sort]}</Text>
-      </Pressable>}
-      {builtIn(section) && <IconButton theme={theme} icon="EyeOff" label={`Hide ${section.name}`} tooltip onPress={() => ctx.savePref(section.id, { hidden: true })} />}
+      {!folded && section.sort !== "updated" && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{SORTS[section.sort]}</Text>}
+      <GearButton ctx={ctx} section={section} />
     </View>
-    {!folded && <>
+    {!folded && section.custom && !section.count && <CustomState ctx={ctx} section={section} />}
+    {!folded && section.count > 0 && <>
       {wide && <ColumnHeads theme={theme} cols={cols} widths={widths} />}
       <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} theme={theme} compact={false} icon="GitPullRequest" noun={ctx.inbox.noun.many}
         row={(r, i) => wide ? <WideRow key={r.key} ctx={ctx} row={r} first={i === 0} cols={cols} widths={widths} hoverAction={hoverAction} section={section.id} /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} />} />
@@ -559,7 +622,7 @@ const LEAD_W = 46;
  * "Merge" leaves the rest to the title instead of a fixed 136 px.
  */
 function actionWidth(rows: readonly Row[], ctx: RowCtx): number {
-  const labels = rows.map(r => { const o = ctx.outcomes[r.key]; return o ? (o.phase === "failed" ? "Retry" : outcomeWord(o).text) : r.primary?.label ?? ""; });
+  const labels = rows.map(r => { const o = ctx.outcomes[r.key]; return o ? outcomeButton(o).label : r.primary?.label ?? ""; });
   const longest = Math.max(0, ...labels.map(l => l.length));
   return Math.min(COL.action!, Math.max(64, 4 + 20 + 18 + Math.ceil(longest * 6.8)));
 }
@@ -593,18 +656,6 @@ function Lead({ ctx, row, size }: { ctx: RowCtx; row: Row; size: number }) {
   </View>;
 }
 
-function Disc({ theme, name, size, mark, team }: { theme: Theme; name: string; size: number; mark?: Reviewer["state"]; team?: boolean }) {
-  const c = theme.colors;
-  const markColor = mark === "approved" ? c.statusSuccess : mark === "changes" ? c.statusWarning : mark === "commented" ? c.foregroundMuted : null;
-  return <View style={{ width: size, height: size }}>
-    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", backgroundColor: withAlpha(c.foregroundMuted, isLight(c) ? 0.14 : 0.22) }}>
-      {team ? <Icon name="Users" size={Math.round(size * 0.55)} color={c.foregroundMuted} /> : <Text style={{ color: c.foreground, fontSize: Math.max(8, Math.round(size * 0.42)), fontWeight: "600", letterSpacing: -0.2 }}>{initials(name)}</Text>}
-    </View>
-    {mark && <View style={{ position: "absolute", right: -2, bottom: -2, width: 9, height: 9, borderRadius: 5, borderWidth: 2, borderColor: c.surface0, backgroundColor: markColor ?? c.surface0, ...(markColor ? {} : { borderColor: c.foregroundMuted, borderWidth: 1.5 }) }} />}
-  </View>;
-}
-
-const GLYPH_ICON: Record<string, string> = { approved: "CircleCheck", changes: "CircleAlert", required: "CircleDashed", none: "Minus", merged: "GitMerge", passed: "Check", failed: "X", running: "LoaderCircle", clean: "GitMerge", conflicts: "TriangleAlert", behind: "ArrowDown", blocked: "Lock" };
 
 /** One status glyph: its words are its hover tip (web `title`) and its accessibility label, the same words as the pane's. */
 function GlyphIcon({ theme, g, size = 14 }: { theme: Theme; g: Glyph; size?: number }) {
@@ -630,12 +681,12 @@ function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: boolean }
   const { theme, compact, outcomes } = ctx; const c = theme.colors;
   const o = outcomes[row.key];
   if (o) {
-    const w = outcomeWord(o);
-    if (w.running) return <SmallButton theme={theme} compact={compact} title={w.text} spinning disabled onPress={() => undefined} />;
+    // The row's word says what it's doing or did (outcomeWord); the cell never says it again (outcomeButton).
+    const w = outcomeWord(o); const b = outcomeButton(o);
+    if (b.spinning) return <SmallButton theme={theme} compact={compact} title={b.label} spinning disabled onPress={() => undefined} />;
     if (o.phase === "failed") return <SmallButton theme={theme} compact={compact} title="Retry" icon="RotateCcw" onPress={() => ctx.retry(row, o.action)} />;
-    return <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: compact ? 44 : 28 }}>
-      <Icon name={o.action === "merge" ? "GitMerge" : "Check"} size={13} color={toneInk(c, w.tone)} />
-      <Text style={{ color: toneInk(c, w.tone), fontSize: 12, fontWeight: "600" }}>{w.text}</Text>
+    return <View accessibilityLabel={w.text} style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", minHeight: compact ? 44 : 28 }}>
+      <Icon name={o.action === "merge" ? "GitMerge" : "Check"} size={14} color={toneInk(c, w.tone)} />
     </View>;
   }
   if (!row.primary || !show) return null;
@@ -645,17 +696,6 @@ function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: boolean }
     icon={compact ? undefined : PRIMARY_ICON[primary.action]} onPress={() => runPrimary(ctx, row, primary.action)} />;
 }
 
-function SmallButton({ theme, compact, title, onPress, kind = "secondary", icon, spinning, disabled }: { theme: Theme; compact: boolean; title: string; onPress: () => void; kind?: "primary" | "secondary"; icon?: string; spinning?: boolean; disabled?: boolean }) {
-  const c = theme.colors;
-  const primary = kind === "primary";
-  const fg = primary ? c.accentForeground : c.foreground;
-  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!disabled, busy: !!spinning }} onPress={onPress} disabled={disabled}
-    style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, minHeight: compact ? 44 : 28, minWidth: compact ? 44 : undefined, paddingHorizontal: compact ? 12 : 10, borderRadius: 6,
-      backgroundColor: primary ? (hovered(state) ? withAlpha(c.accent, 0.9) : c.accent) : hovered(state) ? c.surface2 : c.surface1, borderWidth: primary ? 0 : 1, borderColor: c.border, opacity: disabled && !spinning ? 0.5 : 1 })}>
-    {spinning ? <Icon name="LoaderCircle" size={13} color={c.foregroundMuted} /> : icon ? <Icon name={icon} size={13} color={fg} /> : null}
-    <Text numberOfLines={1} style={{ color: spinning ? c.foregroundMuted : fg, fontSize: compact ? 14 : 12, fontWeight: "600" }}>{title}</Text>
-  </Pressable>;
-}
 
 function subLine(row: Row, oneRepo: boolean) {
   const p = row.pr;
@@ -736,7 +776,7 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction, section }: { ctx:
         {p.reviewers.length > 3 && <Text style={{ color: c.foregroundMuted, fontSize: 11 }}>{`+${p.reviewers.length - 3}`}</Text>}
       </View>;
       case "status": return <View key={k} style={{ width: COL.status, flexDirection: "row", justifyContent: "center", gap: 3 }}>
-        {statusGlyphs(p).map(g => <GlyphIcon key={g.what} theme={theme} g={g} />)}
+        {statusGlyphs(p, row.me).map(g => <GlyphIcon key={g.what} theme={theme} g={g} />)}
       </View>;
       case "changes": return <Text key={k} style={{ width: COL.changes, textAlign: "right", fontSize: 12, fontVariant: ["tabular-nums"], opacity: floating ? 0 : 1 }}>
         {p.additions + p.deletions > 0 && <><Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text><Text style={{ color: c.foregroundMuted }}>{" "}</Text><Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text></>}
@@ -785,10 +825,10 @@ function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   const num = { fontSize: fs, lineHeight: lh, fontVariant: ["tabular-nums"] as ("tabular-nums")[] };
   const parts: ReactNode[] = [
     <Text style={[num, { color: c.foregroundMuted }]}>{`${refOf(p.repo, p.number)}`}</Text>,
-    !!word.text && (word.tone !== "muted" || o) && <Text numberOfLines={1} style={{ maxWidth: compact ? 150 : 180, color: toneInk(c, word.tone), fontSize: fs, lineHeight: lh, fontWeight: o ? "600" : "400" }}>{word.text}</Text>,
+    !!word.text && (o || narrowWord(row, false)) && <Text numberOfLines={1} style={{ maxWidth: compact ? (!o && word.tone === "muted" ? 190 : 150) : 180, color: toneInk(c, word.tone), fontSize: fs, lineHeight: lh, fontWeight: o ? "600" : "400" }}>{word.text}</Text>,
     row.stack && <><Icon name="Layers" size={ic} color={c.foregroundMuted} /><Text style={[num, { color: c.foregroundMuted }]}>{`${row.stack.at}/${row.stack.of}`}</Text></>,
     p.threads.total > 0 && <><Icon name="MessageSquare" size={ic} color={toneInk(c, threadsTone(p))} /><Text style={[num, { color: toneInk(c, threadsTone(p)) }]}>{`${p.threads.resolved}/${p.threads.total}`}</Text></>,
-    <View style={{ flexDirection: "row", marginHorizontal: -4 }}>{statusGlyphs(p).filter(g => !g.unknown).map(g => <GlyphIcon key={g.what} theme={theme} g={g} size={ic} />)}</View>,
+    <View style={{ flexDirection: "row", marginHorizontal: -4 }}>{statusGlyphs(p, row.me).filter(g => !g.unknown).map(g => <GlyphIcon key={g.what} theme={theme} g={g} size={ic} />)}</View>,
     <Text style={[num, { color: c.foregroundMuted }]}>{age(p, now)}</Text>,
     p.additions + p.deletions > 0 && <Text style={num}><Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text> <Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text></Text>,
   ].filter(Boolean);
@@ -828,16 +868,109 @@ function PhoneSection({ ctx, section }: { ctx: RowCtx; section: Section }) {
   const [all, setAll] = useState(false);
   const folded = section.folded;
   return <View style={{ marginTop: 6 }}>
-    <Pressable accessibilityRole="button" aria-expanded={!folded} accessibilityLabel={`${section.name}, ${section.count}`} onPress={() => ctx.savePref(section.id, { folded: !folded })} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 16 }}>
-      <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={14} color={c.foregroundMuted} />
-      <Text accessibilityRole="header" style={{ color: section.id === "merging" ? c.foregroundMuted : c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{section.name}</Text>
-      <Text style={{ color: c.foregroundMuted, fontSize: 13, fontVariant: ["tabular-nums"] }}>{section.count}</Text>
-    </Pressable>
-    {!folded && <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
+    <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 4 }}>
+      <Pressable accessibilityRole="button" aria-expanded={!folded} accessibilityLabel={`${section.name}, ${tallyWords(section)}`} onPress={() => ctx.savePref(section.id, { folded: !folded })} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}>
+        <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={14} color={c.foregroundMuted} />
+        <Text accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1, color: section.id === "merging" ? c.foregroundMuted : c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{section.name}</Text>
+        <Tally theme={theme} tally={sectionTally(section)} size={13} />
+      </Pressable>
+      <GearButton ctx={ctx} section={section} />
+    </View>
+    {!folded && section.custom && !section.count && <CustomState ctx={ctx} section={section} />}
+    {!folded && section.count > 0 && <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
       <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} theme={theme} compact icon="GitPullRequest" noun={ctx.inbox.noun.many}
         row={(r, i) => <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} />} />
     </View>}
   </View>;
+}
+
+// ---------- custom sections (invariant 375) ----------
+
+/** Add section is offered below the cap, and only where custom sections can search: GitHub (they're GitHub search words). */
+function canAddSection(inbox: Inbox, sections: PrSections | undefined): boolean {
+  if (!sections || sections.custom.length >= CUSTOM_MAX) return false;
+  return inbox.repos.length === 0 || inbox.repos.some(r => forgeOf(r) === "github");
+}
+
+/** A section card's gear: Sort, Start folded, Hide, and a custom one's own (`sectionMenu`), drawn by Home's RowMenu. */
+function GearButton({ ctx, section }: { ctx: RowCtx; section: Section }) {
+  const ref = useRef<View>(null);
+  const at = (): MenuAnchor => { const b = (ref.current as unknown as DomNode | null)?.getBoundingClientRect?.() as { right?: number; left: number; bottom: number } | undefined; return b ? { x: (b.right ?? b.left) - 220, y: b.bottom + 4 } : null; };
+  return <View ref={ref} collapsable={false}>
+    <IconButton theme={ctx.theme} compact={ctx.compact} icon="Settings2" label={`${section.name} settings`} tooltip onPress={() => ctx.openGear(section.id, at(), ref.current as unknown as DomNode | null)} />
+  </View>;
+}
+
+/** An empty custom card says which: not searched yet, GitHub refused the filter (with its words), or nothing matches. */
+function CustomState({ ctx, section }: { ctx: RowCtx; section: Section }) {
+  const { theme, compact } = ctx; const c = theme.colors; const t = text(c, compact);
+  const filter = section.custom!.filter;
+  const pad = { paddingHorizontal: compact ? 16 : 14, paddingVertical: compact ? 12 : 12 };
+  if (section.filterError) return <View accessibilityRole="alert" style={{ ...pad, gap: 8, alignItems: "flex-start", backgroundColor: withAlpha(c.statusDanger, isLight(c) ? 0.06 : 0.1) }}>
+    <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+      <Icon name="CircleAlert" size={14} color={c.statusDanger} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text style={[t.body, { fontWeight: "600" }]}>{SECTION_WORDS.refused}</Text>
+        <Text style={[t.meta, { color: c.foreground }]}>{section.filterError}</Text>
+      </View>
+    </View>
+    <Button theme={theme} compact={compact} kind="secondary" icon="Filter" title="Edit filter" onPress={() => ctx.editFilter(section.custom!.id)} />
+  </View>;
+  if (section.reading) return <Text style={[t.meta, pad]}>{SECTION_WORDS.reading(filter)}</Text>;
+  return <Text style={[t.meta, pad]}>{SECTION_WORDS.none(filter)}</Text>;
+}
+
+function AddSectionButton({ ctx }: { ctx: RowCtx }) {
+  if (!ctx.addSection) return null;
+  return <View style={{ alignItems: "flex-start", paddingHorizontal: ctx.compact ? 16 : 0, paddingTop: ctx.compact ? 12 : 0 }}>
+    <Button theme={ctx.theme} compact={ctx.compact} kind="ghost" icon="Plus" title="Add section" onPress={ctx.addSection} />
+  </View>;
+}
+
+/**
+ * Add section, Rename… and Edit filter…: one form, a name and a filter in GitHub's search words. It checks what the
+ * server checks (`checkSection`) as you type, so Save is never offered for a value the server refuses.
+ */
+function SectionForm({ theme, compact, sections, id, field, mixed, onClose, onSave }: {
+  theme: Theme; compact: boolean; sections: PrSections; id?: string; field: "name" | "filter";
+  /** The page lists GitLab merge requests too: say plainly that the filter searches GitHub only. */ mixed: boolean;
+  onClose: () => void; onSave: (op: SectionOp) => void;
+}) {
+  const c = theme.colors; const t = text(c, compact);
+  const was = id ? sections.custom.find(x => x.id === id) : undefined;
+  const [name, setName] = useState(was?.name ?? "");
+  const [filter, setFilter] = useState(was?.filter ?? "");
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const check = checkSection(sections, { name, filter }, id);
+  const save = () => { if (check.ok) onSave(id ? { op: "edit", id, name: check.name, filter: check.filter } : { op: "add", name: check.name, filter: check.filter }); };
+  const title = !was ? "Add section" : field === "name" ? `Rename ${was.name}` : `Edit ${was.name}'s filter`;
+  const box = (bad: boolean) => ({ minHeight: compact ? 44 : 34, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, color: c.foreground, backgroundColor: c.surface1,
+    fontSize: compact ? 16 : 14, borderColor: bad ? c.statusDanger : c.border });
+  const wrong = (f: "name" | "filter") => !check.ok && check.field === f && touched[f];
+  return <Modal title={title} icon={<Icon name={was ? "Pencil" : "Plus"} size={18} color={c.foregroundMuted} />} open onOpenChange={o => { if (!o) onClose(); }}>
+    <DialogFrame compact={compact} edge={c.border} scope={inner => <SubmitScope enabled={check.ok} onSubmit={save}>{inner}</SubmitScope>}
+      contentContainerStyle={{ padding: compact ? 16 : 20, gap: compact ? 16 : 14, maxWidth: 520 }}
+      footer={<View style={{ flexDirection: "row", gap: 8, paddingHorizontal: compact ? 16 : 20, paddingBottom: compact ? 16 : 20 }}>
+        <Button shortcut={check.ok} theme={theme} compact={compact} kind="primary" icon="Check" title={was ? "Save" : "Add section"} disabled={!check.ok} onPress={save} />
+        <Button theme={theme} compact={compact} kind="ghost" title="Cancel" onPress={onClose} />
+      </View>}>
+      <View style={{ gap: 6 }}>
+        <Text style={t.label}>Name</Text>
+        <Field value={name} onChangeText={setName} onBlur={() => setTouched(x => ({ ...x, name: true }))} autoFocus={field === "name"} maxLength={40}
+          placeholder="Billing" accessibilityLabel="Section name" style={box(wrong("name"))} />
+        {wrong("name") && !check.ok && <Text style={[t.small, { color: c.statusDanger }]}>{check.why}</Text>}
+      </View>
+      <View style={{ gap: 6 }}>
+        <Text style={t.label}>Filter</Text>
+        <Field value={filter} onChangeText={setFilter} onBlur={() => setTouched(x => ({ ...x, filter: true }))} autoFocus={field === "filter"} maxLength={200} autoCapitalize="none" autoCorrect={false}
+          placeholder={SECTION_WORDS.example} accessibilityLabel={SECTION_WORDS.filterLabel} style={[box(wrong("filter")), { fontFamily: MONO }]} />
+        {wrong("filter") && !check.ok
+          ? <Text style={[t.small, { color: c.statusDanger }]}>{check.why}</Text>
+          : <Text style={t.small}>{SECTION_WORDS.filterHelp}</Text>}
+        {mixed && <Text style={t.small}>{SECTION_WORDS.githubOnly}</Text>}
+      </View>
+    </DialogFrame>
+  </Modal>;
 }
 
 // ---------- the batch bar ----------
@@ -865,49 +998,19 @@ function BatchBar({ ctx, onClear }: { ctx: RowCtx; onClear: () => void }) {
   </View>;
 }
 
-// ---------- the pane ----------
-
-/**
- * The PR's description with its images: GitHub signs an attachment's address only in its rendered HTML
- * (server/pr-inbox.ts `signedImages`), so each image the body names loads through follow.pr-image as a data URL and
- * the body draws it in place. An image that doesn't load stays a link chip (invariant 185).
- */
-function useDescription(row: Row): { body: string | null; loading: boolean; error: unknown; detail: PrDetail | undefined; queryKey: readonly unknown[] } {
-  const read = useRpc(prDetailRpc); const image = useRpc(prImageRpc);
-  const queryKey = ["follow-up", "pr-detail", row.key, row.pr.headSha, row.pr.updatedAt] as const;
-  const detail = useQuery({ queryKey, queryFn: () => read({ key: row.key }), staleTime: 5 * 60_000 });
-  const images = useQuery({
-    queryKey: ["follow-up", "pr-images", row.key, detail.data ? Object.values(detail.data.images).join("|") : ""],
-    enabled: !!detail.data && Object.keys(detail.data.images).length > 0, staleTime: 30 * 60_000,
-    queryFn: async () => {
-      const pairs = Object.entries((detail.data as PrDetail).images).slice(0, IMAGES_MAX);
-      const loaded = await Promise.all(pairs.map(([src, signed]) => image({ url: signed }).then(r => [src, r.dataUrl] as const, () => null)));
-      return Object.fromEntries(loaded.filter((x): x is readonly [string, string] => !!x));
-    },
-  });
-  const body = useMemo(() => {
-    if (!detail.data) return null;
-    let b = detail.data.body;
-    for (const [src, data] of Object.entries(images.data ?? {})) b = b.split(src).join(data);
-    return b;
-  }, [detail.data, images.data]);
-  return { body, loading: detail.isPending, error: detail.error, detail: detail.data, queryKey };
-}
-
 function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: RowCtx; row: Row; width: number; phone?: boolean; onSwitch: (key: string) => void; onClose?: () => void }) {
   const { theme, now, inbox } = ctx; const c = theme.colors;
   const compact = phone;
   const t = text(c, compact);
-  const [w, setW] = useState(width);
-  const wide = !phone && w >= WIDE_PANE;
   const p = row.pr;
   const state = mergeState(row);
   const stack = inbox.stacks.get(row.key);
-  const description = useDescription(row);
+  const subject = subjectOfInbox(p);
+  const description = useDescription(subject);
   // The anchor line's jumps: each section's place in the window against the scroller's, plus how far it has scrolled.
   const scroll = useRef<Measured & { scrollTo(o: { y: number; animated?: boolean }): void }>(null);
   const scrollY = useRef(0);
-  const anchors = { description: useRef<View>(null), conversation: useRef<View>(null), files: useRef<View>(null) };
+  const anchors: DetailAnchors = { description: useRef<View>(null), conversation: useRef<View>(null), files: useRef<View>(null) };
   const jump = (to: Anchor) => {
     const target = anchors[to].current, root = scroll.current;
     if (!target || !root) return;
@@ -924,35 +1027,20 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
     <Text accessibilityRole="header" style={compact ? t.title : t.headline}>{p.title}</Text>
     <Text numberOfLines={2} style={t.meta}>{`${p.author.name} · ${p.headRef} → ${p.baseRef} · `}{p.files + p.additions + p.deletions > 0 && <>{`${p.files} files · `}<Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text>{" "}<Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text>{" · "}</>}{age(p, now)}</Text>
     {!phone && <ActionsRow ctx={ctx} row={row} state={state} />}
-    {ctx.picking === row.key && <ReviewerPicker key={row.key} repo={p.repo} author={p.author.login} theme={theme} compact={compact} busy={ctx.outcomes[row.key]?.phase === "running"}
-      onCancel={() => ctx.setPicking(null)} onRequest={(picked, remember) => ctx.pickReviewers(row.key, picked, remember)} />}
   </View>;
   const rail = stack && stack.prs.length > 1 ? <StackRail ctx={ctx} row={row} prs={stack.prs} compact={compact} onSwitch={onSwitch} /> : null;
-  const facts = <Facts ctx={ctx} row={row} state={state} compact={compact} folded={!wide} />;
-  const reading = <View style={{ flex: 1, minWidth: 0, maxWidth: 760, gap: 18 }}>
-    <View ref={anchors.description} collapsable={false}><Block theme={theme} label="Description">
-      {description.body ? <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
-        : description.loading ? <Text style={[t.body, { color: c.foregroundMuted }]}>Reading the description…</Text>
-        : description.error ? <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
-        : <Text style={[t.body, { color: c.foregroundMuted }]}>No description.</Text>}
-    </Block></View>
-    {/* Threads and files are GitHub's only for now: a merge request's pane has its description (absent, not empty). */}
-    {description.detail && forgeOf(row.pr.repo) === "github" && <View ref={anchors.conversation} collapsable={false}><Conversation ctx={ctx} row={row} detail={description.detail} queryKey={description.queryKey} /></View>}
-    {description.detail && forgeOf(row.pr.repo) === "github" && <View ref={anchors.files} collapsable={false}><Files ctx={ctx} row={row} detail={description.detail} queryKey={description.queryKey} /></View>}
-  </View>;
   const anchorLine = description.detail && (description.detail.threads.length > 0 || description.detail.files.length > 0)
     ? <AnchorLine ctx={ctx} detail={description.detail} onJump={jump} /> : null;
   const body = <ScrollView ref={scroll as never} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: phone ? 24 : 48 }} stickyHeaderIndices={anchorLine ? [1] : undefined}
     scrollEventThrottle={32} onScroll={(e: { nativeEvent: { contentOffset: { y: number } } }) => { scrollY.current = e.nativeEvent.contentOffset.y; }}>
     {head}
     {anchorLine}
-    <View style={{ paddingHorizontal: compact ? 16 : 20, paddingTop: 14, gap: 16 }}>
-      {!wide && facts}
-      {rail}
-      {wide ? <View style={{ flexDirection: "row", gap: 24, alignItems: "flex-start" }}>{reading}<View style={{ width: FACTS_W }}>{facts}</View></View> : reading}
+    <View style={{ paddingHorizontal: compact ? 16 : 20, paddingTop: 14 }}>
+      <PrDetailBody ctx={ctx} s={subject} description={description} anchors={anchors} rail={rail} initialWidth={width - (compact ? 32 : 40)}
+        edit={editLink(row)} facts={wide => <Facts ctx={ctx} row={row} state={state} compact={compact} folded={!wide} detail={description.detail} />} />
     </View>
   </ScrollView>;
-  if (!phone) return <View testID="follow-up-pr-pane" style={{ flex: 1, minWidth: 0, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}>{body}</View>;
+  if (!phone) return <View testID="follow-up-pr-pane" style={{ flex: 1, minWidth: 0, backgroundColor: c.surface0 }}>{body}</View>;
   // Phone: the actions sit in the dock, under the content.
   return <View style={{ flex: 1 }}>
     {body}
@@ -962,255 +1050,6 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
   </View>;
 }
 
-// ---------- the pane's conversation (invariants 329, 330) ----------
-
-const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
-
-/**
- * The PR's review threads, from the pane's one read (invariant 329): open ones first, oldest first, each with Reply and
- * Resolve; resolved ones fold. A write updates the read in place (no read again), and the list reads again for its
- * threads column. Resolve and Unresolve move the thread at once and move it back with a toast if GitHub refuses.
- */
-function Conversation({ ctx, row, detail, queryKey }: { ctx: RowCtx; row: Row; detail: PrDetail; queryKey: readonly unknown[] }) {
-  const { theme, compact } = ctx; const c = theme.colors;
-  const queryClient = useQueryClient(); const toast = useToast();
-  const write = useRpc(prThreadRpc); const read = useRpc(prDetailRpc);
-  const [showResolved, setShowResolved] = useKept(`prs:${row.key}:resolved-open`, false);
-  const [paging, setPaging] = useState(false);
-  const { open, resolved } = conversation(detail.threads);
-  const put = (thread: ReviewThread) => queryClient.setQueryData<PrDetail>(queryKey, d => d ? { ...d, threads: d.threads.map(x => x.id === thread.id ? thread : x) } : d);
-  const act = async (t: ReviewThread, action: ThreadAction, body?: string): Promise<boolean> => {
-    // Resolve and Unresolve read as done at once; a refusal puts the thread back.
-    if (action !== "reply") put({ ...t, resolved: action === "resolve" });
-    try {
-      const out = await write({ key: row.key, thread: t.id, action, ...(body !== undefined ? { body } : {}) });
-      put(out.thread);
-      void queryClient.invalidateQueries({ queryKey: PRS_KEY });
-      return true;
-    } catch (error) {
-      put(t);
-      toast.error(`${action === "reply" ? "Reply not sent" : action === "resolve" ? "Not resolved" : "Not unresolved"}: ${errorText(error)}`);
-      return false;
-    }
-  };
-  const more = async () => {
-    if (!detail.threadsCursor) return;
-    setPaging(true);
-    try {
-      const page = await read({ key: row.key, after: detail.threadsCursor });
-      queryClient.setQueryData<PrDetail>(queryKey, d => d ? { ...d, threads: [...d.threads.filter(x => !page.threads.some(n => n.id === x.id)), ...page.threads], threadsCursor: page.threadsCursor } : d);
-    } catch (error) { toast.error(`Couldn't read more threads: ${errorText(error)}`); }
-    finally { setPaging(false); }
-  };
-  if (!detail.threads.length) return null;
-  return <View accessibilityLabel="Conversation" testID="follow-up-pr-conversation" style={{ gap: 8 }}>
-    <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-      <Text accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>Conversation</Text>
-      <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{conversationCount(detail.threads, detail.threadsTotal)}</Text>
-    </View>
-    {open.map(t => <ThreadCard key={t.id} ctx={ctx} row={row} thread={t} onAct={act} />)}
-    {resolved.length > 0 && <Pressable accessibilityRole="button" aria-expanded={showResolved} accessibilityLabel={`${resolved.length} resolved ${resolved.length === 1 ? "thread" : "threads"}, ${showResolved ? "shown" : "folded"}`} onPress={() => setShowResolved(v => !v)}
-      style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: compact ? 44 : 28, paddingHorizontal: 4, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
-      <Icon name={showResolved ? "ChevronDown" : "ChevronRight"} size={13} color={c.foregroundMuted} />
-      <Icon name="CircleCheck" size={13} color={c.foregroundMuted} />
-      <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>{`${resolved.length} resolved`}</Text>
-    </Pressable>}
-    {showResolved && resolved.map(t => <ThreadCard key={t.id} ctx={ctx} row={row} thread={t} onAct={act} />)}
-    {detail.threadsCursor && <View style={{ alignSelf: "flex-start" }}>
-      <Button theme={theme} compact={compact} kind="ghost" icon="ChevronsDown" title={paging ? "Reading…" : `Show more · ${detail.threadsTotal - detail.threads.length}`} disabled={paging} onPress={() => void more()} />
-    </View>}
-  </View>;
-}
-
-// ---------- the pane's anchor line and files (invariant 331) ----------
-
-type Measured = { measureInWindow(cb: (x: number, y: number, w: number, h: number) => void): void };
-type Anchor = "description" | "conversation" | "files";
-const ANCHOR_H = 40;
-
-/** Description · Conversation 4 · Files 7, held at the pane's top while it scrolls; each jumps to its section. */
-function AnchorLine({ ctx, detail, onJump }: { ctx: RowCtx; detail: PrDetail; onJump: (to: Anchor) => void }) {
-  const { theme, compact } = ctx; const c = theme.colors;
-  const open = conversation(detail.threads).open.length;
-  const items: { to: Anchor; label: string; count?: number }[] = [
-    { to: "description", label: "Description" },
-    ...(detail.threads.length ? [{ to: "conversation" as const, label: "Conversation", count: open }] : []),
-    ...(detail.files.length ? [{ to: "files" as const, label: "Files", count: detail.filesTotal || detail.files.length }] : []),
-  ];
-  return <View accessibilityRole="toolbar" accessibilityLabel="Jump to" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, minHeight: ANCHOR_H, paddingHorizontal: compact ? 12 : 16, backgroundColor: c.surface0, borderBottomWidth: 1, borderBottomColor: c.border }}>
-    {items.map((it, i) => <View key={it.to} style={{ flexDirection: "row", alignItems: "center" }}>
-      {i > 0 && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>·</Text>}
-      <Pressable accessibilityRole="link" accessibilityLabel={it.count === undefined ? it.label : `${it.label}, ${it.count}`} onPress={() => onJump(it.to)}
-        style={state => ({ ...focusRing(focused(state), c, true), minHeight: compact ? 44 : 28, justifyContent: "center", paddingHorizontal: 6, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 5 }}>
-          <Text style={{ color: c.foreground, fontSize: 13 }}>{it.label}</Text>
-          {it.count !== undefined && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{String(it.count)}</Text>}
-        </View>
-      </Pressable>
-    </View>)}
-  </View>;
-}
-
-const CHANGE_ICON: Record<PrFile["change"], string> = { added: "FilePlus", removed: "FileMinus", modified: "FileDiff", renamed: "FileDiff", copied: "FileDiff", changed: "FileDiff" };
-
-/**
- * The PR's changed files, from the pane's one read (invariant 331): each with what changed and its +/−. A file opens
- * its patch in place, read then (one page of patches serves the next 99 files). Past the first 100, Show more reads
- * the next page on ask. No line comments yet.
- */
-function Files({ ctx, row, detail, queryKey }: { ctx: RowCtx; row: Row; detail: PrDetail; queryKey: readonly unknown[] }) {
-  const { theme, compact, inbox } = ctx; const c = theme.colors;
-  const queryClient = useQueryClient(); const toast = useToast();
-  const read = useRpc(prDetailRpc);
-  const [paging, setPaging] = useState(false);
-  const more = async () => {
-    if (!detail.filesCursor) return;
-    setPaging(true);
-    try {
-      const page = await read({ key: row.key, filesAfter: detail.filesCursor });
-      queryClient.setQueryData<PrDetail>(queryKey, d => d ? { ...d, files: [...d.files.filter(x => !page.files.some(n => n.path === x.path)), ...page.files], filesCursor: page.filesCursor } : d);
-    } catch (error) { toast.error(`Couldn't read more files: ${errorText(error)}`); }
-    finally { setPaging(false); }
-  };
-  if (!detail.files.length) return null;
-  const total = detail.filesTotal || detail.files.length;
-  return <View accessibilityLabel="Files" testID="follow-up-pr-files" style={{ gap: 8 }}>
-    <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-      <Text accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>Files</Text>
-      <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{`${total} · `}<Text style={{ color: c.statusSuccess }}>{`+${row.pr.additions}`}</Text>{" "}<Text style={{ color: c.statusDanger }}>{`−${row.pr.deletions}`}</Text></Text>
-    </View>
-    <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" }}>
-      {detail.files.map((f, i) => <FileRow key={f.path} ctx={ctx} row={row} file={f} first={i === 0} />)}
-    </View>
-    {detail.filesCursor && <View style={{ alignSelf: "flex-start" }}>
-      <Button theme={theme} compact={compact} kind="ghost" icon="ChevronsDown" title={paging ? "Reading…" : `Show more files · ${total - detail.files.length}`} disabled={paging} onPress={() => void more()} />
-    </View>}
-    {!compact && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{`Line comments are on ${changeNoun([row.pr.repo]).site} for now.`}</Text>}
-  </View>;
-}
-
-function FileRow({ ctx, row, file: f, first }: { ctx: RowCtx; row: Row; file: PrFile; first: boolean }) {
-  const { theme, compact } = ctx; const c = theme.colors;
-  const [open, setOpen] = useKept(`prs:${row.key}:file:${f.path}`, false);
-  const { dir, name } = fileName(f.path);
-  const words = `${f.change}, ${f.additions} added, ${f.deletions} removed`;
-  return <View style={first ? undefined : { borderTopWidth: 1, borderTopColor: c.border }}>
-    <Pressable accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${f.path}, ${words}, ${open ? "patch shown" : "open the patch"}`} onPress={() => setOpen(v => !v)}
-      style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 34, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: hovered(state) || open ? c.surface1 : "transparent" })}>
-      <Icon name={open ? "ChevronDown" : "ChevronRight"} size={13} color={c.foregroundMuted} />
-      <Icon name={CHANGE_ICON[f.change] as never} size={13} color={f.change === "added" ? c.statusSuccess : f.change === "removed" ? c.statusDanger : c.foregroundMuted} />
-      <Text numberOfLines={compact ? 2 : 1} style={{ flex: 1, minWidth: 0, fontFamily: MONO, fontSize: 12.5, color: c.foreground }}>
-        <Text style={{ color: c.foregroundMuted, fontFamily: MONO }}>{dir}</Text>{name}
-      </Text>
-      <Text style={{ fontSize: 12, fontVariant: ["tabular-nums"] }}>
-        {f.additions > 0 && <Text style={{ color: c.statusSuccess }}>{`+${f.additions}`}</Text>}{f.additions > 0 && f.deletions > 0 ? " " : ""}{f.deletions > 0 && <Text style={{ color: c.statusDanger }}>{`−${f.deletions}`}</Text>}
-      </Text>
-    </Pressable>
-    {open && <Patch ctx={ctx} row={row} file={f} />}
-  </View>;
-}
-
-/** One file's patch, read when it opens (follow.pr-patch) and kept for the PR's head. Lines wrap: nothing scrolls sideways (invariant 155). */
-function Patch({ ctx, row, file: f }: { ctx: RowCtx; row: Row; file: PrFile }) {
-  const { theme, compact, inbox } = ctx; const c = theme.colors;
-  const read = useRpc(prPatchRpc);
-  const q = useQuery({ queryKey: ["follow-up", "pr-patch", row.key, row.pr.headSha, f.path], queryFn: () => read({ key: row.key, path: f.path }), staleTime: 30 * 60_000 });
-  const lines = useMemo(() => q.data?.patch ? patchLines(q.data.patch) : [], [q.data]);
-  const all = q.data?.patch ? q.data.patch.split("\n").length : 0;
-  const pad = { paddingHorizontal: 10, paddingVertical: 8 };
-  if (q.isPending) return <Text style={[pad, { color: c.foregroundMuted, fontSize: 12.5 }]}>Reading the patch…</Text>;
-  if (q.error) return <Text style={[pad, { color: c.statusDanger, fontSize: 12.5 }]}>{`Couldn't read the patch: ${errorText(q.error)}`}</Text>;
-  if (!q.data?.patch) return <Text style={[pad, { color: c.foregroundMuted, fontSize: 12.5 }]}>{q.data?.why ?? "No patch."}</Text>;
-  // Desktop: old | new, as a unified diff reads. A phone: one column of new numbers, a removed line's old one dimmed.
-  const layout = compact ? "one" as const : "two" as const;
-  const colPx = (digits: number) => digits * 7 + 12;
-  const widths = layout === "two" ? [colPx(gutterDigits(lines, "old")), colPx(gutterDigits(lines, "new"))]
-    : [colPx(Math.max(gutterDigits(lines, "new"), gutterDigits(lines.filter(l => l.kind === "del"), "old")))];
-  return <View testID="follow-up-pr-patch" style={{ borderTopWidth: 1, borderTopColor: c.border, paddingVertical: 4, backgroundColor: c.surface0 }}>
-    {lines.map((l: PatchLine, i: number) => <View key={i} style={{ flexDirection: "row", backgroundColor: l.kind === "add" ? withAlpha(c.statusSuccess, 0.12) : l.kind === "del" ? withAlpha(c.statusDanger, 0.12) : l.kind === "hunk" ? withAlpha(c.foregroundMuted, 0.08) : "transparent" }}>
-      {patchGutter(l, layout).map((cell, j) => <Text key={j} accessibilityElementsHidden importantForAccessibility="no" style={{ width: widths[j], textAlign: "right", paddingRight: 6, fontFamily: MONO, fontSize: 11.5, lineHeight: 18, color: c.foregroundMuted, opacity: cell.dim ? 0.5 : 1 }}>{cell.text}</Text>)}
-      <Text style={{ width: 14, textAlign: "center", fontFamily: MONO, fontSize: 12, lineHeight: 18, color: l.kind === "add" ? c.statusSuccess : l.kind === "del" ? c.statusDanger : c.foregroundMuted }}>{l.kind === "add" ? "+" : l.kind === "del" ? "−" : ""}</Text>
-      <CodeText text={l.text} code={l.kind !== "hunk" && l.kind !== "note"} cap={compact ? HANG_CAP_PHONE : HANG_CAP} color={l.kind === "hunk" || l.kind === "note" ? c.foregroundMuted : c.foreground} />
-    </View>)}
-    {all > PATCH_LINES && <Pressable accessibilityRole="link" onPress={() => ctx.openLink(`${row.pr.url}/files`)} style={state => ({ ...focusRing(focused(state), c, true), ...pad, minHeight: compact ? 44 : undefined })}>
-      <Text style={{ color: c.foregroundMuted, fontSize: 12.5 }}>{`${all - PATCH_LINES} more lines · `}<Text style={{ color: c.accent }}>{`Open on ${changeNoun([row.pr.repo]).site}`}</Text></Text>
-    </Pressable>}
-  </View>;
-}
-
-/** Columns a wrapped line may hang by before its rest keeps its own spaces: enough for deep code, and room left on a phone. */
-const HANG_CAP = 40, HANG_CAP_PHONE = 16;
-/**
- * One diff line's code. On the web a wrapped continuation hangs under the line's own indent (`hangingIndent`): the
- * line is one selectable text whose start is padded by the indent's columns, and its real leading whitespace is an
- * inline box as wide as those columns pulled back over the padding, so a copy gives the patch line, tabs and spaces
- * as written. A phone app's text can't size an inline box, so there the line wraps from the code's edge.
- */
-export function CodeText({ text, code, cap, color }: { text: string; code: boolean; cap: number; color: string }) {
-  const style = { fontFamily: MONO, fontSize: 12, lineHeight: 18, color };
-  const box = { flex: 1, minWidth: 0, paddingRight: 8 };
-  const hang = code && Platform.OS === "web" ? hangingIndent(text, 4, cap) : { columns: 0, rest: text };
-  if (hang.columns === 0) return <Text selectable style={[style, box]}>{text || " "}</Text>;
-  const w = `${hang.columns}ch`;
-  const lead = text.slice(0, text.length - hang.rest.length);
-  return <Text selectable style={[style, box, { paddingLeft: w } as object]}>
-    <Text style={{ display: "inline-block", width: w, marginLeft: `-${w}`, overflow: "hidden", whiteSpace: "pre", tabSize: 4 } as object}>{lead}</Text>
-    {hang.rest}
-  </Text>;
-}
-
-function ThreadCard({ ctx, row, thread: t, onAct }: { ctx: RowCtx; row: Row; thread: ReviewThread; onAct: (t: ReviewThread, action: ThreadAction, body?: string) => Promise<boolean> }) {
-  const { theme, compact, now } = ctx; const c = theme.colors; const tx = text(c, compact);
-  // The reply field and its words survive a view rebuild (invariant 184).
-  const [replying, setReplying] = useKept(`prs:${row.key}:${t.id}:replying`, false);
-  const [words, setWords] = useKept(`prs:${row.key}:${t.id}:reply`, "");
-  const [sending, setSending] = useState(false);
-  const site = changeNoun([row.pr.repo]).site;
-  const send = async () => {
-    const body = words.trim(); if (!body || sending) return;
-    setSending(true);
-    const ok = await onAct(t, "reply", body);
-    setSending(false);
-    if (ok) { setWords(""); setReplying(false); }
-  };
-  const replyWhy = threadRefusal(t, "reply");
-  const flip: ThreadAction = t.resolved ? "unresolve" : "resolve";
-  const flipWhy = threadRefusal(t, flip);
-  const first = t.comments[0];
-  return <View accessibilityLabel={`Thread on ${threadWhere(t)}${t.resolved ? ", resolved" : ""}`} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden", opacity: t.resolved ? 0.85 : 1 }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: c.surface1, borderBottomWidth: 1, borderBottomColor: c.border }}>
-      <Icon name="FileCode" size={13} color={c.foregroundMuted} />
-      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, fontFamily: MONO }}>{threadWhere(t)}</Text>
-      {t.resolved && <Text style={{ color: c.statusSuccess, fontSize: 12, fontWeight: "600" }}>Resolved</Text>}
-    </View>
-    <View style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 12 }}>
-      {t.comments.map((m, i) => <View key={m.id} style={{ flexDirection: "row", gap: 8 }}>
-        <Disc theme={theme} name={m.name ?? m.author} size={20} />
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 13, fontWeight: "600" }}>{m.name ?? m.author}<Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` · ${ago(now - m.at)}`}</Text></Text>
-          <RichText markdown={c} style={tx.body}>{bodyMarkdown(m.body)}</RichText>
-          {i === 0 && t.more > 0 && <Pressable accessibilityRole="link" onPress={() => ctx.openLink(first!.url || row.pr.url)} style={{ alignSelf: "flex-start", minHeight: compact ? 44 : 24, justifyContent: "center" }}>
-            <Text style={{ color: c.foregroundMuted, fontSize: 12, textDecorationLine: "underline" }}>{`${t.more} more on ${site}`}</Text>
-          </Pressable>}
-        </View>
-      </View>)}
-      {replying && <SubmitScope enabled={!!words.trim() && !sending} onSubmit={() => void send()} compact={compact} style={{ gap: 8 }}>
-        <Field multiline autoFocus value={words} onChangeText={setWords} placeholder={["Reply…"]} accessibilityLabel={`Reply on ${threadWhere(t)}`} editable={!sending}
-          onKeyPress={e => { if (e.nativeEvent.key === "Escape") setReplying(false); }}
-          style={{ minHeight: compact ? 88 : 72, borderWidth: 1, borderColor: c.border, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8, color: c.foreground, backgroundColor: c.surface0, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, textAlignVertical: "top" }} />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Button theme={theme} compact={compact} kind="primary" icon="Send" title={sending ? "Sending…" : "Reply"} shortcut disabled={!words.trim() || sending} onPress={() => void send()} />
-          <Button theme={theme} compact={compact} kind="ghost" title="Cancel" disabled={sending} onPress={() => setReplying(false)} />
-        </View>
-      </SubmitScope>}
-      {!replying && <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        {!replyWhy && <Button theme={theme} compact={compact} kind="secondary" icon="Reply" title={words.trim() ? "Reply · draft" : "Reply"} onPress={() => setReplying(true)} />}
-        {!flipWhy && <Button theme={theme} compact={compact} kind="ghost" icon={t.resolved ? "RotateCcw" : "Check"} title={t.resolved ? "Unresolve" : "Resolve"} onPress={() => void onAct(t, flip)} />}
-        {replyWhy && flipWhy && <Text style={tx.meta}>{replyWhy}</Text>}
-      </View>}
-    </View>
-  </View>;
-}
 
 type PaneButton = { title: string; icon?: string; primary?: boolean; run: () => void };
 
@@ -1257,13 +1096,6 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
   </View>;
 }
 
-function Block({ theme, label, children }: { theme: Theme; label: string; children: ReactNode }) {
-  const c = theme.colors;
-  return <View style={{ gap: 8 }}>
-    <Text accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>{label}</Text>
-    {children}
-  </View>;
-}
 
 function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row; prs: InboxPr[]; compact: boolean; onSwitch: (key: string) => void }) {
   const { theme, now, inbox } = ctx; const c = theme.colors;
@@ -1312,53 +1144,5 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
       <View style={{ width: 14, alignItems: "center" }}><View style={{ width: 10, height: 2, backgroundColor: c.foregroundMuted }} /></View>
       <Text style={{ color: c.foregroundMuted, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{prs[0]!.baseRef}</Text>
     </View>
-  </View>;
-}
-
-/** The pane's facts. Status reads the row's three glyphs in the same words as their hover tips (paneFacts). */
-function Facts({ ctx, row, state, compact, folded }: { ctx: RowCtx; row: Row; state: { text: string; tone: Tone }; compact: boolean; folded: boolean }) {
-  const { theme } = ctx; const c = theme.colors; const t = text(c, compact);
-  const p = row.pr; const ck = p.checks;
-  const total = Math.max(1, ck.passed + ck.failed + ck.running);
-  const glyphs = paneFacts(row);
-  // The review line names who decided (reviewWords), so this line lists only the rest.
-  const reviewersLine = reviewersBesideWords(p).map(r => `${(r.name ?? r.login).split(" ")[0]} ${r.state === "approved" ? "approved" : r.state === "changes" ? "asked for changes" : r.state === "commented" ? "commented" : "requested"}`).join(" · ") || (p.reviewers.length ? "" : "Nobody asked yet");
-  const checksLine = ck.state === "none" ? "No checks" : [ck.passed && `${ck.passed} passed`, ck.failed && `${ck.failed} failed${ck.failedNames.length ? `: ${ck.failedNames.join(", ")}` : ""}`, ck.running && `${ck.running} running`].filter(Boolean).join(" · ");
-  const canAuto = p.state === "OPEN" && !p.draft && p.canMerge;
-  const statusLines = <View style={{ gap: compact ? 4 : 2 }}>
-    {glyphs.map(g => <View key={g.what} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 32 : 24 }}>
-      <Icon name={GLYPH_ICON[g.kind] ?? "Minus"} size={13} color={g.kind === "none" ? c.foregroundMuted : toneInk(c, g.tone)} />
-      <Text numberOfLines={2} style={[t.meta, { flex: 1, color: g.tone === "muted" ? c.foregroundMuted : toneInk(c, g.tone) }]}>{g.words}</Text>
-    </View>)}
-  </View>;
-  if (folded) return <View style={{ gap: 6 }}>
-    {statusLines}
-    {!!reviewersLine && <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 32 : 24 }}>
-      <Icon name="Users" size={13} color={c.foregroundMuted} />
-      <Text numberOfLines={2} style={[t.meta, { flex: 1 }]}>{reviewersLine}</Text>
-    </View>}
-    {canAuto && <View style={{ alignSelf: "flex-start" }}><Switch theme={theme} compact={compact} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} /></View>}
-  </View>;
-  return <View style={{ gap: 18 }}>
-    <Block theme={theme} label="Status">
-      {statusLines}
-      {canAuto && <View style={{ alignSelf: "flex-start" }}><Switch theme={theme} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} hint={`${changeNoun([p.repo]).site} merges it once checks and reviews pass.`} /></View>}
-    </Block>
-    {ck.state !== "none" && <Block theme={theme} label="Checks">
-      <View style={{ flexDirection: "row", height: 4, borderRadius: 2, overflow: "hidden", backgroundColor: withAlpha(c.foregroundMuted, 0.18) }}>
-        <View style={{ flex: ck.passed / total, backgroundColor: c.statusSuccess }} /><View style={{ flex: ck.failed / total, backgroundColor: c.statusDanger }} /><View style={{ flex: ck.running / total, backgroundColor: withAlpha(c.foregroundMuted, 0.5) }} />
-      </View>
-      <Text style={t.meta}>{checksLine}</Text>
-    </Block>}
-    <Block theme={theme} label="Reviewers">
-      {p.reviewers.length ? p.reviewers.map(r => <View key={r.login} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Disc theme={theme} name={r.name ?? r.login} size={20} mark={r.state} team={r.team} />
-        <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>{r.name ?? r.login}</Text>
-        <Text style={{ color: r.state === "approved" ? c.statusSuccess : r.state === "changes" ? warnInk(c) : c.foregroundMuted, fontSize: 12 }}>{r.state === "approved" ? "Approved" : r.state === "changes" ? "Changes" : r.state === "commented" ? "Commented" : "Requested"}</Text>
-      </View>) : <Text style={t.meta}>Nobody asked yet</Text>}
-    </Block>
-    {!!p.labels?.length && <Block theme={theme} label="Labels">
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{p.labels.map(l => <View key={l} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: c.border }}><Text style={{ color: c.foreground, fontSize: 12 }}>{l}</Text></View>)}</View>
-    </Block>}
   </View>;
 }

@@ -8,6 +8,7 @@ import { Spinner } from "./motion";
 import { EdgeFade, text, type Theme } from "./kit";
 import { isLight, readable, runningColor, tint, withAlpha, type Colors } from "./theme";
 import { notice } from "./toast-store";
+import { FileRun } from "./rich-text";
 import { cardMediaRpc } from "../shared/contracts";
 import { isVideo, type Block, type Cell, type ItemState, type MediaSource, type Tone } from "../shared/cards";
 import { parseMd, type Run } from "../shared/card-md";
@@ -17,6 +18,7 @@ import {
 } from "../shared/card-view";
 import { readVideo, useMediaData } from "./card-data";
 import { MediaViewer, type Viewed } from "./card-viewer";
+import { BeforeAfter } from "./before-after";
 
 /**
  * The eight blocks an agent writes into a card (shared/cards.ts), drawn natively in the host's tokens, both themes,
@@ -73,20 +75,7 @@ function Runs({ runs, ctx, style }: { runs: Run[]; ctx: BlockCtx; style: object 
   return <Text selectable style={[style, wrapAnywhere]}>{runs.map((r, i) => {
     const s = { fontWeight: r.bold ? "600" as const : undefined, fontStyle: r.italic ? "italic" as const : undefined };
     if (r.code) return <Text key={i} style={{ fontFamily: mono, fontSize: 12, backgroundColor: c.surface2, color: c.foreground }}>{` ${r.text} `}</Text>;
-    if (r.file) {
-      const copy = (e?: { preventDefault?: () => void; stopPropagation?: () => void }) => {
-        e?.preventDefault?.(); e?.stopPropagation?.();
-        void copyText(r.file!).then(() => notice(`Copied ${r.file}`), () => undefined);
-      };
-      const webProps = Platform.OS === "web"
-        ? { title: r.file, tabIndex: 0, onKeyDown: (e: { key?: string; preventDefault?: () => void; stopPropagation?: () => void }) => { if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") copy(e); } } as object
-        : {};
-      return <Text key={i} accessibilityRole="button" accessibilityLabel={`Copy path ${r.file}`} accessibilityHint="Copies the file path"
-        {...webProps} onPress={copy}
-        style={[s, { fontFamily: mono, fontSize: 12, backgroundColor: c.surface2, color: c.foreground, ...(Platform.OS === "web" ? { cursor: "pointer" } as object : null) }]}>
-        {` ${r.text} `}{r.text !== r.file ? <Text style={{ color: c.foregroundMuted }}>{`(${r.file}) `}</Text> : null}
-      </Text>;
-    }
+    if (r.file) return <FileRun key={i} file={r.file} colors={c} codeSize={12} style={s}>{r.text}</FileRun>;
     // A link shows where it goes: its own words, then the address in muted text, before anyone taps it.
     if (r.url) return <Text key={i} accessibilityRole="link" accessibilityHint={`Opens ${shownAddress(r.url)} in your browser`} onPress={() => open(r.url!, ctx)}
       style={[s, { color: c.foreground, textDecorationLine: "underline" }]}>{r.text}{r.text !== r.url ? <Text style={{ color: c.foregroundMuted, textDecorationLine: "none" }}>{` (${shownAddress(r.url)})`}</Text> : null}</Text>;
@@ -217,19 +206,6 @@ function Grid({ items, ctx, onOpen }: { items: MediaItem[]; ctx: BlockCtx; onOpe
       </View>)}
     </View>
     {items.length > cap && <MoreToggle ctx={ctx} open={more} rest={items.length - cap} noun="image" onPress={() => setMore(!more)} />}
-  </View>;
-}
-
-/** A Before / After switch: one for the whole set, two equal segments. */
-export function BeforeAfter({ value, onChange, theme, compact, big = false }: { value: "before" | "after"; onChange: (v: "before" | "after") => void; theme: Theme; compact: boolean; big?: boolean }) {
-  const c = theme.colors;
-  const seg = (v: "before" | "after", label: string) => <Pressable key={v} accessibilityRole="radio" aria-checked={value === v} accessibilityState={{ selected: value === v, checked: value === v }} onPress={() => onChange(v)}
-    style={s => ({ minHeight: big ? 44 : compact ? 36 : 24, minWidth: big ? 96 : 60, paddingHorizontal: big ? 18 : 10, borderRadius: 6, alignItems: "center", justifyContent: "center",
-      backgroundColor: value === v ? c.surface0 : s.pressed ? c.surface2 : "transparent", borderWidth: 1, borderColor: value === v ? c.border : "transparent" })}>
-    <Text style={{ color: value === v ? c.foreground : c.foregroundMuted, fontSize: big ? 15 : 12, lineHeight: big ? 20 : 16, fontWeight: value === v ? "600" : "400" }}>{label}</Text>
-  </Pressable>;
-  return <View accessibilityRole="radiogroup" accessibilityLabel="Show the images before or after" style={{ flexDirection: "row", gap: 2, padding: 2, borderRadius: 8, backgroundColor: c.surface2, alignSelf: "flex-start" }}>
-    {seg("before", "Before")}{seg("after", "After")}
   </View>;
 }
 

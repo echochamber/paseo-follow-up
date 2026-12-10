@@ -99,7 +99,7 @@ test("the moves are translated wherever they render", async () => {
 });
 
 test("the moves render in the chosen language, and Same as Paseo follows the app", async () => {
-  const { publishDisplay } = await import("../client/display");
+  const { publishDisplay } = await import("../client/display-store");
   const { useText } = await import("../client/i18n");
   // Same as Paseo reads the host's `client.i18n` (index.client.tsx hands it to setAppLocaleSource; invariant 303).
   const { setAppLocaleSource } = await import("../client/i18n");

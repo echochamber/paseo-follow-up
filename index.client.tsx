@@ -2,14 +2,18 @@ import { featureOnNow, followFeature } from "./client/features";
 import { LEGACY_SETTINGS_SCREEN } from "./shared/legacy";
 import { announceWorkspaceState } from "./client/workspace-state";
 import { openLinkQuietly, LinkBrowser } from "./client/open-link";
-import { contributeDisplay, displayValues } from "./client/display";
-import { newViewOn } from "./shared/display";
-import { createNewKey, createSearchKey, installSearchShortcut } from "./client/search-key";
+import { contributeDisplay } from "./client/display";
+import { displayValues } from "./client/display-store";
+import { headerButtonOpens, newViewOn } from "./shared/display";
+import { pressHeader, type HeaderLayout } from "./shared/header-press";
+import { createNewKey, createSearchKey, followDisplayKeys, installSearchShortcut, searchPress } from "./client/search-key";
+import { actionsHost, installAnywhereActions, SEARCH_KEYWORDS } from "./client/anywhere-actions";
 import { requestSearch } from "./client/search-focus";
 import { contributeNewRow } from "./client/new-entry";
+import { contributeCatchUpRow } from "./client/sidebar-rows";
 import { contributePrsRow, prsEntryShown, prsNoun, PRS_SCREEN, subscribePrsNoun, subscribePrsOffered } from "./client/prs-entry";
 import { PrsPage } from "./client/prs";
-import { NEW_NAME, OLD_NAMES } from "./shared/new-name";
+import { NEW_ICON, NEW_NAME, OLD_NAMES } from "./shared/new-name";
 import { closeNew, newShowing, openNew, setNewFallback, type NewRequest } from "./client/new";
 import { withButtonVisibility } from "./client/button-visibility";
 import { type PluginClientContext, type PluginButtonRegistration, type PluginScreenProps, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
@@ -35,11 +39,11 @@ import { contributeRowBadges } from "./client/row-badges";
 import { LargeRedirect, LARGE_SCREEN } from "./client/large";
 import { bindDismissInbox } from "./client/dismiss";
 import { createInboxStore } from "./client/inbox-store";
-import { keepLastKnown, noteLastKnownHost, startLastKnownClient } from "./client/last-known";
+import { keepLastKnown, noteLastKnownHost, notedHost, startLastKnownClient } from "./client/last-known";
 import { contributeInboxCommands, markSidebarViewOffered } from "./client/inbox";
 import { setAppLocaleSource } from "./client/i18n";
 import type { BriefDeps } from "./client/brief";
-import { inboxSidebarView, sidebarViewHost } from "./client/sidebar-view";
+import { inboxSidebarView, registerSidebarSection, sidebarViewHost } from "./client/sidebar-view";
 import { contributeBrief } from "./client/brief";
 import { contributeDayCard } from "./client/daily-message";
 import { registerOpenOverseer } from "./client/source-setup";
@@ -138,11 +142,19 @@ export default function contribute(host: PluginClientContext) {
   const offSettle = inbox.settleWith(id => store.get(id), listener => store.subscribe(listener));
   const HeaderIcon = headerIcon(store);
   const headers = new Map<string, PluginButtonRegistration>();
+  // Paseo 0.19's layout handle (absent before): lets a second press close the side panel or go back from the tab.
+  const layoutOf = (workspaceId: string): HeaderLayout | null => {
+    const get = (client as { workspaceLayout?: (id: string) => HeaderLayout }).workspaceLayout;
+    if (typeof get !== "function") return null;
+    try { return get.call(client, workspaceId); } catch { return null; }
+  };
+  const headerPrevious = new Map<string, string>();
   let stopped = false;
   const register = (workspaceId: string) => {
     if (stopped || headers.has(workspaceId)) return;
-    // The header button opens (docks) this workspace's panel.
-    headers.set(workspaceId, client.addHeaderButton({ id: "follow-up", workspaceId, button: { title: "Follow-up", icon: HeaderIcon, behavior: { kind: "action", onPress() { openPanel(workspaceId); } } } }));
+    // The header button opens the workspace view as a tab, or in the side panel (Display header_button_opens,
+    // invariant 352); a second press goes back or closes it (shared/header-press.ts).
+    headers.set(workspaceId, client.addHeaderButton({ id: "follow-up", workspaceId, button: { title: "Follow-up", icon: HeaderIcon, behavior: { kind: "action", onPress() { pressHeader(workspaceId, headerButtonOpens(displayValues()), { panels: { side: PANEL, view: VIEW }, layout: layoutOf(workspaceId), previous: headerPrevious, open: target => (target === "side" ? dockSide : openPanel)(workspaceId) }); } } } }));
   };
   const paseoWorkspaces = createPaseoWorkspaces(client, { onAdd: register, onRemove: id => { headers.get(id)?.remove(); headers.delete(id); } });
   const extras = createHomeExtras(client);
@@ -170,6 +182,7 @@ export default function contribute(host: PluginClientContext) {
   const i18n = (client as { i18n?: { locale?: string; subscribe?: (listener: () => void) => () => void } }).i18n;
   setAppLocaleSource(() => i18n?.locale, typeof i18n?.subscribe === "function" ? listener => i18n.subscribe!.call(i18n, listener) : undefined);
   const removeDisplay = contributeDisplay(client, { id: "follow-up-overview", title: "Follow-up", Component: sidebarItem(sources, OVERVIEW, { openSettings: category => openSettings(category as SettingsCategory) }) });
+  const removeCatchUpRow = contributeCatchUpRow(client, sources, OVERVIEW, () => openCatchUp());
   const briefDeps: BriefDeps = {
     signOff: agentId => void inbox.signOff([agentId]), openNext,
     openAgent: agentId => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), open: agentId } }),
@@ -270,16 +283,22 @@ export default function contribute(host: PluginClientContext) {
     else if (!on && removeAsk) { void removeAsk(); removeAsk = null; }
   };
   removers.push(extras.subscribe(syncAsk), () => removeAsk?.());
+  // keys-are-paseo-actions-on-0-20: on Paseo 0.20+ Search and New from anywhere are Paseo actions (Settings → Shortcuts,
+  // their ⌘K rows with the key); the developer's pick in Display is the default key. Older Paseo keeps the ⌘K items
+  // below and the one global listener (client/search-key.ts).
+  const actions = actionsHost(client);
+  const NEW_KEYWORDS = [...OLD_NAMES, "dispatch", "start", "workspace", "issue", "linear", "task", "create"];
+  const pressSearch = searchPress(client, { screenId: OVERVIEW, focus: extras.searchFocus, filter: extras.filterStep });
+  if (actions) removers.push(followDisplayKeys(searchKey, newKey));
   // ⌘K "Follow-up: Search" opens Home and focuses its search; its title names the search-from-anywhere key
   // (Settings → Display), re-listed when that key changes. The key itself is one global listener.
   let removeSearch: (() => unknown) | null = null;
   const syncSearch = () => {
     void removeSearch?.();
     const label = searchKey.label();
-    removeSearch = client.addCommandCenterItem({ id: "follow-up-search", title: label ? `Follow-up: Search (${label})` : "Follow-up: Search", icon: "Search", keywords: ["search", "find", "workspace", "branch", "PR", "omnibox", "shortcut"], context: "global",
+    removeSearch = client.addCommandCenterItem({ id: "follow-up-search", title: label ? `Follow-up: Search (${label})` : "Follow-up: Search", icon: "Search", keywords: SEARCH_KEYWORDS, context: "global",
       onSelect({ openScreen }) { requestSearch(extras.searchFocus, () => openScreen({ screenId: OVERVIEW })); } });
   };
-  syncSearch();
   // ⌘K "Follow-up: New…" names New's key the same way, re-listed when it changes.
   let removeNew: (() => unknown) | null = null;
   const syncNew = () => {
@@ -287,10 +306,14 @@ export default function contribute(host: PluginClientContext) {
     // Dispatch off (invariant 242): no ⌘K item until it's on again.
     if (!featureOnNow("dispatch")) return;
     const label = newKey.label();
-    removeNew = client.addCommandCenterItem({ id: "follow-up-new", title: label ? `Follow-up: ${NEW_NAME}… (${label})` : `Follow-up: ${NEW_NAME}…`, icon: "Plus", keywords: [...OLD_NAMES, "dispatch", "start", "workspace", "issue", "linear", "task", "create"], context: "global",
+    removeNew = client.addCommandCenterItem({ id: "follow-up-new", title: label ? `Follow-up: ${NEW_NAME}… (${label})` : `Follow-up: ${NEW_NAME}…`, icon: NEW_ICON, keywords: NEW_KEYWORDS, context: "global",
       onSelect({ openScreen }) { enterNew(openScreen); } });
   };
-  removers.push(followFeature("dispatch", syncNew), newKey.subscribe(syncNew), () => removeNew?.());
+  if (!actions) {
+    syncSearch();
+    removers.push(followFeature("dispatch", syncNew), newKey.subscribe(syncNew), () => removeNew?.());
+    removers.push(searchKey.subscribe(syncSearch), () => removeSearch?.());
+  }
   // The sidebar's New row, optional (its Display switch, new-row-is-optional). Paseo also lists it under its title in Settings →
   // Sidebar → Header, beside its own "New workspace".
   removers.push(contributeNewRow(client, newKey, enterNew));
@@ -305,11 +328,19 @@ export default function contribute(host: PluginClientContext) {
   removers.push(followFeature("prs", syncPrsItem), subscribePrsNoun(() => syncPrsItem(featureOnNow("prs"))), subscribePrsOffered(() => syncPrsItem(featureOnNow("prs"))), () => removePrsItem?.());
   // The sidebar's Pull requests row, optional (its Display switch and the page's feature switch).
   removers.push(contributePrsRow(client, openScreen => openScreen({ screenId: PRS_SCREEN })));
-  removers.push(searchKey.subscribe(syncSearch), () => removeSearch?.(), installSearchShortcut(client, searchKey, { screenId: OVERVIEW, focus: extras.searchFocus, filter: extras.filterStep }, { key: newKey, open: openNewAnywhere }));
+  removers.push(actions ? installAnywhereActions(actions, {
+    search: { key: searchKey, run: pressSearch },
+    new: { key: newKey, title: `Follow-up: ${NEW_NAME}…`, keywords: NEW_KEYWORDS, run: openNewAnywhere, on: () => featureOnNow("dispatch"), follow: on => followFeature("dispatch", on) },
+  }) : installSearchShortcut(client, searchKey, { screenId: OVERVIEW, focus: extras.searchFocus, filter: extras.filterStep }, { key: newKey, open: openNewAnywhere }));
   // Phase 2: only on hosts with the sidebar-view API (Paseo main after 2026-11-07).
   const views = sidebarViewHost(host);
   // Setup offers "Use Follow-up as your sidebar" only once the view is registered (invariant 289).
-  if (views) { markSidebarViewOffered(); removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: inboxSidebarView(sources, openOverseer, openPanel, dockSide, searchKey) })); }
+  if (views) { markSidebarViewOffered();
+    const sidebar = inboxSidebarView(sources, openOverseer, openPanel, dockSide, searchKey);
+    removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: sidebar }));
+    // Paseo mounts one copy's view; every copy (one per host) offers its own section to it (app-wide-surfaces-cover-every-host).
+    removers.push(registerSidebarSection({ workspaceIds: () => sources.paseo.all().map(w => w.id), subscribe: sources.paseo.subscribe, knownHost: notedHost, Body: sidebar.Body }));
+  }
 
   const offPageHide = onPageHide(() => keepLastKnown());
 
@@ -318,7 +349,7 @@ export default function contribute(host: PluginClientContext) {
     keepLastKnown(); offPageHide(); endLastKnown(); endPresence();
     setReportFallback(null); setReportError(null); setNewFallback(null);
     stopped = true;
-    offActivity(); visibility.dispose(); removeDisplay(); offSettle(); store.stop(); inbox.stop();
+    offActivity(); visibility.dispose(); removeDisplay(); removeCatchUpRow(); offSettle(); store.stop(); inbox.stop();
     for (const r of removers) void r();
     for (const button of headers.values()) button.remove();
     await paseoWorkspaces.stop();
