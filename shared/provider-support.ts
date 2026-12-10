@@ -45,9 +45,57 @@ export const SESSION_GUARD_PROVIDERS = ["opencode"] as const;
 export const ACP_PROVIDERS = ["copilot", "cursor", "kimi", "kiro", "trae", "acp"] as const;
 
 const has = (list: readonly string[], id: string) => list.includes(id);
-export const hasHooks = (provider: string) => has(HOOK_PROVIDERS, provider);
 
-type ProviderConfig = { agents?: { providers?: Record<string, { extends?: unknown } | null | undefined> } } | null | undefined;
+type CustomProvider = { extends?: unknown; command?: unknown; env?: unknown };
+type ProviderConfig = { agents?: { providers?: Record<string, CustomProvider | null | undefined> } } | null | undefined;
+
+/**
+ * A provider the developer added in Paseo's config (`agents.providers.<id>`) that `extends` another: what it is under
+ * its own id (provider-kind-from-extends). `base` is the built-in provider the `extends` chain reaches ("claude" for
+ * `{ "extends": "claude" }`); `command` and `env` are what Paseo launches it with (the nearest `command`, every `env`
+ * merged, the provider's own last). `ownHome`: its env points Claude Code or Codex at a config home other than the one
+ * Follow-up installs its hook into (server/agent-hooks.ts), so the hook isn't there.
+ */
+export type ProviderKind = { base: string; command: string[] | null; env: Record<string, string>; ownHome: boolean };
+/** The variable each hook provider reads its config home from (server/agent-hooks.ts installs into the worker's). */
+const HOME_VAR: Record<string, string> = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME" };
+const samePath = (a: string | undefined, b: string | undefined) => (a ?? "").trim().replace(/\/+$/, "") === (b ?? "").trim().replace(/\/+$/, "");
+
+/** Every custom provider in Paseo's config that extends another, by id. A cycle, or a provider extending nothing, isn't listed. */
+export function providerKinds(config: ProviderConfig, env: Record<string, string | undefined> = {}): Record<string, ProviderKind> {
+  const custom = config?.agents?.providers ?? {};
+  const out: Record<string, ProviderKind> = {};
+  for (const id of Object.keys(custom)) {
+    const chain: string[] = [];
+    let at: unknown = id;
+    while (typeof at === "string" && at && !chain.includes(at)) { chain.push(at); at = custom[at]?.extends; }
+    if (chain.length < 2 || typeof at === "string") continue;
+    const base = chain.at(-1)!;
+    let command: string[] | null = null;
+    const merged: Record<string, string> = {};
+    for (const step of [...chain].reverse()) {
+      const entry = custom[step];
+      if (entry?.env && typeof entry.env === "object") for (const [k, v] of Object.entries(entry.env as Record<string, unknown>)) if (typeof v === "string") merged[k] = v;
+      if (Array.isArray(entry?.command) && entry.command.length && entry.command.every(c => typeof c === "string" && c)) command = entry.command as string[];
+    }
+    const home = HOME_VAR[base];
+    out[id] = { base, command, env: merged, ownHome: !!home && home in merged && !samePath(merged[home], env[home]) };
+  }
+  return out;
+}
+
+let kinds: Record<string, ProviderKind> = {};
+/** The worker sets this from Paseo's config whenever it reads it (index.server.ts paseoConfig); Settings from its catalog. */
+export function setProviderKinds(next: Record<string, ProviderKind>): void { kinds = next; }
+/** Learns custom providers' bases from Settings' catalog (`base` on each provider), for the client's rows. */
+export function learnProviderBases(providers: readonly { id: string; base?: string }[]): void {
+  for (const p of providers) if (p.base && p.base !== p.id && !kinds[p.id]) kinds = { ...kinds, [p.id]: { base: p.base, command: null, env: {}, ownHome: false } };
+}
+/** What a custom provider was added as, or null for a built-in one (or one Follow-up hasn't read yet). */
+export const providerKind = (provider: string): ProviderKind | null => kinds[provider] ?? null;
+/** The built-in provider a provider id is: itself, or the one its `extends` chain reaches. Every capability check reads this. */
+export const baseProvider = (provider: string) => kinds[provider]?.base ?? provider;
+export const hasHooks = (provider: string) => has(HOOK_PROVIDERS, baseProvider(provider)) && !kinds[provider]?.ownHome;
 /**
  * Whether Paseo runs this provider over ACP: one of its built-in ACP providers, or a provider in Paseo's config whose
  * `extends` chain reaches one (a generic ACP agent the developer added, under any id they chose). Decided from the
@@ -65,20 +113,24 @@ export function isAcp(provider: string, config?: ProviderConfig): boolean {
 
 /**
  * The one capability model. `acp` overrides the config lookup when the caller already knows (Settings' catalog). A
- * custom provider id the developer added is guarded only when it *is* one of the guarded providers: an `extends`
- * chain can point at a different command, so nothing is assumed from it.
+ * custom provider the developer added is the provider its `extends` chain reaches (baseProvider): a Claude Code with
+ * another label, command or env is still Claude Code, so it gets the hook, the Stop hook's turn-end checks and the
+ * job guard. Its jobs run its own command and env (server/ai-jobs.ts defaultRunner), so the guard is that CLI's.
  */
 export function providerCaps(provider: string, opts: { config?: ProviderConfig; acp?: boolean; hooksRun?: boolean | null } = {}): ProviderCaps {
   // A hook provider whose hooks it won't run (Codex skips one the developer hasn't reviewed in its /hooks) is a provider
   // without the hook: the turn-end event covers it (a-hook-codex-doesnt-run-falls-back). Unknown (null) keeps the hook.
-  const hooks = hasHooks(provider) && opts.hooksRun !== false;
+  // The config given (Settings, tests) or the one the worker last read (setProviderKinds).
+  const kind = opts.config ? providerKinds(opts.config)[provider] ?? null : providerKind(provider);
+  const base = kind?.base ?? provider;
+  const hooks = has(HOOK_PROVIDERS, base) && !kind?.ownHome && opts.hooksRun !== false;
   const acp = opts.acp ?? isAcp(provider, opts.config);
   return {
     hooks,
     instructions: hooks ? "hook" : acp ? "tool" : "system-prompt",
     turnEnd: hooks ? "hook" : "event",
-    wait: provider === "claude" ? "background-bash" : "detached",
-    guard: has(CLI_GUARD_PROVIDERS, provider) ? "cli" : has(SESSION_GUARD_PROVIDERS, provider) ? "session" : null,
+    wait: base === "claude" ? "background-bash" : "detached",
+    guard: has(CLI_GUARD_PROVIDERS, base) ? "cli" : has(SESSION_GUARD_PROVIDERS, base) ? "session" : null,
   };
 }
 /** Whether a job that reads other people's words can run on this provider (sources-are-read-only). */
@@ -90,14 +142,14 @@ const GUARDED_NAMES = ["Claude Code", "Codex", "OpenCode", "Pi"];
 /** The guarded providers in one phrase, for every line that says where a read-only job runs. */
 export const GUARDED_PHRASE = list(GUARDED_NAMES, "or");
 
-type NoteProvider = { id: string; label: string; available: boolean; reason?: string | null; acp?: boolean };
+type NoteProvider = { id: string; label: string; available: boolean; reason?: string | null; acp?: boolean; base?: string };
 
 /**
  * What to do to run a job that reads other people's words, from what Paseo has: use a guarded provider that is there,
  * turn one on when Paseo has it turned off, install one otherwise. Never "pick" a provider the developer can't pick.
  */
 export function guardAction(providers: readonly NoteProvider[]): string {
-  const guarded = providers.filter(p => guardedProvider(p.id));
+  const guarded = providers.filter(p => guardedProvider(p.base ?? p.id));
   const ready = guarded.filter(p => p.available).map(p => p.label);
   if (ready.length) return `Use ${list(ready, "or")}`;
   const off = guarded.filter(p => /turned off/i.test(p.reason ?? "")).map(p => p.label);
@@ -114,7 +166,7 @@ export function guardAction(providers: readonly NoteProvider[]): string {
  * feature works.
  */
 export function providerNotes(providers: readonly NoteProvider[], summariesOn: string | null): string[] {
-  const acp = providers.filter(p => p.available && !hasHooks(p.id) && (p.acp ?? isAcp(p.id))).map(p => p.label);
+  const acp = providers.filter(p => p.available && !hasHooks(p.base ?? p.id) && (p.acp ?? isAcp(p.id))).map(p => p.label);
   const needs = summariesOn && !guardedProvider(summariesOn) ? ["Summaries' linked issues", "Sources", "Ask"] : [];
   return [
     acp.length ? `${list(acp)} ${acp.length > 1 ? "read" : "reads"} Follow-up's instructions from a tool at the start of each session. Nothing to set up.` : null,

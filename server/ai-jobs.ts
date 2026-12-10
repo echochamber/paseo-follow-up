@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import type { z } from "zod";
 import { guardFor, refusedCalls, type ToolGrant } from "./job-guard";
 import { guardedProvider } from "../shared/agent-settings";
-import { GUARDED_PHRASE } from "../shared/provider-support";
+import { GUARDED_PHRASE, baseProvider, providerKind } from "../shared/provider-support";
 import { isBackground, MODEL_CEILING, type UsageRow, type UsageTrigger } from "../shared/usage-record";
 import { UsageRecord } from "./usage-record";
 
@@ -101,7 +101,7 @@ export class AiJobs {
   async run<T>(spec: JobSpec<T>): Promise<JobResult<T>> {
     const now = this.opts.now ?? Date.now;
     const provider = spec.provider ?? "claude";
-    const model = spec.model ?? DEFAULT_MODEL[provider] ?? "";
+    const model = spec.model ?? DEFAULT_MODEL[baseProvider(provider)] ?? "";
     const started = now();
     let entry: JobLog | null = null;
     const done = (r: JobResult<T>, out?: RunOutput | null) => {
@@ -235,15 +235,27 @@ export function parsePiOutput(stdout: string): RunOutput {
   return { text: stdout, costUsd: null, inputTokens: null, outputTokens: null };
 }
 /** Spawns `pi` the same way as the other CLIs: an argument array, the prompt on stdin, from the temp dir. */
-export function piRunner(command = "pi"): Runner {
-  return input => spawnJob(command, piArgs(input), input.prompt, parsePiOutput, input, childEnv({}, {}));
+export function piRunner(command = "pi", prefix: string[] = [], env: Record<string, string> = {}): Runner {
+  return input => spawnJob(command, [...prefix, ...piArgs(input)], input.prompt, parsePiOutput, input, childEnv(env, {}));
 }
 
 /** Claude's own default for jobs; Codex and Pi use their CLI default when no model is set. */
 export const DEFAULT_MODEL: Record<string, string> = { claude: "haiku" };
-/** The providers whose own CLI runs a job with no tools (shared/provider-support.ts CLI_GUARD_PROVIDERS). */
+/**
+ * The providers whose own CLI runs a job with no tools (shared/provider-support.ts CLI_GUARD_PROVIDERS). A custom
+ * provider that extends one (provider-kind-from-extends) runs the command and env Paseo launches it with, under the
+ * same guard: its own account and config, never the built-in CLI's.
+ */
 export function defaultRunner(provider: string): Runner | null {
-  return provider === "claude" ? claudeRunner() : provider === "codex" ? codexRunner() : provider === "pi" ? piRunner() : null;
+  const kind = providerKind(provider);
+  const [command, ...prefix] = kind?.command ?? [];
+  const env = kind?.env ?? {};
+  switch (kind?.base ?? provider) {
+    case "claude": return claudeRunner(command ?? "claude", prefix.length ? input => [...prefix, ...claudeArgs(input)] : claudeArgs, env);
+    case "codex": return codexRunner(command ?? "codex", prefix, env);
+    case "pi": return piRunner(command ?? "pi", prefix, env);
+    default: return null;
+  }
 }
 
 /** The envelope of a one-turn reply is a few KB; anything near this is runaway output. */
@@ -265,10 +277,10 @@ export function claudeRunner(command = "claude", args: (input: RunInput) => stri
 }
 
 /** Spawns `codex exec` the same way, from an empty private temp directory that is removed afterwards. */
-export function codexRunner(command = "codex"): Runner {
+export function codexRunner(command = "codex", prefix: string[] = [], env: Record<string, string> = {}): Runner {
   return async input => {
     const cwd = await mkdtemp(join(tmpdir(), "follow-up-job-"));
-    try { return await spawnJob(command, codexArgs({ ...input, cwd }), codexPrompt(input), parseCodexEvents, input, childEnv({}, {})); }
+    try { return await spawnJob(command, [...prefix, ...codexArgs({ ...input, cwd })], codexPrompt(input), parseCodexEvents, input, childEnv(env, {})); }
     finally { await rm(cwd, { recursive: true, force: true }).catch(() => undefined); }
   };
 }

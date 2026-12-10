@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { AgentToolDefinition, AgentToolContext, PluginSessionOpenRequest } from "@getpaseo/plugin/server";
 import { WaitJobs, waitInput, prepareInput } from "./wait-jobs";
 import type { WaitStatus } from "../shared/wait";
-import { providerCaps } from "../shared/provider-support";
+import { baseProvider, providerCaps } from "../shared/provider-support";
 
 /**
  * Wait: bounded foreground waits for finite background jobs, folded in from the standalone paseo-wait plugin
@@ -104,7 +104,7 @@ export class Wait {
   async open<R extends PluginSessionOpenRequest>(request: R, options: { background?: boolean } = {}): Promise<R> {
     // A Paseo 0.16 background agent is another plugin's helper: no Wait (server/background-agents.ts).
     if (options.background || request.purpose !== "interactive") return request;
-    const claude = request.provider === "claude";
+    const claude = baseProvider(request.provider) === "claude";
     if (request.labels["plugin-tools/enabled"] === "false" || request.labels["paseo-wait/enabled"] === "false" || request.labels[WAIT_LABEL] === "false") return request;
     if (!(await this.deps.enabled())) return request;
     const config = await this.deps.config();
