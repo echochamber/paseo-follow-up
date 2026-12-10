@@ -656,11 +656,11 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     const activeAt = [lastActive.get(s.key) ?? null, s.workspaceId ? lastActive.get(s.workspaceId) ?? null : null].filter((x): x is string => !!x).sort().at(-1) ?? null;
     const urgent = !!w?.questions.some(q => questionOpen(q) && !!q.big);
     const due = w ? followUpObligations(w).filter(o => !finishedTask(o)).map(o => taskSchedule(o, w, now).dueAt).filter((x): x is string => !!x).sort()[0] ?? null : null;
-    const settledUpdate = s.group === "updates" && (
-      (!!fresh.rankedAt && !!s.at && s.at > fresh.rankedAt) ||
-      s.icon === "GitMerge" || s.icon === "GitPullRequestClosed" || s.word === "Merged" || s.word === "PR closed" || s.word === "Done"
-    );
-    const priority = p && !settledUpdate ? { score: p.score, reason: p.reason, source: p.sources[0] ? { kind: p.sources[0].kind, label: p.sources[0].label } : null } : null;
+    // An update that happened after its workspace was ranked (a merge, a close, a finish, an answer) outlives the
+    // reason: it was written about what the row said before. The score still orders the row; the line waits for the
+    // next ranking, which the row's change starts (a-reason-never-predates-its-update).
+    const outlived = !!p && s.group === "updates" && !!s.at && s.at > p.at;
+    const priority = p && !outlived ? { score: p.score, reason: p.reason, source: p.sources[0] ? { kind: p.sources[0].kind, label: p.sources[0].label } : null } : null;
     // Rule 5 of main-agent claims: a quiet badge for a day after an agent or Follow-up changed the main agent.
     // Last in line, so it never pushes out a badge that asks for something.
     const badges = w && recentMainChange(w, now) ? [...s.badges, { text: "Main agent changed", tone: "muted" as const }].slice(0, 2) : s.badges;
