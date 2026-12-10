@@ -66,7 +66,7 @@ let browser;
 
 async function startDaemon(h) {
   h.daemon = spawnDaemon(["daemon", "run", "--home", h.home], { env: h.env, stdio: ["ignore", openSync(h.logFile, "a"), openSync(h.logFile, "a")] });
-  await waitUntil(`host ${h.name}'s daemon`, async () => { assert.equal(h.daemon.exitCode, null, `host ${h.name}'s daemon exited`); try { await h.cli("workspace", "ls"); return true; } catch { return false; } }, { baseMs: 60_000 });
+  await waitUntil(`host ${h.name}'s daemon`, async () => { assert.equal(h.daemon.exitCode, null, `host ${h.name}'s daemon exited`); try { await h.cli("workspace", "ls"); return true; } catch { return false; } }, { baseMs: Number(process.env.MULTI_HOST_DAEMON_WAIT_MS) || 60_000 });
 }
 async function stopDaemon(h) {
   await h.client?.close().catch(() => {}); h.client = null;
@@ -244,7 +244,12 @@ try {
     // 5. B stopped, then started again.
     await stopDaemon(hosts.b);
     await step("5a-home-b-stopped", "Home on host A with host B stopped", async () => { await goHome(hosts.a.serverId); await settle(5000); return await homeList(); });
-    await step("5b-view-b-stopped", "Sidebar view with host B stopped", async () => viewList());
+    // An unreachable host's section says so, never that it has no workspaces (app-wide-surfaces-cover-every-host).
+    await step("5b-view-b-stopped", "Sidebar view with host B stopped", async () => {
+      const view = page.getByTestId("plugin-sidebar-view").first();
+      const said = async re => (await view.locator(`text=${re}`).count().catch(() => 0)) > 0;
+      return { ...(await viewList()), saysUnreachable: await said("/Can.t reach this host right now/"), saysEmpty: await said("/No workspaces on this host/") };
+    });
     await step("5c-home-b-route-stopped", "Home on host B's route with host B stopped", async () => { await goHome(hosts.b.serverId); return await homeList(); });
     await startDaemon(hosts.b); await connect(hosts.b);
     await step("5d-home-b-restarted", "Home on host A after host B started again (30 s)", async () => { await goHome(hosts.a.serverId); await settle(30_000); return await homeList(); });
