@@ -4,7 +4,7 @@
  * (`follow.pr-detail`, invariants 328, 329 and 331). This is what that detail needs to know about the PR, from either
  * side's own model. Pure.
  */
-import { editLink, type InboxPr } from "./pr-inbox";
+import { editLink, type InboxPr, type PrDetail } from "./pr-inbox";
 import type { Pr } from "./model";
 import { prKeyOf } from "./forge";
 
@@ -41,10 +41,22 @@ export function subjectOfWorkspacePr(pr: Pr): PrSubject | null {
 export const sheetReads = (pr: Pr | null, prsOn: boolean): boolean => prsOn && !!pr && subjectOfWorkspacePr(pr) !== null;
 
 /**
- * Description's Edit in the sheet (`editLink`, invariant 376): a tracked workspace's PR is the developer's own work, so
- * an open one with an address has Edit, the same as the pane's for their own PR.
+ * Description's Edit in the sheet (`editLink`, invariant 376): the pane's rule, the developer's own open PR, with
+ * ownership from the forge (`PrDetail.mine`: GitHub's viewerDidAuthor, GitLab's author among the developer's logins).
+ * A workspace's PR can be a contributor's under another login, so unknown is no Edit.
  */
-export const sheetEdit = (pr: Pr): { label: string; url: string } | null => {
+export const sheetEdit = (pr: Pr, detail: Pick<PrDetail, "mine"> | undefined): { label: string; url: string } | null => {
   const s = pr.snapshot;
-  return s?.state === "OPEN" && s.url ? editLink({ mine: true, pr: { state: "OPEN", url: s.url, repo: pr.repo } }) : null;
+  return detail?.mine === true && s?.state === "OPEN" && s.url ? editLink({ mine: true, pr: { state: "OPEN", url: s.url, repo: pr.repo } }) : null;
 };
+
+/**
+ * The Files heading's counts: the PR's line totals when the caller has them (the pane's list row), else the sum of the
+ * files read only once every page is in; a partial sum is never shown as the PR's (it would grow on Show more).
+ */
+export function fileTotals(s: Pick<PrSubject, "additions" | "deletions">, d: Pick<PrDetail, "files" | "filesTotal" | "filesCursor">): { files: number; additions?: number; deletions?: number } {
+  const files = d.filesTotal || d.files.length;
+  if (s.additions !== undefined && s.deletions !== undefined) return { files, additions: s.additions, deletions: s.deletions };
+  if (d.filesCursor || d.files.length < files) return { files };
+  return { files, additions: d.files.reduce((n, f) => n + f.additions, 0), deletions: d.files.reduce((n, f) => n + f.deletions, 0) };
+}

@@ -126,7 +126,7 @@ function SheetBody({ workspace: w, pr, intent, theme, compact, browserReady }: {
     <PrTitle workspace={w} pr={pr} theme={theme} compact={compact} />
     {/* One place per fact (invariant 377): the sheet's own status already says the checks and reviewers, so from the
         detail's facts it adds only what the detail read alone knows (Linked, Assignees). */}
-    <PrDetailBody ctx={ctx} s={subject ?? fallback} description={description} edit={sheetEdit(pr)}
+    <PrDetailBody ctx={ctx} s={subject ?? fallback} description={description} edit={sheetEdit(pr, description.detail)}
       facts={() => <View style={{ gap: compact ? 16 : 14 }}>
         <WorkspacePrFacts workspace={w} pr={pr} intent={intent} theme={theme} compact={compact} browserReady={browserReady} />
         <DetailFacts ctx={ctx} detail={description.detail} />

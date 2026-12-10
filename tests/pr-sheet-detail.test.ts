@@ -37,7 +37,7 @@ const DETAIL = {
   // The facts only the detail read knows (invariant 376), and the checks the sheet's own status already says.
   assignees: [{ login: "omar-x", name: "Omar Vance" }],
   linked: [{ kind: "linear", key: "HOOK-7", title: "Webhooks drop on a slow consumer", url: "https://linear.app/example/issue/HOOK-7", status: "In Progress", tone: "active" }],
-  checks: [{ name: "unit-tests", state: "passed", url: null }], checksTotal: 1,
+  checks: [{ name: "unit-tests", state: "passed", url: null }], checksTotal: 1, mine: true,
 };
 rpc.reply = name => name === "follow.pr-detail" ? DETAIL : null;
 const clients: QueryClient[] = [];
@@ -53,8 +53,10 @@ async function sheet(prKey: string | null, compact = false, settled: (r: Rendere
       r = create(createElement(QueryClientProvider, { client: clients[clients.push(testQueryClient({ defaultOptions: { queries: { retry: false } } })) - 1] },
         createElement(PrSheet, { workspace: w, prKey, intent: null, theme: { colors }, compact, browserReady: false, onClose() {} })));
     });
-    // The read lands after the first paint: wait on what the test reads.
-    await act(async () => { await until(() => settled(r), "the sheet's detail"); });
+    // The read lands after the first paint: wait on what the test reads. A wait that fails unmounts here (the caller
+    // never gets the renderer to unmount in its own finally).
+    try { await act(async () => { await until(() => settled(r), "the sheet's detail"); }); }
+    catch (error) { r.unmount(); throw error; }
   } finally { console.error = orig; }
   return r;
 }
@@ -79,7 +81,7 @@ for (const compact of [false, true]) test(`the open sheet draws the PR detail: d
     assert.ok(!all.includes("unit-tests") && !all.includes("View all"), "the pane's checks list stays the pane's");
     assert.ok(all.includes("Edit on GitHub"), "Description's Edit, the developer's own open PR");
     assert.ok(r.root.findAll(n => n.props.testID === "follow-up-pr-detail").length > 0, "drawn by the one detail component");
-    assert.deepEqual(detailReads().map(c => c.input), [{ key: KEY }], "one read, the page's own");
+    assert.deepEqual(detailReads().map(c => c.input), [{ key: KEY, head: "abc123" }], "one read, the page's own, for the head the workspace knows");
   } finally { r.unmount(); }
 });
 
@@ -112,10 +114,52 @@ test("the subject: a workspace PR keys its read on its head and newest thread; n
   assert.equal(subjectOfInbox({ repo: "example/app", number: 7, url: "u", headSha: "h", updatedAt: 5, additions: 1, deletions: 2 } as never).key, "example/app#7");
 });
 
-test("the sheet's Edit: an open PR with an address, on its forge", () => {
-  assert.deepEqual(sheetEdit(w.prs[0]!), { label: "Edit on GitHub", url: "https://github.com/example/app/pull/41" });
-  assert.equal(sheetEdit(pr({ snapshot: snapshot({ state: "MERGED", url: "https://github.com/example/app/pull/41" }) })), null);
-  assert.equal(sheetEdit(pr({ snapshot: null })), null);
+test("the sheet's Edit: the developer's own open PR, ownership from the forge as on the pane", () => {
+  assert.deepEqual(sheetEdit(w.prs[0]!, { mine: true }), { label: "Edit on GitHub", url: "https://github.com/example/app/pull/41" });
+  assert.equal(sheetEdit(w.prs[0]!, { mine: false }), null, "a contributor's PR under another login");
+  assert.equal(sheetEdit(w.prs[0]!, {}), null, "unknown is no Edit");
+  assert.equal(sheetEdit(w.prs[0]!, undefined), null, "not read yet");
+  assert.equal(sheetEdit(pr({ snapshot: snapshot({ state: "MERGED", url: "https://github.com/example/app/pull/41" }) }), { mine: true }), null);
+  assert.equal(sheetEdit(pr({ snapshot: null }), { mine: true }), null);
+});
+
+test("with the Pull requests feature turned off after a read, the warm cache draws nothing", async () => {
+  rpcCalls.length = 0;
+  const r = await sheet(KEY, false, r => textOf(r.root).includes("Omar Vance"));
+  try {
+    await act(async () => { publishDisplay({ enable_prs: false } as never); });
+    const all = textOf(r.root);
+    assert.ok(!all.includes("Omar Vance") && !all.includes("HOOK-7"), "no detail facts from the cache");
+    assert.ok(!all.includes("Retries each failed delivery"), "no description from the cache");
+    assert.ok(all.includes("1 unresolved review thread"), "its status as before");
+  } finally { r.unmount(); }
+});
+
+test("the facts stay mounted across the width breakpoint, so the sheet's picker keeps its state", async () => {
+  const { PrDetailBody } = await import("../client/pr-detail");
+  let mounts = 0;
+  const { useEffect } = await import("react");
+  const Facts = () => { useEffect(() => { mounts++; }, []); return null; };
+  const description = { enabled: true, body: "Words.", loading: false, error: null, detail: undefined, queryKey: ["k"] };
+  const s = subjectOfWorkspacePr(w.prs[0]!)!;
+  let r!: Rendered;
+  await act(async () => { r = create(createElement(QueryClientProvider, { client: clients[clients.push(testQueryClient()) - 1] },
+    createElement(PrDetailBody, { ctx: { theme: { colors }, compact: false, now: 0, openLink() {} }, s, description, facts: () => createElement(Facts, null), initialWidth: 400 }))); });
+  try {
+    const box = () => r.root.findAll(n => n.props.testID === "follow-up-pr-detail")[0]!;
+    for (const width of [900, 400, 900]) await act(async () => { box().props.onLayout({ nativeEvent: { layout: { width, height: 100, x: 0, y: 0 } } }); });
+    assert.equal(mounts, 1, "one mount across beside → above → beside");
+  } finally { r.unmount(); }
+});
+
+test("a thread write drops the PR's other kept reads, never this one's or another PR's", async () => {
+  const { dropOtherReads } = await import("../client/pr-detail");
+  const q = testQueryClient();
+  const now = ["follow-up", "pr-detail", KEY, "abc123", 0];
+  q.setQueryData(now, DETAIL); q.setQueryData(["follow-up", "pr-detail", KEY, "abc123", 5], DETAIL); q.setQueryData(["follow-up", "pr-detail", "example/app#9", "x", 0], DETAIL);
+  dropOtherReads(q as never, KEY, now);
+  assert.deepEqual(q.getQueryCache().getAll().map(x => x.queryKey).sort(), [now, ["follow-up", "pr-detail", "example/app#9", "x", 0]].sort());
+  q.clear();
 });
 
 test("one component: the description, conversation and files live only in client/pr-detail.tsx, and both surfaces draw it", () => {

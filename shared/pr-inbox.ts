@@ -157,6 +157,9 @@ export const prDetailSchema = z.object({
   threads: z.array(reviewThreadSchema).default([]), threadsTotal: z.number().default(0), threadsCursor: z.string().nullable().default(null),
   // Invariant 331 (`pr-files-ride-the-description-read`): the first FILES_PAGE changed files ride the same request.
   files: z.array(prFileSchema).default([]), filesTotal: z.number().default(0), filesCursor: z.string().nullable().default(null),
+  // Invariant 377: whether the developer opened it, from the forge (GitHub's viewerDidAuthor, GitLab's author among the
+  // developer's logins), so the sheet's Edit follows the pane's rule; absent when unknown (no Edit).
+  mine: z.boolean().optional(),
 });
 export type PrDetail = z.infer<typeof prDetailSchema>;
 /** Threads per read, and comments per thread (GitHub's own page sizes; the rest is a count). */

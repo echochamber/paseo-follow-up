@@ -20,7 +20,7 @@ import {
   type BatchKind, type FoldedFact, type Outcome, type PrCheck, type PrIssue, type Row, type Tone,
   type PrDetail, type PrFile, type PatchLine, type Reviewer, type ReviewThread, type ThreadAction,
 } from "../shared/pr-inbox";
-import type { PrSubject } from "../shared/pr-subject";
+import { fileTotals, type PrSubject } from "../shared/pr-subject";
 
 /**
  * One PR's detail (invariant 377, `one-pr-detail`): its description, conversation and changed files beside (or, in a
@@ -65,10 +65,15 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
     {description.detail && github && <View ref={anchors?.files} collapsable={false}><Files ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} /></View>}
   </View> : null;
   const beside = wide && !!reading;
+  // The facts keep one parent and key across the breakpoint, so what they hold (the sheet's reviewer picker) stays
+  // mounted through a resize: only the row's direction changes (beside: the reading first, the facts on the right).
   return <View testID="follow-up-pr-detail" style={{ gap: 16 }} onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}>
-    {!beside && facts(wide)}
-    {rail}
-    {beside ? <View style={{ flexDirection: "row", gap: 24, alignItems: "flex-start" }}>{reading}<View style={{ width: FACTS_W }}>{facts(true)}</View></View> : reading}
+    {beside && rail}
+    <View style={beside ? { flexDirection: "row-reverse", gap: 24, alignItems: "flex-start" } : { gap: 16 }}>
+      <View key="facts" style={beside ? { width: FACTS_W } : undefined}>{facts(beside || wide)}</View>
+      {!beside && rail ? <View key="rail">{rail}</View> : null}
+      {reading ? <View key="reading" style={beside ? { flex: 1, minWidth: 0 } : undefined}>{reading}</View> : null}
+    </View>
   </View>;
 }
 
@@ -80,7 +85,7 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
 export function useDescription(s: PrSubject, enabled = true): Description {
   const read = useRpc(prDetailRpc); const image = useRpc(prImageRpc);
   const queryKey = ["follow-up", "pr-detail", s.key, s.headSha, s.updatedAt] as const;
-  const detail = useQuery({ queryKey, queryFn: () => read({ key: s.key }), staleTime: 5 * 60_000, enabled });
+  const detail = useQuery({ queryKey, queryFn: () => read({ key: s.key, ...(s.headSha ? { head: s.headSha } : {}) }), staleTime: 5 * 60_000, enabled });
   const images = useQuery({
     queryKey: ["follow-up", "pr-images", s.key, detail.data ? Object.values(detail.data.images).join("|") : ""],
     enabled: enabled && !!detail.data && Object.keys(detail.data.images).length > 0, staleTime: 30 * 60_000,
@@ -96,7 +101,17 @@ export function useDescription(s: PrSubject, enabled = true): Description {
     for (const [src, data] of Object.entries(images.data ?? {})) b = b.split(src).join(data);
     return b;
   }, [detail.data, images.data]);
-  return { enabled, body, loading: enabled && detail.isPending, error: detail.error, detail: detail.data, queryKey };
+  // Off (invariant 328), a warm cache still draws nothing: what shows never depends on what was read before.
+  if (!enabled) return { enabled, body: null, loading: false, error: null, detail: undefined, queryKey };
+  return { enabled, body, loading: detail.isPending, error: detail.error, detail: detail.data, queryKey };
+}
+
+/**
+ * After a thread write, this PR's other kept reads (keyed by an older head or activity time) hold the thread as it
+ * was; drop them, so a subject that moves back to one of those keys reads again instead of showing it.
+ */
+export function dropOtherReads(queryClient: ReturnType<typeof useQueryClient>, key: string, current: readonly unknown[]) {
+  queryClient.removeQueries({ queryKey: ["follow-up", "pr-detail", key], predicate: q => JSON.stringify(q.queryKey) !== JSON.stringify(current) });
 }
 
 // ---------- the pane's conversation (invariants 329, 330) ----------
@@ -122,6 +137,7 @@ export function Conversation({ ctx, s, detail, queryKey }: { ctx: DetailCtx; s: 
     try {
       const out = await write({ key: s.key, thread: t.id, action, ...(body !== undefined ? { body } : {}) });
       put(out.thread);
+      dropOtherReads(queryClient, s.key, queryKey);
       void queryClient.invalidateQueries({ queryKey: PRS_KEY });
       return true;
     } catch (error) {
@@ -210,11 +226,12 @@ export function Files({ ctx, s, detail, queryKey }: { ctx: DetailCtx; s: PrSubje
     finally { setPaging(false); }
   };
   if (!detail.files.length) return null;
-  const total = detail.filesTotal || detail.files.length;
+  const totals = fileTotals(s, detail);
+  const total = totals.files;
   return <View accessibilityLabel="Files" testID="follow-up-pr-files" style={{ gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
       <Text accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>Files</Text>
-      <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{`${total} · `}<Text style={{ color: c.statusSuccess }}>{`+${s.additions ?? detail.files.reduce((n, f) => n + f.additions, 0)}`}</Text>{" "}<Text style={{ color: c.statusDanger }}>{`−${s.deletions ?? detail.files.reduce((n, f) => n + f.deletions, 0)}`}</Text></Text>
+      <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{`${total}`}{totals.additions !== undefined && <>{" · "}<Text style={{ color: c.statusSuccess }}>{`+${totals.additions}`}</Text>{" "}<Text style={{ color: c.statusDanger }}>{`−${totals.deletions}`}</Text></>}</Text>
     </View>
     <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" }}>
       {detail.files.map((f, i) => <FileRow key={f.path} ctx={ctx} s={s} file={f} first={i === 0} />)}
