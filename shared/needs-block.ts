@@ -38,7 +38,9 @@ export function needsYouBlock(items: readonly NeedItem[], brief: BlockBrief | nu
   const resolving = !!brief?.questionIds.length && brief.questionIds.every(id => questions.some(q => q.id === id && (q.answer || q.closed)));
   const reviewersPr = brief?.kind ? reviewersBriefPr(brief as { kind: string }) : null;
   const repairPrs = brief ? repairBriefPrs(brief) : null;
-  const into = (reviewersPr ? items.find(i => i.kind === "reviewers" && i.prKey === reviewersPr) : undefined)
+  // A reviewers row folded into a group (alike-asks-are-one-row) takes the brief with it: the group asks that PR too.
+  const asksReviewers = (i: NeedItem): boolean => (i.kind === "reviewers" && i.prKey === reviewersPr) || (i.kind === "group" && i.members.some(asksReviewers));
+  const into = (reviewersPr ? items.find(asksReviewers) : undefined)
     ?? (repairPrs ? items.find(i => i.kind === "send" && (i.prKeys ?? []).some(repairPrs)) : undefined);
   const folded = !!into;
   const cards: AskCard[] = brief && !linked.length && !resolving && !folded ? [{ kind: "brief" }] : [];

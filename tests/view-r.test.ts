@@ -7,10 +7,9 @@ import { displayPreferences, DISPLAY_KEYS, newViewOn } from "../shared/display";
 import { readFileSync } from "node:fs";
 import { foundWords, indexSections, MACHINERY, resourceRows, startsOpen, keyIntent, needsCount, needsEntries, needsHeading, isUpdateRow, readerAsks, readerPlace, updateEntry, queuedWords, readerFor, rowSelect, sectionSummary, stackRows } from "../shared/view-r";
 import { headline, needsYou } from "../shared/attention";
-import { agentTree, childrenOf, descendants, type AgentInfo } from "../server/inbox";
+import { agentTree, childrenOf, descendants, subagentCounts, type AgentInfo } from "../server/inbox";
 import { tasksFor } from "../server/tasks";
 import { controlAndSend, controlWorkspace } from "../server/agent-actions";
-import { inboxRowSchema } from "../shared/inbox";
 import type { State } from "../shared/model";
 import type { ContextRequest } from "../shared/catch-up";
 import { pr, snapshot, workspace } from "./fixtures";
@@ -77,7 +76,7 @@ test("221 agents-as-a-tree: every live descendant by parentAgentId, nested to an
   // A cycle in parent links never loops.
   assert.equal(descendants(childrenOf([agent("x", "y"), agent("y", "x")]), "x"), 1);
   assert.equal(agentTree(agents, "main", 2).length, 2, "capped");
-  assert.equal(inboxRowSchema.shape.subagents.safeParse(4).success, true, "an inbox row carries its subagent count");
+  assert.deepEqual(subagentCounts(agents).main, { live: 4, all: 4 }, "the list carries each agent's subagent counts (invariant 316)");
 });
 
 const failing = (patch = {}) => workspace({ prs: [pr({ snapshot: snapshot({ state: "OPEN", failedChecks: [], otherFailedChecks: ["lint (docs)"], ...patch }) })] });
@@ -150,7 +149,7 @@ test("sectionSummary: a folded header keeps its count and its most urgent state 
   const ctx = { rows: [], needs: [], cards: [], resources: 0, permissions: 0, brief: false };
   assert.deepEqual(sectionSummary("prs", w, 0, ctx), { count: 1, state: "1 to fix", tone: "danger" });
   assert.deepEqual(sectionSummary("needs", w, 0, { ...ctx, permissions: 1 }), { count: 1, state: "a tool waits for your OK", tone: "warning" });
-  assert.equal(sectionSummary("agents", w, 0, { ...ctx, rows: [{ agentId: w.mainAgentId, status: "running", subagents: 8 }] }).state, "1 working · 8 subagents");
+  assert.equal(sectionSummary("agents", w, 0, { ...ctx, rows: [{ agentId: w.mainAgentId, status: "running" }], subagents: { [w.mainAgentId]: { live: 8, all: 8 } } }).state, "1 working · 8 subagents");
 });
 
 test("224 one-needs-you-count: the section header, its folded summary, the header's words and the overview say one number", () => {
@@ -295,7 +294,7 @@ test("281 the view's heading: 'Needs you N' over asks; an update alone titles th
   // counts the update row as an ask.
   const src = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
   assert.equal(src.match(/needsHeading\(/g)?.length, 2);
-  assert.match(src, /const asks = all\.filter\(r => r\.open\.kind !== "questions" && !isUpdateRow\(r\)\)/);
+  assert.match(src, /const asks = all\.filter\(r => !quietNeedsRow\(r\) && !isUpdateRow\(r\)\)/);
 });
 
 test("news-is-not-an-ask (281): the reader walks the asks and counts an update apart", () => {

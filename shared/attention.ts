@@ -15,7 +15,8 @@ import { taskDue } from "./task-due";
 import { clockLabel, pendingAt } from "./task-trigger";
 import { followUpObligations, recoveryBatch } from "./follow-up";
 import { orderedStacks, prLink, settledForDisplay, type PrLink } from "./presentation";
-import { downstackScan, githubApproved, graphiteReady, isGithubFlow, mergeBlockers, prActionBlocks } from "./pr-actions";
+import { downstackScan, forgeName, githubApproved, graphiteReady, forgeMerges, mergeBlockers, prActionBlocks, realPrError } from "./pr-actions";
+import { groupNeeds, waitingItems, waitsOnOthers } from "./needs-group";
 import { configuredReviewers, noReviewers, reviewersAsk, suggestedReviewers } from "./reviewers";
 import { developerMerges, maintainersWait, whoMerges } from "./pr-workflow";
 import { isOpen as questionOpen, questionState, type QuestionState } from "./questions";
@@ -23,6 +24,7 @@ import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
 import { flagFate, sectionOf, type InboxRow } from "./inbox";
 import { alertLive, alertNeedKey, alertOrder, type Alert } from "./alerts";
 import { fixHandled, shownTone } from "./overview-waits";
+import { numberOfKey, refOf, prRef, changeNoun, refsIn, hasRef, dropRepoFromRefs } from "./forge";
 
 /** One colour language for the stack bar, rail nodes and overview bars. */
 export type PrTone = "merged" | "approved" | "danger" | "warning" | "pending" | "draft" | "closed" | "unknown";
@@ -41,7 +43,7 @@ export function prTone(pr: Pr): PrTone {
 /** PRs that still need repairs from the agent: conflicts, required checks or review feedback. */
 export function needsRepair(pr: Pr): boolean {
   const s = pr.snapshot;
-  return !pr.error && !!s?.complete && s.state === "OPEN" && !s.draft && (s.conflict || !!s.failedChecks?.length || reviewAsks(s));
+  return !realPrError(pr.error) && !!s?.complete && s.state === "OPEN" && !s.draft && (s.conflict || !!s.failedChecks?.length || reviewAsks(s));
 }
 
 /**
@@ -153,11 +155,11 @@ export function mergeReady(pr: Pr, w: Pick<Workspace, "prActions">, now = Date.n
   const queued = QUEUED.includes(s?.graphiteMergeStatus ?? "");
   const recentlySubmitted = w.prActions.some(a => a.kind === "merge" && a.state === "submitted" && a.heads[pr.key] === s?.head && now - Date.parse(a.createdAt) < 30_000);
   // GitHub mode: the same verdict Needs you and the merge plan use, so the sheet never offers Merge on a draft, conflict or red check.
-  if (isGithubFlow(s)) return mergeBlockers(pr).length === 0 && !recentlySubmitted;
-  return !pr.error && !!s?.complete && s.state === "OPEN" && s.reviewDecision === "APPROVED" && !s.draft && !s.conflict && !s.failedChecks?.length && !s.checksPending && !queued && !recentlySubmitted;
+  if (forgeMerges(s)) return mergeBlockers(pr).length === 0 && !recentlySubmitted;
+  return !realPrError(pr.error) && !!s?.complete && s.state === "OPEN" && s.reviewDecision === "APPROVED" && !s.draft && !s.conflict && !s.failedChecks?.length && !s.checksPending && !queued && !recentlySubmitted;
 }
 /** Whether the workflow that ships this PR says it can merge now: Graphite's readiness, or GitHub's own verdict. */
-export const workflowReady = (pr: Pr) => isGithubFlow(pr.snapshot) ? mergeBlockers(pr).length === 0 : graphiteReady(pr.snapshot?.graphiteMergeStatus);
+export const workflowReady = (pr: Pr) => forgeMerges(pr.snapshot) ? mergeBlockers(pr).length === 0 : graphiteReady(pr.snapshot?.graphiteMergeStatus);
 
 /** Why a pending batch cannot be sent right now, or null when Send is available. Mirrors the server's guards. */
 export function sendBlocker(w: Workspace, batch: Batch): string | null {
@@ -210,7 +212,12 @@ type NeedItemBase =
   /** A forward or report to an agent that didn't go out (Workspace.undelivered): Retry or Cancel its queue item. */
   | { kind: "message"; key: string; itemId: string; title: string; detail: string }
   | { kind: "merge"; key: string; prKey: string; number: number; title: string; detail: string }
-  | { kind: "reviewers"; key: string; prKey: string; number: number; /** Whom Follow-up suggests (reviewerLabel). */ suggested: string[]; title: string; detail: string };
+  | { kind: "reviewers"; key: string; prKey: string; number: number; /** Whom Follow-up suggests (reviewerLabel). */ suggested: string[]; title: string; detail: string }
+  /**
+   * Alike items folded into one row (alike-asks-are-one-row, shared/needs-group.ts): `of` is their kind, `members` each
+   * one, still actionable alone. Its one action does all of them.
+   */
+  | { kind: "group"; key: string; of: NeedItemBase["kind"]; members: NeedItem[]; title: string; detail: string };
 /**
  * Every Needs-you item that is about one PR carries `pr`: the row's one-click open of it, and what an agent hands the
  * developer (invariant a-row-that-names-a-pr-opens-it-in-one-click).
@@ -224,18 +231,18 @@ const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1);
 export const autoOffLine = (items: readonly Pick<Task, "kind">[]) => `${sendItems(items)} ready · auto-send is off here`;
 export const agentName = (w: Pick<Workspace, "mainAgentTitle">) => w.mainAgentTitle?.trim() || "the main agent";
 /** A person task's Needs-you title: whom it waits on, never "didn't finish". */
-export function personTitle(t: Pick<Task, "kind" | "title">, number?: number): string {
-  if (number === undefined) return `${t.title}: waits on a person, not the agent`;
-  return t.kind === "review" ? `#${number} waits on its reviewer` : `#${number} waits on a person, not the agent`;
+export function personTitle(t: Pick<Task, "kind" | "title">, ref?: string): string {
+  if (ref === undefined) return `${t.title}: waits on a person, not the agent`;
+  return t.kind === "review" ? `${ref} waits on its reviewer` : `${ref} waits on a person, not the agent`;
 }
 /** A task part only a person can move (Batch.waitingOn): the agent goes on with the rest. */
-export function partTitle(t: Pick<Task, "kind" | "title">, number?: number): string {
-  if (number === undefined) return `Part of ${t.title} waits on a person`;
-  return t.kind === "review" ? `Part of #${number} waits on its reviewer` : `Part of #${number} waits on a person`;
+export function partTitle(t: Pick<Task, "kind" | "title">, ref?: string): string {
+  if (ref === undefined) return `Part of ${t.title} waits on a person`;
+  return t.kind === "review" ? `Part of ${ref} waits on its reviewer` : `Part of ${ref} waits on a person`;
 }
 /** A capped task's Needs-you title: what is still wrong, in plain words. */
 export function cappedTitle(t: Pick<Task, "kind" | "target" | "title">): string {
-  const pr = `#${t.target.split("#")[1] ?? t.target}`;
+  const pr = `${prRef(t.target)}`;
   const still = `still there after ${NO_PROGRESS_CAP} messages`;
   switch (t.kind) {
     case "conflict": return `Conflicts on ${pr} are ${still}`;
@@ -376,6 +383,8 @@ export function dismissPrint(i: NeedItem, w: Workspace): string {
     case "check": return `${i.actionId}|${i.detail}`;
     case "message": { const m = (w.undelivered ?? []).find(m => m.id === i.itemId); return `${i.itemId}|${m?.state ?? ""}`; }
     case "merge": case "reviewers": return `${i.prKey}|${w.prs.find(p => p.key === i.prKey)?.snapshot?.head ?? ""}`;
+    // A group is dismissed member by member (its x removes each), so its print is theirs.
+    case "group": return i.members.map(m => dismissPrint(m, w)).join("\u0000");
   }
 }
 /** The developer dismissed this item and it hasn't changed since (dismissPrint). */
@@ -398,9 +407,27 @@ export const allNeeds = (w: Workspace, now = Date.now()): NeedItem[] => [...allN
 /** What needs the developer, most urgent first, without what they dismissed. Answered once per store snapshot and clock reading (perSnapshot); each caller gets its own array. */
 const needsYouOnce = perSnapshot((w: Workspace, now: number) => {
   const all = allNeedsOnce(w, now);
-  return w.dismissed?.length ? all.filter(i => !isDismissedNeed(w, i.key, dismissPrint(i, w))) : all;
+  // alike-asks-are-one-row: alike items fold into one row, and items waiting on others leave the list (waitingOnOthers).
+  return groupNeeds(liveNeeds(w, all));
 });
+const liveNeeds = (w: Workspace, all: readonly NeedItem[]) => w.dismissed?.length ? all.filter(i => !isDismissedNeed(w, i.key, dismissPrint(i, w))) : [...all];
+/**
+ * Every live item one by one: not dismissed, not grouped, waiting-on-others included. For checks about single items
+ * (the status invariants); surfaces and counts read `needsYou`.
+ */
+export const liveNeedItems = (w: Workspace, now = Date.now()): NeedItem[] => liveNeeds(w, allNeedsOnce(w, now));
+/** `needsYou` before grouping: what a surface holds in place (a clicked row) before it groups (groupNeeds). */
+export const ungroupedNeeds = (w: Workspace, now = Date.now()): NeedItem[] => liveNeedItems(w, now).filter(i => !waitsOnOthers(i));
+/** What waits on someone else (a reviewer, another person): the quiet "N waiting on others" line, never counted. */
+export const waitingOnOthers = (w: Workspace, now = Date.now()): NeedItem[] => waitingItems(liveNeeds(w, allNeedsOnce(w, now)));
 export const needsYou = (w: Workspace, now = Date.now()): NeedItem[] => [...needsYouOnce(w, now)];
+/**
+ * The send that waits on the developer and can go now (invariant 317, a-send-that-waits-on-you-has-its-send): the one
+ * decision every surface reads to offer its Send (Home's and the sidebar view's row chip, the new view's index chip and
+ * page, NeedsYouList). A blocked send names its blocker instead, so no surface offers a Send the server refuses.
+ */
+export const sendAsk = (items: readonly NeedItem[]): Extract<NeedItem, { kind: "send" }> | null =>
+  items.find((i): i is Extract<NeedItem, { kind: "send" }> => i.kind === "send" && !i.blocker) ?? null;
 /** A workspace's live alerts (shared/alerts.ts), critical first, then the oldest. */
 export const liveAlerts = (w: Pick<Workspace, "alerts">, now: number): Alert[] => (w.alerts ?? []).filter(a => alertLive(a, now)).sort(alertOrder);
 const alertItem = (a: Alert): NeedItem => ({ kind: "alert", key: alertNeedKey(a), source: a.source, alertKey: a.key, severity: a.severity, label: a.action?.label ?? null,
@@ -433,7 +460,7 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   for (const h of (w.heldTasks ?? []).filter(h => h.held === "person")) {
     const why = [...w.batches].reverse().find(b => b.humanOnly && b.state === "completed" && b.tasks.some(t => t.key === h.task.key))?.result;
     const pr = w.prs.find(p => p.key === h.task.target);
-    items.push({ kind: "person", key: `person:${h.task.key}`, taskKey: h.task.key, prKey: pr?.key ?? null, review: h.task.kind === "review", part: false, title: personTitle(h.task, pr?.number), ...linkFor(h.task.target),
+    items.push({ kind: "person", key: `person:${h.task.key}`, taskKey: h.task.key, prKey: pr?.key ?? null, review: h.task.kind === "review", part: false, title: personTitle(h.task, pr ? prRef(pr.key) : undefined), ...linkFor(h.task.target),
       detail: why || `${capitalize(agentName(w))} says nothing is left for an agent here.` });
   }
   // a-person-part-is-a-person-item: the part of a task the agent said only a person can move, while its PR is open and
@@ -444,10 +471,10 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
     const part = personPart(w, t.key);
     const pr = part ? w.prs.find(p => p.key === t.target) : undefined;
     if (!part || (pr && pr.snapshot?.state && pr.snapshot.state !== "OPEN") || (w.heldTasks ?? []).some(h => h.held === "person" && h.task.key === t.key)) continue;
-    items.push({ kind: "person", key: `person:${t.key}`, taskKey: t.key, prKey: pr?.key ?? null, review: t.kind === "review", part: true, title: partTitle(t, pr?.number), ...linkFor(t.target), detail: part.text });
+    items.push({ kind: "person", key: `person:${t.key}`, taskKey: t.key, prKey: pr?.key ?? null, review: t.kind === "review", part: true, title: partTitle(t, pr ? prRef(pr.key) : undefined), ...linkFor(t.target), detail: part.text });
   }
   for (const a of w.prActions.filter(a => a.state === "uncertain")) {
-    const numbers = a.prs.map(key => `#${key.split("#")[1]}`).join(", ");
+    const numbers = a.prs.map(key => `${prRef(key)}`).join(", ");
     items.push({ kind: "check", key: `check:${a.id}`, actionId: a.id, ...(a.prs.length === 1 ? linkFor(a.prs[0]) : {}), title: `Check the ${a.kind === "merge" ? "merge" : a.kind === "request_reviewers" ? "reviewer request" : "merge-when-ready change"} on ${numbers}`, detail: a.result });
   }
   // The queue's rare loud case (a-message-is-saved-before-sent-and-arrives-once): the agent's conversation is gone, so
@@ -499,10 +526,10 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
     // flight, never the developer's merge or review. Invariant a-no-review-repo-never-asks-for-review-or-merge. A PR in
     // a repository the developer can't merge in waits on its maintainers (a-pr-you-cant-merge-never-asks-you).
     if (!developerMerges(pr)) continue;
-    if (canMerge(pr) && stackReady(pr)) items.push({ kind: "merge", key: `merge:${pr.key}`, prKey: pr.key, number: pr.number, pr: prLink(pr), title: isGithubFlow(pr.snapshot) && pr.snapshot!.reviewDecision !== "APPROVED" ? `#${pr.number} is ready to merge` : `#${pr.number} is approved`, detail: pr.snapshot!.title });
+    if (canMerge(pr) && stackReady(pr)) items.push({ kind: "merge", key: `merge:${pr.key}`, prKey: pr.key, number: pr.number, pr: prLink(pr), title: forgeMerges(pr.snapshot) && pr.snapshot!.reviewDecision !== "APPROVED" ? `${refOf(pr.repo, pr.number)} is ready to merge` : `${refOf(pr.repo, pr.number)} is approved`, detail: pr.snapshot!.title });
     // One ask per PR (one-reviewers-ask-per-pr): it names whom Follow-up suggests, so Follow-up's own reviewers brief
     // folds into it (shared/needs-block.ts) instead of drawing a second ask for the same PR.
-    else if (asksForReviewers(pr, w)) { const suggested = suggestedReviewers(pr.repo, pr.snapshot!.reviewers?.author); items.push({ kind: "reviewers", key: `reviewers:${pr.key}`, prKey: pr.key, number: pr.number, pr: prLink(pr), suggested, title: reviewersAsk(pr.number, suggested, `#${pr.number} has no reviewers`), detail: pr.snapshot!.title }); }
+    else if (asksForReviewers(pr, w)) { const suggested = suggestedReviewers(pr.repo, pr.snapshot!.reviewers?.author); items.push({ kind: "reviewers", key: `reviewers:${pr.key}`, prKey: pr.key, number: pr.number, pr: prLink(pr), suggested, title: reviewersAsk(refOf(pr.repo, pr.number), suggested, `${refOf(pr.repo, pr.number)} has no reviewers`), detail: pr.snapshot!.title }); }
   }
   // One Merge per stack: the topmost ready PR's Merge names and merges the PRs under it ("Merge 3 PRs"), so a ready PR
   // under it isn't a second ask for the same decision. Merging only a lower one stays in its PR sheet.
@@ -521,7 +548,7 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
 /** Why a downstack PR holds a merge, in a few words, in the rows' words ("checks failed"). */
 function holdReason(p: Pr): string {
   const s = p.snapshot;
-  if (!s?.complete || p.error) return "status unknown";
+  if (!s?.complete || realPrError(p.error)) return "status unknown";
   if (s.conflict) return "conflicts";
   if (s.failedChecks?.length) return "checks failed";
   if (checksState(s) === "running") return "checks running";
@@ -529,7 +556,7 @@ function holdReason(p: Pr): string {
   if (s.draft) return "a draft";
   if (s.threads?.length) return "open threads";
   if (s.reviewDecision !== "APPROVED") return "not approved yet";
-  return isGithubFlow(s) ? "GitHub can't merge it yet" : "Graphite can't merge it yet";
+  return forgeMerges(s) ? `${forgeName(s)} can't merge it yet` : "Graphite can't merge it yet";
 }
 /**
  * Approved PRs that Merge isn't offered on because a PR under them can't merge yet (a-click-on-merge-merges: a Merge
@@ -547,7 +574,7 @@ export function heldMerges(w: Workspace, now = Date.now()): { pr: Pr; by: Pr; li
   for (const pr of stackOrder(w.prs)) {
     if (!developerMerges(pr) || !canMerge(pr)) continue;
     const by = holding(pr.key);
-    if (by && by !== "unreadable") out.push({ pr, by, line: `#${pr.number} ${isGithubFlow(pr.snapshot) && pr.snapshot!.reviewDecision !== "APPROVED" ? "is ready" : "approved"} · waits on #${by.number} (${holdReason(by)})` });
+    if (by && by !== "unreadable") out.push({ pr, by, line: `${refOf(pr.repo, pr.number)} ${forgeMerges(pr.snapshot) && pr.snapshot!.reviewDecision !== "APPROVED" ? "is ready" : "approved"} · waits on ${refOf(by.repo, by.number)} (${holdReason(by)})` });
   }
   return out;
 }
@@ -557,13 +584,14 @@ export type HeadlinePart = { text: string; tone?: "warning" | "danger" | "succes
 /**
  * Where a set of PRs stands, merged and closed both counted as done (`closed-prs-are-settled`): "2 of 6 PRs merged,
  * 1 closed", "All 3 PRs closed", "4 PRs merged, 2 closed". `noun` false drops "PRs" for a stack row ("2 of 6 merged").
+ * `short`: the short noun (shared/forge.ts `changeNoun(...).short`): "MR" when every PR counted is on GitLab.
  */
-export function prCountText({ merged, closed, total }: { merged: number; closed: number; total: number }, noun = true): string {
-  const prs = (n: number) => noun ? plural(n, "PR") : `${n}`;
+export function prCountText({ merged, closed, total }: { merged: number; closed: number; total: number }, noun = true, short = "PR"): string {
+  const prs = (n: number) => noun ? plural(n, short) : `${n}`;
   if (merged + closed < total) return `${merged} of ${prs(total)} merged${closed ? `, ${closed} closed` : ""}`;
   if (!closed || !merged) {
     const word = closed ? "closed" : "merged";
-    return total === 1 ? (noun ? `PR ${word}` : `1 ${word}`) : `All ${prs(total)} ${word}`;
+    return total === 1 ? (noun ? `${short} ${word}` : `1 ${word}`) : `All ${prs(total)} ${word}`;
   }
   return `${prs(merged)} merged, ${closed} closed`;
 }
@@ -586,14 +614,15 @@ export function headline(w: Workspace, now = Date.now(), needs?: number): Headli
   const parts: HeadlinePart[] = [];
   const state = summary(w, now);
   const needPart = (n: number): HeadlinePart[] => n ? [{ text: `${n} need${n === 1 ? "s" : ""} you`, tone: "warning" }] : [];
+  const short = changeNoun(w.prs.map(p => p.repo)).short;
   if (state.status === "done") {
     const unconfirmed = w.completion?.unconfirmed ?? [];
     const closed = w.prs.filter(p => p.snapshot?.state === "CLOSED").length, shipped = w.prs.length - closed;
-    const done = (verb: string) => `Done · ${shipped || !closed ? `${plural(shipped, "PR")} ${verb}${closed ? `, ${closed} closed` : ""}` : `${plural(closed, "PR")} closed`}`;
+    const done = (verb: string) => `Done · ${shipped || !closed ? `${plural(shipped, short)} ${verb}${closed ? `, ${closed} closed` : ""}` : `${plural(closed, short)} closed`}`;
     return unconfirmed.length ? [{ text: done("merged"), tone: "success" }, { text: `deploy unconfirmed for ${unconfirmedRefs(unconfirmed)}`, tone: "warning" }, ...needPart(needs ?? 0)]
       : [{ text: done("shipped"), tone: "success" }, ...needPart(needs ?? 0)];
   }
-  parts.push(bar.total ? { text: prCountText(bar), landed: bar.merged + bar.closed } : { text: "No PRs registered yet" });
+  parts.push(bar.total ? { text: prCountText(bar, true, short), landed: bar.merged + bar.closed } : { text: "No PRs registered yet" });
   parts.push(...needPart(needs ?? needsYou(w, now).length));
   // A PR whose only open condition waits on a person (a-human-only-outcome-is-a-human-item) isn't the agent's to fix.
   const personOnly = (p: Pr) => !p.snapshot?.conflict && !p.snapshot?.failedChecks?.length && !!w.heldTasks?.some(h => h.held === "person" && h.task.target === p.key);
@@ -660,7 +689,7 @@ export function liveLine(w: Workspace, now = Date.now()): { icon: LiveIcon; text
   // The worst open PR first (a-pr-summary-says-the-worst): failing checks before running ones, never the reverse.
   const failing = w.prs.filter(p => p.snapshot?.state === "OPEN" && p.snapshot.failedChecks?.length);
   // Red, in the rows' words ("Checks failed"): a failed check is a repair, not something waiting on the developer.
-  if (failing.length) return { icon: "failing", text: failing.length === 1 ? `Checks failed on #${failing[0]!.number}` : `Checks failed on ${failing.length} PRs`, since: null };
+  if (failing.length) return { icon: "failing", text: failing.length === 1 ? `Checks failed on ${refOf(failing[0]!.repo, failing[0]!.number)}` : `Checks failed on ${failing.length} ${changeNoun(failing.map(p => p.repo)).shorts}`, since: null };
   if (w.prs.some(p => p.snapshot?.state === "OPEN" && checksState(p.snapshot) === "running")) return { icon: "waiting", text: "Checks are running", since: null };
   const open = w.prs.filter(p => p.snapshot?.state === "OPEN");
   // Every open PR is one only its repository's maintainers can merge: say who it waits on (a-pr-you-cant-merge-never-asks-you).
@@ -675,7 +704,7 @@ export function liveLine(w: Workspace, now = Date.now()): { icon: LiveIcon; text
  */
 export function titleSaysTrigger(title: string, trigger: string): boolean {
   const t = title.toLowerCase(); const l = trigger.toLowerCase();
-  if ((l.match(/#\d+/g) ?? []).some(ref => new RegExp(`${ref}(?!\\d)`).test(t))) return true;
+  if (refsIn(l).some(r => hasRef(t, r.ref))) return true;
   return (/\bdeploys?\b/.test(l) && /\bdeploy/.test(t)) || (/\bmerges?\b/.test(l) && /\bmerg/.test(t));
 }
 
@@ -713,5 +742,5 @@ export function shortRefs(text: string, w: Pick<Workspace, "prs">): string {
   const repos = new Set(w.prs.map(p => p.repo));
   if (repos.size !== 1) return text;
   const [repo] = repos;
-  return text.split(`${repo}#`).join("#");
+  return dropRepoFromRefs(text, repo);
 }

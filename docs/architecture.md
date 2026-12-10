@@ -24,7 +24,7 @@
    `*.bak` first), seeds reviewers and the PR workflow, and installs provider hooks with a 30 s lease heartbeat.
 6. Starts two loops:
    - `engine.tick()` every 15 s: discovery, PR observation, batches, auto-send, the Done label.
-   - `inboxLoop` every 15 s: inbox tick, permission reconcile, Session Guard, the Overseer digest, the ranker's
+   - `inboxLoop` every 15 s: inbox tick, permission reconcile, Session Guard, the Assistant digest, the ranker's
      scheduled run.
    - Both skip work the governor holds back.
 7. Subscribes to lifecycle events. `server.on` handles the `agent.*` and `workspace.*` events that patch the
@@ -34,6 +34,9 @@
    Work and saving share a deadline, but lock release must complete before teardown returns and the orphan worker
    exits (`stop-completes-lock-release`). The lock's token check and removal are synchronous local operations, so
    an expired save deadline cannot abandon queued filesystem cleanup.
+   Teardown asks the store for the release (`Store.releaseLock`), which knows its claim from before it is written,
+   so a stop that lands between the claim reaching disk and start-up getting `lock()`'s answer still frees it
+   (`a-written-claim-is-released`, invariant 380).
 
 ## RPCs
 
@@ -42,7 +45,7 @@ Every call is a `defineRpc` contract in `shared/contracts.ts`, named `follow.<na
 
 - `follow.agent-act`: one entry for every action tool. It dispatches to `AgentActions` (`server/agent-actions.ts`)
   or `RPC_TOOLS` (`server/agent-parity.ts`).
-- `follow.overseer-act`: the Overseer's routing tools.
+- `follow.overseer-act`: the Assistant's routing tools.
 - Each core tool's own RPC, e.g. `follow.register-pr`.
 
 The full list, with the client surface and agent tool for each, is in [rpcs-and-tools.md](rpcs-and-tools.md).
@@ -174,7 +177,7 @@ and at most `TURN_READ_CAP` entries, and the engine's and the inbox's handlers s
   It also holds `withDaemon`, `paseoHome` and `clientEntry` (the daemon client the bridge uses), and the main-agent
   choice helpers (`chooseMainAgent`, `successorMainAgent`, `handBackMainAgent`).
 - `server/directory.ts` (`DaemonDirectory`) is the one in-memory copy of Paseo's agent, workspace and project lists.
-  Discovery, runtime checks, the inbox, the Overseer and every client RPC share it.
+  Discovery, runtime checks, the inbox, the Assistant and every client RPC share it.
   - Lifecycle events patch it. `cached(id)` is a map read (indexed once per agent list), so a list that serves an
     agent's status reads it here, never from a copy of its own (invariant 276).
   - A dirty directory re-reads at most once a minute; a clean one, every 10 minutes.
@@ -259,9 +262,9 @@ and at most `TURN_READ_CAP` entries, and the engine's and the inbox's handlers s
   writer in `server/`: a new store must use the draft or carry an exemption with its reason) and `test:scale`'s busy
   window.
 - **A derived view is built when it is read** (`a-derived-view-is-built-when-read`). A view with one reader is built
-  for that read, never on a timer in case it is read. The Overseer's digest (`overseer-digest.json`) is read only by
-  the Overseer's UserPromptSubmit hook, and a change triggers nothing, so the worker builds it on `agent.turn_started`
-  for the Overseer (and at start() and recreation). That build always writes, with `builtAt`; `at` stays the last
+  for that read, never on a timer in case it is read. The Assistant's digest (`overseer-digest.json`) is read only by
+  the Assistant's UserPromptSubmit hook, and a change triggers nothing, so the worker builds it on `agent.turn_started`
+  for the Assistant (and at start() and recreation). That build always writes, with `builtAt`; `at` stays the last
   content change, and other builds rewrite only when the hash moves. The hook (`freshDigest`) can't ask the worker
   for a build, so it takes the file when its `builtAt` is newer than the one it last consumed (kept in
   `hook-state/overseer-seen-<agent>.json`) and under 5 s old; otherwise it polls every 100 ms for up to 1.5 s and
@@ -301,7 +304,7 @@ and at most `TURN_READ_CAP` entries, and the engine's and the inbox's handlers s
 
 At `agent.session_open` (`purpose: "interactive"` only), the worker decides the agent's role:
 
-- **Overseer**: labelled `follow-up.overseer=1`.
+- **Assistant**: labelled `follow-up.overseer=1`.
 - **Tracked main**: the workspace's `mainAgentId`.
 - **Contributor**: another root agent of a tracked workspace.
 - **Recovery**: the agent Follow-up launched to run a recovery batch (labelled `follow-up.recovery`, and the

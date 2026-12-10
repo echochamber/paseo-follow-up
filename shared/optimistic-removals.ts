@@ -10,6 +10,7 @@
  * entries under `ISSUES` (withPendingIssues).
  */
 import { allNeeds, dismissPrint, type NeedItem } from "./attention";
+import { groupMembers, isGroupKey } from "./needs-group";
 import { DISMISS_REASON } from "./questions";
 import type { Workspace } from "./model";
 
@@ -80,7 +81,9 @@ export function withPendingRemovals<T extends W>(w: T, pending: Pending, now = D
   if (rest.length) {
     let items: NeedItem[] = [];
     try { items = allNeeds(out as unknown as Workspace, now); } catch { items = []; }
-    const add = items.filter(i => rest.includes(i.key)).map(i => ({ key: i.key, print: safePrint(i, out), title: i.title.slice(0, 400), at, by: "developer" }));
+    // A group's Remove hides each of its members (alike-asks-are-one-row).
+    const keys = new Set(rest.flatMap(k => isGroupKey(k) ? groupMembers(items, k).map(m => m.key) : [k]));
+    const add = items.filter(i => keys.has(i.key)).map(i => ({ key: i.key, print: safePrint(i, out), title: i.title.slice(0, 400), at, by: "developer" }));
     if (add.length) out = { ...out, dismissed: [...(out.dismissed ?? []).filter(d => !add.some(a => a.key === d.key)), ...add] };
   }
   return out;
@@ -95,6 +98,13 @@ export function settledRemovals(w: W, pending: Pending, now = Date.now()): strin
   const whats = entriesFor(w.id, pending);
   if (!whats.length) return [];
   let live: Set<string> | null = null;
+  // A group key settles on its members (alike-asks-are-one-row): the server dismisses them, never the group itself.
+  let members: ((key: string) => string[]) | null = null;
+  const keysOf = (what: string): string[] => {
+    if (!isGroupKey(what)) return [what];
+    if (!members) { let all: NeedItem[] = []; try { all = allNeeds(w as unknown as Workspace, now); } catch { all = []; } members = k => groupMembers(all, k).map(m => m.key); }
+    return members(what);
+  };
   const open = () => {
     if (live) return live;
     try {
@@ -112,11 +122,11 @@ export function settledRemovals(w: W, pending: Pending, now = Date.now()): strin
       if (!p.confirmed) return false;
       if (card) return !!w.shownCards?.some(c => c.id === card);
       if (q) { const found = w.questions?.find(x => x.id === q); return !found || !isDismissedQ(found); }
-      return !w.dismissed?.some(d => d.key === what);
+      return !keysOf(what).some(k => w.dismissed?.some(d => d.key === k));
     }
     if (card) return !w.shownCards?.some(c => c.id === card);
     if (q) { const found = w.questions?.find(x => x.id === q); return !found || !!found.answer || !!found.closed; }
-    return !open().has(what);
+    return !keysOf(what).some(k => open().has(k));
   }).map(([what]) => `${w.id}/${what}`);
 }
 

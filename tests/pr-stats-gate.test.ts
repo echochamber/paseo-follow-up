@@ -11,6 +11,7 @@ import type { GithubApi } from "../server/github-api";
 import { FakeStatsGithub } from "./support/fake-stats-github";
 import { rm, trackPersistence } from "./support/store-temp-dir";
 import { clock } from "./fixtures";
+import { checkedApi } from "./support/checked-graphql";
 
 /**
  * Invariant `stats-never-spend-below-low` (AGENTS.md): no PR-statistics request goes out unless the governor allows
@@ -22,7 +23,7 @@ async function world(o: { remaining?: number; allows?: boolean; slice?: number }
   const directory = await mkdtemp(join(tmpdir(), "fu-stats-gate-"));
   const fake = new FakeStatsGithub(() => now);
   // The PR poller's own client: its budget is the one stats read and feed.
-  const github = new Github(undefined, undefined, undefined, { graphql: async () => ({}), rest: async () => [] } satisfies GithubApi, () => now);
+  const github = new Github(undefined, undefined, undefined, checkedApi({ graphql: async () => ({}), rest: async () => [] }) satisfies GithubApi, () => now);
   if (o.remaining !== undefined) github.noteRateLimit("example", { remaining: o.remaining, resetAt: new Date(now + 30 * 60_000).toISOString(), limit: 5000 });
   let allows = o.allows ?? true;
   const gate = new StatsGate({ budget: owner => github.budget(owner), noteRateLimit: (owner, rate) => github.noteRateLimit(owner, rate), noteLimited: (owner, at) => github.noteLimited(owner, at), allowsBackground: () => allows, slice: () => o.slice ?? 0.05, now: () => now });

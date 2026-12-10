@@ -75,13 +75,11 @@ test("1: every Home-level Needs-you number reads one count (Display's filters ap
     assert.doesNotMatch(src, /rows\(\)\.filter\(r => r\.needs/, `client/${f}: counts flagged inbox rows on its own`);
     if (f !== "home-data.ts") assert.doesNotMatch(src, /\barrangedCounts\(/, `client/${f}: counts through useHomeCounts`);
   }
-  // The brief pane's line and headline say the count they are given.
-  const { briefPane, buildHome } = await import("../shared/home");
-  const w = workspace({ questions: [ask("Q1"), ask("Q2")] });
-  const model = buildHome({ rows: [], tracked: [w], paseo: [], now: clock });
-  const pane = briefPane({ model, rows: [], tracked: [w], now: clock, counts: { needs: 3 } as never });
-  assert.equal(pane.counts.needs, 3);
-  assert.match(pane.headline, /2 other things/);
+  // The Overseer panel's Catch up says the deck's number, the same one the phone's Catch up button says (Home's brief
+  // pane, which took the count it was given, is gone since 2.8.0).
+  const home = await readFile(new URL("home.tsx", dir), "utf8");
+  assert.match(home, /count: deckSize/);
+  assert.match(home, /CatchUpButton theme=\{theme\} compact count=\{deckSize\}/);
 });
 
 test("2: after Ask again, a finish row says the Done check is out, never \"No ask stated\" (Home, inbox_list, the pill)", async () => {
@@ -100,7 +98,7 @@ test("2: after Ask again, a finish row says the Done check is out, never \"No as
   assert.ok(out && /checking/.test(out), "the check out with the agent has its own line");
   const home = buildHome({ rows: [row], tracked: [w], paseo: [{ id: w.id, name: w.title, project: "acme", activityAt: null } as never], now: clock }).byKey.get(`agent:${w.mainAgentId}`)!;
   assert.equal(home.line, out, "Home's row");
-  assert.equal(rowFlagHeadline(row, w, clock)?.line, out, "inbox_list and the Overseer");
+  assert.equal(rowFlagHeadline(row, w, clock)?.line, out, "inbox_list and the Assistant");
   const pill = pillState({ row, items: [], recent: null, now: clock, doneLine: finishLine(w, clock) });
   assert.equal(pill?.mode === "flag" ? pill.headline.line : null, out, "the pill");
 });
@@ -132,7 +130,7 @@ test("3: a fresh install's backlog is one Needs-you line that counts once and op
   const model = buildHome({ rows: [], tracked: ws, paseo: ws.map(w => ({ id: w.id, name: w.title, project: "acme", activityAt: null }) as never), now: clock });
   assert.equal(homeCounts(model).needs, 2, "the question and one backlog line");
   assert.equal(model.needs, 2);
-  const entries = (open: boolean) => listEntries({ model, closed: new Set(), openProjects: new Set(open ? ["backlog"] : []), pages: {}, briefLine: undefined, results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false });
+  const entries = (open: boolean) => listEntries({ model, closed: new Set(), openProjects: new Set(open ? ["backlog"] : []), pages: {}, results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false });
   const shut = entries(false);
   const line = shut.filter(e => e.type === "backlog");
   assert.equal(line.length, 1, "one line, not one row per workspace");

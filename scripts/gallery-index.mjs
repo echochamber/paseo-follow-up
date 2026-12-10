@@ -15,7 +15,7 @@ export const SURFACES = {
   pill: "The composer pill opened above the chat: the open question and the workspace's other asks.",
   "pr-sheet": "The PR sheet for a PR whose checks failed: checks, reviewers and merge controls.",
   "catch-up": "Catch up: everything that needs you, one card at a time, on the question card.",
-  overseer: "The Overseer, asked from Home's search box, answering about every workspace.",
+  overseer: "The Assistant, asked from Home's search box, answering about every workspace.",
   new: "New: start work from a Linear issue, a link or your own words.",
   settings: "Settings, General tab.",
   "whats-new": "What's new after an update.",

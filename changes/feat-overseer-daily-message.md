@@ -1,0 +1,1 @@
+- The Assistant has a message for your day: what changed since yesterday, your main tasks and asks from chat, each with Open a workspace. Its row shows a dot until you read it. The Morning brief row on Home is gone.

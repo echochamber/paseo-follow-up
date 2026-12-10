@@ -71,7 +71,7 @@ test("tell refuses a note off any workspace, an ended note, and a workspace with
     await assert.rejects(t.compass.note({ action: "tell", id }, "developer"), /no main agent/);
     await t.compass.note({ action: "unpin", id }, "developer");
     await assert.rejects(t.compass.note({ action: "tell", id }, "developer"), /ended/);
-    await assert.rejects(t.compass.note({ action: "tell", id: "n-missing" }, "developer"), /No Compass note/);
+    await assert.rejects(t.compass.note({ action: "tell", id: "n-missing" }, "developer"), /No note n-missing/);
     assert.equal(t.told.length, 1, "only the first try reached the tell dep, which found no agent");
   } finally { await rm(t.dir, { recursive: true, force: true }); }
 });

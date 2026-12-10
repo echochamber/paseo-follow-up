@@ -9,7 +9,7 @@ import { Engine, type Runtime, type Gateway } from "../server/engine";
 import { Store } from "../server/store";
 import { messageText } from "../server/tasks";
 import type { Batch, Snapshot, Workspace } from "../shared/model";
-import { needsYou } from "../shared/attention";
+import { liveNeedItems, needsYou } from "../shared/attention";
 import { violations, INVARIANTS } from "../shared/status-invariants";
 import * as decision from "../shared/send-decision";
 const { personPart } = decision;
@@ -47,7 +47,7 @@ async function sendOne(f: F): Promise<Batch> {
   assert.ok(sent, "the conflict repair went out");
   return sent;
 }
-const parts = (w: Workspace, now: number) => needsYou(w, now).filter(i => i.kind === "person" && i.part);
+const parts = (w: Workspace, now: number) => liveNeedItems(w, now).filter(i => i.kind === "person" && i.part);
 
 test("a-person-part-leaves-with-its-task: the part leaves Needs you once the conflict is resolved, and stays gone", async t => {
   const f = await fixture(t, conflicted());

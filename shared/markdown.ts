@@ -2,18 +2,28 @@
  * The Markdown agents actually write, parsed into blocks and inline spans for client/rich-text.tsx (`RichText
  * markdown`): paragraphs, headings, bullet and numbered lists, fenced code, quotes, rules; inline code, bold, italic,
  * strikethrough, `[label](url)` links and `![alt](src)` images (an image span: its alt text with the source, for any
- * source; client/text-image.tsx draws it as a thumbnail or a quiet "Image" chip, never the raw link). Pure and small on purpose: no HTML is ever produced or interpreted (an
- * agent's `<b>` stays the literal text `<b>`), nothing is dropped (every word of the source is in some span), and
- * anything this doesn't recognise reads as the text it is. Bare URLs and `owner/repo#123` are linked later, by
+ * source; client/text-image.tsx draws it as a thumbnail or a quiet "Image" chip, never the raw link), and GitHub's
+ * extras PR descriptions use (invariant 374, `pr-bodies-read-githubs-markdown`): tables (alignment from the delimiter
+ * row), task list boxes, and `<details>` with its `<summary>` as a fold. Pure and small on purpose: no HTML is ever
+ * produced, and `<details>`/`<summary>` are the only tags read as structure (an agent's `<b>` stays the literal text
+ * `<b>`), nothing is dropped (every word of the source is in some span), and anything this doesn't recognise reads
+ * as the text it is. Bare URLs and `owner/repo#123` are linked later, by
  * shared/links.ts, inside each plain span.
  */
 
 /** `image`: the source of a `![alt](src)` span (`text` is its alt, or "Image" when it has none). */
 export type MdSpan = { text: string; code?: true; bold?: true; italic?: true; strike?: true; url?: string; image?: string };
+/** A table column's alignment, from its delimiter cell (`:--`, `:-:`, `--:`); null when it gives none. */
+export type MdAlign = "left" | "center" | "right" | null;
 export type MdBlock =
   | { kind: "paragraph"; spans: MdSpan[] }
   | { kind: "heading"; spans: MdSpan[] }
-  | { kind: "list"; ordered: boolean; items: { marker: string; spans: MdSpan[]; depth: number }[] }
+  /** `task`: a task list item's box (`- [ ]` open, `- [x]` done), read-only. */
+  | { kind: "list"; ordered: boolean; items: { marker: string; spans: MdSpan[]; depth: number; task?: "open" | "done" }[] }
+  /** Every row has the head's column count (short rows padded with empty cells, as GitHub does). */
+  | { kind: "table"; align: MdAlign[]; head: MdSpan[][]; rows: MdSpan[][][] }
+  /** `<details>`: a fold, its `<summary>` the line that opens it ("Details" without one); `open` when the tag says so. */
+  | { kind: "details"; summary: MdSpan[]; blocks: MdBlock[]; open: boolean }
   | { kind: "code"; text: string; lang: string }
   | { kind: "quote"; blocks: MdBlock[] }
   | { kind: "rule" };
@@ -23,6 +33,43 @@ const HEADING = /^ {0,3}#{1,6}\s+(.*?)(?:\s+#+\s*)?$/;
 const RULE = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
 const QUOTE = /^ {0,3}>\s?(.*)$/;
+const DELIMITER = /^ {0,3}\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+const DETAILS = /^ {0,3}<details(\s[^>]*)?>/i;
+const TASK = /^\[([ xX])\](?:\s+(.*))?$/;
+
+/** A table row's cells: the outer pipes dropped, split on each pipe a backslash doesn't escape (`\|` reads as `|`). */
+export function tableCells(line: string): string[] {
+  let t = line.trim();
+  if (t.startsWith("|")) t = t.slice(1);
+  if (t.endsWith("|") && !t.endsWith("\\|")) t = t.slice(0, -1);
+  const cells: string[] = []; let cur = "";
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] === "\\" && t[i + 1] === "|") { cur += "|"; i++; continue; }
+    if (t[i] === "|") { cells.push(cur.trim()); cur = ""; continue; }
+    cur += t[i];
+  }
+  cells.push(cur.trim());
+  return cells;
+}
+
+/** A table starts at `i` when its line has a pipe and the next line is a delimiter row with as many cells. */
+function tableAt(lines: string[], i: number): number {
+  const head = lines[i]!; const delim = lines[i + 1];
+  if (!head.includes("|") || delim === undefined || !DELIMITER.test(delim) || !delim.includes("|")) return 0;
+  const n = tableCells(head).length;
+  return tableCells(delim).length === n ? n : 0;
+}
+
+/** The text after a `<details>` tag split at its matching `</details>` (nested ones counted); unclosed runs to the end. */
+function detailsBody(text: string): { inner: string; after: string } {
+  const tag = /<(\/?)details\b[^>]*>/gi;
+  let depth = 1; let m: RegExpExecArray | null;
+  while ((m = tag.exec(text))) {
+    depth += m[1] ? -1 : 1;
+    if (!depth) return { inner: text.slice(0, m.index), after: text.slice(m.index + m[0].length) };
+  }
+  return { inner: text, after: "" };
+}
 
 /** Markdown text to blocks. Line-based: a blank line ends a paragraph or list, a fence runs to its closing fence (or the end). */
 export function parseMarkdown(source: string): MdBlock[] {
@@ -46,6 +93,28 @@ export function parseMarkdown(source: string): MdBlock[] {
       continue;
     }
     if (!line.trim()) { flush(); continue; }
+    const details = DETAILS.exec(line);
+    if (details) {
+      // A fold: its summary line, then its body read as Markdown, then the rest of the text after </details>.
+      flush();
+      const { inner, after } = detailsBody([line.slice(details[0].length), ...lines.slice(i + 1)].join("\n"));
+      const summary = /^\s*<summary\b[^>]*>([\s\S]*?)<\/summary\s*>/i.exec(inner);
+      const title = summary ? summary[1]!.replace(/\s+/g, " ").trim() : "";
+      blocks.push({ kind: "details", summary: parseInline(title || "Details"), blocks: parseMarkdown(summary ? inner.slice(summary[0].length) : inner), open: /\bopen\b/i.test(details[1] ?? "") });
+      blocks.push(...parseMarkdown(after));
+      return blocks;
+    }
+    const columns = tableAt(lines, i);
+    if (columns) {
+      flush();
+      const align = tableCells(lines[i + 1]!).map((d): MdAlign => d.startsWith(":") ? (d.endsWith(":") ? "center" : "left") : d.endsWith(":") ? "right" : null);
+      const row = (l: string) => { const c = tableCells(l).slice(0, columns); while (c.length < columns) c.push(""); return c.map(x => parseInline(x)); };
+      const table: Extract<MdBlock, { kind: "table" }> = { kind: "table", align, head: row(line), rows: [] };
+      for (i += 2; i < lines.length && lines[i]!.trim() && lines[i]!.includes("|") && !FENCE.test(lines[i]!); i++) table.rows.push(row(lines[i]!));
+      i--;
+      blocks.push(table);
+      continue;
+    }
     if (RULE.test(line) && !(para.length && /^ {0,3}-+\s*$/.test(line))) { flush(); blocks.push({ kind: "rule" }); continue; }
     const heading = HEADING.exec(line);
     if (heading) { flush(); blocks.push({ kind: "heading", spans: parseInline(heading[1]!) }); continue; }
@@ -67,7 +136,8 @@ export function parseMarkdown(source: string): MdBlock[] {
         list = { kind: "list", ordered, items: [] };
         blocks.push(list);
       }
-      list.items.push({ marker: ordered ? item[2]!.replace(")", ".") : "•", spans: parseInline(item[3]!), depth });
+      const task = TASK.exec(item[3]!);
+      list.items.push({ marker: ordered ? item[2]!.replace(")", ".") : "•", spans: parseInline(task ? task[2] ?? "" : item[3]!), depth, ...(task ? { task: task[1] === " " ? "open" as const : "done" as const } : {}) });
       continue;
     }
     if (list) {
@@ -227,7 +297,9 @@ export function markdownPlain(blocks: MdBlock[]): string {
   return blocks.map(b => {
     switch (b.kind) {
       case "paragraph": case "heading": return spans(b.spans);
-      case "list": return b.items.map(it => `${it.marker} ${spans(it.spans)}`).join("\n");
+      case "list": return b.items.map(it => `${it.task ? taskGlyph(it.task) : it.marker} ${spans(it.spans)}`).join("\n");
+      case "table": return [b.head, ...b.rows].map(r => r.map(spans).join(" | ")).join("\n");
+      case "details": return [spans(b.summary), markdownPlain(b.blocks)].filter(Boolean).join("\n");
       case "code": return b.text;
       case "quote": return markdownPlain(b.blocks);
       case "rule": return "";
@@ -235,7 +307,17 @@ export function markdownPlain(blocks: MdBlock[]): string {
   }).join("\n");
 }
 
+/** A task box as one glyph, for the one-line and plain views (the block view draws a box). */
+export const taskGlyph = (task: "open" | "done") => task === "done" ? "☑" : "☐";
+
+/**
+ * A table fits its width as a grid when each column gets at least TABLE_MIN_COLUMN px; narrower, its rows stack as
+ * "head: cell" lines (invariant 155: wrap, never scroll sideways). Before it's measured (0), the grid.
+ */
+export const TABLE_MIN_COLUMN = 110;
+export const tableFits = (width: number, columns: number): boolean => width <= 0 || width >= columns * TABLE_MIN_COLUMN;
+
 /** True when the text has Markdown worth parsing; plain text keeps RichText's one-<Text> path. */
 export function looksLikeMarkdown(text: string): boolean {
-  return /[`*_~]|\[[^\]]*\]\(|^\s*(#{1,6}\s|>|[-*+]\s|\d+[.)]\s)/m.test(text);
+  return /[`*_~]|\[[^\]]*\]\(|^\s*(#{1,6}\s|>|[-*+]\s|\d+[.)]\s|<details\b)|\|\s*:?-+:?\s*(\||$)/m.test(text);
 }

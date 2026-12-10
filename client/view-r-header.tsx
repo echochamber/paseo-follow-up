@@ -9,10 +9,12 @@ import { ago, headline } from "../shared/attention";
 import { versionMark } from "../shared/updates";
 import { IconButton, Switch, text, type Theme } from "./kit";
 import { RowMenu, type DomNode, type RowMenuOpen } from "./row-menu";
+import { IMPORTANT_STAR } from "../shared/home";
 import { useUpdates, VersionMark } from "./updates";
 import { StackBar, STALE_MS } from "./header";
 import { queuedFix } from "../shared/overview-waits";
 import { useAutoSendHold } from "./send-hold";
+import { prTally, prTallyText } from "../shared/view-r";
 
 /**
  * The new workspace view's one header (client/view-r.tsx, invariant 220). The Follow-up bar (Home, version, settings) and the workspace head
@@ -50,7 +52,10 @@ export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, on
   // A queued fix and why it waits (invariant 295): Home's Sending words, the governor's hold included, under the status.
   const hold = useAutoSendHold(!!queuedFix(w, now, null));
   const queued = queuedFix(w, now, hold);
-  const parts = headline(w, now, needs).filter(p => p.landed === undefined || p.landed > 0 && (!wide || width >= HEAD_COUNT_MIN));
+  // The PR count is the view's one tally (prTally, invariant 343): "14 open, 3 merged", the number the index and the
+  // Overview say, never the stack bar's "3 of 17".
+  const tally = prTally(w);
+  const parts = headline(w, now, needs).flatMap(p => p.landed === undefined ? [p] : wide && width < HEAD_COUNT_MIN ? [] : [{ ...p, text: prTallyText(tally), landed: undefined }]);
   const checked = w.prs.map(p => p.snapshot?.observedAt).filter((v): v is string => !!v).sort().at(-1);
   const stale = !!checked && w.prs.some(p => p.snapshot?.state === "OPEN") && now - Date.parse(checked) > STALE_MS;
   const checkedText = w.githubOff ? "Not checking GitHub" : checked ? `Checked ${ago(checked, now)}${stale ? " · may be out of date" : ""}` : "Checks GitHub every 15s";
@@ -69,7 +74,9 @@ export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, on
   </View>;
   const home = onHome ? <IconButton icon="House" label="Home" tooltip onPress={onHome} theme={theme} compact={compact} /> : null;
   // Wide: one line with an ellipsis. Narrow (below 760): up to two lines, since the status has its own row there.
-  const titleText = (lines: number) => <Text accessibilityRole="header" numberOfLines={lines} style={[t.title, { flexShrink: 1, minWidth: 0 }]}>{w.title}{titleTail}</Text>;
+  // Important (invariant 319): the same quiet star Home's row wears, and "Important" in the header's label.
+  const star = w.important ? <Text testID="follow-up-important" style={[t.meta, { color: c.foregroundMuted, fontWeight: "400" }]}>{IMPORTANT_STAR}</Text> : null;
+  const titleText = (lines: number) => <Text accessibilityRole="header" {...(w.important ? { accessibilityLabel: `${w.title}, Important` } : {})} numberOfLines={lines} style={[t.title, { flexShrink: 1, minWidth: 0 }]}>{w.title}{star}{titleTail}</Text>;
   const title = titleText(1);
   const refresh = <IconButton icon="RefreshCw" label={`${checkedText}. ${w.githubOff ? "Check GitHub again" : "Refresh PR status"}`} tooltip onPress={onRefresh} theme={theme} compact={compact} disabled={refreshing} spinning={refreshing} />;
   const auto = <Switch theme={theme} compact={compact} label="Auto-send" accessibilityLabel="Auto-send repairs" hint="Send repairs to the main agent on its own when the agent is idle. Off means each message waits for your click."

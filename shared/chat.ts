@@ -1,7 +1,9 @@
 import { onBehalfOf } from "./actor";
-import { BRIDGE_TOOL, BRIDGE_SHELL_CALL, splitBatchText, isRecoveryText } from "./legacy";
+import { BRIDGE_TOOL, BRIDGE_SHELL_CALL, MCP_SERVERS, splitBatchText, isRecoveryText } from "./legacy";
 import { z } from "zod";
 import { toolResult } from "./tool-result";
+import { mcpIdentity } from "./tool-name";
+import { prOfUrl, prRef, refOf } from "./forge";
 
 /** Follow-up's own messages and tool calls, recognised in agent chats so they render as compact rows. */
 export const FOLLOW_TOOLS = ["workspace_status", "sync_workspace", "enroll_workspace", "register_pr", "exclude_stack", "update_obligation", "acknowledge_batch", "declare_done", "ask_question", "record_answer", "withdraw_question", "set_spec", "note_question", "show_card", "context_reply"] as const;
@@ -14,6 +16,18 @@ export type FollowTool = (typeof FOLLOW_TOOLS)[number];
 export function followToolName(name: string): FollowTool | null {
   const match = BRIDGE_TOOL.exec(name) ?? /^(?:mcp__)?paseo(?:__|\.|\/|:)follow_([a-z_]+)$/.exec(name);
   return match && (FOLLOW_TOOLS as readonly string[]).includes(match[1]) ? match[1] as FollowTool : null;
+}
+
+/**
+ * A timeline call's Follow-up tool. With Paseo's MCP identity (0.20.3+, getpaseo/paseo#12492) by server and tool: a
+ * `follow_` tool on Paseo's server, or a tool on Follow-up's own stdio server; another server's tool of the same name is
+ * never ours. Without it, the provider's name (`followToolName`).
+ */
+export function followToolOf(item: { name?: unknown; mcp?: unknown }): FollowTool | null {
+  const mcp = mcpIdentity(item);
+  if (!mcp) return typeof item.name === "string" ? followToolName(item.name) : null;
+  const bare = mcp.server === "paseo" && mcp.tool.startsWith("follow_") ? mcp.tool.slice("follow_".length) : (MCP_SERVERS as readonly string[]).includes(mcp.server) ? mcp.tool : null;
+  return bare !== null && (FOLLOW_TOOLS as readonly string[]).includes(bare) ? bare as FollowTool : null;
 }
 
 /** The CLI fallback agents run when MCP is unavailable: node …/follow-up/mcp.mjs call <tool> '<json>'. */
@@ -65,7 +79,7 @@ export function json(text: string | undefined): Record<string, unknown> | null {
 const str = (value: unknown) => typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
 const firstLine = (text: string) => text.split("\n").map(l => l.trim()).find(Boolean) ?? "";
 const specHost = (url: string) => { try { return new URL(url).host.replace(/^www\./, ""); } catch { return url; } };
-const prKey = (key: string) => key.includes("#") ? `#${key.split("#")[1]}` : key;
+const prKey = prRef;
 
 const RUNNING: Record<FollowTool, string> = {
   workspace_status: "Reading Follow-up status…", sync_workspace: "Syncing Follow-up…", enroll_workspace: "Updating the goal…",
@@ -94,8 +108,11 @@ export function toolRow(tool: FollowTool, status: "running" | "completed" | "fai
     case "sync_workspace": return { ...base, state: "done", line: str(input.summary) ? `Synced Follow-up · ${firstLine(str(input.summary))}` : "Synced Follow-up", more: str(input.summary) || more };
     case "enroll_workspace": return { ...base, state: "done", line: `Goal: ${firstLine(str(input.goal) || str(result?.goal))}`, more };
     case "register_pr": {
-      const repo = str(input.repo), number = str(input.number), parent = input.parentNumber ? ` on #${str(input.parentNumber)}` : "";
-      return { ...base, state: "done", line: `Registered ${repo ? `${repo.split("/")[1]} ` : ""}#${number}${input.stack ? ` in ${str(input.stack)}` : ""}${parent}`, more };
+      // A GitLab MR is registered by its URL: its reference reads "!12" (forge-refs).
+      const linked = str(input.url) ? prOfUrl(str(input.url)) : null;
+      const repo = linked?.repo ?? str(input.repo), number = linked?.number ?? str(input.number);
+      const parent = input.parentNumber ? ` on ${refOf(repo, str(input.parentNumber))}` : "";
+      return { ...base, state: "done", line: `Registered ${repo ? `${repo.split("/").at(-1)} ` : ""}${refOf(repo, number)}${input.stack ? ` in ${str(input.stack)}` : ""}${parent}`, more };
     }
     case "exclude_stack": return { ...base, state: "done", tone: "warning", line: `Excluded stack ${str(input.stack)}`, more: str(input.reason) || more };
     case "update_obligation": {
@@ -151,16 +168,16 @@ export const TOOL_PRESENTATION: Record<string, "routine" | "moment"> = {
   workspace_status: "routine", workspace_now: "routine", sync_workspace: "routine", enroll_workspace: "routine", register_pr: "routine", exclude_stack: "routine",
   update_obligation: "routine", acknowledge_batch: "routine", record_answer: "routine", withdraw_question: "routine", workspace_cards: "routine", card_action: "routine",
   workspace_about: "routine", agent_settings: "routine", needs_you: "routine", list_prs: "routine", add_reviewers: "routine",
-  enable_merge_when_ready: "routine", disable_merge_when_ready: "routine", send_repairs: "routine", set_auto_send: "routine", clear_hold: "routine", snooze_workspace: "routine", ai_rename: "routine", pin_workspace: "routine",
+  enable_merge_when_ready: "routine", disable_merge_when_ready: "routine", send_repairs: "routine", set_auto_send: "routine", clear_hold: "routine", snooze_workspace: "routine", ai_rename: "routine", pin_workspace: "routine", mark_important: "routine",
   linear_queue: "routine", brief_settings: "routine", set_brief_settings: "routine", brief_plan: "routine", set_brief_plan: "routine", brief_chat_search: "routine", brief_sources: "routine", set_brief_sources: "routine", compass_find: "routine", compass_note: "routine", why_suggested: "routine", set_compass: "routine", read_compass: "routine", sweep_queue: "routine", dispatch_sources: "routine", dispatch_records: "routine", dispatch_undo: "routine", dispatch_actions: "routine", set_dispatch_actions: "routine", dispatch_settings: "routine", set_dispatch_settings: "routine",
   retry_batch: "routine", add_repair: "routine", inbox_list: "routine", sign_off: "routine", set_finish_flags: "routine", set_priorities: "routine", agent_digest: "routine",
   route_candidates: "routine", send_to_agent: "routine", start_workspace: "routine", display_settings: "routine", set_display: "routine",
   follow_settings: "routine", set_follow_settings: "routine", project_settings: "routine", set_project_tracking: "routine", pr_workflow: "routine",
-  set_pr_workflow: "routine", pr_stats: "routine", pr_stats_settings: "routine", set_pr_stats: "routine", reviewer_settings: "routine", reviewer_suggestions: "routine", save_reviewers: "routine", set_agent_setting: "routine",
+  set_pr_workflow: "routine", pr_inbox: "routine", pr_detail: "routine", pr_patch: "routine", pr_batch: "routine", pr_send_to_agent: "routine", pr_reply: "routine", pr_resolve: "routine", set_pr_sections: "routine", pr_stats: "routine", usage_stats: "routine", pr_stats_settings: "routine", set_pr_stats: "routine", reviewer_settings: "routine", reviewer_suggestions: "routine", save_reviewers: "routine", set_agent_setting: "routine",
   set_wait_for_jobs: "routine", set_feature: "routine", set_outside_runs: "routine", onboarding_status: "routine", onboarding_checks: "routine", set_onboarding: "routine", rank_status: "routine",
-  rerank_priorities: "routine", overseer_status: "routine", overseer_start: "routine", overseer_restart: "routine", overseer_ask: "routine", catch_up_deck: "routine", daily_brief: "routine", context_requests: "routine", ask_context: "routine", context_reply: "routine", question_action: "routine", wait_for_checks: "routine",
+  rerank_priorities: "routine", overseer_status: "routine", overseer_start: "routine", overseer_restart: "routine", overseer_ask: "routine", catch_up_deck: "routine", daily_brief: "routine", daily_message: "routine", regenerate_day: "routine", sources_scan: "routine", source_test: "routine", source_connect: "routine", source_sign_in: "routine", context_requests: "routine", ask_context: "routine", context_reply: "routine", question_action: "routine", wait_for_checks: "routine",
   inbox_brief: "routine", brief_action: "routine", queue_list: "routine", queue_action: "routine", inbox_act: "routine", answer_question: "routine", dismiss_question: "routine", dismiss_item: "routine", alert_action: "routine", run_recovery: "routine",
-  set_workspace_spec: "routine", link_item: "routine", unlink_item: "routine", link_items: "routine", set_linked_items: "routine", set_task_trigger: "routine", pr_controls: "routine", browser_status: "routine", trust_bypass_status: "routine",
+  set_workspace_spec: "routine", link_item: "routine", unlink_item: "routine", link_items: "routine", set_linked_items: "routine", set_task_trigger: "routine", waive_task: "routine", pr_controls: "routine", browser_status: "routine", trust_bypass_status: "routine",
   release_notes: "routine", updates_status: "routine", check_updates: "routine", set_updates: "routine", install_update: "routine", send_to_paseo_status: "routine", set_up_send_to_paseo: "routine", retry_move: "routine", report_issue: "routine", report_send: "routine", make_main_agent: "routine", find_action: "routine", run_action: "routine", wait_prepare_job: "routine", wait_for_job: "routine", wait_get_job: "routine",
   // The developer's moments: the workspace is done, or the agent asked them something. needs_you runs every turn, so a
   // card there would be noise; the inbox already carries it.
@@ -172,7 +189,7 @@ export const TOOL_PRESENTATION: Record<string, "routine" | "moment"> = {
 export const MOMENT_TOOLS = Object.keys(TOOL_PRESENTATION).filter(t => TOOL_PRESENTATION[t] === "moment") as FollowTool[];
 
 /** The fields of Paseo's tool_call timeline item that the transform reads. */
-export type TimelineToolCall = { type: "tool_call"; callId: string; name: string; status: "running" | "completed" | "failed" | "canceled"; error: unknown; detail: unknown };
+export type TimelineToolCall = { type: "tool_call"; callId: string; name: string; status: "running" | "completed" | "failed" | "canceled"; error: unknown; detail: unknown; /** Paseo 0.20.3+ (shared/tool-name.ts). */ mcp?: unknown };
 
 /** Done cards already shown, by workspace and summary, so a repeated declare_done doesn't draw a second card. */
 export type MomentLedger = Map<string, string>;
@@ -182,7 +199,7 @@ const LEDGER_LIMIT = 500;
 /** One of Follow-up's tool calls, by tool name or the CLI bridge's shell form: its tool, input and result text. */
 export function followCall(item: TimelineToolCall): { tool: FollowTool; input: Record<string, unknown>; output: string | undefined; isError: boolean } | null {
   const detail = item.detail;
-  const tool = followToolName(item.name);
+  const tool = followToolOf(item);
   if (tool) {
     const input = record(detail) && record(detail.input) ? detail.input : {};
     const output = record(detail) && "output" in detail ? toolResult(detail.output).text : undefined;

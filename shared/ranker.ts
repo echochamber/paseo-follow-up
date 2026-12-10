@@ -4,6 +4,7 @@ import type { WorkstreamRow } from "./overseer";
 import { SCALE, truncated } from "./scale";
 import { zoned, type Clock } from "./linear-queue";
 import type { RankCompassNote } from "./compass";
+import { refOf, prRef, fullRefOf, prKeyOf } from "./forge";
 
 /**
  * The ranker (1.4.0-beta.0, slice 3): one bounded model job that orders Tom's workstreams by what matters today and
@@ -39,7 +40,7 @@ const clip = (s: string | null | undefined, n: number) => { const t = (s ?? "").
 export function rankWorkstream(w: WorkstreamRow): RankWorkstream {
   return {
     id: w.workspaceId, ...(w.key ? { row: w.key } : {}), title: clip(w.title, RANK_LIMITS.titleChars), branch: w.branch, group: w.group, ask: w.ask ? clip(w.ask, RANK_LIMITS.textChars) : null,
-    prs: w.prs.map(p => `#${p.number} ${p.state.toLowerCase()}${p.checks ? ` checks ${p.checks}` : ""}`), keys: w.keys, dormant: w.dormant,
+    prs: w.prs.map(p => `${prRef(p.key)} ${p.state.toLowerCase()}${p.checks ? ` checks ${p.checks}` : ""}`), keys: w.keys, dormant: w.dormant,
   };
 }
 
@@ -49,7 +50,7 @@ export function stableInputs(inputs: RankInputs): string {
     w: [...inputs.workstreams].sort((a, b) => a.id.localeCompare(b.id)).map(w => [w.id, w.title, w.branch, w.group, w.ask, w.prs, w.keys, w.dormant]),
     l: [...inputs.linear].sort((a, b) => a.key.localeCompare(b.key)).map(i => [i.key, i.title, i.priority, i.status, i.due, i.project, i.milestone, i.change ?? null]),
     s: inputs.slack.map(m => [m.where, m.who, m.text]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
-    g: [...inputs.github].sort((a, b) => `${a.repo}#${a.number}`.localeCompare(`${b.repo}#${b.number}`)).map(r => [r.repo, r.number, r.title]),
+    g: [...inputs.github].sort((a, b) => prKeyOf(a.repo, a.number).localeCompare(prKeyOf(b.repo, b.number))).map(r => [r.repo, r.number, r.title]),
     p: inputs.planning ? inputs.planning.items.map(i => [i.level, i.title, i.keys]) : null,
     // Only when read, so a brief without them hashes as it did before they existed.
     ...(inputs.calendar?.length ? { c: inputs.calendar.map(e => [e.start, e.title]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))) } : {}),
@@ -89,7 +90,7 @@ export function rankPrompt(inputs: RankInputs, today: string, maxChars: number, 
     ["LINEAR (the developer's queue: key · priority · status · due · project / milestone · title · url · change since the last workday)", inputs.linear.slice(0, L.issues).map(i =>
       [i.key, i.priority ?? "-", i.status ?? "-", i.due ?? "-", [i.project, i.milestone].filter(Boolean).join(" / ") || "-", clip(i.title, L.titleChars), i.url ?? "-", i.change || "-"].join(" · "))],
     [`SLACK (DMs and mentions, last ${inputs.chatHours ?? 48} h: where · who · text · when)`, inputs.slack.slice(0, L.messages).map(m => [m.where, m.who ?? "-", clip(m.text, L.textChars), m.at ?? "-"].join(" · "))],
-    ["GITHUB (review requested from the developer: repo#number · title · author · url)", inputs.github.slice(0, L.reviews).map(r => [`${r.repo}#${r.number}`, clip(r.title, L.titleChars), r.author ?? "-", r.url ?? "-"].join(" · "))],
+    ["GITHUB (review requested from the developer: repo#number · title · author · url)", inputs.github.slice(0, L.reviews).map(r => [fullRefOf(r.repo, r.number), clip(r.title, L.titleChars), r.author ?? "-", r.url ?? "-"].join(" · "))],
     ["PLAN (the CPO's weekly plan: level · title · keys)", (inputs.planning?.items ?? []).slice(0, L.planItems).map(i => [i.level, clip(i.title, L.titleChars), i.keys.join(" ") || "-"].join(" · "))],
     ...(inputs.calendar?.length ? [["CALENDAR (the developer's meetings today: start · title · url)", inputs.calendar.slice(0, L.events).map(e => [e.start ?? "-", clip(e.title, L.titleChars), e.url ?? "-"].join(" · "))] as [string, string[]]] : []),
     ...(inputs.mail?.length ? [["MAIL (unread mail to the developer: who · subject · when)", inputs.mail.slice(0, L.messages).map(m => [m.who ?? "-", clip(m.text, L.textChars), m.at ?? "-"].join(" · "))] as [string, string[]]] : []),
@@ -145,7 +146,7 @@ export function reasonInputs(inputs: RankInputs, ids: readonly string[]): RankIn
     workstreams,
     linear: inputs.linear.filter(i => keys.has(i.key.toUpperCase())),
     slack: inputs.slack,
-    github: inputs.github.filter(r => prs.has(`#${r.number}`)),
+    github: inputs.github.filter(r => prs.has(`${refOf(r.repo, r.number)}`)),
     planning: inputs.planning && { ...inputs.planning, items: inputs.planning.items.filter(i => i.keys.some(k => keys.has(k.toUpperCase()))) },
   };
 }
@@ -256,7 +257,7 @@ export function workspaceInputs(w: RankWorkstream, inputs: RankInputs): string {
   return JSON.stringify([
     [w.title, w.group, w.ask, w.prs, w.keys, w.dormant],
     inputs.linear.filter(i => keys.has(i.key.toUpperCase())).map(i => [i.key, i.priority, i.status, i.due, i.milestone, i.change ?? null]).sort(),
-    inputs.github.filter(r => prs.has(`#${r.number}`)).map(r => r.number).sort(),
+    inputs.github.filter(r => prs.has(`${refOf(r.repo, r.number)}`)).map(r => r.number).sort(),
     (inputs.planning?.items ?? []).filter(i => i.keys.some(k => keys.has(k.toUpperCase()))).map(i => i.title).sort(),
     inputs.slack.filter(m => words.some(x => m.text.toUpperCase().includes(x.toUpperCase()))).map(m => [m.who, m.text]).sort(),
   ]);

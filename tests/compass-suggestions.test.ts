@@ -79,9 +79,9 @@ test("nobody-s-on-it-is-needs-you: a raise and a Compass ask on the same issue a
   const head = nobodyRow(rows[0], NOW, "UTC");
   assert.deepEqual([head.word, head.line, head.reason], ["Nobody's on it", "Retry failed charges", "Raised Low → Urgent · Linear queue"]);
   const ask = nobodyRow(rows[2], NOW, "UTC");
-  assert.equal(ask.reason, "Dana: SSO for acme tomorrow · Compass");
+  assert.equal(ask.reason, "Dana: SSO for acme tomorrow");
   assert.equal(ask.compass, true);
-  assert.match(nobodyRow(rows[1], NOW, "UTC").label, /Raised Medium → High, from Linear queue; Dana: renewal call Thu, from Compass, Dana · product/, "a screen reader hears every reason");
+  assert.match(nobodyRow(rows[1], NOW, "UTC").label, /Raised Medium → High, from Linear queue; Dana: renewal call Thu, from Dana · product/, "a screen reader hears every reason");
   // A non-urgent suggestion never reaches Needs you.
   assert.deepEqual(nobodyNeeds([], suggestions([note({ strength: "low" })], settingsWith(), ctx())), []);
 });
@@ -112,7 +112,7 @@ test("My issues: Compass's suggestions first with their reason, one not assigned
   const issues = rows.filter(r => r.kind === "issue") as Extract<(typeof rows)[number], { kind: "issue" }>[];
   assert.deepEqual(issues.map(r => r.key), ["ACME-18", "ACME-40", "ACME-7"]);
   assert.equal(issues[0].reason, "Dana: renewal call Thu");
-  assert.equal(issues[1].icon, "Compass", "not in the developer's list: it joins with the compass glyph");
+  assert.equal(issues[1].icon, "MessagesSquare", "not in the developer's list: it joins with the note glyph");
   assert.equal(issues[2].reason, undefined);
   assert.equal(selected, "ACME-18");
   assert.deepEqual(newRows(sources, "billing", NOW).rows.filter(r => r.kind === "issue").map(r => (r as { key: string }).key), ["ACME-7"], "a search is the developer's own words: no suggestion");
@@ -139,7 +139,7 @@ test("the one Since block: Compass first (heard, Needs you, suggestions), then t
 
   const block = sinceBlock({ since, changes: [], counts: { all: 4 }, compass: c }, NOW, "UTC");
   assert.equal(block.title, "Since yesterday · Dana, your Linear queue");
-  assert.deepEqual(block.lines.map(l => l.icon), ["Compass", "Compass", "Compass", "X", "MapPinOff", "AlertTriangle"]);
+  assert.deepEqual(block.lines.map(l => l.icon), ["MessagesSquare", "MessagesSquare", "MessagesSquare", "X", "MapPinOff", "AlertTriangle"]);
   assert.equal(block.empty, null);
   const quiet = sinceBlock({ since, changes: [], counts: { all: 4 }, compass: { from: [], lines: [], heard: 0 } }, NOW, "UTC");
   assert.equal(quiet.empty, "Nothing new since yesterday.");

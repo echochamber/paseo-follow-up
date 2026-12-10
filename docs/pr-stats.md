@@ -55,7 +55,7 @@ Agents do the same (invariant 3, agent parity): `pr_stats_settings` reads it (`e
 numbers) and `set_pr_stats` changes it as a planned write whose dry run shows the estimate before `enable: true`.
 `pr_stats` reads the model: a period's people and team numbers, a person's drill-down, the PRs waiting for a first
 review now with their urls (invariant 23, `a-row-that-names-a-pr-opens-it-in-one-click`), and `fresh: true` for one incremental sync first. Read tools go to the
-Overseer and untracked root agents with the other action tools.
+Assistant and untracked root agents with the other action tools.
 
 ## The page
 

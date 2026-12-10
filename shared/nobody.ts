@@ -25,7 +25,7 @@ export type Suggestion = {
   url: string | null;
   /** "Dana: renewal call Thu": who said what, and its date. */
   reason: string;
-  /** The source's label ("Dana · product"), for "· Compass" lines and why_suggested. */
+  /** The source's label ("Dana · product"), for reason lines and why_suggested. */
   source: string;
   until: string | null;
   /** Urgent (routing): it goes to Needs you as a "Nobody's on it" row; else it sorts first in My issues. */
@@ -139,8 +139,9 @@ export function nobodyRow(n: NobodyNeed, now: number, timeZone: string): { title
   // The raise is said once, on the reason line ("Raised Low → Urgent"), never again in the line.
   const line = [n.title, n.due ? `due ${dueWords(n.due, now, timeZone)}` : null].filter(Boolean).join(" · ");
   const first = n.reasons[0]!;
-  const reason = `${first.line} · ${first.from === "compass" ? "Compass" : first.source}`;
-  const all = n.reasons.map(r => `${r.line}, from ${r.from === "compass" ? `Compass, ${r.source}` : r.source}`).join("; ");
+  // A note says who said it ("Dana: renewal call Thu"), so it stands alone; a raise names where it came from.
+  const reason = first.from === "compass" ? first.line : `${first.line} · ${first.source}`;
+  const all = n.reasons.map(r => `${r.line}, from ${r.source}`).join("; ");
   return { title: n.key, word: "Nobody's on it", line, reason, compass: first.from === "compass", label: `${n.key}, nobody's on it. ${line}. ${all}.` };
 }
 
@@ -204,8 +205,8 @@ export function compassSince(notes: readonly CompassNote[], input: {
   for (const s of freshSuggest.filter(s => !s.urgent).slice(0, SUGGEST_MAX)) out.push({ id: `c:suggest:${s.key}`, kind: "suggestion", head: `${s.key} · nobody's on it`, meta: when(s.until), sub: s.titled ? `${s.title} · ${s.reason}` : s.reason, source: s.key, workspace: null, url: s.url });
   for (const n of notes.filter(n => n.state === "retracted" && after(n.endedAt))) out.push({ id: `c:dropped:${n.id}`, kind: "dropped", head: `${noteWho(n)} dropped ${n.what}`, meta: null, sub: null, source: null, workspace: null, url: n.link });
   const unplaced = notes.filter(n => n.state === "live" && !n.match.workspace && !n.match.issue).length;
-  if (unplaced) out.push({ id: "c:unplaced", kind: "unplaced", head: unplaced === 1 ? "1 note isn't on any workspace" : `${unplaced} notes aren't on any workspace`, meta: null, sub: "Pin it to a workspace in Settings → Compass, or start one from its words.", source: null, workspace: null, url: null });
-  if (input.lastRead && !input.lastRead.ok && input.lastRead.error) out.push({ id: "c:failed", kind: "failed", head: "Compass couldn't read", meta: null, sub: input.lastRead.error, source: null, workspace: null, url: null });
+  if (unplaced) out.push({ id: "c:unplaced", kind: "unplaced", head: unplaced === 1 ? "1 note isn't on any workspace" : `${unplaced} notes aren't on any workspace`, meta: null, sub: "Pin it to a workspace in Settings → Sources, or start one from its words.", source: null, workspace: null, url: null });
+  if (input.lastRead && !input.lastRead.ok && input.lastRead.error) out.push({ id: "c:failed", kind: "failed", head: "Couldn't read your sources", meta: null, sub: input.lastRead.error, source: null, workspace: null, url: null });
   return { from, lines: out, heard: from.length };
 }
 

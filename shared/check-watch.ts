@@ -1,5 +1,7 @@
+import { realPrError } from "./pr-error";
 import { z } from "zod";
 import { SCALE } from "./scale";
+import { numberOfKey, parsePrRef as forgePrRef, repoOfKey, fullRefOf } from "./forge";
 
 /**
  * Wait for checks (docs/wait-for-checks.md): an agent asks Follow-up to tell it when a PR's checks finish, ends its
@@ -61,7 +63,7 @@ export const WATCH_HEADER = "Follow-up checks";
 
 /** The message (or the tool's immediate answer) for a verdict: one header line, then what happened and what to do. */
 export function verdictText(kind: VerdictKind, pr: WatchedPr, extra: { failed?: string[]; pending?: boolean; running?: boolean; none?: boolean } = {}): string {
-  const name = `${pr.repo}#${pr.number}`;
+  const name = fullRefOf(pr.repo, pr.number);
   const head = short(pr.snapshot?.head);
   const link = checksUrl(pr);
   switch (kind) {
@@ -95,10 +97,10 @@ export function watchVerdict(watch: CheckWatch, pr: WatchedPr | undefined, now: 
   const keep = (next: CheckWatch = watch) => ({ fire: null, next });
   const end = (kind: VerdictKind, p: WatchedPr, extra: Parameters<typeof verdictText>[2] = {}) =>
     ({ fire: { kind, prKey: watch.prKey, head: p.snapshot?.head ?? null, failed: extra.failed ?? [], text: verdictText(kind, p, extra) }, next: watch });
-  if (!pr) return { fire: { kind: "gone", prKey: watch.prKey, head: null, failed: [], text: verdictText("gone", { key: watch.prKey, ...splitKey(watch.prKey), error: null, snapshot: null }) }, next: watch };
+  if (!pr) return { fire: { kind: "gone", prKey: watch.prKey, head: null, failed: [], text: verdictText("gone", { key: watch.prKey, repo: repoOfKey(watch.prKey), number: Number(numberOfKey(watch.prKey)) || 0, error: null, snapshot: null }) }, next: watch };
   const s = pr.snapshot;
   if (now >= Date.parse(watch.until)) return end("expired", pr);
-  if (!s || pr.error || !s.complete) return keep();
+  if (!s || realPrError(pr.error) || !s.complete) return keep();
   if (Date.parse(s.observedAt) < Date.parse(watch.createdAt)) return keep();
   if (s.state === "MERGED") return end("merged", pr);
   if (s.state === "CLOSED") return end("closed", pr);
@@ -115,11 +117,6 @@ export function watchVerdict(watch: CheckWatch, pr: WatchedPr | undefined, now: 
   const settled = watch.runningHead === s.head || quietSince !== null && now - quietSince >= WATCH_SETTLE_MS;
   return settled ? end("passed", pr, { pending: s.checksPending }) : keep();
 }
-export function splitKey(key: string): { repo: string; number: number } {
-  const at = key.lastIndexOf("#");
-  return { repo: key.slice(0, at), number: Number(key.slice(at + 1)) || 0 };
-}
-
 /**
  * a-waited-for-failure-is-sent-once: a failure the agent waits for that a repair message will carry anyway (the agent
  * is the workspace's main agent, Auto-send is on, and a repair batch with this PR's checks task is queued, going out or
@@ -131,14 +128,8 @@ export function coveredByRepair(w: { mainAgentId: string; enable_auto_sends: boo
   return w.batches.some(b => ["pending", "sending", "sent", "uncertain"].includes(b.state) && !b.tasks.every(t => t.kind === "inventory") && b.tasks.some(t => t.kind === "checks" && t.target === prKey));
 }
 
-/** A PR reference from the tool: a URL, owner/repo#N, or a bare number (in the agent's own workspace). */
-export function parsePrRef(ref: string): { repo: string | null; number: number; forge: "github" | "other" } | null {
-  const text = ref.trim();
-  const url = /^https?:\/\/([^/]+)\/([\w.-]+)\/([\w.-]+)\/(?:pull|pulls|merge_requests|-\/merge_requests)\/(\d+)/i.exec(text);
-  if (url) return { repo: `${url[2]}/${url[3]}`, number: Number(url[4]), forge: /(^|\.)github\.com$/i.test(url[1]) ? "github" : "other" };
-  const key = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(text);
-  if (key) return { repo: key[1], number: Number(key[2]), forge: "github" };
-  const bare = /^#?(\d+)$/.exec(text);
-  if (bare) return { repo: null, number: Number(bare[1]), forge: "github" };
-  return null;
-}
+/**
+ * A PR reference from the tool: a URL, a key, or a bare number (in the agent's own workspace), read by
+ * `parsePrRef` (shared/forge.ts). GitHub PRs and GitLab merge requests are followed; any other forge is `other`.
+ */
+export const parsePrRef = (ref: string) => forgePrRef(ref);

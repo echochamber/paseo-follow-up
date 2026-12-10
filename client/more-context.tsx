@@ -135,12 +135,12 @@ export function MoveResult({ place, theme, label, width, inset = false, children
 export function ContextAnswer({ theme, compact, request, waiting, agent, openChat, openAgent, onQuestion = false, chatDisabled = false }: { theme: Theme; compact: boolean; request: ContextRequest; waiting: boolean; agent: string; openChat: () => void; openAgent?: (agentId: string) => void;
   /** On a question card outside Catch up: a pending ask says where its answer will show. */ onQuestion?: boolean; chatDisabled?: boolean }) {
   const c = theme.colors; const t = text(c, compact);
-  const who = request.target === "overseer" ? "Overseer" : agent === "the agent" ? "The agent" : agent;
+  const who = request.target === "overseer" ? "Assistant" : agent === "the agent" ? "The agent" : agent;
   const asking = request.state === "asking";
   return <View accessibilityLiveRegion="polite" style={{ gap: 8, padding: compact ? 14 : 16, borderRadius: 12, borderWidth: 1, borderColor: asking ? c.border : withAlpha(c.statusSuccess, 0.4), backgroundColor: c.surface1 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Icon name={asking ? "Hourglass" : request.state === "failed" ? "CircleAlert" : "Sparkles"} size={14} color={request.state === "failed" ? c.statusDanger : c.foregroundMuted} />
-      <RichText plain style={[t.small, { flex: 1 }]}>{asking ? `Asked ${who === "Overseer" ? "the Overseer" : who === "The agent" ? "the agent" : who}${waiting ? " · this comes back as the next card when it answers. You can still act on it now" : onQuestion ? " · the answer shows here when it comes. You can still answer now" : ""}` : `${who} · you asked: ${askHeadline(request.ask)}`}</RichText>
+      <RichText plain style={[t.small, { flex: 1 }]}>{asking ? `Asked ${who === "Assistant" ? "the Assistant" : who === "The agent" ? "the agent" : who}${waiting ? " · this comes back as the next card when it answers. You can still act on it now" : onQuestion ? " · the answer shows here when it comes. You can still answer now" : ""}` : `${who} · you asked: ${askHeadline(request.ask)}`}</RichText>
     </View>
     {request.state === "answered" && request.answer && <RichText selectable style={t.body}>{request.answer}</RichText>}
     {/* Turn-end capture: the agent ended its turn without context_reply, and its last message after the ask is the answer. */}
@@ -149,10 +149,10 @@ export function ContextAnswer({ theme, compact, request, waiting, agent, openCha
       <Text style={t.small}>From its chat: the agent answered there, not with a reply here.</Text>
     </View>}
     {request.state === "chat" && !request.answer && <View style={{ gap: 8 }}>
-      <Text style={t.body}>{who === "Overseer" ? "The Overseer answered in its own chat, not here: it can't reply on a card." : `${who} answered in its chat.`}</Text>
+      <Text style={t.body}>{who === "Assistant" ? "The Assistant answered in its own chat, not here: it can't reply on a card." : `${who} answered in its chat.`}</Text>
       {/* A 2.2.0-beta.3 ask of the Overseer: its answer is in the Overseer's chat (an-ask-goes-only-to-an-agent-that-can-answer-it). */}
-      <View style={{ flexDirection: "row" }}>{who === "Overseer"
-        ? <Button theme={theme} compact={compact} icon="MessageSquare" title="Open Overseer" disabled={!request.askedOf || !openAgent} onPress={() => request.askedOf && openAgent?.(request.askedOf)} />
+      <View style={{ flexDirection: "row" }}>{who === "Assistant"
+        ? <Button theme={theme} compact={compact} icon="MessageSquare" title="Open Assistant" disabled={!request.askedOf || !openAgent} onPress={() => request.askedOf && openAgent?.(request.askedOf)} />
         : <Button theme={theme} compact={compact} icon="MessageSquare" title="Open chat" disabled={chatDisabled} onPress={openChat} />}</View>
     </View>}
     {request.state === "failed" && <Text style={t.body}>{request.error ?? "The ask didn't go through. Try again, or open the chat."}</Text>}
