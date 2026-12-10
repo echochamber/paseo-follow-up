@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
-import { buildInbox, inboxForAgent, searchInbox, type InboxPr, type PrInboxView, type PrSections } from "../shared/pr-inbox";
+import { buildInbox, drawnSections, inboxForAgent, searchInbox, type InboxPr, type PrInboxView, type PrSections } from "../shared/pr-inbox";
 import { sectionMenu } from "../shared/pr-sections";
 import { PRS_KEYS, prsKey, prsKeysSheet } from "../shared/prs-keys";
 import { HOME_KEYS } from "../shared/home-keys";
@@ -145,4 +145,14 @@ test("the server names the workspace a PR is connected to, from the workspace th
   assert.equal(by.get(5201)!.workspace, "ws-9");
   assert.equal(by.get(5201)!.workspaceTitle, "Ledger cleanup");
   assert.equal(by.get(5202)!.workspaceTitle, undefined);
+});
+
+test("a search draws each hit once: All stays out unless it is the focused section, as without a search", () => {
+  const ids = (q: string, focus: string | null = null) => drawnSections(searchInbox(inbox, q), focus, q).map(s => s.id);
+  assert.deepEqual(ids(""), drawnSections(inbox, null, "").map(s => s.id));
+  assert.ok(!ids("").includes("all"), "no search: All is the sections column's, not a card");
+  assert.deepEqual(ids("cleanup"), ["waiting"], "one hit, one card");
+  assert.ok(!ids("invoice").includes("all"));
+  assert.ok(ids("invoice").includes("custom:billing"), "a custom section with a hit still shows");
+  assert.deepEqual(ids("invoice", "all"), ["all"], "All focused: its hits");
 });

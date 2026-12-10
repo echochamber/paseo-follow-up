@@ -41,7 +41,7 @@ import { subjectOfInbox } from "../shared/pr-subject";
 /** Kept here too for tests that import it from the page (tests/pr-copy-line.test.ts). */
 export { CodeText } from "./pr-detail";
 import {
-  ago, age, batchOf, forgeActs, buildInbox, searchInbox, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railPill, refusedLine,
+  ago, age, batchOf, forgeActs, buildInbox, drawnSections, searchInbox, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railPill, refusedLine,
   editLink,
   rowLabel, CUSTOM_MAX, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrInboxView, type PrSections, type Row, type Section, type SectionPref, type Tone,
@@ -355,8 +355,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const noMatch = typed && !hits ? <Text style={[text(c, compact).meta, { paddingHorizontal: compact ? 16 : 0, paddingVertical: 12 }]}>{`No ${inbox.noun.one} matches “${typed}”.`}</Text> : null;
   const paneRow = open && !compact ? inbox.rows.get(open) ?? null : null;
   // Custom sections follow the built-in ones as cards of their own, even empty (their card says why), unless hidden.
-  // While searching, only sections with a match.
-  const shownSections = focus ? inbox.sections.filter(s => s.id === focus) : inbox.sections.filter(s => !s.hidden && (typed ? s.count > 0 : builtIn(s) ? s.count : !!s.custom));
+  const shownSections = drawnSections(inbox, focus, typed);
   const bar = selected.length > 0 ? <BatchBar ctx={ctx} onClear={() => { clearSelection(); if (compact) setSelecting(false); }} /> : null;
   const focusLine = focus ? <FocusLine theme={theme} compact={compact} name={inbox.sections.find(s => s.id === focus)?.name ?? ""} onClear={() => setFocus(null)} /> : null;
 

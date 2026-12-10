@@ -794,6 +794,17 @@ export function searchInbox(inbox: Inbox, query: string): Inbox {
   }) };
 }
 
+/**
+ * The section cards the page draws: the focused one alone; else every built-in section with PRs and every custom one
+ * (even empty: its card says why), unless hidden. All is the sections column's, never a card unless focused, so a
+ * search draws each hit once (invariant 379); while searching, a section with no match isn't drawn.
+ */
+export function drawnSections(inbox: Pick<Inbox, "sections">, focus: string | null, query: string): Section[] {
+  if (focus) return inbox.sections.filter(s => s.id === focus);
+  const typed = !!query.trim();
+  return inbox.sections.filter(s => !s.hidden && s.id !== "all" && (typed ? s.count > 0 : !s.custom ? s.count > 0 : true));
+}
+
 // ---------- pr_inbox: what an agent reads ----------
 
 /** Rows per section in pr_inbox's answer; the rest is a count (every-tool-reply-is-bounded). */
