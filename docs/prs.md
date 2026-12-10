@@ -481,6 +481,15 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   not, so the page's Add reviewers follows `canRequest` (`viewerPermission` TRIAGE or higher, `canAsk`), never merge
   rights: a Triage row keeps its button, a Read row has none and says "Only maintainers can add reviewers here", and
   `pr_batch` refuses it ("can't request reviews here").
+- **Send fix** (invariant 397, `a-tracked-pr-sends-its-fix-from-the-page`; `server/pr-send-fix.ts`). A tracked PR whose
+  workspace has a repair queued about it carries `repair` (how many of the queued repairs are about it, read from
+  stored state at every view, so a send or a new repair shows without a GitHub read). Its row's primary is Send fix on
+  Returned to you, and on Waiting on others when its checks failed, shown at rest, not only on hover; the pane adds Send fix to its agent beside Open
+  workspace. The click is `follow.pr-batch` `send_fix`: the workspace's queued message goes to its main agent, the
+  same send as Send now and `send_repairs` (`engine.sendPending`; it leaves once the agent is free, invariant 56). A
+  selection offers Send fix N and sends each workspace's message once however many of its PRs were picked. `pr_batch`
+  `send_fix` is the agent's path, with the dry run and confirm; `pr_inbox` rows show `repair`. Refusals: someone
+  else's PR, "not in a workspace", "no fix queued". No Undo: a sent message can't be taken back.
 - **Undo** (invariant 372; `shared/pr-undo.ts`): after Auto-merge, Turn off auto-merge, Ready for review, Mark as draft,
   Add reviewers or Pick reviewers…, one toast for the whole batch ("Auto-merge on for #12", "Reviewers asked on 3 PRs")
   offers Undo for 8 s (`UNDO_MS`, Follow-up's own ToastHost: Paseo's toast carries no button). Undo runs the inverse

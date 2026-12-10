@@ -71,6 +71,8 @@ import { nextMessageInfo } from "./shared/task-rows";
 import { sendingOf } from "./shared/sending";
 import { Github } from "./server/github";
 import { PrStats } from "./server/pr-stats";
+import { pendingRepair, repairOf } from "./server/pr-send-fix";
+import { sendItems } from "./shared/send-words";
 import { ReviewerConfigStore, ReviewerSuggestions, lastAskedFromHistory } from "./server/reviewer-config";
 import { lastAsked, mergeAsked, repoKey } from "./shared/reviewers";
 import { Graphite } from "./server/graphite";
@@ -1598,6 +1600,18 @@ export default function contribute(server: PluginServerContext) {
     lastAsked: () => lastAsked(),
     workspaceOf: async key => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.prs.some(p => p.key === key))?.id ?? null,
     workspaceTitle: async id => (await store.snapshot()).workspaces.find(w => w.id === id)?.title ?? null,
+    // Send fix (invariant 397): the tracked PR's queued repair, and the send Send now and send_repairs make.
+    repairOf: async (workspaceId, key) => { const w = (await store.snapshot()).workspaces.find(x => x.id === workspaceId); return w ? repairOf(w, key) : null; },
+    sendFix: async workspaceId => {
+      await requireReady();
+      const w = findWorkspace(await store.snapshot(), workspaceId);
+      const batchId = pendingRepair(w);
+      if (!batchId) return { state: "failed" as const, result: "No repairs are waiting to send in this workspace." };
+      const after = await engine.sendPending(workspaceId, batchId);
+      const b = after.batches.find(x => x.id === batchId);
+      // Queued for the main agent: it goes once the agent is free (invariant 56), as Send now's does.
+      return { state: "submitted" as const, result: `${b ? sendItems(b.tasks) : "The fix"} on the way to ${after.mainAgentTitle?.trim() || "the main agent"}.` };
+    },
     // Invariant 327: a tracked PR's merge, auto-merge and reviewers go through its workspace, so its panel, Home and
     // Needs you move with it; anything else goes through the page's own inventory, read fresh first.
     act: async (action, chain, heads, workspace, reviewers) => {

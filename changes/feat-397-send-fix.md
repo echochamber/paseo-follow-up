@@ -1,0 +1,1 @@
+- New: On the Pull requests page, a tracked PR with a fix waiting has Send fix: it sends the queued repairs to the workspace's agent in one click, from the row, the pane or a selection.

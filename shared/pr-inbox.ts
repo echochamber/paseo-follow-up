@@ -65,6 +65,11 @@ export const inboxPrSchema = z.object({
   workspace: z.string().optional(),
   /** That workspace's name, so the page's search finds a PR by it (invariant 379). */
   workspaceTitle: z.string().max(200).optional(),
+  /**
+   * Its workspace has a repair queued about it (invariant 397): how many of the queued message's repairs are about this
+   * PR. Send fix sends that message to the workspace's main agent, as Send now does.
+   */
+  repair: z.object({ tasks: z.number().int().positive() }).optional(),
   labels: z.array(z.string()).optional(),
   assignees: z.array(z.string()).optional(),
 });
@@ -92,11 +97,11 @@ export const RECENT_MS = 24 * 3600_000;
 /** At most this many custom sections: each is one more alias in the same search request. */
 export const CUSTOM_MAX = 6;
 
-export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready";
+export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready" | "send_fix";
 /** pr_batch's actions; `draft`, `auto_merge_off` and `remove_reviewers` are also the Undo of Ready for review, Auto-merge and Add reviewers (shared/pr-undo.ts). */
 /** PRs one pr_batch call takes: a screen of selected rows, never every PR the developer is on (the bar sends what is selected). */
 export const BATCH_KEYS_MAX = 100;
-export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off", "remove_reviewers"] as const;
+export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off", "remove_reviewers", "send_fix"] as const;
 export type BatchKind = typeof BATCH_ACTIONS[number];
 export type Tone = "danger" | "warning" | "approved" | "merged" | "muted";
 export const SORT_KEYS = ["updated", "waiting", "title", "changes"] as const;
@@ -225,7 +230,7 @@ export const LISTED_FORGES: readonly Forge[] = ["github", "gitlab"];
  */
 export const FORGE_ACTIONS: Record<Forge, readonly BatchKind[]> = {
   github: BATCH_ACTIONS,
-  gitlab: ["merge", "auto_merge", "auto_merge_off", "add_reviewers", "remove_reviewers"],
+  gitlab: ["merge", "auto_merge", "auto_merge_off", "add_reviewers", "remove_reviewers", "send_fix"],
 };
 /** Whether the page can take this action on a change in `repo`. */
 export const forgeActs = (repo: string, action: BatchKind) => FORGE_ACTIONS[forgeOf(repo)].includes(action);
@@ -323,7 +328,7 @@ export type Row = {
   parent: InboxPr | null;
   word: { text: string; tone: Tone };
   primary: { action: Action; label: string } | null;
-  /** The primary shows at rest (else on hover). */
+  /** The primary shows at rest (else on hover). Send fix always does: it is the one thing to do there (invariant 397). */
   restful: boolean;
   /** Whom Add reviewers asks on this row in one click (invariant 395); null: nobody to suggest, the click picks. */
   preset: ReviewerPreset | null;
@@ -420,17 +425,19 @@ export function mergeCount(p: InboxPr, stacks: Map<string, Stack>): number {
 export const canAsk = (p: Pick<InboxPr, "canMerge" | "canRequest">) => p.canRequest ?? p.canMerge;
 /** A row the developer can't request reviews on says who can, instead of a button GitHub would refuse. */
 export const ONLY_MAINTAINERS_ASK = "Only maintainers can add reviewers here";
+/** A tracked PR whose repair is queued: one click sends it to the workspace's main agent (invariant 397). */
+const SEND_FIX = { action: "send_fix" as const, label: "Send fix" };
 function primaryOf(section: SectionId, p: InboxPr, n: number, asks = true): { action: Action; label: string } | null {
   // An action the forge can't take here is absent (FORGE_ACTIONS): Approve reads Open, Ready for review nothing.
   if (section === "review" && !forgeActs(p.repo, "approve")) return { action: "open", label: "Open" };
   if (section === "drafts" && !forgeActs(p.repo, "ready")) return null;
   switch (section) {
     case "review": return { action: "approve", label: "Approve" };
-    case "returned": return { action: "open", label: "Open" };
+    case "returned": return p.workspace && p.repair ? SEND_FIX : { action: "open", label: "Open" };
     case "ready": return n === 0 ? null : { action: "merge", label: n > 1 ? `Merge ${n}` : "Merge" };
     // Nobody to suggest: the same button opens the picker (invariant 395), never a click that fails.
     case "noreviewers": return canAsk(p) ? { action: "add_reviewers", label: asks ? "Add reviewers" : "Pick reviewers…" } : null;
-    case "waiting": return p.draft ? null : { action: "auto_merge", label: p.autoMerge ? "Auto-merge on" : "Auto-merge" };
+    case "waiting": return p.workspace && p.repair && p.checks.state === "failed" ? SEND_FIX : p.draft ? null : { action: "auto_merge", label: p.autoMerge ? "Auto-merge on" : "Auto-merge" };
     case "drafts": return { action: "ready", label: "Ready for review" };
     default: return null;
   }
@@ -479,9 +486,10 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     // Only a PR Add reviewers can take gets whom it would ask (the developer's own, open, ready, with nobody on it).
     const preset = mineOf(p, logins) && p.state === "OPEN" && !p.draft && !p.reviewers.length && canAsk(p) ? reviewerPreset({ pr: p, prs, logins, config: reviewers, lastAsked }) : null;
     const word = section === "noreviewers" && !parent ? { text: !canAsk(p) ? ONLY_MAINTAINERS_ASK : preset ? presetWords(preset) : NO_PRESET, tone: "muted" as const } : wordOf(p, section, parent, now, logins);
+    const primary = primaryOf(section, p, n, !!preset);
     rows.set(key, {
       key, pr: p, section, mine: mineOf(p, logins), stack, parent, me: logins, preset,
-      word, primary: primaryOf(section, p, n, !!preset), restful: RESTFUL.includes(section),
+      word, primary, restful: RESTFUL.includes(section) || primary?.action === "send_fix",
       unread: p.state === "OPEN" && (seen[key] ?? 0) < p.updatedAt,
     });
   }
@@ -650,10 +658,11 @@ export function rowLabel(r: Row, now: number): string {
 
 // ---------- outcomes ----------
 
-const RUNNING: Record<Action, string> = { approve: "Approving…", open: "Opening…", merge: "Merging…", add_reviewers: "Adding…", auto_merge: "Turning on…", ready: "Marking ready…" };
+const RUNNING: Record<Action, string> = { approve: "Approving…", open: "Opening…", merge: "Merging…", add_reviewers: "Adding…", auto_merge: "Turning on…", ready: "Marking ready…", send_fix: "Sending…" };
 const DONE: Record<Action, { text: string; tone: Tone }> = {
   approve: { text: "Approved", tone: "approved" }, open: { text: "Opened", tone: "muted" }, merge: { text: "Merged", tone: "merged" },
   add_reviewers: { text: "Reviewers asked", tone: "muted" }, auto_merge: { text: "Auto-merge on", tone: "muted" }, ready: { text: "Ready for review", tone: "muted" },
+  send_fix: { text: "Fix sent to its agent", tone: "muted" },
 };
 /** The row's word while an action runs or after it ran: it replaces the section's word in place. */
 export function outcomeWord(o: Outcome): { text: string; tone: Tone; running: boolean } {
@@ -662,7 +671,7 @@ export function outcomeWord(o: Outcome): { text: string; tone: Tone; running: bo
   return { ...DONE[o.action], running: false };
 }
 /** What the row's own action is called on its button (the section's primary words). */
-const ACTION_LABEL: Record<Action, string> = { approve: "Approve", open: "Open", merge: "Merge", add_reviewers: "Add reviewers", auto_merge: "Auto-merge", ready: "Ready for review" };
+const ACTION_LABEL: Record<Action, string> = { approve: "Approve", open: "Open", merge: "Merge", add_reviewers: "Add reviewers", auto_merge: "Auto-merge", ready: "Ready for review", send_fix: "Send fix" };
 /**
  * The row's action cell while an action runs or after it ran. The row's word already says what is happening
  * (`outcomeWord`), so the cell never says it again: running, the button keeps its own name and spins; done, the cell
@@ -686,7 +695,7 @@ export const NOBODY_TO_ASK = "nobody to suggest: pick reviewers";
 const bareLogin = (login: string) => login.replace(/^@/, "").toLowerCase();
 /** What a refusal says Follow-up can't do on a forge yet (`FORGE_ACTIONS`), as "…where Follow-up can't <verb> yet". */
 const UNBUILT_VERB: Record<BatchKind, string> = { merge: "merge", approve: "approve", auto_merge: "turn on auto-merge", auto_merge_off: "turn off auto-merge",
-  ready: "mark it ready", draft: "mark it as a draft", add_reviewers: "ask reviewers", remove_reviewers: "take back a review request" };
+  ready: "mark it ready", draft: "mark it as a draft", add_reviewers: "ask reviewers", remove_reviewers: "take back a review request", send_fix: "send a fix" };
 export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[]): string | null {
   const p = r.pr;
   if (p.state !== "OPEN") return "already merged";
@@ -720,6 +729,11 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
     case "auto_merge_off":
       if (!r.mine) return theirs;
       return p.autoMerge ? null : "auto-merge is off";
+    case "send_fix":
+      // The queued message goes to the workspace's main agent; only the developer's own tracked PRs have one.
+      if (!r.mine) return theirs;
+      if (!p.workspace) return "not in a workspace";
+      return p.repair ? null : "no fix queued";
     case "remove_reviewers":
       if (!r.mine) return theirs;
       return p.reviewers.some(x => x.state === "waiting") ? null : "no review requests";
@@ -754,11 +768,11 @@ export function batchPlan(action: BatchKind, keys: readonly string[], inbox: Pic
 /** The No reviewers yet card's own button (invariant 395): every row on it that has someone to ask, in the card's order. */
 export const sectionAsks = (section: Pick<Section, "rows">) => section.rows.filter(r => r.preset && refuseWhy("add_reviewers", r) === null).map(r => r.key);
 
-export type BatchAction = { action: "merge" | "approve" | "auto_merge" | "add_reviewers"; label: string; keys: string[]; refused: Refusal[]; first: string[] };
-const BAR_LABEL = { merge: "Merge", approve: "Approve", auto_merge: "Auto-merge", add_reviewers: "Add reviewers" } as const;
+export type BatchAction = { action: "merge" | "approve" | "auto_merge" | "add_reviewers" | "send_fix"; label: string; keys: string[]; refused: Refusal[]; first: string[] };
+const BAR_LABEL = { merge: "Merge", approve: "Approve", auto_merge: "Auto-merge", add_reviewers: "Add reviewers", send_fix: "Send fix" } as const;
 /** The batch bar's buttons for a selection: each counts the PRs it applies to (a merge's parents included). */
 export function batchOf(selected: readonly string[], inbox: Pick<Inbox, "rows" | "stacks">): BatchAction[] {
-  return (["merge", "approve", "auto_merge", "add_reviewers"] as const).map(action => {
+  return (["merge", "approve", "auto_merge", "add_reviewers", "send_fix"] as const).map(action => {
     const plan = batchPlan(action, selected, inbox);
     const keys = plan.runs.map(r => r.key).filter(k => !plan.first.includes(k));
     return { action, label: `${BAR_LABEL[action]} ${plan.runs.length}`, keys, refused: plan.refused, first: plan.first };
@@ -768,7 +782,7 @@ export function batchOf(selected: readonly string[], inbox: Pick<Inbox, "rows" |
 /** "2 can't merge: #2144 needs review, #2150 checks failed". */
 export function refusedLine(b: Pick<BatchAction, "action" | "refused">): string | null {
   if (!b.refused.length) return null;
-  const verb = b.action === "merge" ? "merge" : b.action === "approve" ? "be approved" : "take auto-merge";
+  const verb = b.action === "merge" ? "merge" : b.action === "approve" ? "be approved" : b.action === "send_fix" ? "send a fix" : "take auto-merge";
   return `${b.refused.length} can't ${verb}: ${b.refused.map(r => `${prRef(r.key)} ${r.why}`).join(", ")}`;
 }
 
@@ -894,6 +908,7 @@ export function inboxForAgent(v: PrInboxView, now: number, query?: string) {
         ...(r.pr.workspace ? { workspace: r.pr.workspace } : {}),
         ...(r.pr.workspaceTitle ? { workspaceTitle: r.pr.workspaceTitle } : {}),
         actions: BATCH_ACTIONS.filter(a => !refuseWhy(a, r)),
+        ...(r.pr.repair ? { repair: r.pr.repair } : {}),
         // Whom add_reviewers without reviewers asks here (invariant 395); nobody: pass reviewers, as Pick reviewers… does.
         ...(!refuseWhy("add_reviewers", r) ? { addReviewers: r.preset ? { asks: r.preset.reviewers.map(x => x.login), from: presetWords(r.preset) } : { asks: [], from: `${NO_PRESET}: pass reviewers` } } : {}),
         ...(v.outcomes[r.key] ? { outcome: v.outcomes[r.key]!.result || v.outcomes[r.key]!.state } : {}),
