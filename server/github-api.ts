@@ -97,8 +97,8 @@ export function ghTokens(environment: NodeJS.ProcessEnv = process.env, run: GhRu
 }
 
 /**
- * Reads made as a gh account rather than for a repository: the ranker's review-requested:@me search runs once per
- * logged-in account. The account list is read once an hour; tokens are cached like owners' ones.
+ * Reads made as a gh account rather than for a repository: the Pull requests page's search (which the ranker's review
+ * requests share, invariant 373) runs once per logged-in account. The account list is read once an hour; tokens are cached like owners' ones.
  */
 export interface AccountReads {
   accounts(): Promise<string[]>;

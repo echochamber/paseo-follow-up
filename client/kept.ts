@@ -1,4 +1,4 @@
-import { useCallback, useState, type Dispatch as SetState, type SetStateAction } from "react";
+import { useCallback, useRef, useState, type Dispatch as SetState, type SetStateAction } from "react";
 
 /** The setter useKept hands back, as useState's. */
 export type SetKept<T> = SetState<SetStateAction<T>>;
@@ -35,13 +35,17 @@ export function useKept<T>(key: string | null, initial: T | (() => T)): [T, SetK
   const [held, setHeld] = useState(() => ({ key, value: key === null ? first : readKept(key, first) }));
   // A new key (another workspace or question in the same component): its own kept value.
   const value = held.key === key ? held.value : key === null ? first : readKept(key, first);
+  // The newest value, set or rendered, so a set reads what the one before it wrote.
+  const latest = useRef({ key, value }); latest.current = { key, value };
   const set = useCallback<SetKept<T>>(next => {
-    setHeld(prev => {
-      const base = prev.key === key ? prev.value : key === null ? first : readKept(key, first);
-      const v = typeof next === "function" ? (next as (p: T) => T)(base) : next;
-      if (key !== null) writeKept(key, v, first);
-      return { key, value: v };
-    });
+    // Computed and kept now, never inside setHeld's updater: React runs that on the next render, and a component that
+    // unmounts in the same go (Dispatch clears its words and closes after a send) has none, so the write was lost
+    // (`a-clear-before-close-is-kept`).
+    const base = latest.current.key === key ? latest.current.value : key === null ? first : readKept(key, first);
+    const v = typeof next === "function" ? (next as (p: T) => T)(base) : next;
+    latest.current = { key, value: v };
+    if (key !== null) writeKept(key, v, first);
+    setHeld({ key, value: v });
   }, [key, first]);
   return [value, set];
 }

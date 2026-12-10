@@ -20,7 +20,7 @@ const handle = { status: "idle", current: () => null, refresh: async () => null,
 native.paseoHost.set({ agents: { ref: () => handle, get: () => null, subscribe: () => () => {}, list: () => [] } });
 const { QueryClientProvider } = await import("@tanstack/react-query");
 const { PanelWorkspace } = await import("../client/panel");
-const { publishDisplay } = await import("../client/display");
+const { publishDisplay } = await import("../client/display-store");
 const { writeKept, forgetKept } = await import("../client/kept");
 const { cardSummary, cardContents } = await import("../shared/cards");
 const { closedHistory } = await import("./support/big-history");
@@ -106,7 +106,7 @@ test("the phone's Follow-up tab on a busy workspace renders under the phone's ru
 // Paseo's agent data (a pending permission's actions) reaches the client with no RPC contract parsing it, so a field its
 // type promises can be missing on some host. A choice without a label is skipped; Allow and Deny stay.
 test("a pending permission whose provider choice has no label draws on a phone, Allow and Deny included", async () => {
-  const { PermissionBlock } = await import("../client/home");
+  const { PermissionBlock } = await import("../client/agent-live");
   const p = { id: "p1", name: "Bash", title: "Run a command", detail: { command: "npm test" }, actions: [{ id: "a1", behavior: "allow" }, { id: "a2", label: "Always for this session", behavior: "allow" }] };
   let r: ReturnType<typeof create> | undefined; let error: unknown = null;
   try { await act(async () => { r = create(createElement(PermissionBlock, { p, theme, compact: true, busy: false, primary: true, onRespond: () => {} })); }); } catch (e) { error = e; }

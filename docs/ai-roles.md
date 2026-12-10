@@ -203,7 +203,8 @@ One long-lived agent the developer talks to about all workspaces. It routes asks
     40 issues by priority plus every issue that changed since the last workday's sweep, each with its change ("raised
     Low → High"). The ranker makes no Linear call of its own; with no snapshot yet it asks for one sweep first.
   - Slack DMs and mentions from the last 48 h, through the source directory (mcpproxy, or the agent reader). On the agent reader a background read of the same call reuses the morning's result for 3 h, so the hourly run adds no turns.
-  - `gh search prs --review-requested=@me`.
+  - Open review requests, from the Pull requests page's search (`PrInbox.reviewRequests`, invariant 373): its copy
+    under 10 minutes old, else that search once. The ranker runs no search of its own.
   - The weekly planning artifact, read through one Claude turn with only the Artifact tool's read (the job guard
     refuses every other action), at most once a day. Its link
     is Settings → Compass's ([morning-brief.md](morning-brief.md#settings)): `FOLLOW_UP_PLAN_URL`, else a pasted

@@ -1,5 +1,5 @@
 import { rowOpenSteps, type OpenStep } from "../shared/display";
-import { displayValues } from "./display";
+import { displayValues } from "./display-store";
 
 /** What each step of `rowOpenSteps` does on this surface. */
 export type StepOpeners = { [K in OpenStep["kind"]]: (id: string) => void };

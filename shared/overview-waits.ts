@@ -1,5 +1,5 @@
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
-import { prTone, type PrTone } from "./attention";
+import { prTone, type PrTone } from "./pr-tone";
 import { checksState, compactPrStatus } from "./pr-status";
 import { whoMerges } from "./pr-workflow";
 import { taskSchedule } from "./task-trigger";

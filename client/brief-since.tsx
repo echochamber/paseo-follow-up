@@ -10,7 +10,7 @@ import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { dispatchActionsRpc, dispatchRpc, linearQueueRpc, sweepQueueRpc } from "../shared/contracts";
 import { changeChip, openedLine, queueRowMeta, sinceBlock, type SinceChange, type SinceLine } from "../shared/brief-since";
 import { nobodyRow, type CompassSince } from "../shared/nobody";
-import { PriorityLine } from "./home-chrome";
+import { PriorityLine } from "./priority-line";
 import { actionIcon, stateIcon } from "../shared/new-view";
 import type { QueueNeeds } from "./home-view";
 import type { DispatchAction } from "../shared/dispatch";

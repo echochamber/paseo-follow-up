@@ -19,6 +19,7 @@
 // What's new in the app shows a stable's or an rc's curated section after the update; betas stay quiet there.
 // Everything is read from git at the tag (CHANGELOG.md, paseo-plugin.json, changes/), so it renders old tags too.
 import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { fragmentBullets, isBeta, notesVersion } from "./release-notes.mjs";
 
@@ -200,7 +201,8 @@ export const hasNotes = body => /^\s*[-*]\s+\S/m.test(body ?? "") || /^#{2,3}\s+
 /** Whether a page body is already in this format. */
 export const framed = body => /^\*\*Install:\*\* `/.test(body ?? "") && /^## What's new$/m.test(body ?? "") && /^## Install$/m.test(body ?? "");
 
-const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+// Resolved on both sides: import.meta.url is the real path, argv[1] the path as typed (a symlinked folder differs).
+const isMain = (() => { try { return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })();
 if (isMain) {
   const tag = process.argv[2];
   if (!tag) { console.error("Usage: node scripts/release-body.mjs <tag>"); process.exit(1); }

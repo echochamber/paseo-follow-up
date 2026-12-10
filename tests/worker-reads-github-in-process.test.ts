@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { chmod, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { acmeDeploy, pr } from "./fixtures";
-import { rm, tempDir } from "./support/store-temp-dir";
+import { rm, tempDir, trackPersistence } from "./support/store-temp-dir";
 
 // Invariant worker-reads-github-in-process. 2026-11-11 (#116) moved PR polling off gh; the rc.3 live check (2026-11-12)
 // still saw ~50 `gh api …/compare/…` spawns after a start: Deployments.contains() was a read path #116 didn't cover,
@@ -47,6 +47,8 @@ test("worker-reads-github-in-process: no read path spawns gh; tokens resolve onc
   const { liveSources } = await import("../server/about");
   const { liveRankSources } = await import("../server/ranker");
   const { AiJobs } = await import("../server/ai-jobs");
+  const { PrInbox } = await import("../server/pr-inbox");
+  const { githubApi } = await import("../server/github-api");
   const cloud: string[] = [];
   const registry = (async (url: string) => { cloud.push(String(url)); return { ok: true, status: 200, text: async () => JSON.stringify(String(url).includes("/services?") ? { items: services } : String(url).includes("/revisions/") ? revision : String(url).includes("/manifests/") ? { config: { digest: `sha256:${"3".repeat(64)}` } } : { config: { Labels: { "org.opencontainers.image.revision": "b".repeat(40) } } }) }; }) as unknown as typeof fetch;
 
@@ -58,7 +60,11 @@ test("worker-reads-github-in-process: no read path spawns gh; tokens resolve onc
   await deployments.observe([merged]);
   await new ReviewerSuggestions().suggest("example/app");
   assert.equal((await liveSources(async () => { throw new Error("mcpproxy not needed"); }).pr("example/app", 1))?.state, "MERGED");
-  await liveRankSources(new AiJobs(), { run: async () => { throw new Error("mcpproxy not needed"); }, slackUser: null }).github();
+  // Review requests (invariant 373): the Pull requests page's one search, per logged-in account, as the worker wires it.
+  const graphqlBefore = reads.filter(r => r.startsWith("POST /graphql")).length;
+  const inbox = trackPersistence(dir, new PrInbox({ dir, api: githubApi(), repoApi: githubApi(), on: () => true, workspaceOf: async () => null, act: async () => ({ state: "failed", result: "" }) }));
+  await liveRankSources(new AiJobs(), { run: async () => { throw new Error("mcpproxy not needed"); }, slackUser: null, reviews: async o => (await inbox.reviewRequests(o)).map(p => ({ repo: p.repo, number: p.number, title: p.title, url: p.url, author: p.author.login })) }).github();
+  const searches = reads.filter(r => r.startsWith("POST /graphql")).length - graphqlBefore;
 
   const spawns = (await readFile(log, "utf8")).trim().split("\n").filter(Boolean);
   assert.deepEqual(spawns.filter(s => s.startsWith("gh ")), [], "a read path spawned the gh on PATH");
@@ -68,7 +74,8 @@ test("worker-reads-github-in-process: no read path spawns gh; tokens resolve onc
   assert.ok(reads.some(r => r.includes("/compare/")), "the deployment ancestry read reached the API");
   assert.ok(reads.some(r => /\/pulls\/1 /.test(r)), "Summary's PR read reached the API");
   assert.ok(reads.some(r => r.includes("/collaborators")), "reviewer suggestions reached the API");
-  assert.equal(reads.filter(r => r.startsWith("GET /search/issues")).length, 2, "one review search per logged-in account");
+  assert.equal(reads.filter(r => r.startsWith("GET /search/issues")).length, 0, "no review-requested search of its own (invariant 373)");
+  assert.equal(searches, 2, "the page's one search per logged-in account");
   const auth = spawns.filter(s => s.startsWith("gh-auth "));
   // Two owners (example, acme) and two accounts (personal, work), each keyed once, plus one account list.
   assert.equal(auth.filter(s => s.includes("auth status")).length, 1, "the account list is read once");
@@ -77,7 +84,7 @@ test("worker-reads-github-in-process: no read path spawns gh; tokens resolve onc
   assert.equal(auth.filter(s => s.trim() === "gh-auth auth token").length, 1, `one GitHub setup check: ${auth.join(" | ")}`);
   const before = auth.length;
   await github.observe([pr(), merged]); await new ReviewerSuggestions().suggest("example/web");
-  await liveRankSources(new AiJobs(), { run: async () => { throw new Error("mcpproxy not needed"); }, slackUser: null }).github();
+  await inbox.reviewRequests({ fresh: true });
   assert.equal((await readFile(log, "utf8")).trim().split("\n").filter(s => s.startsWith("gh-auth ")).length, before, "later reads reuse the cached tokens");
 });
 

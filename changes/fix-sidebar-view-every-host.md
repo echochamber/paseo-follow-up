@@ -1,0 +1,1 @@
+- With two or more Paseo hosts, Follow-up's sidebar view shows a section for each host, so no host's workspaces disappear from it and it no longer switches host on its own.

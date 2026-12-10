@@ -75,18 +75,23 @@ test("usage: AI priority's tip doubles its cadence without dropping its model; a
   assert.equal(fresh.undo, null);
 });
 
-test("usage: Auto-send's tip turns it off in exactly the workspaces that have it on; off everywhere offers nothing", () => {
+test("usage: Auto-send's tip turns it off in exactly the workspaces that have it on; off everywhere offers Turn back on in exactly those", () => {
   const repairs = [row({ name: "auto-send", kind: "agent-turn", workspaceId: "ws-a", model: "claude-opus-9", inputTokens: 400_000 }), row({ name: "auto-send", kind: "agent-turn", workspaceId: "ws-b", inputTokens: 100_000 })];
   const line = stats(repairs).features[0]!;
   assert.equal(line.feature, "autosend");
   assert.deepEqual(line.workspaces.map(w => w.title), ["Orchard sync", "Lantern export"]);
   const a = line.tip?.action;
-  assert.ok(a && a.kind === "autosend-off");
+  assert.ok(a && a.kind === "autosend" && a.on === false);
   assert.deepEqual(a.workspaceIds, ["ws-a", "ws-b"]);
   assert.equal(a.label, "Turn off in all 2 workspaces");
   const off = ctx({ workspaces: { "ws-a": { title: "Orchard sync", enable_auto_sends: false }, "ws-b": { title: "Lantern export", enable_auto_sends: false } } });
   const tip = stats(repairs, { ctx: off }).features[0]!.tip;
-  assert.equal(tip?.action, null);
+  // The off state on any load (not only right after the click): the same action reversed, for the same workspaces.
+  const back = tip?.action;
+  assert.ok(back && back.kind === "autosend" && back.on === true);
+  assert.deepEqual(back.workspaceIds, ["ws-a", "ws-b"]);
+  assert.equal(back.label, "Turn back on in 2");
+  assert.equal(back.done, "Auto-send is on in 2 workspaces");
   assert.match(tip!.text, /off in every workspace that sent repairs/);
 });
 

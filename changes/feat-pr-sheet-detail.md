@@ -1,0 +1,1 @@
+- New: a pull request's sheet in the workspace view now shows its description, review conversation, changed files, linked issues and assignees, the same as the Pull requests page's pane, read only while it's open.

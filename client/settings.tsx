@@ -94,7 +94,7 @@ function FollowingCategory({ theme, compact }: { theme: Theme; compact: boolean 
       </SettingsCard>}
     </SettingsSection>
     <ShippingSettings theme={theme} compact={compact} />
-    <PrsSettings />
+    <PrsSettings theme={theme} compact={compact} />
     <PrStatsSettings theme={theme} compact={compact} />
     <PermissionsSection theme={theme} />
     <ProjectsFold theme={theme} compact={compact} />

@@ -64,6 +64,19 @@ test("a stack sits whole in its lowest open PR's section, base first, and each r
   assert.equal(ready.rows[1]!.primary?.label, "Merge 2", "Merge names its scope");
 });
 
+test("a stacked PR's word is its own state: Ready · after #N only when it is approved, never green over a review it still needs", () => {
+  const base = pr({ number: 2220, decision: "approved", headRef: "a" });
+  const asked = pr({ number: 2221, decision: "required", baseRef: "a", headRef: "b", reviewers: [{ login: "dana-l", state: "waiting" }] });
+  const changes = pr({ number: 2222, decision: "changes", baseRef: "b", headRef: "c" });
+  const failing = pr({ number: 2223, decision: "approved", baseRef: "c", headRef: "d", checks: { state: "failed", passed: 1, failed: 1, running: 0, failedNames: ["unit"] } });
+  const inbox = buildInbox({ prs: [base, asked, changes, failing], logins: ME, now: NOW });
+  const word = (n: number) => inbox.rows.get(`example/app#${n}`)!.word;
+  assert.equal(inbox.rows.get("example/app#2221")!.section, "ready", "the stack sits whole in its base's section");
+  assert.deepEqual(word(2221), { text: "Needs review · after #2220", tone: "muted" });
+  assert.equal(inbox.rows.get("example/app#2222")!.section, "returned", "changes requested leaves for Returned to you");
+  assert.deepEqual(word(2223), { text: "Checks failed · after #2222", tone: "danger" });
+});
+
 test("a stacked PR that still needs review offers no Merge and says its own blocker (never Merge 2 beside Blocked)", () => {
   const base = pr({ number: 2220, decision: "approved", headRef: "a" });
   const top = pr({ number: 2221, decision: "required", mergeable: "blocked", blockedBy: "Needs review", baseRef: "a", headRef: "b", reviewers: [{ login: "rin-q", state: "waiting" }] });
@@ -112,7 +125,7 @@ test("each status glyph has its words, and the row label and the pane use the sa
   for (const g of glyphs) assert.ok(label.includes(g.words), `row label says "${g.words}"`);
   const facts = paneFacts(row);
   assert.equal(mergeState(row).text, "Conflicts with the base branch");
-  assert.deepEqual(facts.map(f => f.words), glyphs.filter(g => g.what !== "merge").map(g => g.words), "the pane reads the glyphs' own words, less the one its head says");
+  assert.deepEqual(facts.map(f => f.words), glyphs.filter(g => g.what === "review").map(g => g.words), "the pane reads the glyphs' own words, less the one its head says and the checks its Checks block says (fu-378)");
 });
 
 test("the pane says a review decision once, with who", () => {
@@ -132,7 +145,8 @@ test("the pane says a review decision once, with who", () => {
   assert.deepEqual(reviewersBesideWords(approved), []);
   const requiredSaid = said(13);
   assert.equal(requiredSaid.filter(w => /review/i.test(w)).length, 1, `once: ${JSON.stringify(requiredSaid)}`);
-  assert.ok(requiredSaid.includes("Review required from Kai"));
+  // kai-dev is the developer (ME), so the line says "your review", never their own name (fu-378).
+  assert.ok(requiredSaid.includes("Needs your review"), JSON.stringify(requiredSaid));
 });
 
 test("the section nav never needs to cut a name", () => {
@@ -221,7 +235,7 @@ test("a row and its pane name the row's own forge, never the page's", async () =
 
 test("a PR body's HTML reads as Markdown: images become images, other tags keep their words", () => {
   const body = 'Fixes the retry.<!-- template -->\n<img width="400" alt="the new screen" src="https://github.com/user-attachments/assets/1234">\n<details><summary>Logs</summary>line one<br>line two</details>';
-  assert.equal(bodyMarkdown(body), "Fixes the retry.\n![the new screen](https://github.com/user-attachments/assets/1234)\nLogsline one\nline two");
+  assert.equal(bodyMarkdown(body), "Fixes the retry.\n![the new screen](https://github.com/user-attachments/assets/1234)\n<details><summary>Logs</summary>line one\nline two</details>", "<details> stays for the parser's fold (invariant 374)");
   assert.equal(bodyMarkdown("<img src='x.png'>"), "![Image](x.png)");
 });
 
@@ -251,7 +265,7 @@ test("the page's noun follows the repositories it lists: GitLab alone reads merg
       .filter(([, l]) => !/^\s*(\/\/|\*|\/\*)/.test(l) && /(["`>])[^"`<]*\b(PRs?|MRs?|[Pp]ull requests?|[Mm]erge requests?|GitLab|GitHub)\b/.test(l))
       // Settings name the feature (the settings index reads static labels). The meta line's wait is GitHub's search
       // reserve and its unnamed error GitHub's (a GitLab host's error names its host), so those two name GitHub.
-      .filter(([, l]) => !/PRS_NAME = "Pull requests"|SettingsSection title="Pull requests"|label="Pull requests in the sidebar"|`GitHub limit low · |`Couldn't read GitHub: /.test(l));
+      .filter(([, l]) => !/PRS_NAME = "Pull requests"|SettingsSection title="Pull requests"|`GitHub limit low · |`Couldn't read GitHub: /.test(l));
     assert.deepEqual(fixed, [], `${file} names a change without the page's noun`);
   }
 });

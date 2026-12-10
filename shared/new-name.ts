@@ -13,6 +13,13 @@ export const NEW_WORK = NEW_NAME;
 export const OLD_NAMES = ["new"] as const;
 
 /** The sidebar row's switch (Display `enable_new_sidebar_row`), in Settings → Dispatch. One copy for every place it shows. */
+/**
+ * Dispatch's one icon (one feature, one icon; invariant 332): its sidebar row, Home's button, ⌘K and its Settings tab.
+ * A plain shape, adding a task, never a metaphor: Plus stays Paseo's New workspace alone, ListPlus is Merge's queue,
+ * Send is Send's.
+ */
+export const NEW_ICON = "ClipboardPlus";
+
 export const NEW_ROW = {
   label: `${NEW_NAME} in the sidebar`,
   // A phone has no keyboard: `palette: null` (compact) names no shortcut and no palette, only Home.
@@ -26,5 +33,7 @@ export const NEW_ROW = {
    */
   /** Setup's tour: the same tip as one line (Q163). */
   paseoShort: "To hide Paseo's own New workspace row, switch it off in Paseo Settings → Sidebar → Header.",
+  /** Every Follow-up sidebar row has one home (invariant 332); this tab keeps its own switch and points there. */
+  allRows: "Follow-up's other sidebar rows, Follow-up, Catch up and Pull requests, are in Settings → Chats & display → In the sidebar.",
   paseo: `Paseo's own New workspace row starts an empty workspace; ${NEW_NAME} starts one from an issue, a PR or your words. To hide Paseo's row, switch off New workspace in Paseo Settings → Sidebar → Header, on each device.`,
 } as const;
