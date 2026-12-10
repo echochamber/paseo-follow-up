@@ -7,7 +7,7 @@ import { linkify, type NumberedPr } from "../shared/links";
 import { highlightRuns, type Range } from "../shared/search";
 import { withAlpha, type Colors } from "./theme";
 import { notice } from "./toast-store";
-import { hasImage, imageAt, looksLikeMarkdown, parseMarkdown, type MdBlock, type MdSpan } from "../shared/markdown";
+import { FILE_LINK, hasImage, imageAt, looksLikeMarkdown, parseMarkdown, type MdBlock, type MdSpan } from "../shared/markdown";
 import { ImageChip, TextImage } from "./text-image";
 
 /** A search hit's words: the hit colour, semibold, on a light warning tint (Home's rows, the sidebar filter, section search). */
@@ -61,12 +61,22 @@ function LinkRun({ url, label, linkColor, open, children }: { url: string; label
 
 /** Inline monospace chip for a local file:// link: shows short name + lines, hovers full path, clicks to copy. */
 function FileRun({ file, colors: c, codeSize, style, children }: { file: string; colors?: Colors; codeSize: number; style?: TextStyle; children: ReactNode }) {
+  const copy = (e?: { preventDefault?: () => void; stopPropagation?: () => void }) => {
+    e?.preventDefault?.(); e?.stopPropagation?.();
+    void copyText(file).then(() => notice(`Copied ${file}`), () => undefined);
+  };
+  const webProps = Platform.OS === "web"
+    ? {
+        title: file,
+        tabIndex: 0,
+        onKeyDown: (e: { key?: string; preventDefault?: () => void; stopPropagation?: () => void }) => {
+          if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") copy(e);
+        },
+      } as object
+    : {};
   return <Text accessibilityRole="button" accessibilityLabel={`Copy path ${file}`} accessibilityHint="Copies the file path"
-    {...(Platform.OS === "web" ? { title: file } as object : {})}
-    onPress={(e: { preventDefault?: () => void; stopPropagation?: () => void }) => {
-      e?.preventDefault?.(); e?.stopPropagation?.();
-      void copyText(file).then(() => notice(`Copied ${file}`), () => undefined);
-    }}
+    {...webProps}
+    onPress={copy}
     style={[style, { fontFamily: monoFamily, fontSize: codeSize, backgroundColor: tintOf(c, 0.16), borderRadius: 3, ...(Platform.OS === "web" ? { paddingHorizontal: 3, cursor: "pointer" } as TextStyle : null) }]}>
     {children}
   </Text>;
@@ -237,7 +247,17 @@ function InlineMarkdown({ source, numberOfLines, accessibilityRole, tooltip, mar
   const spans = flatSpans(parseMarkdown(source), numberOfLines === 1 || !!p.plain ? " " : "\n");
   // Each span's words sit in the source in order (escapes aside), so a span's offset is where its words next appear.
   let at = 0;
-  const offsets = spans.map(s => { const o = s.image || s.file ? -1 : source.indexOf(s.text, at); if (o >= 0) at = o + s.text.length; return o; });
+  const offsets = spans.map(s => {
+    if (s.image) return -1;
+    if (s.file) {
+      const m = FILE_LINK.exec(source.slice(at));
+      if (m) at += m.index + m[0].length;
+      return -1;
+    }
+    const o = source.indexOf(s.text, at);
+    if (o >= 0) at = o + s.text.length;
+    return o;
+  });
   const mark = marks?.ranges.length ? (text: string, i: number) => offsets[i]! >= 0 ? marked(text, offsets[i]!, marks.ranges, marks.colors) : text : undefined;
   return <Text style={[p.style, wrap]} numberOfLines={numberOfLines} selectable={p.selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
     {trail ? <><Spans spans={spans} mark={mark} {...p} />{trail}</> : <Spans spans={spans} mark={mark} {...p} />}

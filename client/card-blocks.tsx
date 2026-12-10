@@ -73,6 +73,20 @@ function Runs({ runs, ctx, style }: { runs: Run[]; ctx: BlockCtx; style: object 
   return <Text selectable style={[style, wrapAnywhere]}>{runs.map((r, i) => {
     const s = { fontWeight: r.bold ? "600" as const : undefined, fontStyle: r.italic ? "italic" as const : undefined };
     if (r.code) return <Text key={i} style={{ fontFamily: mono, fontSize: 12, backgroundColor: c.surface2, color: c.foreground }}>{` ${r.text} `}</Text>;
+    if (r.file) {
+      const copy = (e?: { preventDefault?: () => void; stopPropagation?: () => void }) => {
+        e?.preventDefault?.(); e?.stopPropagation?.();
+        void copyText(r.file!).then(() => notice(`Copied ${r.file}`), () => undefined);
+      };
+      const webProps = Platform.OS === "web"
+        ? { title: r.file, tabIndex: 0, onKeyDown: (e: { key?: string; preventDefault?: () => void; stopPropagation?: () => void }) => { if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") copy(e); } } as object
+        : {};
+      return <Text key={i} accessibilityRole="button" accessibilityLabel={`Copy path ${r.file}`} accessibilityHint="Copies the file path"
+        {...webProps} onPress={copy}
+        style={[s, { fontFamily: mono, fontSize: 12, backgroundColor: c.surface2, color: c.foreground, ...(Platform.OS === "web" ? { cursor: "pointer" } as object : null) }]}>
+        {` ${r.text} `}{r.text !== r.file ? <Text style={{ color: c.foregroundMuted }}>{`(${r.file}) `}</Text> : null}
+      </Text>;
+    }
     // A link shows where it goes: its own words, then the address in muted text, before anyone taps it.
     if (r.url) return <Text key={i} accessibilityRole="link" accessibilityHint={`Opens ${shownAddress(r.url)} in your browser`} onPress={() => open(r.url!, ctx)}
       style={[s, { color: c.foreground, textDecorationLine: "underline" }]}>{r.text}{r.text !== r.url ? <Text style={{ color: c.foregroundMuted, textDecorationLine: "none" }}>{` (${shownAddress(r.url)})`}</Text> : null}</Text>;

@@ -88,9 +88,11 @@ function spansSource(spans: MdSpan[]): string {
     if (s.image) return `![${s.text.replace(/[\\\]]/g, "\\$&")}](${s.image.replace(/[\\()]/g, "\\$&")})`;
     if (s.file) {
       const m = /^(.*?):(\d+)(?:-(\d+))?$/.exec(s.file);
-      const path = m ? `${m[1]}#L${m[2]}${m[3] ? `-L${m[3]}` : ""}` : s.file;
-      const uri = (path.startsWith("/") ? `file://${path}` : `file:///${path}`).replace(/ /g, "%20");
-      return `[${s.text.replace(/[\\\]]/g, "\\$&")}](${uri.replace(/[\\()]/g, "\\$&")})`;
+      const rawPath = m ? m[1]! : s.file;
+      const frag = m ? `#L${m[2]}${m[3] ? `-L${m[3]}` : ""}` : "";
+      const encodedPath = rawPath.replace(/[% ()<>#?]/g, ch => `%${ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
+      const uri = `${encodedPath.startsWith("/") ? "file://" : "file:///"}${encodedPath}${frag}`;
+      return `[${s.text.replace(/[\\\]]/g, "\\$&")}](${uri})`;
     }
     let t = s.code ? `\`${s.text}\`` : s.text;
     if (s.url && s.url !== s.text) t = `[${t}](${s.url})`;
@@ -104,6 +106,8 @@ function spansSource(spans: MdSpan[]): string {
 type Style = Omit<MdSpan, "text">;
 const SAFE_URL = /^(https?:\/\/|mailto:)/i;
 const FILE_URL = /^file:\/\/\//i;
+/** Matches a single inline `[label](file:///...)` link for cursor advancement in InlineMarkdown. */
+export const FILE_LINK = /\[(?:[^\[\]\\]|\\.)+\]\(\s*<?file:\/\/\/[^\s()<>]*(?:\([^\s()]*\))?[^\s()<>]*>?(?:\s+"[^"]*")?\s*\)/i;
 
 function formatFileChip(rawLabel: string, rawHref: string): { text: string; file: string } {
   const withoutScheme = rawHref.replace(/^file:\/\//i, "");

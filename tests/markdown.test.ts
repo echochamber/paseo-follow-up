@@ -97,7 +97,7 @@ test("looksLikeMarkdown keeps plain text on RichText's one-<Text> path", () => {
 register("./support/native/hooks.mjs", import.meta.url);
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 type Node = { type: unknown; props: Record<string, unknown>; children: (Node | string)[] };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; toJSON(): unknown }; act: (f: () => Promise<void>) => Promise<void> };
+const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; toJSON(): unknown; unmount(): void }; act: (f: () => Promise<void>) => Promise<void> };
 const { RichText } = await import("../client/rich-text");
 const { Text } = await import("../client/text");
 const colors = new Proxy({}, { get: () => "#888888" }) as never;
@@ -235,18 +235,50 @@ test("inline file:// links become compact file chips with full path metadata whi
   ]);
   const [list] = parseMarkdown("- See [foo.ts](file:///work/app/src/foo.ts#L10)\n  wrapped") as Extract<MdBlock, { kind: "list" }>[];
   assert.equal(list.items[0]!.spans[1]!.file, "/work/app/src/foo.ts:10");
+  // Literal %20 in filename survives wrapped continuation reparsing unchanged.
+  const [pctList] = parseMarkdown("- See [x](file:///work/a%2520b.ts)\n  continued") as Extract<MdBlock, { kind: "list" }>[];
+  assert.equal(pctList.items[0]!.spans[1]!.file, "/work/a%20b.ts");
+  // Parenthesized paths survive multiple continuation lines without backslash escaping/growth.
+  const [parenList] = parseMarkdown("- See [page.tsx](file:///work/app/(auth)/page.tsx#L12)\n  line two\n  line three") as Extract<MdBlock, { kind: "list" }>[];
+  assert.equal(parenList.items[0]!.spans[1]!.file, "/work/app/(auth)/page.tsx:12");
   assert.ok(parseInline("[bad](javascript:alert(1))").every(s => !s.url && !s.file));
+});
+
+test("card-md preserves file:// destinations on parsed runs", async () => {
+  const { inline } = await import("../shared/card-md");
+  const runs = inline("Open [open](file:///work/app/src/retry.ts#L42)");
+  assert.deepEqual(runs, [
+    { text: "Open " },
+    { text: "open:42", file: "/work/app/src/retry.ts:42" },
+  ]);
 });
 
 test("RichText renders file:// spans as copyable button chips and inert monospace text in plain mode", async () => {
   const md = "Edited [rich-text.tsx](file:///work/app/client/rich-text.tsx#L41-L67) today";
-  const { r, text } = await render(md);
-  assert.equal(text, "Edited rich-text.tsx:41-67 today");
-  const chips = r.root.findAll(n => n.props.accessibilityRole === "button" && n.props.accessibilityLabel === "Copy path /work/app/client/rich-text.tsx:41-67");
-  assert.ok(chips.length >= 1, "rendered a copyable file chip");
-  assert.equal(r.root.findAll(n => n.props.accessibilityRole === "link").length, 0, "file:// does not open as a browser URL link");
-  const plain = await render(md, { markdown: undefined, plain: true, numberOfLines: 1 });
-  assert.equal(plain.text, "Edited rich-text.tsx:41-67 today");
-  assert.equal(plain.r.root.findAll(n => n.props.accessibilityRole === "button").length, 0, "plain mode stays non-interactive");
+  let rendered: Awaited<ReturnType<typeof render>> | undefined;
+  let plain: Awaited<ReturnType<typeof render>> | undefined;
+  let markedRender: Awaited<ReturnType<typeof render>> | undefined;
+  try {
+    rendered = await render(md);
+    assert.equal(rendered.text, "Edited rich-text.tsx:41-67 today");
+    const chips = rendered.r.root.findAll(n => n.props.accessibilityRole === "button" && n.props.accessibilityLabel === "Copy path /work/app/client/rich-text.tsx:41-67");
+    assert.ok(chips.length >= 1, "rendered a copyable file chip");
+    assert.equal(rendered.r.root.findAll(n => n.props.accessibilityRole === "link").length, 0, "file:// does not open as a browser URL link");
+    plain = await render(md, { markdown: undefined, plain: true, numberOfLines: 1 });
+    assert.equal(plain.text, "Edited rich-text.tsx:41-67 today");
+    assert.equal(plain.r.root.findAll(n => n.props.accessibilityRole === "button").length, 0, "plain mode stays non-interactive");
+    // Advancing source cursor past a file:// link prevents trailing text from matching inside the skipped label.
+    const markSrc = "[foobar](file:///work/x)bar";
+    markedRender = await render(markSrc, { markdown: undefined, numberOfLines: 1, marks: { ranges: [[1, 7]], colors } });
+    assert.equal(markedRender.text, "foobarbar");
+    const hitNodes = markedRender.r.root.findAll(n => Boolean(n.props.style) && typeof n.props.style === "object" && (n.props.style as { fontWeight?: string }).fontWeight === "600");
+    assert.equal(hitNodes.length, 0, "trailing 'bar' after [foobar](file:///work/x) is not falsely highlighted");
+  } finally {
+    await act(async () => {
+      rendered?.r.unmount();
+      plain?.r.unmount();
+      markedRender?.r.unmount();
+    });
+  }
 });
 
