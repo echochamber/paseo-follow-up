@@ -55,18 +55,16 @@ function deps(o: Partial<PrInboxDeps> & { searches?: number[] } = {}): PrInboxDe
   };
 }
 
-test("the-pr-page-reads-only-when-asked: nothing is read before the page opens, nor while the feature is off", async t => {
+// Invariant 398 supersedes 328's "nothing before the page opens": with the feature on the badge (and the worker's warm
+// read) reads; off, nothing at all.
+test("the-pr-page-opens-on-its-last-list: the badge reads while the feature is on, the page never waits, and off reads nothing", async t => {
   const dir = await tempDir(t, "pr-inbox-");
   const searches: number[] = [];
   const inbox = trackPersistence(dir, new PrInbox(deps({ dir, searches })));
-  assert.equal((await inbox.badge()).prs.length, 0);
-  assert.equal(searches.length, 0, "the badge reads nothing before the page was opened");
   assert.equal(inbox.last(), null);
-  const first = await inbox.read();
-  assert.equal(first.reading, true, "the page's read never waits on GitHub: it starts the search and says so");
-  assert.equal(first.at, null);
-  assert.ok((await inbox.read({ wait: true })).prs.length, "pr_inbox waits for it");
-  assert.equal(searches.length, 1, "the waiting read joined the one in flight");
+  assert.equal((await inbox.badge()).prs.length, 0, "the badge never waits on GitHub");
+  assert.ok((await inbox.read({ wait: true })).prs.length, "pr_inbox waits for the search");
+  assert.equal(searches.length, 1, "the badge started the search, page opened or not, and the read joined it");
   await inbox.read(); await inbox.badge();
   assert.equal(searches.length, 1, "a read under a minute old is reused");
   const off = trackPersistence(dir, new PrInbox(deps({ dir, searches: [], on: () => false })));

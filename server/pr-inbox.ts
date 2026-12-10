@@ -23,8 +23,9 @@ import { changeRequestAnswer } from "../shared/pr-ownership";
 /**
  * The Pull requests page's reads (docs/prs.md#the-pull-requests-page). One GraphQL request per gh account holds every
  * open PR the developer is on, their merged ones of the last day, the review-requested keys and one alias per custom
- * section (2 points measured). Nothing is read until the page or its badge asks (invariant 328,
- * `the-pr-page-reads-only-when-asked`): no timer of its own, no read at start-up, and with the feature off nothing.
+ * section (2 points measured). With the feature on, the last search is kept on disk (`pr-inbox-cache.json`) and the
+ * worker keeps it warm every BADGE_MS (invariant 398, `the-pr-page-opens-on-its-last-list`), so the page draws its last
+ * list at once, even right after a restart; with the feature off nothing is read or kept warm.
  */
 
 type Node = Record<string, any>;
@@ -34,12 +35,21 @@ export type RepoApi = { graphql(repo: string, query: string, variables: Record<s
 
 /** A fresh read while the page is open: the engine's settled-PR cadence. */
 export const OPEN_MS = 60_000;
-/** The badge's read once the page was opened since start-up. */
+/** The badge's read, and the worker's warm read while the feature is on (invariant 398). */
 export const BADGE_MS = 10 * 60_000;
 /** Read marks older than this, for a PR no longer on the page, are pruned. */
 const SEEN_KEEP_MS = 30 * 24 * 3600_000;
 /** Below this share of the account's limit the page stops reading until GitHub's reset (invariant 60's reserve). */
 const RESERVE = 0.2;
+/** The last search on disk (invariant 398): its copy and each account's last answer, for these accounts and sections. */
+const SAVED_FILE = "pr-inbox-cache.json";
+/** How long the saved copy waits for gh's account list before it shows, checked when the list arrives (invariant 398). */
+const ACCOUNTS_WAIT_MS = 150;
+const savedSchema = z.object({ v: z.literal(1), sig: z.string(), cache: z.record(z.string(), z.any()), replies: z.record(z.string(), z.any()) });
+type Saved = z.infer<typeof savedSchema>;
+/** Whose list a copy is: the gh accounts searched and the custom sections' filters. Another of either drops it. */
+export const savedSig = (accounts: readonly (string | null)[], customs: readonly { id: string; filter: string }[]) =>
+  JSON.stringify({ accounts: accounts.map(a => a ?? "").sort(), customs: customs.map(c => [c.id, c.filter]) });
 /** Signed image hosts the pane may fetch a description's image from; any other host stays a chip. */
 export const SIGNED_HOSTS = ["private-user-images.githubusercontent.com", "user-images.githubusercontent.com"];
 
@@ -242,8 +252,12 @@ export class PrInbox {
   private inflight: Promise<Cache> | null = null;
   /** Each account's last search answer: an account that fails a read keeps its rows and login from it (invariant 394). */
   private lastReplies = new Map<string, Node>();
-  /** Whether the page was opened since start-up: only then does the badge read on its own (invariant 328). */
-  private opened = false;
+  /** The saved copy's load (once) and its writer (invariant 398). */
+  private loaded: Promise<void> | null = null;
+  private savedStore: WriteBehind<Saved> | null = null;
+  /** The accounts the last search asked, for the saved copy's sig. */
+  private searched: (string | null)[] = [];
+  private persisting: Promise<void> | null = null;
   private outcomes = new Map<string, Outcome>();
   /**
    * The page's own writes, per row and slot (invariant 372): a batch's plan reads them for WRITE_KEEP_MS, since GitHub's
@@ -288,10 +302,53 @@ export class PrInbox {
   private async gitlabHosts(): Promise<readonly string[]> { try { return await (this.d.gitlab?.hosts() ?? []); } catch { return []; } }
   /** Somewhere to list from: GitHub signed in, or a GitLab host the developer works on. */
   private async listable(): Promise<boolean> { return await this.githubListable() || (await this.gitlabHosts()).length > 0; }
+  /**
+   * The saved copy, once per worker (invariant 398): used only when it is these accounts' and these sections' list, so
+   * another account's or another filter's rows are never kept. An account list gh can't give keeps it (unknown is not
+   * a change, invariant 7); the search that follows replaces it either way.
+   */
+  private load(): Promise<void> {
+    return this.loaded ??= (async () => {
+      let saved: Saved | null = null;
+      try { const parsed = savedSchema.safeParse(JSON.parse(await readFile(join(this.d.dir, SAVED_FILE), "utf8"))); saved = parsed.success ? parsed.data : null; } catch { saved = null; }
+      if (!saved || this.cache) return;
+      const c = saved.cache as Cache;
+      if (!Array.isArray(c.prs) || typeof c.at !== "number") return;
+      const customs = (await this.sections()).custom;
+      const sig = saved.sig;
+      // gh's account list takes about a second (a process): the copy waits for it at most ACCOUNTS_WAIT_MS, and one
+      // answered later still drops it if it is another account's (as long as no search replaced it meanwhile).
+      const check = (async () => await this.githubListable() ? await this.d.api.accounts().then(a => a.length ? a : [null], () => null) : [])()
+        .then(accounts => !accounts || sig === savedSig(accounts, customs));
+      const early = await Promise.race([check, new Promise<null>(r => setTimeout(r, ACCOUNTS_WAIT_MS, null))]);
+      if (early === false || this.cache) return;
+      const restored: Cache = { ...c, stale: c.stale || undefined };
+      this.cache = restored;
+      const replies = Object.entries(saved.replies);
+      for (const [k, r] of replies) if (!this.lastReplies.has(k)) this.lastReplies.set(k, r as Node);
+      if (early === null) void check.then(ok => { if (ok || this.cache !== restored) return; this.cache = null; for (const [k, r] of replies) if (this.lastReplies.get(k) === r) this.lastReplies.delete(k); }, () => undefined);
+    })();
+  }
+  private async persist(c: Cache) {
+    if (c.partial) return;
+    const { githubFailure: _f, partial: _p, ...rest } = c;
+    this.savedStore ??= new WriteBehind<Saved>({ path: join(this.d.dir, SAVED_FILE), encode: v => JSON.stringify(v) });
+    this.savedStore.set({ v: 1, sig: savedSig(this.searched, (await this.sections()).custom), cache: rest as Record<string, unknown>, replies: Object.fromEntries(this.lastReplies) });
+  }
+  /**
+   * The worker's warm read (invariant 398): with the feature on, every BADGE_MS whether or not the page was opened, so
+   * the page and its badge open on a list at most that old. Off, or with nothing to list, it reads nothing.
+   */
+  async warm(): Promise<void> {
+    if (!await this.d.on() || !await this.listable()) return;
+    await this.load();
+    const c = this.cache;
+    if (!c || c.partial || c.stale || cacheAge(this.now(), c.at) >= BADGE_MS) await this.search().catch(() => undefined);
+  }
   async read(o: { fresh?: boolean; wait?: boolean } = {}): Promise<PrInboxView> {
     if (!await this.d.on()) return this.view(null);
     if (!await this.listable()) return { ...await this.view(null), listable: false };
-    this.opened = true;
+    await this.load();
     const c = this.cache;
     const due = !c || o.fresh || c.partial || c.stale || cacheAge(this.now(), c.at) >= OPEN_MS;
     if (!due) return this.view(c);
@@ -300,28 +357,30 @@ export class PrInbox {
     search.catch(() => undefined);
     return this.view(c);
   }
-  /** The badge's read: the cache only, refreshed every BADGE_MS once the page was opened since start-up. */
+  /** The badge's read: the cache only (the saved copy after a restart), refreshed every BADGE_MS while the feature is on. */
   async badge(): Promise<PrInboxView> {
     if (!await this.d.on()) return this.view(null);
     if (!await this.listable()) return { ...await this.view(null), listable: false };
+    await this.load();
     const c = this.cache;
     // Never waits: a due search starts and the next badge read takes it.
-    if (this.opened && (!c || c.partial || c.stale || cacheAge(this.now(), c.at) >= BADGE_MS)) this.search().catch(() => undefined);
+    if ((!c || c.partial || c.stale || cacheAge(this.now(), c.at) >= BADGE_MS)) this.search().catch(() => undefined);
     return this.view(c);
   }
   /**
    * The developer's open review requests on GitHub, for the ranker, the daily message and the sources check
    * (invariant 373, `one-review-requested-search`): the page's last search while under BADGE_MS old, else that same
-   * search once (joined when one is in flight), never a search of their own. It reads only when asked, like the page
-   * (invariant 328); before the page was opened, or with the feature off, it reads GitHub alone (no GitLab host) and
-   * never wakes the page or its badge. Under
+   * search once (joined when one is in flight), never a search of their own. With the page's feature off it reads
+   * GitHub alone (no GitLab host) and never wakes the page or its badge. Under
    * GitHub's reserve (invariant 60) it answers from the last copy. A failed GitHub read throws its error, so the source
    * says failed (or off), never "no requests".
    */
   async reviewRequests(o: { fresh?: boolean } = {}): Promise<InboxPr[]> {
     if (!await this.githubListable()) throw await this.d.api.accounts().then(() => new Error("GitHub isn't signed in on this host."), e => e);
+    const on = await this.d.on();
+    if (on) await this.load();
     const c = this.cache;
-    const got = c && !o.fresh && !c.githubFailure && cacheAge(this.now(), c.at) < BADGE_MS ? c : await this.search({ gitlab: this.opened && await this.d.on() });
+    const got = c && !o.fresh && !c.githubFailure && cacheAge(this.now(), c.at) < BADGE_MS ? c : await this.search({ gitlab: on });
     if (got.githubFailure) throw got.githubFailure;
     // The page's own rule (invariant 399): an approved PR, a draft, one reviewed since its push isn't asking.
     return got.prs.filter(p => isGithubRepo(p.repo) && needsYourReview(p, got.logins));
@@ -365,6 +424,7 @@ export class PrInbox {
     this.cache = { prs, logins, gitlabLogins: [...new Set(gitlabLogins)], customKeys: github.customKeys, customErrors: github.customErrors ?? {}, at: this.now(), error: github.error ?? gitlabErrors[0] ?? null, waitUntil: github.waitUntil,
       ...!withGitlab ? { partial: true } : {}, ...github.githubFailure !== undefined ? { githubFailure: github.githubFailure } : {} };
     void this.prune(prs);
+    this.persisting = this.persist(this.cache).catch(() => undefined);
     return this.cache;
   }
   /** The tracked workspace a PR belongs to, and its name: the row's Open workspace and the page's search. */
@@ -387,14 +447,20 @@ export class PrInbox {
       const accounts = await this.d.api.accounts();
       const customs = (await this.sections()).custom;
       const replies: Node[] = []; const failures: unknown[] = []; let kept = 0;
-      for (const account of accounts.length ? accounts : [null]) {
+      const asked = accounts.length ? accounts : [null];
+      this.searched = asked;
+      // Every account's search at once (invariant 398): a read costs the slowest account, not their sum. Order kept.
+      const answers = await Promise.all(asked.map(account => {
         this.stats.searches++;
-        try { const reply = await this.d.api.graphqlAs(account, searchQuery(customs), searchVariables(customs, since)); replies.push(reply); this.lastReplies.set(account ?? "", reply); } catch (error) {
-          failures.push(error);
-          const last = this.lastReplies.get(account ?? "");
-          if (last) { replies.push(last); kept++; }
-        }
-      }
+        return this.d.api.graphqlAs!(account, searchQuery(customs), searchVariables(customs, since)).then(reply => ({ reply }), error => ({ error }));
+      }));
+      asked.forEach((account, i) => {
+        const a = answers[i]!;
+        if ("reply" in a) { replies.push(a.reply); this.lastReplies.set(account ?? "", a.reply); return; }
+        failures.push(a.error);
+        const last = this.lastReplies.get(account ?? "");
+        if (last) { replies.push(last); kept++; }
+      });
       if (replies.length === kept) throw failures[0];
       const logins = [...new Set(replies.map(r => r?.data?.viewer?.login).filter((l): l is string => typeof l === "string"))];
       const requested = new Set(replies.flatMap(r => (r?.data?.requested?.nodes ?? []).map(keyOf)).filter((k): k is string => !!k));
@@ -703,7 +769,7 @@ export class PrInbox {
     if (!type) throw new Error("That link isn't an image.");
     return { dataUrl: `data:${type};base64,${Buffer.from(bytes).toString("base64")}` };
   }
-  async flush() { await Promise.all([this.seenStore?.flush(), this.sectionsStore?.flush()]); }
+  async flush() { await this.persisting; await Promise.all([this.seenStore?.flush(), this.sectionsStore?.flush(), this.savedStore?.flush()]); }
   async close() { await this.flush().catch(() => undefined); }
 }
 
