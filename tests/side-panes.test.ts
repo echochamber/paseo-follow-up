@@ -74,7 +74,8 @@ test("the guard matches pane shapes, not content caps, progress lines, popovers 
 
 test("Home draws its list and right pane through ResizableSplit, keyed to the Display setting", async () => {
   const src = await readFile(join(root, "client/home.tsx"), "utf8");
-  assert.match(src, /<ResizableSplit\b/);
+  assert.match(src, /<DisplaySplit\b/, "Home's pane is a DisplaySplit");
+  assert.match(await readFile(join(root, "client/display-split.tsx"), "utf8"), /<ResizableSplit\b/, "which draws a ResizableSplit");
   assert.match(src, /home_detail_fraction/);
   assert.doesNotMatch(src, /width: "42%"/);
 });

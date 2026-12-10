@@ -28,6 +28,11 @@ export const OUTSIDE_CODE: Readonly<Record<string, (input: Record<string, unknow
     : { what: "Start Send to Paseo again", from: "send-to-paseo, already in Paseo" },
   "follow.install-update": i => ({ what: `Install Follow-up ${typeof i.version === "string" ? i.version : ""}`.trim(), from: FOLLOW_UP_NPM }),
   "follow.retry-move": () => ({ what: "Reinstall Follow-up under its new plugin id", from: FOLLOW_UP_NPM }),
+  // Setup's connect (invariant 340): a stdio server is a command Claude Code will start, so an agent's confirm asks; a
+  // remote server (a URL) starts nothing on the host.
+  "follow.source-connect": i => typeof i.command === "string" && i.command
+    ? { what: `Add ${typeof i.name === "string" ? i.name : "a server"} to Claude Code`, from: [i.command, ...(Array.isArray(i.args) ? i.args : [])].join(" ").slice(0, 120) }
+    : null,
   // Settings → General: only a change that lets Follow-up install versions on its own, or newer ones, needs approval.
   "follow.set-updates": i => {
     const parts = [i.mode === "auto" ? "install updates on its own" : null, i.channel === "beta" ? "take beta versions" : null].filter(Boolean);

@@ -1,4 +1,5 @@
 import type { GithubApi } from "../../server/github-api";
+import { variableErrorReply, variableErrors } from "../../scripts/graphql-vars.mjs";
 
 /**
  * A fake GitHub for PR statistics: a fictional repository (`example/app`) with `count` PRs over the last ~100 days,
@@ -116,6 +117,9 @@ export class FakeStatsGithub implements GithubApi {
   private rate() { this.remaining -= this.cost; return { cost: this.cost, remaining: this.remaining, resetAt: new Date(this.resetAt * 1000).toISOString(), limit: this.limit }; }
 
   async graphql(repo: string, query: string, variables: Record<string, string>): Promise<Node> {
+    // RepoApi.graphql sends these values as they are (strings), and GitHub checks them against the declarations first.
+    const wrong = variableErrors(query, variables);
+    if (wrong.length) return variableErrorReply(wrong);
     if (repo !== this.repo) return { data: { rateLimit: this.rate(), repository: null }, errors: [{ type: "NOT_FOUND", message: `Could not resolve to a Repository with the name '${repo}'.` }] };
     const aliases = [...query.matchAll(/p(\d+):pullRequest\(number:(\d+)\)/g)].map(m => Number(m[2]));
     const first = Number(/pullRequests\(first:(\d+)/.exec(query)?.[1] ?? NaN);

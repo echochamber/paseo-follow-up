@@ -283,8 +283,8 @@ export const CATCH_UP_KEYS: readonly { key: string; what: string; action: CatchU
   { key: "R", what: "Go to the queue, and back", action: "rail", combos: ["R"] },
   { key: "↑ / ↓", what: "Move in the queue (Enter opens)", action: "rail-up", combos: ["ArrowUp", "ArrowDown"], when: "rail" },
   { key: "S", what: "Show the keys", action: "keys", combos: ["S"] },
-  // An answer to one of your questions (Your questions) has no options, so D, W and T are its own: Done, Reply, Task.
-  { key: "D", what: "Done: the answer is read", action: "done", combos: ["D"], when: "answer" },
+  // An answer to one of your questions (Your questions) has no options, so D, W and T are its own: Read, Reply, Task.
+  { key: "D", what: "Read: takes the answer off the list", action: "done", combos: ["D"], when: "answer" },
   { key: "W", what: "Reply with a follow-up question", action: "reply", combos: ["W"], when: "answer" },
   { key: "T", what: "Make a task of it", action: "task", combos: ["T"], when: "answer" },
   { key: "X", what: "Leave Catch up", action: "leave", combos: ["X"] },
@@ -337,6 +337,12 @@ export const MODE = {
    * counts asks, so a count on the button beside it read as a mismatch ("Catch up · 6 asks"); it says what it does.
    */
   buttonPlain: "Catch up",
+  /**
+   * Today's message's button: the deck is one card per Needs-you row, so it counts rows, never asks ("Catch up · 2
+   * asks" over two Needs-you workspaces miscounted what it covers).
+   */
+  buttonNeeds: (n: number) => `Catch up on ${n} that ${n === 1 ? "needs" : "need"} you`,
+  buttonNeedsLabel: (n: number) => `Catch up on ${n} that ${n === 1 ? "needs" : "need"} you, one at a time`,
   buttonPlainLabel: "Catch up on what needs you, one at a time",
   /** The quiet key hint in Catch up's head on desktop (P3-17): one key, S, that lists the rest. */
   keysHint: (finished: boolean) => finished ? "S keys · X leave" : "S keys",

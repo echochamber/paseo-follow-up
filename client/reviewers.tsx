@@ -7,7 +7,8 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, SettingsAction, SettingsCard, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { reviewerSettingsRpc, reviewerSuggestionsRpc, saveReviewersRpc } from "../shared/contracts";
-import { DEFAULT_LIST, MAX_REVIEWERS, TEAM_SLUG, USER_LOGIN, isTeam, resolveReviewers, reviewerConfig, reviewerLabel, sameLogin, setReviewerConfig, type ReviewerEntry } from "../shared/reviewers";
+import { forgeOf, isGithubRepo } from "../shared/forge";
+import { DEFAULT_LIST, MAX_REVIEWERS, isTeam, reviewerLoginFits, resolveReviewers, reviewerConfig, reviewerLabel, sameLogin, setReviewerConfig, type ReviewerEntry } from "../shared/reviewers";
 import { noReviewReposVersion, onNoReviewRepos, setNoReviewRepos, setReviewRules, type ReviewRules } from "../shared/pr-workflow";
 import { Button, Switch, errorText, text, type Theme, SubmitScope } from "./kit";
 import { Disclosure } from "./settings-shell";
@@ -41,7 +42,7 @@ export function useReviewerSettings() {
   return query;
 }
 
-const valid = (login: string) => USER_LOGIN.test(login) || TEAM_SLUG.test(login);
+const valid = (login: string, repo: string | null) => reviewerLoginFits(login, !!repo && forgeOf(repo) === "gitlab");
 
 function ReviewerChip({ r, theme, compact, onRemove }: { r: ReviewerEntry; theme: Theme; compact: boolean; onRemove?: () => void }) {
   const c = theme.colors;
@@ -64,15 +65,16 @@ function ReviewerChip({ r, theme, compact, onRemove }: { r: ReviewerEntry; theme
 function AddReviewer({ repo, theme, compact, taken, onAdd }: { repo: string | null; theme: Theme; compact: boolean; taken: string[]; onAdd: (r: ReviewerEntry) => void }) {
   const c = theme.colors; const t = text(c);
   const suggestRead = useRpc(reviewerSuggestionsRpc);
+  const gitlab = !!repo && forgeOf(repo) === "gitlab";
   const [value, setValue] = useState("");
   const [focused, setFocused] = useState(false);
   // The list shows while the field has focus; blur closes it a beat later so a tap on a suggestion still lands.
   const [open, setOpen] = useState(false);
-  const suggestions = useQuery({ queryKey: ["follow-up", "reviewer-suggestions", repo], queryFn: () => suggestRead({ repo: repo! }), enabled: !!repo && focused, staleTime: 600_000, retry: false });
+  const suggestions = useQuery({ queryKey: ["follow-up", "reviewer-suggestions", repo], queryFn: () => suggestRead({ repo: repo! }), enabled: !!repo && isGithubRepo(repo) && focused, staleTime: 600_000, retry: false });
   const q = value.trim().replace(/^@/, "");
   const matches = (suggestions.data?.suggestions ?? []).filter(s => !taken.some(l => sameLogin(l, s.login)) && (!q || s.login.toLowerCase().includes(q.toLowerCase()) || (s.name ?? "").toLowerCase().includes(q.toLowerCase()))).slice(0, 6);
   const add = (r: ReviewerEntry) => { onAdd(r); setValue(""); setOpen(false); };
-  const typed = !!q && valid(q) && !taken.some(l => sameLogin(l, q));
+  const typed = !!q && valid(q, repo) && !taken.some(l => sameLogin(l, q));
   return <View style={{ gap: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Field accessibilityLabel={repo ? `Add a reviewer for ${repo}` : "Add a default reviewer"} value={value} placeholder="Login or org/team" placeholderTextColor={c.foregroundMuted}
@@ -81,7 +83,8 @@ function AddReviewer({ repo, theme, compact, taken, onAdd }: { repo: string | nu
         style={{ flex: 1, minWidth: 0, minHeight: compact ? 44 : 32, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, fontSize: 13, backgroundColor: c.surface0 }} />
       <Button theme={theme} compact={compact} icon="Plus" title="Add" disabled={!typed} accessibilityLabel={typed ? `Add ${q}` : "Add reviewer"} onPress={() => add({ login: q, name: null })} />
     </View>
-    {!!q && !valid(q) && <Text style={[t.small, { color: c.statusWarning }]}>Use a GitHub login like octocat, or a team as org/team.</Text>}
+    {!!q && !valid(q, repo) && <Text style={[t.small, { color: c.statusWarning }]}>{gitlab ? "Use a GitLab username like jane.doe." : "Use a GitHub login like octocat, or a team as org/team."}</Text>}
+    {gitlab && focused && !q && <Text style={t.small}>Suggestions aren't on GitLab yet. Type a username.</Text>}
     {open && suggestions.isFetching && !suggestions.data && <Text style={t.small}>Loading collaborators…</Text>}
     {open && suggestions.data?.error && <Text style={t.small}>{suggestions.data.error}</Text>}
     {open && matches.length > 0 && <View style={{ borderRadius: 6, borderWidth: 1, borderColor: c.border, overflow: "hidden" }}>

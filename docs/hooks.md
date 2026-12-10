@@ -11,6 +11,14 @@
 - **When it's written.** `AgentHooks.start()` rewrites `agent-hook.mjs` and the settings entries on every worker
   start (each plugin load or reload). `stop()` removes them at teardown.
 - **Reversible.** Entries end with `# paseo-follow-up-hook`, and `reconcileHooks` removes them.
+- **One entry per daemon** (invariant 315). Two Paseo daemons under one OS user share these files. Each worker adds
+  and removes only the entry that runs its own data dir's script, so both daemons' hooks stay installed side by side
+  and one stopping leaves the other's. Every agent launch carries `FOLLOW_UP_DATA_DIR` (the launching worker's data
+  dir), and a hook gives an agent stamped by another data dir nothing, so each agent hears from its own daemon's
+  Follow-up only.
+- **The same for every user.** When `plugin-data/follow-up` is under the home dir, the command spells the script
+  from `$HOME`, so a settings file kept in a dotfiles repo and shared between machines reads the same everywhere
+  and isn't rewritten on each one. A data dir outside the home dir keeps its absolute path.
 - **Written through symlinks.** Settings files are often symlinks (dotfiles, a shared account dir). Every write to a
   user-owned config file goes through `server/write-through.ts`: it resolves the path, then backs up and replaces the
   target, so a link stays a link. A dangling link is refused with an error naming the path; Follow-up never creates
@@ -31,8 +39,8 @@ agents and anything without `PASEO_AGENT_ID`.
 | Event | Effect |
 | --- | --- |
 | SessionStart | Adds Follow-up's instructions for tracked agents (worded for the agent's PR workflow, contributor or main; in a workspace whose repositories are all No review, `workflow.noReview` in `scopes.json`, the agent merges its own PR once CI is green, see `mergeLine`; one team repository keeps the team wording), the native tools' guidance (`nativeExtras`, since native tools carry no MCP instructions), and Wait's guidance (`waitExtras`: `waitInstruction` when `FOLLOW_UP_WAIT=1`, or on Paseo 0.16 `backgroundWorkInstruction` when `FOLLOW_UP_BACKGROUND_WORK=1`). Root agents, tracked or not, also get one line on waiting for CI without polling (`checksLine`). Untracked Claude sessions with Wait get only Wait's guidance. On Paseo 0.17 all of it goes in the system prompt instead and the hook leaves it out (see [Session text in the system prompt](#session-text-in-the-system-prompt-paseo-017)). |
-| UserPromptSubmit | Starts a turn marker. Repeats the context when it changed (Codex always repeats). Tells a demoted agent once that it lost the main role. For the Overseer, injects the digest. |
-| PostToolUse | Marks the turn dirty after shell or edit tools. Says once per session that native tools are detached after a reload. When a shell command polls GitHub for CI (`pollsGithub`), adds once per turn, never blocking, that the agent should call `wait_for_checks` and end its turn ([wait-for-checks.md](wait-for-checks.md)); tracked and untracked root agents. |
+| UserPromptSubmit | Starts a turn marker. Repeats the context when it changed (Codex always repeats). Tells a demoted agent once that it lost the main role. For the Assistant, injects the digest. |
+| PostToolUse | Marks the turn dirty after shell or edit tools. Says once per session that native tools are detached after a reload. When a shell command polls GitHub or GitLab for CI (`pollsGithub`, `pollsGitlab`), adds once per turn, never blocking, that the agent should call `wait_for_checks` and end its turn ([wait-for-checks.md](wait-for-checks.md)); tracked and untracked root agents. |
 | Stop | Blocks the stop once if the turn didn't `sync_workspace` (only after a turn that changed something, [how](#where-each-rule-lives)) (read from `hook-state/sync-<agent>.json`, written by the RPC handler, so any tool spelling counts), or if a root agent (Claude Code or Codex) didn't call `needs_you` (`shouldNudge`, from the one decision below), unless the turn already asked the developer through another tool (PostToolUse records `askedAt` when a call's input is an ask, `isAskInput`; [one decision, one card](#another-plugins-ask)). Also names the agent's due tasks (`pickNudges` over `scopes.json`'s `due`: at most 3, each at most twice and once a day; nothing when none is due; [due by fact](workspaces.md)), though `sync_workspace` and `needs_you` name them first ([below](#a-turn-end-reminder-is-never-an-error)). On Claude Code it continues the turn with `additionalContext`, never a block; Codex gets the block. Never twice in one turn, or while background tasks run. |
 
 ## A turn-end reminder is never an error
@@ -86,7 +94,7 @@ this path the SessionStart hook adds nothing.
   workspace's questions (`stillOpen` in `turnEndDecision`). Ordinary turns read one missing file and say nothing; an
   affected turn end costs the line (about 18 tokens) plus the continuation it opens.
 - **Who gets what doesn't change**: `tests/session-prompt.test.ts` runs every role (main native and stdio, contributor,
-  untracked root, the Overseer, a subagent, recovery, a background helper) on both paths and checks that the system
+  untracked root, the Assistant, a subagent, recovery, a background helper) on both paths and checks that the system
   prompt plus the hook equal what the hook alone added, each part once. Recovery and background agents get nothing
   (invariant 9). `tests/tool-budget.test.ts` holds each role's injected text, per event, to a budget.
 - On an older host or provider, nothing changes: no `appendSystemPrompt`, no flag, the hook adds it all.
@@ -124,7 +132,7 @@ provider id of its own.
   Claude Code, so no render draws the check as the developer's own bubble; unset in a real install.
 - **Wait** (`wait`): every provider with a shell tool. Outside Claude Code the prepared command detaches itself
   (`nohup … &`, its output in the job's `output.log`), so any shell tool can start it; see [wait.md](wait.md).
-- **Not there**: the per-turn context (the Overseer's digest, the demoted and detached notices, which the Overseer and
+- **Not there**: the per-turn context (the Assistant's digest, the demoted and detached notices, which the Assistant and
   the tools' own results carry instead) and the polling nudge, which only a hook can add mid-turn.
 - **Read-only jobs** (`guard`): see [ai-roles.md](ai-roles.md). `providerNotes` says in Settings → Agents' one block
   only what a provider the developer has can't do: an ACP agent's instructions come through a tool, and with Summaries
@@ -142,11 +150,14 @@ and no due tasks. Invariant 179, a-hook-codex-doesnt-run-falls-back:
   app-server` with Follow-up's `CODEX_HOME`, `initialize`, then `hooks/list`, which gives each hook its command, whether
   it is on and its `trustStatus` (trusted, untrusted, modified, managed), computed by Codex (`listCodexHooks`). Follow-up
   never re-derives Codex's hash and never reads `config.toml` or `auth.json` itself. Its hooks are the ones whose command
-  runs its `agent-hook.mjs` (`readCodexHooks`). A Codex without `hooks/list` (from before hook review) runs every hook.
+  runs its `agent-hook.mjs`, spelled as the command spells it (`shellPath`: from `$HOME` under the home dir)
+  (`readCodexHooks`). A Codex without `hooks/list` (from before hook review) runs every hook.
 - **Which Codex home.** The one Codex agents use: the `CODEX_HOME` in Paseo's provider settings for Codex
   (`agents.providers.codex.env`), else the worker's own (`codexHomeFor`, index.server.ts). Follow-up installs its hooks
   in that home too (`AgentHooks.addCodexHome`, removed on stop like the others), so there is something to review, and
-  asks Codex about that home; each home keeps its own answer.
+  asks Codex about that home; each home keeps its own answer. A `HOME` in the same provider env is the one the
+  command's `$HOME` expands to: when the script isn't under it, Follow-up's hooks count as not running there
+  (`CodexHooks.refresh`'s `userHome`), so the fallback below covers them.
 - **When it asks.** When a Codex session opens (at most `CODEX_OPEN_WAIT_MS`, so the session's instructions can follow
   the answer), when a Codex agent's turn starts, and when setup's checks run while Paseo has Codex on (so the row below
   shows before any Codex agent runs), and only when that home's `hooks.json` or `config.toml` changed

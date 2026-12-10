@@ -92,13 +92,14 @@ test("Your questions on a phone renders under the phone's rules: the card in eve
   const labels = card.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.accessibilityLabel === "string").map(n => n.props.accessibilityLabel as string);
   try {
   assert.ok(labels.includes("Ask the main agent"), "the ask field");
-  assert.ok(labels.filter(l => l === "Done").length >= 4, "Done on every unread answer");
+  assert.ok(labels.filter(l => l === "Read").length >= 4, "Read on every unread answer (a-read-only-item-has-one-read)");
+  assert.equal(labels.filter(l => l === "Done").length, 0, "no Done: an answer only needs reading");
   assert.equal(labels.filter(l => l === "Make a task").length, 2, "Make a task only where there is an answer (q1, q2)");
   assert.ok(labels.some(l => l.startsWith("Withdraw")), "Withdraw on a question still asking");
   // Done reaches the one request.
-  const done = card.r!.root.findAll(n => n.props.accessibilityLabel === "Done" && typeof n.props.onPress === "function")[0];
+  const done = card.r!.root.findAll(n => n.props.accessibilityLabel === "Read" && typeof n.props.onPress === "function")[0];
   await act(async () => { (done.props.onPress as () => void)(); });
-  assert.deepEqual(calls[0], { id: "q4", action: "done" }, "the newest unread answer comes first");
+  assert.deepEqual(calls[0], { id: "q4", action: "read" }, "the newest unread answer comes first");
   } finally {
     // The card keeps a clock (useNow): unmount it, so the test process can end.
     await act(async () => { (card.r as unknown as { unmount(): void }).unmount(); });
@@ -244,6 +245,30 @@ test("What's new on a phone and on desktop: every version in one scroll, nothing
   }
   const { r } = await render(createElement(WhatsNewSheet, { open: true, name: "Follow-up", feed, releases: null, theme, compact: true, onClose: () => {} }));
   assert.equal(r!.root.findAll(n => n.props.accessibilityLabel === "Release notes on GitHub").length, 0, "no release pages known: no link");
+  assert.equal(r!.root.findAll(n => /full changelog on GitHub$/.test(String(n.props.accessibilityLabel))).length, 0, "nor a version's");
+});
+
+// every-version-links-its-full-changelog (invariant 313) and release-notes-show-their-bold (invariant 120): each
+// version ends in a link to its own GitHub release, and a link written in the notes opens where it points.
+test("What's new on a phone and on desktop: every version links its full changelog, and a written link opens", async () => {
+  const { WhatsNewSheet } = await import("../client/release-notes");
+  const { notesFeed, parseChangelog } = await import("../shared/changelog");
+  const log = parseChangelog("## 3.2.0 (2026-04-02)\n\nIntro, with the [guide](https://example.com/guide).\n\n- **New:** a thing.\n\n## 3.1.0 (2026-03-01)\n\n- See [the demo](https://example.com/demo).\n");
+  for (const compact of [true, false]) {
+    const opened: string[] = [];
+    const { r, error } = await render(createElement(WhatsNewSheet, { open: true, name: "Follow-up", feed: notesFeed(log, "3.2.0-rc.1"), releases: "https://github.com/example/app/releases", theme, compact, onClose: () => {}, openUrl: (u: string) => { opened.push(u); } }));
+    assert.equal(error, null, `crashed (${compact ? "phone" : "desktop"}): ${(error as Error)?.message}`);
+    // One node per control: the renderer lists a Pressable and the host views it renders under the same props.
+    const links = r!.root.findAll(n => /full changelog on GitHub$/.test(String(n.props.accessibilityLabel)) && typeof n.props.onPress === "function")
+      .filter((n, i, all) => all.findIndex(m => m.props.accessibilityLabel === n.props.accessibilityLabel) === i);
+    assert.deepEqual(links.map(n => n.props.accessibilityLabel), ["3.2.0-rc.1 full changelog on GitHub", "3.1.0 full changelog on GitHub"], "one per version, the running rc's own");
+    for (const l of links) await act(async () => { (l.props.onPress as () => void)(); });
+    const written = r!.root.findAll(n => n.type === "Text" && n.props.accessibilityRole === "link" && typeof n.props.onPress === "function")
+      .filter((n, i, all) => all.findIndex(m => m.props.children === n.props.children) === i);
+    assert.deepEqual(written.map(n => n.props.children), ["guide", "the demo"], "a link in an intro and in a bullet is a link");
+    for (const l of written) await act(async () => { (l.props.onPress as () => void)(); });
+    assert.deepEqual(opened, ["https://github.com/example/app/releases/tag/v3.2.0-rc.1", "https://github.com/example/app/releases/tag/v3.1.0", "https://example.com/guide", "https://example.com/demo"]);
+  }
 });
 
 // What an agent shows (docs/cards.md) on a phone: every block type at once, folded and open, its ⋯ menu, and the
@@ -251,7 +276,8 @@ test("What's new on a phone and on desktop: every version in one scroll, nothing
 test("a shown card on a phone renders under the phone's rules: all eight blocks, folded, the menu, the question's row", async () => {
   const { QueryClientProvider } = await import("@tanstack/react-query");
   const { showInputSchema, cardSummary, cardContents } = await import("../shared/cards");
-  const { ShownCard, CardLinkRow } = await import("../client/shown-cards");
+  const { ShownCard } = await import("../client/shown-cards");
+  const { CardLinkRow } = await import("../client/card-link");
   const input = showInputSchema.parse({ id: "renders", title: "Checkout redesign", blocks: [
     { type: "text", md: "All **six** screens in the dark look. See [the page](https://example.com/p).\n\n- one\n- two" },
     { type: "media", layout: "pairs", items: [{ src: "ui/after-1.png", before: "ui/before-1.png", label: "Cart" }, { src: "ui/after-2.png", before: "ui/before-2.png", label: "Pay" }] },
@@ -310,7 +336,7 @@ test("another plugin's run on a phone renders under the phone's rules: the notic
   for (const tone of ["info", "warning"] as const) {
     const { r, error } = await render(createElement(RunNoticeView, { notice: { key: "k", title: "Progress runs show here now", detail: "Each agent line shows its Progress step.", tone, action: tone === "warning" ? "guide" : "settings" }, theme, compact: true, onSettings: () => {}, onGotIt: () => {} }));
     assert.equal(error, null, `the ${tone} notice crashed on a phone: ${(error as Error)?.message}`);
-    assert.ok(r!.root.findAll(n => n.props.accessibilityLabel === "Got it: Progress runs show here now").length, "Got it is reachable");
+    assert.ok(r!.root.findAll(n => n.props.accessibilityLabel === "Read: Progress runs show here now").length, "Read is reachable");
   }
   const at = new Date(clock - 60_000).toISOString();
   const w = workspace({ prs: [], outsideRun: { plugin: "Progress", title: "Checkout coupons", now: "Ticket 03: Coupon field", done: 2, total: 6,
@@ -347,4 +373,114 @@ test("More context opened by a wide layout (blank) picks nothing and drafts noth
   const pressed = await render(createElement(MorePanel, { theme, compact: false, onClose: () => {}, onAsk: async () => {}, target: { kind: "workspace", workspaceId: "ws-pressed-301" } }));
   const first = pressed.r!.root.findAll(n => n.props.accessibilityRole === "radio" && typeof n.type !== "string")[0];
   assert.equal((first?.props.accessibilityState as { checked?: boolean }).checked, true);
+});
+
+test("today's message on a phone renders under the phone's rules: the full message, zero sources, and its chat card", async () => {
+  const { DailyMessageView, DayCardView } = await import("../client/daily-message");
+  const { buildDailyMessage, dayCard } = await import("../shared/daily-message");
+  const base = { now: Date.parse("2026-03-03T09:02:00Z"), timeZone: "UTC", trigger: "morning" as const, merged: [{ title: "Saved views", number: 205, repo: "example/app", url: null, at: "2026-03-02T17:40:00Z" }], reviews: [],
+    cleared: { line: null, titles: [] }, needs: [], others: [], nobody: [{ key: "ACME-311", title: "Webhook retries drop events", url: null, due: null, raisedTo: 1, at: "2026-03-03T08:12:00Z", reasons: [] }] as never,
+    linear: [], meetings: [{ title: "Standup", start: "2026-03-03T09:30:00Z", url: null }], chatLabel: "Slack", sources: ["Linear", "Slack"], readAt: "2026-03-03T09:00:00Z" };
+  const full = buildDailyMessage({ ...base, asks: [{ id: "chat:c1", kind: "chat", title: "Take the retry bug", who: "Dana · DM", quote: "can you take the retry bug?", url: null, source: "can you take the retry bug?", workspace: null }] });
+  const zero = buildDailyMessage({ ...base, asks: null, sources: [], readAt: null });
+  for (const [name, m] of [["full", full], ["zero sources", zero]] as const) {
+    const out = await render(createElement(DailyMessageView, { theme, compact: true, view: { message: m, running: false, timeZone: "UTC", lastRegenAt: null }, regenerate: () => {}, navigation: null, onRow: () => {}, onSetup: () => {} }));
+    assert.equal(out.error, null, `the ${name} message crashed on a phone: ${(out.error as Error)?.message}`);
+    const labels = out.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.accessibilityLabel === "string").map(n => n.props.accessibilityLabel as string);
+    if (name === "full") assert.ok(labels.some(l => l.startsWith("Action items")), "Action items is drawn");
+    else assert.ok(!labels.some(l => l.startsWith("Action items")), "zero sources: no Action items");
+  }
+  // The zero footer's Connect button: there while no invite row shows (onSetup), gone while one does (the panel passes none).
+  for (const [state, onSetup] of [["no invite", () => {}], ["invite showing", undefined]] as const) for (const compact of [true, false]) {
+    const out = await render(createElement(DailyMessageView, { theme, compact, view: { message: zero, running: false, timeZone: "UTC", lastRegenAt: null }, regenerate: () => {}, navigation: null, onRow: () => {}, onSetup }));
+    const texts = out.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.children === "string").map(n => n.props.children as string);
+    assert.equal(texts.includes("Connect Slack, Linear or your calendar"), state === "no invite", `${state} on ${compact ? "phones" : "desktop"}`);
+    assert.ok(texts.includes("Regenerate"), "Regenerate stays");
+  }
+  const card = await render(createElement(DayCardView, { card: dayCard(full, "UTC"), theme, compact: true, onOpen: () => {} }));
+  assert.equal(card.error, null, `the chat card crashed on a phone: ${(card.error as Error)?.message}`);
+});
+
+test("today's message reads what to do first: Action items, Your main tasks, Since yesterday, The day", async () => {
+  const { DailyMessageView } = await import("../client/daily-message");
+  const { buildDailyMessage } = await import("../shared/daily-message");
+  const row = { key: "ws:w9", agentId: "a9", workspaceId: "w9", title: "Saved views", agent: null, project: null, group: "running", tier: null, icon: "Circle", tone: "running", line: "working", word: null, badges: [], pr: null, at: null, readyToArchive: false };
+  const m = buildDailyMessage({ now: Date.parse("2026-03-03T09:02:00Z"), timeZone: "UTC", trigger: "morning", linear: [], reviews: [], needs: [], others: [row] as never,
+    merged: [{ title: "Saved views", number: 205, repo: "example/app", url: null, at: "2026-03-02T17:40:00Z" }], cleared: { line: null, titles: [] }, nobody: [],
+    meetings: [{ title: "Standup", start: "2026-03-03T09:30:00Z", url: null }], chatLabel: "Slack", sources: ["Slack"], readAt: "2026-03-03T09:00:00Z",
+    asks: [{ id: "chat:c1", kind: "chat", title: "Take the retry bug", who: "Dana · DM", quote: "can you take the retry bug?", url: null, source: "can you take the retry bug?", workspace: null }] });
+  for (const compact of [true, false]) {
+    const out = await render(createElement(DailyMessageView, { theme, compact, view: { message: m, running: false, timeZone: "UTC", lastRegenAt: null }, regenerate: () => {}, navigation: null, onRow: () => {} }));
+    assert.equal(out.error, null);
+    const heads = out.r!.root.findAll(n => typeof n.type === "string" && n.props.accessibilityRole === "header" && typeof n.props.children === "string").map(n => n.props.children as string);
+    assert.deepEqual(heads.filter(h => ["Action items", "Your main tasks", "Since yesterday", "The day"].includes(h)), ["Action items", "Your main tasks", "Since yesterday", "The day"], `order on ${compact ? "phones" : "desktop"}`);
+    // One header style on desktop and phones, Home's: small caps (the kit's desktop section), never sentence case.
+    const styles = out.r!.root.findAll(n => typeof n.type === "string" && n.props.accessibilityRole === "header" && n.props.children === "Action items").map(n => Object.assign({}, ...([n.props.style].flat(9) as object[])) as { textTransform?: string; fontSize?: number });
+    assert.ok(styles.length && styles.every(s => s.textTransform === "uppercase" && s.fontSize === 11), `header style on ${compact ? "phones" : "desktop"}: ${JSON.stringify(styles)}`);
+  }
+});
+
+test("today's Catch up names the Needs-you rows it covers, never asks", async () => {
+  const { DailyMessageView } = await import("../client/daily-message");
+  const { buildDailyMessage } = await import("../shared/daily-message");
+  const m = buildDailyMessage({ now: Date.parse("2026-03-03T09:02:00Z"), timeZone: "UTC", trigger: "morning", linear: [], reviews: [], needs: [], others: [],
+    merged: [], cleared: { line: null, titles: [] }, nobody: [], meetings: [], chatLabel: "Slack", sources: ["Slack"], readAt: "2026-03-03T09:00:00Z", asks: [] });
+  for (const [count, words] of [[1, "Catch up on 1 that needs you"], [2, "Catch up on 2 that need you"]] as const) for (const compact of [true, false]) {
+    const out = await render(createElement(DailyMessageView, { theme, compact, view: { message: m, running: false, timeZone: "UTC", lastRegenAt: null }, regenerate: () => {}, navigation: null, onRow: () => {}, catchUp: { count, onPress: () => {} } }));
+    assert.equal(out.error, null);
+    const texts = out.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.children === "string").map(n => n.props.children as string);
+    assert.ok(texts.includes(words), `${count} on ${compact ? "phones" : "desktop"}: ${JSON.stringify(texts.filter(t => /Catch up/.test(t)))}`);
+    assert.ok(!texts.some(t => /Catch up.*asks?\b/.test(t)), "the message's Catch up counts rows, not asks");
+  }
+});
+
+test("the Assistant row's unread dot is ink, not the accent", async () => {
+  const { HomeList } = await import("../client/home-list");
+  const src = (await import("node:fs")).readFileSync(new URL("../client/home-list.tsx", import.meta.url), "utf8");
+  assert.ok(HomeList);
+  const dots = [...src.matchAll(/<DayDot color=\{([^}]+)\}/g)].map(x => x[1]);
+  assert.ok(dots.length >= 1);
+  for (const d of dots) assert.equal(d, "c.foreground", "green already means running or finished in these lists");
+});
+
+test("the Assistant panel on a phone renders under the phone's rules: header, today's message, What's moving, the conversation and its reply box", async () => {
+  const { QueryClientProvider } = await import("@tanstack/react-query");
+  const { OverseerPanel } = await import("../client/overseer-panel");
+  const { buildDailyMessage } = await import("../shared/daily-message");
+  const { buildHome } = await import("../shared/home");
+  const client = await import("@getpaseo/plugin/client" as string) as { rpc: { reply: (name: string, input: unknown) => unknown }; paseoHost: { set(api: unknown): void } };
+  const message = buildDailyMessage({ now: Date.parse("2026-03-03T09:02:00Z"), timeZone: "UTC", trigger: "morning", linear: [], reviews: [], needs: [], others: [],
+    merged: [{ title: "Saved views", number: 205, repo: "example/app", url: null, at: "2026-03-02T17:40:00Z" }], cleared: { line: null, titles: [] }, nobody: [],
+    meetings: [{ title: "Standup", start: "2026-03-03T09:30:00Z", url: null }], chatLabel: "Slack", sources: ["Linear", "Slack"], readAt: "2026-03-03T09:00:00Z",
+    asks: [{ id: "chat:c1", kind: "chat", title: "Take the retry bug", who: "Dana · DM", quote: "can you take the retry bug?", url: null, source: "can you take the retry bug?", workspace: null }] });
+  const before = client.rpc.reply;
+  client.rpc.reply = name => name === "follow.daily-message" ? { message, running: false, timeZone: "UTC", lastRegenAt: null }
+    : name === "follow.agent-turn" ? { turn: { rows: [{ kind: "you", text: "What's blocked right now?" }, { kind: "agent", text: "Billing retries needs your pick." }], empty: false }, at: "2026-03-03T08:58:00Z" } : {};
+  // An unloaded Overseer (invariant 1): the panel reads its saved transcript, never its timeline.
+  client.paseoHost.set({ agents: { ref: () => ({ status: null, pendingPermissions: [], refresh: async () => {}, current: () => null, subscribe: () => () => {}, timeline: {} }) } });
+  const noop = () => {};
+  const inbox = { subscribe: () => noop, version: () => 0, overseer: () => null };
+  const DAY = { key: "2026-03-03", dot: false }; // a stable snapshot, as the store keeps one
+  const extras = { subscribe: () => noop, day: () => DAY, seenDay: async () => {}, restartOverseer: async () => null, startOverseer: async () => {} };
+  const model = buildHome({ now: Date.parse("2026-03-03T09:02:00Z"), rows: [], tracked: [], paseo: [] });
+  const deps = { sources: { inbox, extras }, openSettings: noop, openQueue: noop } as never;
+  try {
+    for (const o of [{ state: "idle" }, null]) {
+      const out = await render(createElement(QueryClientProvider, { client: testQueryClient() }, createElement(OverseerPanel, { theme, compact: true, o: o as never, model,
+        onRow: noop, agentId: o ? "overseer-1" : null, agentModel: "Fixture · fast", restartWith: null, configured: null, deps, navigation: { openAgent: noop } as never })));
+      try {
+        assert.equal(out.error, null, `the panel crashed on a phone (${o ? "with" : "without"} the Assistant): ${(out.error as Error)?.message}`);
+        const texts = out.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.children === "string").map(n => n.props.children as string);
+        assert.ok(texts.includes("Assistant"), "the header");
+        assert.ok(texts.includes(message.headline), "today's message inside the panel");
+        assert.ok(texts.includes("Your Linear queue"), "the queue link sits in the message's footer");
+        const labels = out.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.accessibilityLabel === "string").map(n => n.props.accessibilityLabel as string);
+        assert.ok(labels.includes("Open a workspace for Take the retry bug"), "an action item's button");
+        if (o) assert.ok(out.r!.root.findAll(n => typeof n.props.placeholder === "string" && n.props.placeholder === "Ask, or give a task").length > 0, "the reply box");
+        const all = out.r!.root.findAll(n => typeof n.type === "string").flatMap(n => [n.props.children].flat(9)).filter((x): x is string => typeof x === "string");
+        if (o) assert.ok(all.includes("What's blocked right now?"), "the conversation, from the saved transcript");
+        else assert.ok(!all.includes("Conversation"), "no conversation with the Assistant off");
+      } finally { await act(async () => { (out.r as unknown as { unmount(): void } | undefined)?.unmount(); }); }
+    }
+  } finally { client.rpc.reply = before; client.paseoHost.set({}); }
 });

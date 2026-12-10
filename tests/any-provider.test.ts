@@ -150,16 +150,16 @@ test("recommendations: nothing fits gives the provider's default and a hint; not
 
 test("checks for a host with only OpenCode: the default helpers' Claude row fails and offers OpenCode for every helper, AI priority too; nothing names Claude or Codex as required", () => {
   const catalog = { error: null, providers: [{ id: "opencode", label: "OpenCode", available: true, reason: null }] };
-  let rows = providerChecks(catalog, { claude: ["the Overseer", "Summaries", "AI priority"] });
+  let rows = providerChecks(catalog, { claude: ["the Assistant", "Summaries", "AI priority"] });
   const claude = rows.find(r => r.id === "provider-claude")!;
   assert.equal(claude.state, "fail"); assert.match(claude.detail, /Paseo doesn't have it/); assert.match(claude.fix!.text, /switch those helpers to OpenCode/); assert.equal(claude.fix!.settings, "agents");
   assert.equal(rows.find(r => r.id === "provider-opencode")!.state, "ok");
   assert.equal(rows.find(r => r.id === "provider-codex"), undefined, "an unused provider Paseo doesn't have stays out");
   assert.equal(rows.find(r => r.id === "providers"), undefined, "a provider is ready");
 
-  rows = providerChecks(catalog, { opencode: ["the Overseer", "Summaries", "AI priority"] });
+  rows = providerChecks(catalog, { opencode: ["the Assistant", "Summaries", "AI priority"] });
   assert.deepEqual(rows.map(r => [r.id, r.state]), [["provider-opencode", "ok"]]);
-  assert.match(rows[0].detail, /Used by the Overseer, Summaries and AI priority/);
+  assert.match(rows[0].detail, /Used by the Assistant, Summaries and AI priority/);
 
   rows = providerChecks({ error: null, providers: [{ id: "opencode", label: "OpenCode", available: false, reason: "Not installed" }] }, { opencode: ["Summaries"] });
   assert.equal(rows[0].id, "providers"); assert.doesNotMatch(rows[0].detail, /Claude|Codex/);

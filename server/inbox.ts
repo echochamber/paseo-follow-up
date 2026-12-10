@@ -1,3 +1,4 @@
+import { realPrError } from "../shared/pr-error";
 import { withLiveStatus } from "../shared/agent-load";
 import { prLink } from "../shared/presentation";
 import { DEVELOPER, ledgerBy, onBehalfLine, type Actor } from "../shared/actor";
@@ -13,7 +14,7 @@ import { BackgroundAgents } from "./background-agents";
 import { deepFreeze } from "./store";
 import { copyOnAccess, detach, peek, type Changes } from "./cow";
 import { z } from "zod";
-import { AGENT_TREE_MAX, besideAlert, type AgentTreeNode } from "../shared/inbox";
+import { AGENT_TREE_MAX, besideAlert, type AgentTreeNode, type SubagentCounts } from "../shared/inbox";
 import { finishedAgent } from "../shared/finished";
 import { BRIEF_ORIGINS_MAX, briefOriginSchema, emptyInbox, entrySchema, expired, inboxStateSchema, newEntry, reduce, StaleSignOff, type Entry, type InboxEvent, type InboxRow, type InboxState, type Reason, liveFlag, withoutRunState, FACT_REASONS, endedPrs, prEndEvent, reviewersBriefPr, markNotified, notifiedBefore, prNotice, pruneNotified } from "../shared/inbox";
 import type { State as FollowState, Workspace as FollowWorkspace } from "../shared/model";
@@ -24,10 +25,11 @@ import { classify, compactionOnly, finishedReply, turnPrompt, type Sources } fro
 import { isCompactCommand } from "../shared/status";
 import { STALE_BRIEF } from "../shared/errors";
 import type { Question } from "../shared/questions";
-import { askExpired, briefAnswer, briefReply, briefAsks, briefAnswers, briefOrigin, briefQuestionsEvent, briefStep, pickBrief, shouldReopen, validPick, wholeBrief, type Brief, type BriefEvent, type BriefKind, type BriefSources, type NeedsYouRecord, type PrState } from "../shared/brief";
+import { OFFLINE_FINISH, askExpired, briefAnswer, briefReply, briefAsks, briefAnswers, briefOrigin, briefQuestionsEvent, briefStep, pickBrief, shouldReopen, validPick, wholeBrief, type Brief, type BriefEvent, type BriefKind, type BriefSources, type NeedsYouRecord, type PrState } from "../shared/brief";
 import { OTHER_LABEL, isOther } from "../shared/questions";
 import { foldPointerBrief } from "../shared/needs-block";
 import { cacheAge } from "../shared/cache-age";
+import { repoOfKey, refOf } from "../shared/forge";
 // The brief answer texts live with the brief (shared, so the status invariants build the same message).
 export { briefAnswer, briefAnswers } from "../shared/brief";
 
@@ -958,10 +960,10 @@ export class Inbox {
   private async prBrief(agentId: string, event: InboxEvent): Promise<BriefDecider | undefined> {
     if (!this.o.briefs || (event.type !== "ci" && event.type !== "review" && event.type !== "reviewers")) return undefined;
     const reason = event.type;
-    // The detail already reads as a sentence ("1 review thread to fix on #1499"); CI's is a list of checks.
+    // The detail already reads as a sentence ("1 review thread to fix on #87"); CI's is a list of checks.
     const pr = await this.o.briefs.pr(agentId, reason === "ci" ? `Checks failed on ${event.detail}` : reason === "review" ? event.detail : null).catch(() => null);
     if (!pr && reason !== "reviewers") return undefined;
-    const sources: BriefSources = event.type === "reviewers" ? { pr, reviewers: { prKey: event.prKey, repo: event.prKey.split("#")[0], number: Number(event.detail.slice(1)), url: event.url, names: event.names } } : { pr };
+    const sources: BriefSources = event.type === "reviewers" ? { pr, reviewers: { prKey: event.prKey, repo: repoOfKey(event.prKey), number: Number(event.detail.slice(1)), url: event.url, names: event.names } } : { pr };
     const create = await this.creator(agentId, null, `:${reason}:${event.dedupeKey.replace(/[^\w#:,.-]/g, "")}`, reason, sources);
     return (prev, next, at) => {
       if (!next.needs?.reasons.some(r => r.reason === reason && r.at === at)) return null;
@@ -1040,7 +1042,7 @@ export class Inbox {
           // Paseo's updatedAt can't tell: the daemon bumps it in bulk (restarts, migrations).
           const last = agent.requiresAttention && agent.attentionReason === "finished" ? agent.attentionTimestamp ?? null : null;
           const finishedAfter = !!last && last > state.lastSeen && last > (e?.lastEventAt ?? "");
-          if (last && finishedAfter && agent.status === "idle" && !root.delegated && !e?.goneAt) { state.entries[agent.id] = reduce(e ?? newEntry(agent.id), { type: "reconcile", detail: OFFLINE }, last); offline.push(agent.id); }
+          if (last && finishedAfter && agent.status === "idle" && !root.delegated && !e?.goneAt) { state.entries[agent.id] = reduce(e ?? newEntry(agent.id), { type: "reconcile", detail: OFFLINE_FINISH }, last); offline.push(agent.id); }
         }
       }
       state.lastSeen = at;
@@ -1246,16 +1248,17 @@ export class Inbox {
   }
 
   /** Rows for every root agent that is flagged, snoozed, running or signed off today, plus Unsorted. */
-  async list(): Promise<{ enabled: boolean; rows: InboxRow[]; unsorted: InboxRow[] | null; firstRun: boolean; batchUndo: { at: string; count: number } | null; signOffs: number; briefStats: BriefStats; overseer: InboxRow | null }> {
+  async list(): Promise<{ enabled: boolean; rows: InboxRow[]; unsorted: InboxRow[] | null; firstRun: boolean; batchUndo: { at: string; count: number } | null; signOffs: number; briefStats: BriefStats; overseer: InboxRow | null; subagents: SubagentCounts }> {
     const enabled = await this.on();
     const state = await this.store.snapshot();
     const briefStats = briefShare(state, this.now());
     const overseerId = await this.o.overseer?.().catch(() => null) ?? null;
-    if (!enabled) return { enabled, rows: [], unsorted: null, firstRun: false, batchUndo: null, signOffs: state.signOffs, briefStats, overseer: null };
     const now = this.now();
     // Stale-while-revalidate: answer from the last directory snapshot and refresh after; the client polls this list, so
     // the next poll carries the fresh one. Only the very first list waits, briefly (tests/rpc-ack.test.ts).
     if (!this.cache || cacheAge(now, this.cache.at) > LIST_FRESH_MS) void this.refreshDirectory().catch(() => undefined);
+    // The workspace view's subagent counts don't depend on the Needs-you inbox being on (invariant 316).
+    if (!enabled) return { enabled, rows: [], unsorted: null, firstRun: false, batchUndo: null, signOffs: state.signOffs, briefStats, overseer: null, subagents: this.subagentCounts() };
     if (!this.cache) await Promise.race([this.directoryRefresh?.catch(() => undefined), new Promise(r => setTimeout(r, this.firstListMs))]);
     if (!this.cache) throw new Error("Paseo's agent list is still loading");
     const { agents, workspaces } = this.cache;
@@ -1268,9 +1271,6 @@ export class Inbox {
       if (parent && parent.workspaceId === a.workspaceId) continue;
       roots.set(a.id, { agent: this.withLiveStatus(a), delegatedFrom: parent ? parent.id : null });
     }
-    // invariant 221 (agents-as-a-tree): each root's live descendants by Paseo's parentAgentId, counted once per list
-    // from the directory snapshot already held (no daemon request, never a timeline read: invariant 1).
-    const kids = childrenOf(agents);
     const rootsPer = new Map<string, number>();
     for (const { agent } of roots.values()) if (agent.workspaceId) rootsPer.set(agent.workspaceId, (rootsPer.get(agent.workspaceId) ?? 0) + 1);
     const alerted = await this.alerted();
@@ -1295,8 +1295,6 @@ export class Inbox {
       brief: live.brief,
       turnStartedAt,
       ...(agent.backgroundWork ? { backgroundWork: agent.backgroundWork } : {}),
-      ...(descendants(kids, agent.id) ? { subagents: descendants(kids, agent.id) } : {}),
-      ...(descendants(kids, agent.id, true) ? { subagentsAll: descendants(kids, agent.id, true) } : {}),
       };
     };
     const rows: InboxRow[] = [];
@@ -1312,7 +1310,19 @@ export class Inbox {
     }
     const unsorted = state.unsorted?.flatMap(id => { const r = roots.get(id); return r && id !== overseerId && r.agent.status !== "closed" && !state.entries[id]?.needs ? [row(r.agent, r.delegatedFrom, state.entries[id])] : []; }) ?? null;
     const batch = state.batchUndo && Date.parse(state.batchUndo.expires) > now ? { at: state.batchUndo.at, count: state.batchUndo.entries.length || (state.batchUndo.unsorted?.length ?? 0) } : null;
-    return { enabled, rows, unsorted: unsorted?.length ? unsorted : null, firstRun: state.signOffs < 10, batchUndo: batch, signOffs: state.signOffs, briefStats, overseer };
+    return { enabled, rows, unsorted: unsorted?.length ? unsorted : null, firstRun: state.signOffs < 10, batchUndo: batch, signOffs: state.signOffs, briefStats, overseer, subagents: this.subagentCounts() };
+  }
+
+  /**
+   * Every agent's subagent counts (invariant 221, agents-as-a-tree; invariant 316, a-subagent-count-is-the-tree-s): its
+   * descendants by Paseo's parentAgentId, from the same directory snapshot and live status follow.agent-tree reads, for
+   * every agent that has any, whatever its own state. Never on an inbox row: a row exists only while its agent is
+   * flagged, running or signed off today, so 2.7.2's "N subagents" vanished whenever the main agent went idle. Counted
+   * once per list from the snapshot already held (no daemon request, never a timeline read: invariant 1).
+   */
+  private subagentCounts(): SubagentCounts {
+    if (!this.cache) return {};
+    return subagentCounts(this.cache.agents.map(a => this.withLiveStatus(a)));
   }
 }
 
@@ -1347,12 +1357,11 @@ const unanswered = (a: AgentInfo, last: string | null) => !!last && !!a.lastUser
 
 const IMPORT_UNANSWERED = "You haven't replied";
 const IMPORT_UNREAD = "Unread in Paseo";
-const OFFLINE = "Finished while Follow-up was offline";
 /** Store revision: 1 = the first-run import fix below has been applied. */
 export const REVISION = 1;
 /** An entry untouched since 1.1.0-beta.0 created it on start: one finish reason it wrote, and nothing the developer did. */
 const importOnly = (e: Entry) => !!e.needs && e.needs.reasons.length === 1 && e.needs.reasons[0].reason === "finished"
-  && [IMPORT_UNANSWERED, IMPORT_UNREAD, OFFLINE].includes(e.needs.reasons[0].detail)
+  && [IMPORT_UNANSWERED, IMPORT_UNREAD, OFFLINE_FINISH].includes(e.needs.reasons[0].detail)
   && !e.signedOffAt && !e.snooze && !e.undo && !e.muteTurn && e.enable_finish_flags && !e.goneAt;
 
 /**
@@ -1401,7 +1410,7 @@ export function liveFacts(follow: FollowState, events: { agentId: string; event:
   const out = new Map<string, Reason[] | null>();
   for (const w of follow.workspaces.filter(w => w.enable_tracking && !w.archived)) for (const pr of w.prs) {
     const agentId = pr.registeredAgentId ?? w.mainAgentId;
-    if (!pr.snapshot?.complete || pr.error) out.set(agentId, null);
+    if (!pr.snapshot?.complete || realPrError(pr.error)) out.set(agentId, null);
     else if (!out.has(agentId)) out.set(agentId, []);
   }
   for (const { agentId, event } of events) {
@@ -1418,18 +1427,18 @@ export function followUpEvents(follow: FollowState, enablePrClosed: boolean): { 
     const automatic = repairsGoToAgent(w);
     for (const pr of w.prs) {
       const s = pr.snapshot;
-      if (!s?.complete || pr.error) continue;
+      if (!s?.complete || realPrError(pr.error)) continue;
       const agentId = pr.registeredAgentId ?? w.mainAgentId;
       // The agent is already repairing: its own turn end will flag when it's done.
       const repairing = w.batches.some(b => (b.recipientAgentId ?? w.mainAgentId) === agentId && ["sending", "sent"].includes(b.state) && !b.settledAt);
       if (s.state === "OPEN") {
-        if (s.failedChecks.length) events.push({ agentId, event: { type: "ci", dedupeKey: `${pr.key}:${s.head}:checks`, detail: `#${pr.number} ${s.failedChecks.slice(0, 3).join(", ")}`, suppressed: repairing || automatic } });
-        if (s.threads.length) events.push({ agentId, event: { type: "review", dedupeKey: `${pr.key}:threads:${s.threads.map(t => t.id).sort().join(",")}`, detail: `${s.threads.length} review thread${s.threads.length === 1 ? "" : "s"} to fix on #${pr.number}`, suppressed: repairing || automatic } });
-        if (s.conflict) events.push({ agentId, event: { type: "review", dedupeKey: `${pr.key}:conflict:${s.head}`, detail: `Merge conflict to fix on #${pr.number}`, suppressed: repairing || automatic } });
+        if (s.failedChecks.length) events.push({ agentId, event: { type: "ci", dedupeKey: `${pr.key}:${s.head}:checks`, detail: `${refOf(pr.repo, pr.number)} ${s.failedChecks.slice(0, 3).join(", ")}`, suppressed: repairing || automatic } });
+        if (s.threads.length) events.push({ agentId, event: { type: "review", dedupeKey: `${pr.key}:threads:${s.threads.map(t => t.id).sort().join(",")}`, detail: `${s.threads.length} review thread${s.threads.length === 1 ? "" : "s"} to fix on ${refOf(pr.repo, pr.number)}`, suppressed: repairing || automatic } });
+        if (s.conflict) events.push({ agentId, event: { type: "review", dedupeKey: `${pr.key}:conflict:${s.head}`, detail: `Merge conflict to fix on ${refOf(pr.repo, pr.number)}`, suppressed: repairing || automatic } });
         // Reviewers are the developer's job, and don't wait for threads or CI. Skipped only while a reviewer request
         // or merge is already in flight for this PR (so a second request isn't asked for while GitHub catches up).
         if (reviewersAskStands(pr, w))
-          events.push({ agentId, event: { type: "reviewers", dedupeKey: `${pr.key}:reviewers`, detail: `#${pr.number}`, prKey: pr.key, url: prLink(pr).url,
+          events.push({ agentId, event: { type: "reviewers", dedupeKey: `${pr.key}:reviewers`, detail: `${refOf(pr.repo, pr.number)}`, prKey: pr.key, url: prLink(pr).url,
             names: withoutAuthor(configuredReviewers(pr.repo), s.reviewers?.author).map(reviewerLabel) } });
       } else if (enablePrClosed) {
         const event = prEndEvent(pr);
@@ -1459,6 +1468,18 @@ export function descendants(kids: ReadonlyMap<string, readonly AgentInfo[]>, id:
   const seen = new Set<string>([id]); const todo = [id]; let n = 0;
   while (todo.length) for (const k of kids.get(todo.pop()!) ?? []) if (!seen.has(k.id)) { seen.add(k.id); if (all || !finishedAgent(k)) n++; todo.push(k.id); }
   return n;
+}
+/**
+ * Each agent's descendant counts, for every agent with at least one live (not archived) descendant: `live` leaves closed
+ * ones out (invariant 271), `all` counts them too ("Show all N"). The one source of every surface's subagent count.
+ */
+export function subagentCounts(agents: readonly AgentInfo[]): SubagentCounts {
+  const kids = childrenOf(agents); const out: SubagentCounts = {};
+  for (const id of kids.keys()) {
+    const all = descendants(kids, id, true);
+    if (all) out[id] = { live: descendants(kids, id), all };
+  }
+  return out;
 }
 /** An agent's live descendants, depth first (each parent before its children), with their depth under it (1 = a child). */
 export function agentTree(agents: readonly AgentInfo[], rootId: string, cap = AGENT_TREE_MAX, all = true): AgentTreeNode[] {

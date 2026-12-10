@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
   BODY_MAX_BYTES, BUILTIN_ACTIONS, LEARN_MIN, actionsFor, branchFor, builtinAction, clipBytes, effectiveActions, firstSentence, freeBranch,
-  githubRepoOf, learnedTeams, parseSource, renderAction, resolveWhere, titleFor, unknownPlaceholders, utf8Length, validateAction, type WhereInput, type WhereProject,
+  learnedTeams, parseSource, renderAction, resolveWhere, titleFor, unknownPlaceholders, utf8Length, validateAction, type WhereInput, type WhereProject,
 } from "../shared/dispatch";
+import { githubRepoOf } from "../shared/forge";
 import { parseIssue, parseIssuePage, salvageArray, toLinearIssue } from "../shared/linear-issues";
 
 // New's pure core (shared/dispatch.ts): an-action-is-data and new-never-switches-the-project-silently. Fixtures are
@@ -188,4 +189,13 @@ test("D-P3-4: a workspace counts toward its team's project from what its record 
   // The server reads it this way: linked items and the records, never the linked items alone.
   const server = await readFile("index.server.ts", "utf8");
   assert.match(server, /learned: async \(\) => \{[\s\S]{0,600}learnedTeams\(\{[\s\S]{0,300}records: state\.workspaces\.map\(w => \[w\.id, workspaceRefs\(w\)/);
+});
+
+test("a pasted GitLab merge request is a plain link until GitLab checkout exists: no PR number, so no GitHub checkout", () => {
+  const s = parseSource("https://gitlab.acme.dev/platform/app/-/merge_requests/7");
+  assert.equal(s.kind, "link");
+  assert.equal(s.number, null, "a numbered source is checked out as a GitHub PR");
+  assert.equal(s.url, "https://gitlab.acme.dev/platform/app/-/merge_requests/7");
+  const gh = parseSource("https://github.com/example/app/pull/7");
+  assert.equal(gh.kind, "pr"); assert.equal(gh.number, 7);
 });

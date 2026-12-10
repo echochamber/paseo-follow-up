@@ -76,7 +76,7 @@ test("pr-open-link: every surface that draws Needs-you rows renders the link bes
   const card = await readFile(join(import.meta.dirname, "../client/agent-card.tsx"), "utf8");
   assert.match(card, /<PrLinksProvider prs=\{prLinksByNumber\(prs\)\}><TurnView /, "the Chat section links the PRs the agent names");
   const questions = await readFile(join(import.meta.dirname, "../client/question-context.tsx"), "utf8");
-  assert.match(questions, /<PrLinksProvider prs=\{prLinksByNumber\(\[pr\]\)\}><RichText[^>]*>\{`About #\$\{pr\.number\}/, "a question's \"About #142\" links #142");
+  assert.match(questions, /<PrLinksProvider prs=\{prLinksByNumber\(\[pr\]\)\}><RichText[^>]*>\{`About \$\{refOf\(pr\.repo, pr\.number\)\}/, "a question's \"About #142\" (\"About !142\" on GitLab) links it");
 });
 
 test("pr-open-link: a Graphite repository's PR opens in Graphite; a GitHub one on GitHub", () => {
@@ -121,4 +121,10 @@ test("pr-open-link: the invariant holds on every PR row and names a row without 
   for (const { name, w } of prItems(t)) assert.equal(inv.check(w, clock), null, name);
   // A Graphite PR's merge row links Graphite, as its PR sheet does.
   assert.equal(needsYou(workspace({ prs: [graphite(1634)] }), clock).find(i => i.kind === "merge")?.pr?.url, "https://app.graphite.com/github/pr/example/app/1634");
+});
+
+test("a GitLab link's label names a merge request, !N", () => {
+  const gl = pr({ key: "gitlab.acme.dev/platform/app#12", repo: "gitlab.acme.dev/platform/app", number: 12, snapshot: snapshot({ prWorkflow: "gitlab", url: "https://gitlab.acme.dev/platform/app/-/merge_requests/12" }) });
+  assert.equal(prLink(gl).label, "Open merge request !12");
+  assert.equal(prLink(pr({ key: "example/app#12", number: 12 })).label, "Open pull request #12");
 });

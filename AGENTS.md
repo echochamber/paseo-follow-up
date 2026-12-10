@@ -87,18 +87,22 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `shared/spin.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
-| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit) | [needs-you](docs/needs-you.md) |
+| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/needs-group.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `shared/pr-tone.ts`, `client/note-link.tsx`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `client/send-control.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit), `shared/read.ts`, `shared/focus.ts` | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
-| Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
+| Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `client/sidebar-rows.tsx`, `shared/sidebar-rows.ts`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
-| The daily brief: the day's headline, today's meetings on a line, Needs you today (Home's brief pane, `daily_brief`) | `shared/daily-brief.ts`, `client/daily-brief.tsx` | [morning-brief](docs/morning-brief.md#the-daily-brief) |
-| Settings → Compass (was Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
-| The brief's sources: recipes matched by tools, discovery, health, switches, Retry, Ask for unknown sources; the one mcpproxy call site (tool-read only) | `shared/brief-sources.ts`, `server/brief-sources.ts`, `server/source-tools.ts`, `shared/ask.ts`, `server/ask.ts` | [morning-brief](docs/morning-brief.md#sources) |
-| Compass: the one place for priority inputs (Settings → Compass: its sources and the built-in inputs, each with a role), the sources that set the developer's priorities (who, places, roles, reading notes, glossary), their reads, notes and matching, plans on arrival; pinned context on screen (the panel's Why it matters, Home's reason line, Catch up's line) | `shared/compass.ts`, `server/compass.ts`, `client/compass-settings.tsx`, `client/why-it-matters.tsx` | [compass](docs/compass.md) |
-| What agents show in the workspace view (cards: `show_card`, blocks, media, freshness, the spec card) | `shared/cards.ts`, `server/cards.ts`, `shared/card-view.ts`, `shared/card-md.ts`, `client/shown-cards.tsx`, `client/card-blocks.tsx`, `client/card-data.ts`, `client/card-viewer.tsx` | [cards](docs/cards.md) |
+| The day line: today's meetings on a line and the day's headline, which the daily message draws | `shared/daily-brief.ts` | [morning-brief](docs/morning-brief.md#the-day-line) |
+| The daily message: the Overseer's page for today (title by date and content, Since yesterday, main tasks, action items, the day), its build once a workday and on Regenerate, the Overseer row's line and dot, its chat card (`daily_message`, `regenerate_day`) | `shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx` | [morning-brief](docs/morning-brief.md#the-daily-message) |
+| The Overseer panel: one component for Home's detail pane, the sidebar's Overseer row (full width) and phones; today's message, What's moving, the conversation | `shared/overseer-panel.ts`, `client/overseer-panel.tsx` | [morning-brief](docs/morning-brief.md#the-overseer-panel) |
+| Settings → Sources (was Compass, before that Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
+| The brief's sources: recipes matched by tools, discovery, health, switches, Retry, Ask for unknown sources; the one read seam (mcpproxy's tool-read, or the agent reader: the developer's Claude Code and Codex servers read through guarded turns) | `shared/brief-sources.ts`, `server/brief-sources.ts`, `server/source-tools.ts`, `shared/source-hosts.ts`, `server/source-hosts.ts`, `shared/ask.ts`, `server/ask.ts` | [morning-brief](docs/morning-brief.md#sources) |
+| Setup by conversation: the Overseer's setup tools (scan, one test read, connect as planned, sign-in link and paste-back), their cards in its chat, setup mode, the entry points (Settings → Sources' Start setup, the invite, New's Linear line, onboarding, the message's footer), the invite's state and a fresh install's Sources default | `shared/source-setup.ts`, `server/source-setup.ts`, `client/source-setup.tsx` | [morning-brief](docs/morning-brief.md#setup-by-conversation) |
+| Compass: the one place for priority inputs (Settings → Compass: its sources and the built-in inputs, each with a role), the sources that set the developer's priorities (who, places, roles, reading notes, glossary), their reads, notes and matching, plans on arrival; pinned context on screen (the panel's Why it matters, Home's reason line, Catch up's line) | `shared/compass.ts`, `server/compass.ts`, `client/compass-settings.tsx`, `client/why-it-matters.tsx`, `client/priority-line.tsx` | [compass](docs/compass.md) |
+| What agents show in the workspace view (cards: `show_card`, blocks, media, freshness, the spec card) | `shared/cards.ts`, `server/cards.ts`, `shared/card-view.ts`, `shared/card-md.ts`, `client/shown-cards.tsx`, `client/card-blocks.tsx`, `client/card-data.ts`, `client/card-viewer.tsx`, `client/card-link.tsx`, `client/spec-card-chip.tsx`, `client/before-after.tsx` | [cards](docs/cards.md) |
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
-| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
+| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335); acting on them through glab (invariant 336) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
+| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/pr-detail.tsx`, `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts` | [prs](docs/prs.md#the-pull-requests-page) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
@@ -106,20 +110,21 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
 | Feature switches: one switch per big feature (the registry, the worker's gates, the screens' hooks and the header switch) | `shared/features.mjs`, `shared/features.d.mts`, `server/features.ts`, `client/features.tsx` | [settings](docs/settings.md#feature-switches) |
-| Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `shared/sidebar-setup.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
+| Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `shared/sidebar-setup.ts`, `shared/sidebar-hosts.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `client/display-store.ts`, `shared/header-press.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
-| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
+| Follow-up's usage page: its own model use by feature, the one cheaper setting per heavy line, Home's meter link, `usage_stats` | `shared/usage-stats.ts`, `client/usage-stats.tsx` | [usage](docs/usage.md) |
+| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-board.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/agent-live.tsx`, `client/reply-box.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `shared/composer-text.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
+| UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `client/display-split.tsx`, `shared/split.ts`, `client/layout-notice.tsx`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/anywhere-actions.ts`, `client/key-badge.tsx`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts`, `client/current-row.tsx`, `shared/current-row.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
-| Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
+| Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/tool-name.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
 | Each workspace's sidebar word as Paseo workspace metadata (`follow-up.state`) and the client's presence marker | `shared/workspace-state.ts`, `server/workspace-state.ts`, `client/workspace-state.ts` | [workspace-state](docs/workspace-state.md) |
-| Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
-| Report an issue (shared module, Follow-up's adapter, the sheet) | `server/report-issue/index.ts`, `server/report-issue/redact.ts`, `server/report-issue/render.ts`, `server/report-issue/github.ts`, `server/report-issue/diagnostics.ts`, `server/report-issue-adapter.ts`, `server/report-send.ts`, `shared/report-send.ts`, `client/report-issue.tsx`, `scripts/fake-github.d.mts` | [report-issue](docs/report-issue.md) |
+| Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `scripts/graphql-vars.mjs`, `scripts/graphql-vars.d.mts`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
+| Report an issue (shared module, Follow-up's adapter, the sheet) | `server/report-issue/index.ts`, `server/report-issue/redact.ts`, `server/report-issue/render.ts`, `server/report-issue/github.ts`, `server/report-issue/diagnostics.ts`, `server/report-issue/session.ts`, `shared/report-issue-sheet/index.ts` (vendored from paseo-plugin-kit), `server/report-issue-adapter.ts`, `server/report-send.ts`, `shared/report-send.ts`, `client/report-issue.tsx`, `scripts/fake-github.d.mts` | [report-issue](docs/report-issue.md) |
 | Moving a workspace's Follow-up state to another host (the bundle, export, import, moved; the two-daemon check) | `shared/workspace-transfer.ts`, `scripts/check-transfer.mjs` | [workspaces](docs/workspaces.md#moving-to-another-host) |
 | Releases | `changes/`, `CHANGELOG.md`, `scripts/release-notes.mjs`, `scripts/publish-npm.mjs`, `scripts/release-body.mjs`, `scripts/backfill-release-notes.mjs`, `scripts/check-release-note.mjs`, `.github/workflows/` | [releasing](docs/releasing.md) |
 
@@ -131,15 +136,23 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    for an hour. Check `isLoaded()` (`shared/agent-load.ts`) or use the cached directory first. For an unloaded
    agent, read its transcript on disk (`server/transcript.ts`). Sending is not reading: whether Paseo has an agent
    loaded never decides an Auto-send (Q177; Paseo unloads after an idle hour, so 106 of 118 main agents read unloaded
-   and Auto-send almost never sent), and a send resumes it. What decides is the developer: a main agent they haven't
-   messaged within the active window (`activeWindowDays`, Settings → Following → Advanced) gets its repairs on their
-   Send only (`sendWait` `stale`, "you haven't messaged this agent lately, so it waits for you"), and the limit of
-   invariant 133 paces the rest. A message the agent requested (a time trigger or `wait_for_checks` verdict) resumes an
+   and Auto-send almost never sent), and a send resumes it. What decides is use: a main agent not in use within the
+   active window (`activeWindowDays`, Settings → Following → Advanced) gets its repairs on the developer's Send only
+   (`sendWait` `stale`, "this agent hasn't been in use lately, so it waits for you"), and the limit of invariant 133
+   paces the rest. **A working agent is in use** (`a-working-agent-is-in-use`): use is the developer's last message or
+   the main agent's own work (`recentlyUsed`, `Workspace.mainUseAt`, marked hourly at most by `markInUse`): its own
+   Follow-up calls (`OWN_USE_CALLS`: cards, tasks, sync, `register_pr`, questions, `wait_for_checks`), a turn another
+   agent or its own schedule started (`ownTurn`), and a message it asked for (`OWN_USE_KINDS`: a time trigger, a
+   `wait_for_checks` verdict, an answer). Follow-up's repair, recovery and bookkeeping turns never count, nor any call
+   made in one, so a forgotten agent can't keep itself in use. Every signal is one Follow-up already has (its RPCs,
+   the turn read it keeps, its queue), so nothing reads an agent for it. The class: a liveness rule that read one
+   proxy (the developer's message) for what it means (is this agent in use); 2026-12-08, the developer, on a main
+   agent busy with its own cards and checks: "why are these not sending by themselves?" A message the agent requested (a time trigger or `wait_for_checks` verdict) resumes an
    unloaded agent too, including status `closed` (Paseo's idle runtime cleanup, shutdown or provider retirement),
    outside the window and the limit. It waits for a running turn and cancels only for an archived workspace, an
    archived agent or a gone agent. The Chat section in the workspace view (invariant 135) never loads an agent: it reads
    live while the agent is loaded and its saved transcript otherwise (`follow.agent-turn`); Home's item pane and its
-   Overseer pane read the same way (`useTurn`) and no pane offers a Load button. Guarded by `tests/never-wake.test.ts`, `tests/workspace-view.test.ts`, `tests/auto-send-limit.test.ts`,
+   Overseer pane read the same way (`useTurn`) and no pane offers a Load button. Guarded by `tests/never-wake.test.ts`, `tests/workspace-view.test.ts`, `tests/auto-send-limit.test.ts`, `tests/agent-in-use.test.ts`,
    `tests/daemon-load.test.ts` and `npm run test:scale`. See [docs/resources.md](docs/resources.md).
 2. **Stay inside resource budgets.**
    - One worker process, and no process per agent or per job.
@@ -150,9 +163,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    - `test:scale` budgets (the gate in `verify`), on the realistic seed (`--realistic`: 140 workspaces, ~280 agents,
      three PRs with full snapshots per workspace, a fake GitHub with live-sized PR bodies): **`REALISTIC_PEAK_BUDGET_MB` peak RSS**
      of the worker's cold start (VmHWM 30 s after it appears, so the cold-start tick counts), judged as the median of
-     `PEAK_COLD_STARTS` (5) starts on the same seed (`peak-is-judged-on-several-cold-starts`, `peakVerdict`; 336.4: CI's
-     median 328 plus 4 standard deviations of that median, `medianSpreadMb` over CI's own readings, at least
-     `MIN_READINGS` of them, checked against `tests/fixtures/ci-peak-rss.txt`). 2026-12-06 it was re-derived for 2.7.0's
+     `PEAK_COLD_STARTS` (5) starts on the same seed (`peak-is-judged-on-several-cold-starts`, `peakVerdict`; 341: CI's
+     median 329 plus 4 standard deviations of CI's own judged medians, at least `MIN_READINGS` of them, checked
+     against `tests/fixtures/ci-judged-peak.txt` and `ci-peak-rss.txt`; 2026-12-09 `gates-never-fail-their-own-readings`:
+     starts in one run share their runner, so the independent-starts spread, `medianSpreadMb`, understated it and the
+     gate failed ~1 run in 150 on noise. Main's level is watched by `peakDriftVerdict` in scale-drift). 2026-12-06 it was re-derived for 2.7.0's
      intended code cost, not noise: paired probes on the same runners read the 11-30 tree 313 (its fixture's level),
      beta.0 316.5, beta.4 321, beta.11 329.5 and main 324.5, and what grew is code (the worker bundle +13 %, the
      retained heap +5 MB of source, compiled code and native, no single merge). One start is allocator luck
@@ -180,8 +195,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      cold-start tick, and on 2026-11-23 it moved CI's plain peak 25-35 MB (312-335 vs 299-312 on the same runners), so
      the gate failed on noise and local runs, which inherit the env, never saw it. Every run prints a `scale-diag` line
      (CPU, kernel, arenas, the peak's anonymous/file split); a budget is re-derived from readings, never raised to absorb
-     noise, and `--retain-mb <n>` is the synthetic regression that proves it still catches growth; and **3 %
-     idle CPU**, **2 idle daemon requests a minute**. Measured 2026-11-12 (two runs): peak 262–264 MB (a ~2 s cold-start
+     noise, and `--retain-mb <n>` is the synthetic regression that proves it still catches growth; and
+     **`REALISTIC_CPU_BUDGET_PCT` idle CPU** (3.44 %: CI's median 2.0 % plus 4 SDs of its 608 readings,
+     `tests/fixtures/ci-idle-cpu.txt`, 2026-12-09; it was a typed-in 3 %, 2.8 SDs over main, and failed the v2.7.4
+     publish at 3.2 %), **2 idle daemon requests a minute**. Measured 2026-11-12 (two runs): peak 262–264 MB (a ~2 s cold-start
      tick that changes and validates every workspace once), idle 198–200 MB and flat, CPU 1.3–1.4 %, 1.3 requests a
      minute; the bare plugin process is ~120 MB. Headroom (~15 % peak, ~20 % idle) covers live's extras the seed lacks
      (archived agents, real transcripts, AI jobs) and CI noise. The old 240 MB budget was checked on an empty-workspace
@@ -479,7 +496,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (invariant 292, which supersedes this rule's old "an answer leaves Needs you only when delivered" part). Guarded by
    `tests/put-in-chat.test.ts` ([docs/needs-you.md](docs/needs-you.md#a-draft-is-not-an-answer)).
 21. **A brief without an ask never sits beside Needs you** (`a-brief-without-an-ask-never-sits-beside-needs-you`).
-   "No ask stated" or a done brief's "Nothing needed" is drawn only while nothing in Needs you speaks for the row;
+   A turn that stated nothing (source none: the card's "It didn't say what it needs from you", the row's own last line or
+   "See its last message"; called "No ask stated" before 2.7.3) or a done brief's "Nothing needed" is drawn only while nothing in Needs you speaks for the row;
    beside a question or an answer waiting to be sent it would say there's nothing to do. One predicate decides it,
    `briefCardShown` in `shared/brief.ts`, and what a card says comes from `briefCardAsk` on every surface, the chat's
    card included: an open brief without an ask points at what Needs you holds ("Needs you: 7 tasks ready, and 1 more",
@@ -536,7 +554,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 26. **Every list Home's list feeds pins the Overseer** (`every-home-list-pins-the-overseer`). Paseo's sidebar view is
    Home's list, so it shows Home's Overseer row whenever Home would, from the same state (`listOverseerRow` over
    `overseerRowState`, `shared/overseer.ts`), stacked like its other rows (`HomeList` `stackOverseer`). Selecting it
-   opens the Overseer's chat, or Home's Overseer pane for Start and a failed restart (`overseerRowTarget`). A list
+   opens the Overseer panel (invariant 338): on Home in its detail pane, from the sidebar view on Follow-up's screen,
+   full width; the panel's Open full opens the Overseer's chat. A list
    filter keeps it only when the query is about it (`overseerMatches`), marks the match and draws it first above the
    results (`overseerInResults`). When the host has pins it
    is the first row of Pinned, above the pinned workspaces; without any it stays on top. Guarded by
@@ -624,6 +643,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    chip name the chosen key. Where the caret lands is invariant 116. Guarded by `tests/search-shortcut.test.ts`, `tests/agent-parity.test.ts` and
    `scripts/screenshots.mjs --only shortcut` (the key from a chat's composer, on Home, with the sidebar collapsed,
    None, another preset, after a reload; writes `shortcut.json`).
+   **On Paseo 0.20+ the keys are Paseo actions** (`keys-are-paseo-actions-on-0-20`): with `addAction` and
+   `addKeybinding` on the client (`actionsHost`), Search from anywhere and New from anywhere are global actions
+   (`installAnywhereActions`, `client/anywhere-actions.ts`) instead of the listener: Settings → Shortcuts lists them
+   under Follow-up and is where the developer changes or clears their keys, their ⌘K rows run the action and show its
+   keys, and the Display pick (`search_shortcut`, `new_shortcut`, which `set_display` still sets) is the default key,
+   re-registered under the action's own binding id so a key changed in Paseo stays. None registers the action with no
+   key. Dispatch off removes New's action, key and row (invariant 242). Each press does what the listener does (the
+   sidebar filter first, `searchPress`). Wherever Follow-up names the key (Home's search chip, the sidebar filter's chip
+   and its "again" line, Home's + New, the sidebar's New row, Settings → Keyboard) it draws Paseo's `<Shortcut>` badge
+   (`useKeyBadge`, `client/key-badge.tsx`), which follows the developer's change, and hover titles say "the search
+   key" instead of a combo; Settings → Keyboard shows the keys and says to change them in Paseo's Settings → Shortcuts.
+   A key set to None keeps Follow-up's picker there, since Paseo 0.20.0's Settings → Shortcuts lists an action only once
+   it has a key. Paseo's dispatcher takes a Mod combo before any page listener, inside a code editor too, as it does
+   for its own keys, so there the editor-keeps-the-key rule above holds only on older Paseo. Older Paseo: everything
+   above, unchanged. Guarded by `tests/anywhere-actions.test.ts`.
 34. **Row chips never cover the time** (`row-chips-never-cover-the-time`). A desktop Home row's badges and PR chip
    sit in one rail (`ChipRail`, `client/home-list.tsx`) that yields before the time column moves: a chip that no longer
    fits wraps onto a second line the rail clips (so the last chip drops first) and is not drawn, and the rail says "+N"
@@ -687,7 +721,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    block every later start. Every wait is reported. Meanwhile RPCs answer at once with "Waiting for the previous
    Follow-up worker to exit" (`follow.list` keeps the client's last list). Only a lock with no valid owner or
    unreadable state stays an error. The old side: a worker whose host IPC channel closes without a stop
-   (`disconnect`) stops within its deadline, frees the lock and exits. 2026-11-16: Paseo's self-update restarted its
+   (`disconnect`) stops within its deadline, frees the lock and exits, even mid start-up (invariant 380). 2026-11-16: Paseo's self-update restarted its
    daemon worker, which exited at its own 10 s force-exit before stopping any plugin, and its tree kill missed them;
    the orphaned worker kept the lock, the new one threw "Another follow-up worker is running.", and Follow-up stayed
    down until a reload. Guarded by `tests/worker-lock.test.ts`.
@@ -882,7 +916,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2.2.0-beta.4 in the phone app: tapping More context in Catch up crashed Paseo; its sheet (`MoveResult`) was
    `accessibilityRole="dialog"`. Guarded by `tests/native-roles.test.ts` (every client file, the enum read from
    react-native's source) and `tests/native-render.test.ts` (Catch up's More context and Later sheets, the end screen,
-   every context answer and the keys sheet; add a phone path there when you add one) and `tests/phone-tab.test.ts`
+   every context answer and the keys sheet, today's message and the Overseer panel; add a phone path there when you add one) and `tests/phone-tab.test.ts`
    (the workspace view's tab with every sheet it keeps open). The stand-in follows React Native where React does: an empty
    string child draws nothing (React makes no text node for it), `useTabState` is Paseo's `(tab, schema, default)`, and
    `Image.getSize` exists.
@@ -924,7 +958,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    **A person part is a person item** (`a-person-part-is-a-person-item`): when only part of it waits on a person, the
    agent names that part in `acknowledge_batch` `waitingOn` with any outcome; the agent's latest answer for the task
    decides (`personPart`, `shared/send-decision.ts`, keyed by the task so review churn keeps it), Needs you shows it as a
-   person item (Open #N first, then Hand back to agent) that headlines the row like any other, and later messages for
+   person item (Open #N first, then Hand back to agent) on its quiet "N waiting on others" line, uncounted (invariant
+   320, which supersedes the old "headlines the row like any other"), and later messages for
    that task tell the agent to leave it and count only the threads it acts on. An `in_progress` answer without
    `waitingOn` carries the part over ("already on it" isn't "nothing waits on a person"). 2026-11-23 (the
    batch-churn renders): the agent said one thread needed the reviewer's call, and the update after the review changed
@@ -1267,11 +1302,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    only a row `flagFate` shows, never a dropped or Older one. 2026-11-22, live: 49
    flagged rows, 42 from closed agents; 19 asked nothing or sat in archived workspaces, 13 were closed asks over 3 days
    old. Guarded by `tests/briefs-closed-agents.test.ts` and `closedFlagViolations` ([docs/needs-you.md](docs/needs-you.md)).
-81. **Sources are read-only** (`sources-are-read-only`). Every outside read through mcpproxy (the sweep, New's Linear
-   reader, the ranker's chat, calendar and mail, the Summary's issue and thread, Linked's teams, Compass) goes
-   through `SourceDirectory.call` (server/source-tools.ts), the one place that runs `mcpproxy call`, and it runs only
-   `tool-read` with a tool from `mcpproxy tools list --risk read`; a tool whose annotations say it writes is dropped
-   even if the list has it. Each call carries only the inputs that tool's schema takes. Two reads don't go through
+81. **Sources are read-only** (`sources-are-read-only`). Every outside read (the sweep, New's Linear
+   reader, the ranker's chat, calendar and mail, the Summary's issue and thread, Linked's teams, Compass, Ask) goes
+   through `SourceDirectory` (server/source-tools.ts), the one place that runs `mcpproxy call` (only `tool-read`, with
+   a tool from `mcpproxy tools list --risk read`; a tool whose annotations say it writes is dropped even if the list
+   has it) or hands a read to the agent reader (invariant 321). A tool name with a write shape (`WRITE_SHAPE`,
+   shared/source-hosts.ts: create, update, send, post…) is never matched, listed, granted or called on either host,
+   even when a recipe's pattern would take it. Each call carries only the inputs that tool's schema takes. Two reads don't go through
    mcpproxy and are reads too: a local file a Compass source names (decision R2: Markdown or text, at most 64 KB, opened
    in process only when its modified time or size moved, its path never in a log or an error), and a Compass GitHub
    tracker place's issues (one in-process REST GET, `server/github-api.ts`). Discovery is one call, made
@@ -1299,10 +1336,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Artifact tool read-only by its prompt alone. Guarded by `tests/brief-sources.test.ts` and
    `tests/job-guard.test.ts` (a fake provider whose model tries publish, update and delete; an outside job on another
    provider never reaches a runner).
-82. **Nothing built in about a workplace** (`nothing-built-in-about-a-workplace`). No mcpproxy server name, person,
+82. **Nothing built in about a workplace** (`nothing-built-in-about-a-workplace`). No MCP server name, person,
    channel or id is written in code: a source is found by its tools (shared/brief-sources.ts `RECIPES`: tool-name
    shapes and input schemas), the developer's chat id is read from the chat tool's own description, and people,
-   channels and the plan are picked or imported at run time. A server renamed in mcpproxy is found the same way.
+   channels and the plan are picked at run time. A server renamed in mcpproxy or Claude Code is found the same way.
    2026-11-22: the ranker, the Summary, Linked, New and the plan's finder each named one host's chat and Linear servers.
    Guarded by `tests/brief-sources.test.ts` (it scans server/, shared/ and the worker for qualified tool names and
    for any `mcpproxy` run outside the source directory).
@@ -1634,7 +1671,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 
 114. **Dispatch's sidebar row is optional; Dispatch stays reachable** (`new-row-is-optional`). The sidebar's
    Dispatch row (called New before 2.4) is one Display switch, `enable_new_sidebar_row` (on by default; unreadable means
-   on, invariant 7), shown in Settings → Dispatch and set by agents with `set_display`; the row is registered only while
+   on, invariant 7), shown in Settings → Dispatch and Chats & display → In the sidebar (invariant 332) and set by agents with `set_display`; the row is registered only while
    it's on, live on every device (`contributeNewRow`, `client/new-entry.tsx`). Off removes only the row: Home's
    + Dispatch, ⌘K and Dispatch's key never read it. Where the switch shows, so does the tip to hide Paseo's own New
    workspace row, naming the place (Paseo 0.17.4 gives plugins no way to change or open its sidebar settings;
@@ -1742,8 +1779,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    390×844, light and dark; writes `onboarding-<variant>.json`).
 
 120. **Release notes show what they're written with** (`release-notes-show-their-bold`). What's new and every
-   version's notes render a line's `**bold**` as semibold runs (`inlineRuns`, `shared/changelog.ts`), links read as
-   their label, and no markdown marker (`**`, a backtick) reaches the screen: not in a curated section, a bullets-only
+   version's notes render a line's `**bold**` as semibold runs (`inlineRuns`, `shared/changelog.ts`), an http(s)
+   `[label](url)` as a link run (`url`) that opens where it points, and no markdown marker (`**`, a backtick) reaches the screen: not in a curated section, a bullets-only
    note or a version's one-line preview. 2026-11-26, the developer: 2.4.0's bullets lead with bold, and What's new
    showed them as plain text; a bullets-only note would have shown the asterisks. 2.4.0 still showed them plain: the
    parser emitted the runs, but `follow.release-notes`' schema (`releaseNoteSchema`) didn't list them and zod dropped
@@ -1752,14 +1789,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    puts `system-ui` first, the VM's `system-ui` was a regular-only font (WenQuanYi Zen Hei), and fontconfig synthesizes
    bold only from 700, so every semibold on a phone render (headings and buttons too) drew regular. A render shows
    weight: the harness browser's fonts come from `scripts/harness-fonts.conf` (set by `harness()`), and screenshots
-   refuse to render when 600 draws like 400 (`fontWeightProblem`, `scripts/font-weights.mjs`).
+   refuse to render when 600 draws like 400 (`fontWeightProblem`, `scripts/font-weights.mjs`). 2026-12-08, the
+   developer: "the 2.7.0 release notes say 'More in the full changelog', but where's the link?": the parser reduced
+   every link to its label and a run had no field for the address, so a link the notes were written with reached the
+   screen as dead text (this invariant said "links read as their label"). A run carries what the line is written
+   with, its link included, and the schema carries the run.
    **The notes read like one feed** (`notes-read-like-one-feed`): What's new and the release notes are one scroll, like
    Paseo's own: every stable version's curated notes, newest first (`notesFeed`), each under a header row with its
    number, an Installed pill on the running version and its date, then its intro as the first paragraph and every
    bullet, heading and image. Nothing folds: no "Show all", no folded older versions, no "See all release notes". It
    opens at the newest; older versions are a scroll away. Betas never appear (they ship no curated notes). The full
-   changelog stays on the GitHub release pages, behind the header's open-in-browser icon (`releasesUrl`), the one URL
-   the notes open. 2026-11-26, the developer: "make the release notes more like paseo's own, so no need to open any
+   changelog stays on the GitHub release pages: every release behind the header's open-in-browser icon
+   (`releasesUrl`), each version's own behind its Full changelog link (invariant 313). The notes open those, and the
+   links a curated note is written with; a screenshot opens the image viewer, never a browser. 2026-11-26, the developer: "make the release notes more like paseo's own, so no need to open any
    section in it, just release number and changes and I can scroll em all". Guarded by `tests/changelog.test.ts`,
    `tests/native-render.test.ts`, `tests/image-viewer.test.ts` and `tests/harness-fonts.test.ts`.
 121. **A scheduled task arrives once, at its time** (`a-scheduled-task-arrives-once-at-its-time`). A task's trigger can
@@ -1825,7 +1867,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/your-questions.test.ts`, `tests/context-requests.test.ts`, `tests/context-recipient.test.ts` and
    `tests/chat-questions.test.ts`.
 125. **An unread answer is Needs you's lowest tier** (`an-unread-answer-is-needs-you-s-lowest-tier`). An answer to the
-   developer's question that they haven't read (Done, Reply or Make a task by the developer) puts its workspace's row
+   developer's question that they haven't read (Read, Reply or Make a task by the developer) puts its workspace's row
    in Needs you at `ANSWER_TIER`, below finished turns, and is one Catch up card, last in its workstream; a question
    still asking is only the row's line ("Asking · …"), never Needs you. Only the developer's act reads it: an agent's
    `question_action` (recorded `agent:<id>`) never takes it out of Needs you, and the agent it was asked of can't act on
@@ -2589,15 +2631,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    follow-up stuff, when creating a custom panel for example, or user questions, I really like the new agent and new
    workspace timeline items". Guarded by `tests/moment-cards.test.ts`, `tests/chat-grouping.test.ts` and
    `scripts/check-moment-cards.mjs` (renders).
-197. **The brief is one model** (`the-brief-is-one-model`). Home's brief pane and `daily_brief` read one pure function,
-   `dailyBrief` (`shared/daily-brief.ts`), over the same inputs: Home's model (its Needs you, in Home's order), the
-   "Nobody's on it" rows the worker already pushes, and today's meetings. Every line names where it goes (a Home row,
-   or Start… for an issue nobody's on) and the agent tool that acts on it, so nothing on the brief is human-only. The
-   meetings are the ones the ranker's morning read already fetched, kept in `ranker.json` (`calendar`, today's only):
-   the brief reads no calendar of its own and has no timer (the-brief-has-one-timer); the client re-reads them when the
-   queue or a ranking moves. No calendar read today means no day line, never an empty one. 2026-12-01, the developer:
-   "Better daily brief, with what I need to do today ... more like the daily brief schedule I had, connected well to
-   all the other related follow-up features". Guarded by `tests/daily-brief.test.ts`.
+197. **The brief is one model** (`the-brief-is-one-model`). Since 2.8.0 no screen draws the brief and nothing answers
+   `follow.daily-brief`: the Overseer panel (invariant 338) and its daily message (invariant 323) replaced Home's brief
+   pane, and `daily_brief` is an alias of `daily_message` (`follow.daily-message`). What stays is the day line
+   (`dayLine`, `dayHeadline`, `shared/daily-brief.ts`), which the message draws: pure, over the meetings the ranker's
+   morning read already fetched and kept in `ranker.json` (`calendar`, today's only), so it reads no calendar of its own
+   and has no timer (the-brief-has-one-timer). No calendar read today means no day line, never an empty one.
+   2026-12-01, the developer: "Better daily brief, with what I need to do today ... more like the daily brief schedule
+   I had, connected well to all the other related follow-up features". Guarded by `tests/daily-brief.test.ts`.
 
 198. **Reads kept for the session follow the installed version** (`install-scoped-reads-follow-the-installed-version`).
    Paseo re-evaluates a plugin's client on its catalog event, but an app that misses that event (its connection drops
@@ -2798,8 +2839,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`shared/task-status.ts`), words the task row, the Task sheet and the live line. Guarded by
    `tests/waiting-task-blocker.test.ts` and `INVARIANTS` ([docs/workspaces.md](docs/workspaces.md)).
 213. **A client restart never blanks Follow-up** (`a-client-restart-never-blanks-follow-up`). Paseo stops and starts a
-   plugin's client on a plugin reload and, on Paseo 0.19's web app, on every popstate navigation (browser Back,
-   Workspace Switcher's fallback when the row isn't in Paseo's sidebar). The new client's stores (the tracked list,
+   plugin's client on a plugin reload, and on Paseo 0.19.0 to 0.20.2's web app on every popstate navigation (browser
+   Back, Workspace Switcher's fallback when the row isn't in Paseo's sidebar). From 0.20.3 a popstate keeps the client
+   running (getpaseo/paseo#11916, #12521), and the harness holds it to that: no stop, no blank frame. The new client's stores (the tracked list,
    Needs you, Home's feed values, the Display document, Paseo's workspace list that registers the header buttons) draw
    what the last client kept on their first frame, and the feeds' first events replace it. Kept in sessionStorage
    (`client/last-known.ts`; record, bounds and checks in `shared/last-known.ts`): written when the client stops (first,
@@ -2835,8 +2877,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (click or Enter), per device (`useFold`, invariant 132), and folded keeps its count and most urgent state in words
    (`sectionSummary`). Guarded by `tests/view-r.test.ts`.
 221. **Agents are a tree, read without waking anyone** (`agents-as-a-tree`). An agent's subagents are Paseo's
-   parentAgentId links: the inbox row carries how many live ones it has (`subagents`, counted once per list from the
-   directory snapshot the worker holds), and opening its "N subagents" row reads `follow.agent-tree` (`Inbox.tree`,
+   parentAgentId links: `follow.inbox-list` carries how many live ones each agent has (`subagents`, counted once per
+   list from the directory snapshot the worker holds; invariant 316), and opening its "N subagents" row reads `follow.agent-tree` (`Inbox.tree`,
    `agentTree` in `server/inbox.ts`): every live descendant, nested to any depth, from the same snapshot. No daemon
    request and no timeline read (invariant 1); archived and background agents (invariant 9) aren't listed. Any
    subagent opens in the reader, whose Chat reads through `follow.agent-turn`. The "N subagents" row only folds and
@@ -2927,7 +2969,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      and on again restores them. Every gate asks the switch through the registry (`gate("<feature>:<what>")` on the
      worker, `useFeatureOn` on a screen), live without a reload. Settings (the first card of the feature's section, the
      rest muted under it), the usage page and the agent action `set_feature` (planned and confirmed) write through one
-     RPC, `follow.set-feature`. 2026-12-05, the developer: "make it easier to turn off and on completely big features in
+     RPC, `follow.set-feature`. `follow.features`'s contract takes its ids and categories from the registry
+     (`FEATURE_IDS`, `FEATURE_CATEGORIES`), never a list of its own: a hand-written category enum missed Pull requests'
+     "following", and the screens' read failed its own schema on every call (2026-12-09,
+     `tests/features-contract.test.ts`). 2026-12-05, the developer: "make it easier to turn off and on completely big features in
      follow-up, like dispatch and compass - I imagine a single toggle at their sections in the settings turning them on
      and off completely" ([docs/settings.md](docs/settings.md#feature-switches)).
    2026-12-03: a user asked how to switch Summaries off, and neither the Summary nor the chat's brief card had a switch. Guarded by `tests/off-means-fully-off.test.ts` (the registry covers every gate, off stops work and surfaces, on restores), `tests/about.test.ts` and `tests/brief-timeline.test.ts`.
@@ -3454,7 +3499,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    or closed, and an unread answer to the developer's own question are **Updates**: a status group under Needs you
    (its strip chip and badge show a muted number that never counts toward a badge), 3 shown then "N more", one Read
    per row and Read all on its header. Read is the inbox's sign-off (agent tool `read`, `sign_off` its alias for one
-   release) or an answer's Done; Sign off is gone from every surface, and a question's chip that opens the card reads
+   release) or an answer's Read (invariant 318); Sign off is gone from every surface, and a question's chip that opens the card reads
    Open. A failed turn stays an error in Needs you; an agent's own follow-up turns never raise an update. News is an
    update only while its workspace holds no live Needs-you item (`isNewsOnly`, `shared/headline.ts`): another plugin's
    row about the workspace (invariant 262) keeps it in Needs you on Home, the sidebar, Catch up and the view alike.
@@ -3750,19 +3795,683 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    of 2.7.0: the agent that planned "install Send to Paseo" could confirm it itself, which installed and started the
    `send-to-paseo` npm package with no action by the developer. Guarded by `tests/agent-install-approval.test.ts`.
 
-311. **The brief counts and lists what Needs you lists** (`the-brief-counts-and-lists-what-needs-you-lists`). Home's brief pane headline
-   (and `daily_brief`'s, from the same `briefPane`) starts where Needs you starts and counts the same rows: Home-level
-   rows with no workspace (another plugin's ask, an agent's request for approval, an issue nobody's on; `raisedLeads`,
-   in the order they head the group) lead it ("Start with Disk at 97%. It's urgent."), then the first workspace row, and
-   "N other things after that" is the strip's one Needs-you number. It never says "Nothing needs you" while Needs you
-   counts a row; a count it has no row for reads "1 thing needs you." 2026-12-07, renders of an agent's approval
-   request: the strip read "1 Needs you" and listed the row while the pane said "Nothing needs you.", since `briefPane`
-   read workspace rows only. The brief's Needs you today list (phones, `daily_brief`; `dailyBrief`) lists the same rows
-   in the same order: Home-level rows first (other plugins' asks and approval requests as Home holds them, then issues
-   nobody's on), then the workspace rows, so its lines plus "+N more" equal the headline's count. `dailyBrief` takes the
-   `alerts` as a required input, so no caller can leave them out; an approval request's line names tool `none` (only the
-   developer acts). Same day: the list had left out other plugins' asks and approval requests. Guarded by
-   `tests/brief-counts-raised.test.ts`.
+311. **The brief counts and lists what Needs you lists** (`the-brief-counts-and-lists-what-needs-you-lists`). The one
+   Needs-you count takes Home-level rows with no workspace (another plugin's ask, an agent's request for approval, an
+   issue nobody's on; `raisedLeads`, in the order they head the group), so it is never zero while Needs you lists one,
+   and the worker's model for the daily message counts them the same way (`buildHome` with `raised`). The Overseer
+   panel never says "Nothing needs you"; its Catch up says the deck's number, the same as the phone's Catch up button
+   (Catch up deals workspace asks; a Home-level row's buttons are on its row in Needs you). 2026-12-07, renders of an
+   agent's approval request: the strip read "1 Needs you" and listed the row while the brief pane said "Nothing needs
+   you.", since its headline read workspace rows only. The pane, its headline (`briefPane`) and its Needs you today
+   list went in 2.8.0 (invariant 338). Guarded by `tests/brief-counts-raised.test.ts`.
+
+312. **Daemon clients use the local credential** (`daemon-clients-use-the-local-credential`). Every `DaemonClient`
+   Follow-up builds (the worker, the standalone bridge, the update watchdog's install and move via `jobClientOptions`)
+   takes its auth from `daemonAuth` (`server/daemon-url.mjs`), in this order: an explicit password (`PASEO_PASSWORD`,
+   `PASEO_PASSWORD_FILE`), then `$PASEO_HOME/local-credential`, then the legacy `~/paseo-hub/secrets/daemon-password`,
+   so a stale legacy file never shadows a working token. The token is read at each connect and sent only while that
+   home's `paseo.pid` says its daemon listens at the address being dialled (`localCredentialFor`), stricter than
+   Paseo's `normalizeLoopbackToLocalhost` because another process can own the same port elsewhere. TCP matches only a
+   numeric host in the same family: itself, or `0.0.0.0` for `127.0.0.1` and `::` for `::1` (no hostname, no
+   cross-family); ports compare by value (ws's default is 80; `wss` never matches). A socket matches only the absolute
+   path the lock records, taken literally, and only when the path `ws` dials (it re-parses the URL, the dialled `~`
+   expanded to the user's home) is that path. A changed `daemon.listen`, a blank, relative or missing lock, a bare
+   number (Paseo writes TCP as host:port, so that's a relative socket's name) or a `PASEO_DAEMON_URL` elsewhere gets
+   no token. Paseo rewrites the token at every start and deletes it at stop, and
+   each connect re-reads it, so the next connection picks up a rotated token; a token that is stale while Paseo runs
+   (an old file restored) shadows the legacy file until the file changes or Paseo restarts. The watchdog's job carries
+   the home and passwords (`auth`), never the token. Guarded by `tests/daemon-clients.test.ts` (the hello the worker,
+   the generated bridge, the install and the move each send, on their own listener, across the listener and password
+   cases; the sweep of every `DaemonClient` the plugin builds).
+313. **Every version links its full changelog** (`every-version-links-its-full-changelog`). In What's new and the
+   release notes every version ends in one Full changelog link to its own GitHub release
+   (`versionReleaseUrl(releases, tag)`, `<releasesUrl>/tag/v<tag>`), added by the code for every stable version, and
+   for an rc while it runs or is on offer to its own tag (`FeedNote.tag`, `notesFeed`'s `offered`), because X.Y.Z's
+   page doesn't exist until X.Y.Z ships. No release pages known (`releases` null): no link. Nobody writes one by
+   hand: check:notes refuses a curated line that links a release page or says "More in the full changelog"
+   (`handChangelogLink`, `scripts/release-notes.mjs`), which would show twice and, on the GitHub release itself, link
+   to itself. 2026-12-08, the developer: "Maybe put that in every version mechanically, so the user could go the the
+   full release notes if he wanted"; 2.6.0 and 2.7.0 had hand-written lines, which showed as dead text (invariant 120),
+   and other versions had none. Guarded by `tests/changelog.test.ts` and `tests/native-render.test.ts`.
+314. **Shared browser storage is written per entry** (`shared-browser-storage-is-written-per-entry`). Paseo evaluates
+   each host's client bundle on its own, so with two hosts on one page every Follow-up module runs twice, each copy with
+   its own memory, over one localStorage, sessionStorage and per-plugin device document. A module that keeps something
+   there writes only the entries it changed (a key per entry: pending answers `follow-up:pending-answer:<workspace>/<question>`,
+   answer drafts, reply drafts; or one value per key), never its whole in-memory map to one fixed key, and never brings
+   back an entry the storage no longer holds (the other copy settled it). The device document `follow-up-view` saves
+   only the keys a write changed, on top of the latest saved document, and reloads and tries again when a save is
+   refused (`documentSync`, `client/view-store.ts`). 2026-12-08 (the multi-host audit): both hosts' copies wrote their
+   whole pending-answers map to `follow-up:pending-answers`, so answering on one host dropped the other host's answer in
+   flight and a reload lost it; the view document was saved whole from each copy's own snapshot the same way. Guarded by
+   `tests/shared-browser-storage.test.ts` (each module loaded twice against one storage, and a scan for `setItem` on a
+   fixed key in `client/` and `shared/`).
+315. **A user-level file is shared by every daemon of the user** (`a-user-level-file-is-shared-by-every-daemon`). Two
+   Paseo daemons under one OS user (two `PASEO_HOME`s: a desktop-managed and a CLI daemon, a second test daemon) each run
+   a Follow-up worker, and both write the same user-level files: Claude Code's `settings.json` and every Codex home's
+   `hooks.json`. A worker adds and removes only its own entry there (the one that runs its own data dir's
+   `agent-hook.mjs`, either spelling) and 1.x's, never another daemon's (`reconcileHooks`, `server/agent-hooks.ts`), so
+   no start replaces another worker's hook and no stop removes it. Each hook therefore runs for every daemon's agents,
+   so the worker stamps every launch with its data dir (`FOLLOW_UP_DATA_DIR`, `withTools` in `index.server.ts`) and a
+   hook gives an agent stamped by another data dir nothing (`ownAgent`, `server/agent-hook.mjs`); an unstamped agent
+   (opened before the update) is served as before. Any new user-level write follows the same rule. The other user-level
+   writes are removals only (1.x's global MCP entries, `server/mcp-registrations.ts`), which every daemon agrees on.
+   2026-12-08 (the multi-host audit): each start dropped every Follow-up hook and added its own, so the last worker to
+   start won, the other daemon's agents ran a hook reading the wrong data dir (no workspace context, no turn-end nudge,
+   the wrong brief), and either stop removed both. Guarded by `tests/hooks-per-daemon.test.ts`.
+
+316. **A subagent count is the tree's** (`a-subagent-count-is-the-tree-s`). How many subagents an agent has doesn't
+   depend on its own run state, or on whether the Needs-you inbox is on. `follow.inbox-list` carries every agent's
+   counts apart from its rows (`subagents`: `live` and `all` per agent id, `subagentCounts` in `server/inbox.ts`, from
+   the directory snapshot and live status `follow.agent-tree` reads), and every surface that counts subagents reads
+   that map through `subagentsOf` (`shared/inbox.ts`): the Agents tab's "N subagents" and "Show all N" rows and the
+   Agents section's header (`sectionSummary`). An inbox row never carries a count: a row exists only while its agent is
+   flagged, running or signed off today. 2026-12-08, the developer, on 2.7.2: the Agents tab showed "Main agent" with
+   "19 subagents" while it ran; once it went idle the row vanished, not even Show all, though its subagents still ran,
+   and it came back on the main agent's next turn. Guarded by `tests/subagents-idle-parent.test.ts` and `INVARIANTS`.
+317. **A send that waits on you has its Send** (`a-send-that-waits-on-you-has-its-send`). A send Auto-send won't make
+   (an agent the developer hasn't messaged lately, Auto-send off, the backlog of invariant 203) is a Needs-you item only
+   (`sending-never-waits-on-you`), so the Messages strip leaves its Send to Needs you, and every surface that shows that
+   item offers it. One decision says which send that is (`sendAsk`, `shared/attention.ts`: the send item with no
+   blocker), and one path sends it (`useSendBatch`, `client/send-control.tsx`, `follow.send`, saying what happened in
+   `sendOutcome`'s words). A row offers it as its Send chip (`rowChips` `send`): Home, the sidebar view, phones and the
+   new view's index (`needChips`); a card or page draws `SendButton`: NeedsYouList (Home's pane, Catch up, the panel)
+   and the new view's page for the item. A blocked send names its blocker and draws no chip, never a Send the server
+   refuses (invariant 8). A new surface that draws a send item uses one of the two or names why it draws no Send.
+   2026-12-08, the developer on the new view with Auto-send on: "I have no place to do anything"; the index said "Send 2
+   repairs", and its page said why it waited and listed each repair Queued, with no Send anywhere: the strip hid it for
+   Needs you, and the new view drew only the strip. Guarded by `tests/send-waits-on-you.test.ts` (each surface: Home's
+   and the sidebar's rows on every sort, the index's chip, the page rendered and pressed, a scan of every client file
+   that draws a send item).
+318. **A read-only item has one Read** (`a-read-only-item-has-one-read`). Anything that only needs acknowledging (an
+   answer to the developer's own question, an agent's update: a finished turn, a merged or closed PR; a notice that
+   only informs) has one dismiss, and its word is Read (`READ_WORD`, `shared/read.ts`; `moves.signOff` says the same)
+   on every surface: Home's and the sidebar's row chip, the new view's index and reader, the Your questions card,
+   Catch up (D), the pill, phones, and the agent tools (`read`, and `question_action` `read`, with `done` its old
+   name). Never Done (that word tells an agent something: a task card's Done), Got it or OK. A click takes it off every
+   list at once: an answer reads as read in the client's store before the request (`withPendingReads`,
+   `client/home-view.ts`), an update is the inbox store's own patch, and a row's Read is never held for an Undo window;
+   a refusal brings it back with a toast (`READ_FAILED`). 2026-12-08, the developer, on an answered question card that
+   offered Done · Reply · Make a task: "also here it should show read and not done, and instantly disappear when
+   clicked on". Guarded by `tests/read-acknowledges.test.ts`, `tests/native-render.test.ts` and
+   `tests/needs-you-chips.test.ts`.
+319. **Important leads Needs you** (`important-leads-needs-you`). The developer can mark any workspace Follow-up has a
+   record of (followed or not, not archived) Important from its row menu (Mark important / Not important), and an
+   agent can with `mark_important` (planned, confirmed, recorded as `agent:<id>`). Both run one mutator
+   (`controlWorkspace` `important`, stored as `Workspace.important`). Every surface that lists Needs you (Home, the
+   sidebar view's own sort, Catch up's deck) orders it through `compareFor` (`shared/sort.ts`). Priority: blocking
+   asks first (tier 0), then the rows of Important workspaces, then the ranker's score and urgency, so the ranker
+   orders only within each group; Recent, Oldest waiting and Name: Important rows first, the rest as before; outside
+   Needs you the mark changes nothing. The row says why it moved: a quiet star after its
+   title (`IMPORTANT_STAR`, muted, at the meta size) and "Important" in its label, and the workspace view's head wears the same star. Marking
+   moves no activity time (Recent keeps its order), and a Transfer move carries it. It is not Paseo's pin. 2026-12-08,
+   Q251 = B: "Important" on a workspace puts it first in Needs you, over the ranker, as its own toggle. Guarded by
+   `tests/important-leads-needs-you.test.ts` and `tests/row-menu.test.ts`.
+320. **Alike asks are one row** (`alike-asks-are-one-row`). Needs you lists what the developer has to act on, once per
+   decision. Items of one kind that take the same action on the same target fold into one `group` row where the first
+   of them stood ("Add alice and bob as reviewers on 18 PRs"), with one action that does all of them (each member's own
+   request, the same path as its row's button; an agent passes the PRs to `add_reviewers`) and a "Show the 18 PRs"
+   expand listing each member, still actionable and dismissable alone. Which kinds group, by what key (kind + action +
+   target), is one table, `GROUPS` (`shared/needs-group.ts`): today only reviewers rows naming the same people; every
+   kind left out says why there (a stack's Merge is already one row, a batch's Send is one per workspace, a question is
+   its own decision). Items that wait on someone else (`WAITING_KINDS`: a person item, waiting on a reviewer or another
+   person) aren't the developer's to act on now: they leave Needs you and every count, and the surfaces that list a
+   workspace's Needs you (the panel, Home's detail pane, the new view) end it with one quiet line, "3 waiting on
+   others" (`waitingOnOthers`), that opens to those rows. `needsYou` returns the grouped list, so every count (Home, the
+   sidebar view, Catch up's deck, which deals one card per group, the panel, the new view, the pill, the phone) reads one
+   source; `allNeeds` stays ungrouped for Dismiss and Undo, a group's x removes each member with one Undo, and the
+   status invariants check the items one by one (`liveNeedItems`). 2026-12-08, the developer: one workspace read "Needs
+   you 24" for one merge, three rows waiting on reviewers and 18 "Add reviewers to #N" rows naming the same two people.
+   Guarded by `tests/alike-asks-are-one-row.test.ts` and `tests/reviewers-click.test.ts`.
+321. **Sources need no proxy** (`sources-need-no-proxy`). Every outside read works without mcpproxy: `SourceDirectory`
+   (server/source-tools.ts) has two hosts behind its one seam. mcpproxy, when it is on PATH, wins and works as before;
+   installed but down is still its error, so nothing is read twice. Without it (ENOENT) the **agent reader**
+   (server/source-hosts.ts) serves the same discovery, health and reads from the developer's own agent CLI: the servers
+   `claude mcp list` (the claude.ai connectors included) and `codex mcp list --json` print, with their health in the
+   CLI's words; what tools a server has from one guarded fast-model turn per new server (`source-list`: ToolSearch loads
+   them by exact name, and only names ToolSearch itself returned in the event stream are kept, write shapes dropped;
+   kept in `source-tools.json`); and each read as one guarded turn (`source-read`) whose result is the stream's
+   `tool_use_result`, the whole result, never the model's words, and only for the planned call with its exact
+   arguments. Both turns run on the AI-jobs runner (`outside`, the hourly ceiling, the usage record), always Claude (the
+   servers are Claude Code's) on the Summaries role's model when it is Claude, else Haiku, with `--setting-sources ""`
+   (no hooks, settings, skills or CLAUDE.md; the connectors still load), user-scoped servers passed by `--mcp-config`,
+   and the job guard granting exactly ToolSearch and the planned tool; the temp folder and the tool results Claude Code
+   keeps on disk for it are removed after each turn. They never create or wake a Paseo agent. A Codex-only server is
+   listed but not read ("Reads need Claude Code or mcpproxy."): Codex binds a per-run tool allowlist
+   (`-c mcp_servers.<name>.enabled_tools`, verified 2026-12-08) but has no per-call guard yet. A background read of the
+   same call reuses its result for `READ_REUSE_MS` (3 h), so the ranker's hourly run costs no new turns; a Retry reads
+   again. No string the developer sees says mcpproxy (a row shows only the server it reads), nor Compass or Morning brief (`tests/no-concept-names.test.ts`).
+   2026-12-08, the developer: a teammate never set up the brief, and when he looked "it said he needs mcpproxy. Why
+   does he need the MCP proxy? I want the morning brief to work for everyone." Guarded by `tests/source-hosts.test.ts`
+   (a fake `claude` writing Claude Code's stream) and `tests/brief-sources.test.ts`.
+322. **Nothing runs unset** (`nothing-runs-unset`). On the agent reader no read and no model call happens for a source
+   the developer hasn't turned on: a recipe starts off there (`briefSources` `defaultsOff`, `BriefSources.gate`), every
+   recipe read is limited to servers turned on (`SourceDirectory.tool` asks the reader's `wantedNow`), and the morning's
+   background check lists only servers that are on. Viewing never spends: Settings → Compass opening (`briefSourcesRpc`)
+   asks only the CLIs' lists (`ListScope` "none") and shows a server no turn has looked at as found, with the CLI's
+   health; a listing turn runs only on an explicit action (Check sources again lists all, turning a found server on
+   lists it) and on the morning check. mcpproxy hosts keep their defaults, as before. Guarded by
+   `tests/source-hosts.test.ts`.
+323. **The day is one message** (`the-day-is-one-message`). Today's message is one model (`buildDailyMessage`,
+   `shared/daily-message.ts`) in one file (`daily-message.json`), and every surface draws it from there: the Overseer
+   row's line and dot (`daySignal` into `overseerRowState`, Home and the sidebar view alike), its chat card (`dayCard`),
+   the message in the Overseer panel (`DailyMessageView`, invariant 338) and `daily_message`. Its title is the date and what's in it,
+   built in code ("Tue, Mar 3 · 2 asks from Slack, ACME-311 raised to Urgent"), never a concept name. An ask in Action
+   items holds only when its quote appears verbatim in the message that was read, and its link is that message's own,
+   never the model's (`validAsks`); its quote shows only when it says more than its title (`quoteSaysMore`), and every
+   item's meta line says why it is one, from the rule that picked it (`askWhy`, `issueWhy`). **Nothing is said twice**: a workspace Needs you lists is never a main task (the
+   message's Catch up covers it), no workspace is a main task twice, an issue that is an action item isn't a main task
+   too, and a review asked is a main task, not a Since line; with nothing left, Your main tasks isn't drawn. The order
+   is what to do first: Action items, Your main tasks, Since yesterday, The day. The row's dot is ink, never the accent
+   (green means running or finished in these lists), and host-scoped (`seenAt`): opened on one device, it goes on every
+   one. It goes only when the message is seen: opened on purpose (the row, the card, a phone) at once, and in Home's
+   default pane only after `SEEN_DWELL_MS` on screen in a visible, focused window (`useSeenOnShow`, `appLookedAt`);
+   2026-12-09, PR 4's renders: the default pane read it as Home drew, even in a background window, so no dot showed
+   (`tests/day-seen-when-looked.test.ts`). The renders critique, the same day: main tasks repeated the Needs-you rows beside them. The chat card is
+   appended only while the Overseer is loaded (`DayTimeline`). 2026-12-08, the Overseer day design: the Morning brief row,
+   its pane and the Overseer's own row said three things about one day. Guarded by `tests/daily-message.test.ts`,
+   `tests/daily-message-service.test.ts`, `tests/overseer.test.ts` and `tests/native-render.test.ts`
+   ([docs/morning-brief.md](docs/morning-brief.md#the-daily-message)).
+324. **A morning is one read** (`a-morning-is-one-read`). On the agent reader, reads asked within `ROUND_GATHER_MS` of
+   each other gather into one `source-read` turn (`AgentReader.read`, `server/source-hosts.ts`): the grant is ToolSearch
+   plus every planned tool, the servers their union, and each caller still gets its own call's result (and its own entry
+   in the `READ_REUSE_MS` cache); the same call twice in a round is made once. The worker's loop starts the morning
+   round's parts together (the sweep, the sources check, Compass's read, the daily message's chat read), and the sweep
+   reads every queue state side by side, so a usual morning (one page per state) is one reader turn. 2026-12-08 (#615's
+   review): one turn per read made the morning ~7 turns for the Linear sweep alone. Guarded by
+   `tests/source-hosts.test.ts` (a fake `claude` counting turns: Linear's 3 states, chat and calendar in one).
+325. **The day never wakes the Overseer** (`the-day-never-wakes-the-overseer`). The daily message is built by a job
+   (`DailyMessages`, `server/daily-message.ts`; one fast-model call, `day-asks`, only when the chat read found
+   messages), never by an Overseer turn, once each workday after the sweep time from the worker's one loop
+   (`the-brief-has-one-timer`) and on Regenerate. Regenerate is rate-limited (`REGENERATE_MIN_MS`, never two at once)
+   and answers at once; the build runs in the background. Zero sources on: no read and no model call. Its card never
+   resumes the Overseer (invariant 1). Guarded by `tests/daily-message-service.test.ts` and
+   `tests/off-means-fully-off.test.ts`.
+326. **A PR sits in one section** (`a-pr-sits-in-one-section`). On the Pull requests page every PR the developer is on
+   sits in at most one built-in section, the one `sectionOf` (`shared/pr-inbox.ts`) picks from what it needs from them
+   (Needs your review, Returned to you, Ready to merge, No reviewers, Waiting on others, Waiting on the author, Drafts,
+   Merging and recently merged), and All lists each open one once. A stack sits whole in its lowest open PR's section,
+   base first, unless a colleague's PR or a returned one keeps its own. Every count (the sections column, the count
+   line, the sidebar row's Needs your review, `pr_inbox`) is that section's rows. A custom section is an alias over
+   the same rows, never a second home. Guarded by `tests/pr-inbox.test.ts`.
+327. **PR actions work without a workspace** (`pr-actions-without-a-workspace`). Every action on the page (Approve,
+   Merge, Auto-merge and its Undo, Add reviewers, Ready for review and Back to draft), from a row, the pane, the batch bar
+   or an agent's `pr_batch`, goes through one path, `follow.pr-batch`: a PR a tracked workspace owns goes through that
+   workspace's PR actions (`PrActions.prepare` and `confirm`, `requestReviewers`), any other through the page's own
+   inventory (`PrActions.inboxAct`). Each run is pinned to the head the row showed: it reads the PR fresh first and a push
+   since refuses it ("New commits on #N since you looked"), and Approve sends that head as the review's `commit_id`.
+   Merges in a stack run base first (`batchPlan`), and a PR the developer can't merge is refused up front, never
+   offered (invariant 8). Guarded by `tests/pr-inbox-server.test.ts` and `tests/pr-inbox.test.ts`.
+328. **The Pull requests page reads only when asked** (`the-pr-page-reads-only-when-asked`). Nothing reads GitHub for the
+   page before it is first opened in a worker's life, and nothing at all while its feature switch (`prs`, invariant 242)
+   is off. Open, it reads one search per GitHub account (`graphqlAs`) at most every 60 s while on screen
+   (`refetchIntervalInBackground` off, so never while hidden), and stops under GitHub's reserve (invariant 60) with the
+   time it reads again on the page. The sidebar row's count reads the worker's copy every 10 minutes, which reads GitHub
+   for it only after the page was opened. A description and its images load only when its pane opens, and only images
+   GitHub signed (`SIGNED_HOSTS`, at most 5 MB, image bytes). Guarded by `tests/pr-inbox-server.test.ts`.
+329. **A PR's threads ride its description's read** (`pr-threads-ride-the-description-read`). The pane reads a PR's
+   review threads (the first 50, 30 comments each) in the same GraphQL request as its description (`detailQuery`,
+   `server/pr-inbox.ts`): 1 point measured, the same as the description alone, so opening a PR costs what it did. The
+   read is kept per head and per the list's update time (a new comment moves it), and a write updates it in place, so
+   a reply or resolve never reads again. Past 50 threads, the next page is read only on ask (`follow.pr-detail` with
+   `after`, `pr_detail`'s `threads_after`). The list's own search is unchanged. The PR number is written into the
+   query: variables travel as strings, and GitHub refuses a string for an `Int`. Guarded by `tests/pr-threads.test.ts`.
+330. **A thread write names a thread it read** (`a-thread-write-names-a-thread-it-read`). Reply, Resolve and Unresolve
+   (`follow.pr-thread`: the pane's buttons, `pr_reply`, `pr_resolve`) act only on a thread id the PR's read returned
+   (the kept read, else read fresh, else the next pages), never on an id alone: anything else is refused with "That
+   thread isn't on #N any more", writing nothing. A resolve or unresolve that changes nothing writes nothing. The
+   developer's click runs at once; an agent's is planned first (`follow.pr-thread-plan`, which names the refusal
+   when it is read as that agent) and runs on confirm. An agent never replies or resolves where the repository's Review
+   comments setting is Fix only or Off (invariant 245); the developer's own click always runs. Guarded by
+   `tests/pr-threads.test.ts`.
+331. **A PR's files ride its description's read; a patch is read when its file opens**
+   (`pr-files-ride-the-description-read`, `pr-files-patches-read-on-open`). The pane's changed files (the first 100:
+   path, what changed, +/−) come in the description's one GraphQL request (`detailQuery`, `server/pr-inbox.ts`): 1 point
+   measured, the same as without them, so opening a PR still costs what it did. No patch rides it. A file's patch is
+   read only when that file opens (`follow.pr-patch`, `pr_patch`): the REST files page that holds it (100 files a
+   page, the list's order), once for the PR's head, so the other files on that page open without a read; a new head
+   reads again. Nothing is read for a path the PR's read didn't list. Past 100 files, the next page is read only on ask
+   (`follow.pr-detail` with `filesAfter`, `pr_detail`'s `files_after`). Guarded by `tests/pr-files.test.ts`.
+
+332. **Follow-up's sidebar rows live in one card** (`sidebar-rows-live-in-one-card`). Follow-up adds four optional
+   rows to Paseo's sidebar: Follow-up (Home), Catch up, Dispatch and Pull requests. Each is one host-scoped Display field
+   (`showSidebar`, `enable_catch_up_sidebar_row`, `enable_new_sidebar_row`, `enable_prs_sidebar_row`; on by default, unreadable means on, invariant 7), registered
+   only while on, live on every device, and set by agents with `set_display`. All four switch in one card, Settings →
+   Chats & display → In the sidebar (`SidebarRowsCard`, `client/sidebar-rows.tsx`), beside a live picture of the
+   sidebar, and every row registered anywhere is in it (`SIDEBAR_CARD_ROWS`); Dispatch's tab keeps its switch and
+   points there, Pull requests' tab points there with no second switch, and the row of a feature switched off shows
+   greyed with where to turn it on. Off removes only that row: Home stays in ⌘K, the search
+   key and Back to Home, Catch up on Home's button and in ⌘K, Dispatch as invariant 114 says, Pull requests on Home's header icon and in ⌘K. Order and a per-device hide
+   are Paseo's (its Settings → Sidebar, which a plugin can't read, set or open), and it lists plugin rows by title with
+   one shared icon, so every row's title names Follow-up (`ownedTitle`, "Follow-up: Catch up") and every row draws a
+   plain icon no other Follow-up surface uses (`ROW_ICONS`, `shared/sidebar-rows.ts`). One feature, one icon:
+   Dispatch's is `NEW_ICON` (ClipboardPlus) on its row, Home's buttons, ⌘K and its Settings tab, so Plus stays Paseo's
+   New workspace alone; no tool or magic metaphors. 2026-12-08, the developer: a Catch up row so Home becomes optional, and one setup section where every
+   sidebar entry can be toggled. Guarded by `tests/sidebar-rows.test.ts` and `tests/new-row.test.ts`
+   ([docs/client.md](docs/client.md#sidebar-rows)).
+333. **The sidebar count shows once** (`the-sidebar-count-shows-once`). The Needs-you count sits on one sidebar row:
+   Catch up while its row is on, Follow-up's otherwise (`countRow`, `catchUpRowOn`), never both. Every place that shows
+   it reads the same Home counts (`useHomeCounts`, invariant 249), the In the sidebar card's picture included, never the
+   inbox's own row count (which counts rows the sidebar doesn't). With nothing to catch up on, the Catch up row stays
+   without a count and opens Catch up's "Nothing needs you" end. Guarded by `tests/sidebar-rows.test.ts`.
+334. **One forge module** (`one-forge-module`, `gitlab-host-check-is-lazy`). What a repository and a PR key look like,
+   and where a PR lives, is one module, `shared/forge.ts`: GitHub's `owner/name` and GitLab's `host/group/…/project`
+   (a dotted host starting with a letter or digit, then a namespace at any depth), keys `<repo>#<number>` for both (GitLab's merge request iid is the
+   number; a key splits at its last `#`), PR URLs (`/pull/N`, `/-/merge_requests/N`; read also without `/-/`), GitLab's URL-encoded project id,
+   remotes and the link and text patterns. A GitLab host keeps its web port end to end (`host:8443`, from an http(s)
+   remote, a URL or `GITLAB_HOST`; an ssh remote or Paseo's `remote:` key of the `GITLAB_HOST` host gets that port, an http(s) remote keeps its own), so a merge request has one key. Every other module parses and builds through it (`repoSchema`,
+   `githubRepoSchema` for GitHub-only features, `parsePrKey`, `repoOfKey`, `numberOfKey`, `prRef`, `prUrl`,
+   `prOfUrl`, `repoOfRemote`): no owner/name regex, no `"#"` split of a key and no hand-built PR URL anywhere else.
+   GitHub keys, URLs and repositories read byte for byte as before, so nothing migrates. A project's repository
+   (`gitProjectRepo`, `server/daemon.ts`) is GitHub's, or a GitLab's when its host is gitlab.com, `GITLAB_HOST`, or a
+   host `glab auth status --hostname` knows (`server/gitlab-hosts.ts`): asked once per host (a no again after an hour),
+   never for github.com, and only after the worker's first tick, so no cold start spawns glab or waits on it
+   (`FOLLOW_UP_GLAB_BIN` names a fake in tests). Guarded by `tests/forge.test.ts`
+   (a sweep of `server/`, `shared/`, `client/` and the entry files, with each exemption's reason) and
+   `tests/dispatch-flow.test.ts`.
+335. **GitLab reads load on demand** (`gitlab-reads-load-on-demand`). GitLab merge requests are read by
+   `server/gitlab.ts` through `glab api` (argument arrays, `--hostname`, the project path encoded once in
+   `shared/forge.ts`) into the same Snapshot as GitHub's PRs (`prWorkflow: "gitlab"`), so every surface, repair and
+   wait reads them unchanged. `Github.observe`, the one funnel for PR reads, hands GitLab PRs to it and loads it with a
+   dynamic `import()` only when one is observed: nothing imports it statically, so a GitHub-only host never loads it and
+   its cold start is unchanged. GitHub's off state, budget, Graphite and deploy check never apply to a GitLab PR, and
+   none ships through Graphite (`viaGraphite`). Its reads back off like GitHub's (`dueForRead`; a hot MR with nothing
+   changed costs two calls a tick, the MR and its approvals; jobs only while the pipeline runs or moved; discussions while
+   one is unresolved, when notesPrint moves, on Refresh or every 10 min, so an approval or a resolve, which move no MR
+   field on gitlab.com, shows the next tick: `gitlab-hot-reads-cost-two-calls`) and a failed read never blanks a known MR. An HTTP status comes only from where glab puts one (`HTTP nnn`, or a
+   status leading a line), never from a URL in a network error (`glab-status-only-from-glab`). That rule lives once, in
+   `server/http-status.ts`, which `glabStatus` and the report's error codes (`server/report-issue-adapter.ts`, which must
+   not import `server/gitlab.ts`) both read through (`report-error-status-only-from-the-tool`). A 429 pauses that host like GitHub's out-of-budget
+   (`gitlab-rate-limit-pauses-the-host`): last snapshot kept with "GitLab is rate-limiting requests; status as of
+   HH:MM UTC" (a Refresh answers at once with it; the line stays in the store, so Home shows it), no read there until
+   the pause ends (one
+   minute, doubling to 15, at least GitLab's Retry-After when glab prints one). The line is never an unread status
+   (`pause-gates-read-the-real-error`): every PR gate (Merge-ready and Needs you, Add reviewers and `noReviewers`, the
+   action gates, repairs, sends, triggers, the agent tools' PR rows and the status invariants that mirror them) reads
+   `realPrError` (shared/pr-error.ts, no imports) instead of the raw `error`, so during a pause the known status stands
+   as on GitHub's out-of-budget; with no pause it is the raw error, so GitHub's output can't move. Display and copies
+   keep the raw error. Guarded by `tests/gitlab-writes.test.ts`'s sweep: every `.error` read in shared/ and server/
+   outside display, copies and non-PR errors, each exemption with its reason. A Refresh costs three calls an MR and
+   one within 30 s of an MR's last read reuses it (`gitlab-refresh-reuses-a-recent-read`). Each GitLab host has its own pace in GitHub's budgets map (one
+   governor, keyed per forge host: `paceKey`, shared/poll.ts `Pace`; `gitlab-reads-are-paced-per-host`): 60 calls a
+   minute to start, spent a tick at a time; a 429 halves it, quiet minutes that held reads back grow it by a quarter.
+   Refresh, foreground reads and writes never wait on it and go first; then hot MRs, then settled ones, longest unread
+   first; one held back keeps its last snapshot and shows its age. No setting. A host that sends RateLimit headers
+   (gitlab.com: per user, shared with agents' own glab and the browser; read through `glab api -i`) paces background
+   reads by them instead: none while Remaining is under `GITLAB_RESERVE` (20), until Reset
+   (`gitlab-reads-follow-the-host-budget`); one that sends none keeps the pace and its 429 halving. Writes load it the
+   same way (invariant 336).
+   Guarded by `tests/gitlab.test.ts` (a fake glab, `FOLLOW_UP_GLAB_BIN`, over `tests/fixtures/glab/`).
+336. **GitLab writes go through glab** (`gitlab-writes-go-through-glab`). The developer's Merge, When ready, a stacked
+   merge request's retarget and Add reviewers act on a GitLab MR through `glab api --method PUT …/merge` (Merge and When
+   ready, pinned to the reviewed head with `sha`; never `glab mr merge`, whose `--auto-merge` merged at once on
+   gitlab.com) and `glab mr update` with `--repo <project URL>` (and `glab api` to turn auto-merge off), argument arrays, in the reader's environment (no update check, `GITLAB_HOST` for a host with a port). They run only on a
+   click or an agent's confirmed tool, like GitHub's (invariant 6). Every write goes through `Github`'s write funnel,
+   which loads the GitLab module on demand (`gitlabWriter`), so nothing else imports it and GitHub's off state never
+   gates a GitLab action. A GitLab MR ships the way GitHub mode does (`forgeMerges`): GitLab's own merge status decides
+   readiness (`mergeBlockers`), Needs you offers Merge on an approved, mergeable MR, and every sentence names GitLab
+   (`forgeName`). Under the host's RateLimit reserve an action's readiness reads reuse an MR read 30 s old or newer,
+   leaving the reserve for the write (`gitlab-actions-spare-the-reserve`). Agents in a GitLab workspace are told mode `gitlab` (glab, never gh; `AgentMode`), `register_pr`
+   takes the MR's URL, and `glab mr create`'s output is ownership evidence. What stays GitHub-only says "not on GitLab
+   yet" where its control would be. Guarded by `tests/gitlab-writes.test.ts` ([docs/prs.md](docs/prs.md#acting-on-gitlab-merge-requests)).
+337. **A word's age is its event's time** (`a-word-s-age-is-its-event-s`). Wherever a flag's word and an age are shown
+   together (the status pill's "Finished 5m", an update row's word and its time in Home, the sidebar and the new view's
+   index), the age is the time of the reason that word names (`flagAt`, `shared/headline.ts`: the headline's reason's own
+   `at`), never the row's first flag (`needs.since`, which a re-flag keeps). So the pill agrees with the card that came
+   with the same event (the brief's `at`). Needs you's order still reads how long a row has waited. 2026-12-08 (the
+   update-row renders): the card under a finished turn read "Finished · now" over a pill reading "Finished 5m", because
+   an earlier finish five minutes before had set `needs.since`. Guarded by `tests/word-and-age-agree.test.ts`.
+338. **One Overseer panel** (`one-overseer-panel`). The Overseer's conversation and today's message are one component,
+   `OverseerPanel` (`client/overseer-panel.tsx`), drawn in three places: Home's detail pane (the Overseer row selected,
+   and nothing selected: it replaced the brief pane), Follow-up's screen with `view=overseer` (the sidebar view's
+   Overseer row and the day's chat card; full width, no list) and a phone's full screen. Top to bottom: the header
+   (Overseer, its model, Restart when Settings changed it, Open full for the native chat), today's message, What's
+   moving, the conversation. A pane at least `PANEL_SIDE_MIN` wide puts the message and the conversation side by side
+   (`panelLayout`, `shared/overseer-panel.ts`); narrower panes and phones stack them, message first, with the reply box
+   pinned under the scroll (`DockedPane`, invariant 43). Its conversation reads as invariant 1 says (`useTurn`), and an
+   Overseer that is off leaves the message and What's moving. Section headers are Home's small caps (`sectionHead`).
+   2026-12-08, the Overseer day design: Home's brief pane, its Overseer pane and the sidebar row's chat said three
+   things about one day in three places. Guarded by `tests/overseer-panel.test.ts`.
+339. **The panel says each thing once** (`the-panel-says-each-thing-once`). What's moving (`whatsMoving`,
+   `shared/overseer-panel.ts`) lists workspaces running now with their now-line (at most `MOVING_MAX`, then "+N more"),
+   then those finished since the start of today in the developer's zone (at most `FINISHED_MAX`), and never a workspace
+   with a Needs-you row (Needs you is the list beside it, and the message's Catch up covers it), nor one that Your main
+   tasks or an action item already names; another row of the same workspace counts as that workspace. Nothing to list:
+   the section isn't drawn. The title shown twice on desktop (the selected row beside the message's headline) is kept:
+   the panel also opens on its own, where the headline is the only title. Guarded by `tests/overseer-panel.test.ts`.
+340. **Setup changes config only after a confirm** (`setup-changes-config-only-after-confirm`). Setup by conversation
+   changes the developer's agent config (`claude mcp add`) only on their Apply on the connect card, which shows the
+   exact command and its scope, or on an agent's confirmed `source_connect` plan (a stdio command also waits for their
+   Approve, invariant 310). A scan lists and a test reads, nothing else; the command is an argument array, never a
+   shell, and the plan refuses a name Claude Code already lists, a non-https address (http only for localhost), a name
+   outside `[A-Za-z0-9._-]` and a command starting with `-` (`connectCommand`, `shared/source-setup.ts`). Turning a
+   source on stays the developer's switch or a confirmed `set_compass`. 2026-12-09, the Overseer day design: setup by
+   conversation lets the Overseer connect tools, so nothing it proposes may run by itself. Guarded by
+   `tests/source-setup.test.ts` and `tests/source-setup-service.test.ts` (a plan runs nothing; Apply runs the exact argv
+   once).
+341. **A sign-in callback is local and single-use** (`sign-in-callback-is-local-and-single-use`). A pasted sign-in
+   address finishes only a login Follow-up started (`mcp login --no-browser`) in the last `LOGIN_TTL_MS`, and only as
+   `http://localhost` or `http://127.0.0.1` on that login's own port and redirect path, with a `code` and no user info
+   (`checkCallback`); the same address is refused the second time (only its hash is kept). Follow-up never fetches it:
+   it goes to that login's own input, so nothing is requested on the developer's behalf from an address someone pasted.
+   A claude.ai connector gets a link to claude.ai's connectors page and no paste field. Stop ends every login Follow-up
+   started. Guarded by `tests/source-setup.test.ts` (another host, port or path, https, user info, no code, a lookalike
+   host, reuse) and `tests/source-setup-service.test.ts`.
+342. **A phone row says what the desktop row says** (`a-phone-row-says-what-the-desktop-row-says`). A Home row's chips
+   (its badges, "Conflict", "Approved", "Merge ready", "Budget reached", "Muted turn", and its PR chip with its checks)
+   come from one list, `railChips` (`shared/home.ts`), on every layout: the desktop rail draws it as chips and a phone
+   row draws it as text in its meta line through `metaChips(rail, "touch")`, in the same order. The sidebar view's
+   one-line rows (`metaChips(rail, "dense")`) keep the PR alone, as Paseo's own rows do, on a phone too. A fact is never desktop-only,
+   and nothing on a narrow row reads `s.pr` on its own. 2026-12-08 renders: a workspace whose PR conflicted read
+   "Conflict #7311 ✓" on Home at 1440 and "#7311 ✓" at 390: the phone drew the PR summary alone, and Conflict is a
+   row badge. Guarded by `tests/phone-row-says-the-rail.test.ts`.
+343. **The Overview shows the whole workspace** (`the-overview-shows-the-whole-workspace`). The new view opens on the
+   Overview, a board of everything the developer needs to know at a glance, never on the first ask alone: the goal
+   (two lines, Read all), what the main agent is on now, the spec and the pinned resources as one line of chips; Needs
+   you as **one card** that counts its asks, steps through them numbered 1 to N (as its "2 of 6" says), opens one at a
+   time answerable in place (the reader's own page for it, `bare`) with Previous and Next, and moves to the next once
+   answered; the main agent's latest turn and its reply box; pull requests by what each waits on (invariant 295's rows);
+   tasks, agents, resources, the recent activity Follow-up already keeps (`activityPage`, no new source) and cards.
+   Where each tile goes is one pure function (`boardLayout`, `shared/overview-board.ts`): Needs you leads when
+   anything needs the developer, with the main agent under it, else the main agent; columns grow with the reader's
+   width (one on a phone and the side panel, then two, three and four), each tile into the shortest column so far,
+   never an empty column. The rules the 2026-12-08 review added:
+   - **The chat fills the screen; nothing else stretches.** On a desktop the main agent's chat grows to the fold (the
+     window's height under the columns), its reply box at the bottom; no fixed height. Every other tile keeps its own
+     height: an empty bordered box reads broken, whitespace under a short column reads calm (2026-12-09 review).
+   - **Show what exists, once.** Agents whenever there is an agent; the activity from three columns up or whenever the
+     board holds fewer than `SPARSE_TILES` tiles, leaving out what the card already holds (an open ask); a Resources
+     tile only when the band's chips (`BAND_CHIPS`) can't hold every pinned resource. A sparse board looks small,
+     never padded with what is already on screen.
+   - **A count lists what it counts.** The PR tile's rows are every open PR (`overviewPrRows`): the waits, then the
+     approved ones ("approved · ready to merge"). The phone's dock has no "Cards 0": Cards, like Resources, shows once
+     there is one. Where the newest card shows in full (four columns), the Cards tile lists only the
+     others, and none means no tile.
+   - **A card leads with why it is there.** A PR event's card ("Merge conflict to fix on #7307") shows the named PR's
+     facts (`prState`), never the newest PR's, and its chips lead with what is wrong (a failed check, a conflict).
+   - **Say it once.** A page in the card never repeats its title: a brief's card carries its own kind and ask, so the
+     reader adds only the walk above it.
+   - **The card and the index are one thing.** The view holds the card's ask (`boardAsk`); the index marks that row
+     beside the Overview row, and on the Overview an ask's index row moves the card to it (no page, no step of the
+     history). Off the Overview the row opens its page as before.
+   - **Counts agree.** Every PR count in the view is one tally (`prTally`, `shared/view-r.ts`): open PRs (not
+     `finishedPr`, invariant 271), with merged and closed beside them. The header says "14 open, 3 merged", the index
+     and the dock count 14, the tile says "14 open, 3 merged". The review found "3 of 17 PRs merged", "17" and "14".
+   The index keeps its sections as the way to jump (its first row is the Overview; the phone keeps its dock of section
+   tiles above the same board). 2026-12-08, the developer, rejecting round 3 (#607): "make an overview that's really an
+   overview, like shows everything the user needs at a glance. On a large screen, you can show more stuff", and keep
+   "the buttons to easily reach the sections". Guarded by `tests/overview-board.test.ts` (every shape the live survey
+   found, at every width; the tally) and `tests/view-r-tab.test.ts` (the card browses in place, the index marks it and
+   moves it, Back skips the walk).
+344. **A red chip never folds** (`a-red-chip-never-folds`). A desktop row's red chips (a danger badge such as
+   Conflict or Budget reached, or a PR chip whose checks failed: `urgentChip`, `shared/home.ts`) never hide behind "+N".
+   The rail holds their whole width (`railHolds`, the rail's min-width, beside "+N" when other chips fold), and the
+   row's reserves leave it (`rowReserve` and `titleRoom` take `holds`), so the line gives up its text first, below
+   `LINE_FLOOR` and down to nothing, before a red chip drops. Amber, green and grey chips still fold as invariant 34
+   says. 2026-12-08 renders at 1440: a finished row whose line was "Rebasing acme/orchard#7311 onto main." drew its
+   Conflict and its PR as "+2" while the line kept 33 characters: the rail's shrink factor took its share of every
+   squeeze, so a chip that just fit dropped. The hold is the chip's drawn width (its label as drawn, "#142 +1"), and
+   on the web it caps at the room the row leaves beside its title's floor, word, mark and "+N" (`holdsCss`): the time
+   outranks a red chip, so a row too narrow for both still folds it (2026-12-09 rowchips at list 320: a fixed floor
+   pushed a "+2" onto its time). On the web the rail folds by where its chips are now (`boxesWithin`, read at every
+   refit): a chip's onLayout fires only on a size change, so a chip once out of a narrow rail kept its old x and stayed
+   in "+N" beside free room. Guarded by `tests/red-chip-never-folds.test.ts` and `tests/row-chips.test.ts`.
+345. **A dry run reads as the asking agent** (`a-dry-run-reads-as-the-asking-agent`). A planned tool's dry run reads its
+   `before` (the read tool for the same RPC, `server/agent-actions.ts`) as the agent that asked, the same actor its
+   confirm runs as, never as the developer or the worker. A read that refuses that agent leaves the dry run with no
+   `before` (null), so a dry run never shows an agent something its own action couldn't read. 2026-12-09, from the
+   Pull requests page's `pr_reply`: its dry run read the thread as the developer and showed no refusal where the
+   confirm refused the agent. Guarded by `tests/dry-run-reads-as-agent.test.ts`.
+346. **A change reads with its forge's sigil** (`forge-refs`). Wherever a person reads a PR's reference (rows, chips,
+   cards, the new view, the PR sheet, Merge buttons and toasts, notifications, Overseer and brief text, a task's line)
+   it is built by shared/forge.ts: `refOf(repo, n)` / `prRef(key)` give `!49` for a GitLab merge request (on GitLab
+   `#49` is an issue) and `#49` for a GitHub PR, `fullRefOf` the same with its repository (`group/app!49`). Keys keep
+   `#` (`prKeyOf`). The short noun follows the same rule: `changeNoun(repos).short` is "MR" only when every change
+   counted is on GitLab ("Merge 2 MRs", "0 of 2 MRs merged"), else "PR". A bare `!49` in text links a tracked GitLab
+   MR and a bare `#49` a tracked GitHub PR (shared/links.ts). Agent-facing tool text may keep "PR" but carries the
+   right reference. Guarded by `tests/forge.test.ts`'s sweep: no display string builds `#${…}` outside
+   shared/forge.ts. The other direction too (`forge-refs-readers`): what reads a ref back out of text (a task row's
+   key shortened, a one-repo workspace's refs, a trigger the title already names, the line beside a chip, a repair
+   brief's PRs, a chip's link, the reviewers ask) reads through shared/forge.ts's `refsIn` / `leadingRef` /
+   `hasRef` / `REF_SOURCE` / `dropRepoFromRefs`, so `!49` reads as `#49` does; a second sweep fails on a `#\d` or
+   `${repo}#` parse outside forge.ts.
+347. **GitLab merge requests are on the Pull requests page** (`gitlab-mrs-on-the-pr-page`). The page lists the GitLab
+   merge requests the developer is on beside GitHub's PRs (`LISTED_FORGES`, `shared/pr-inbox.ts`): authored, asked to
+   review, assigned, merged in the last day and the open ones they approved, from each GitLab host of a repository
+   Follow-up follows, in a few `glab api` list reads a host (`listMine`, `mineQueries`, `server/gitlab.ts`), never one
+   read per merge request. The reader loads on the first list, so a GitHub-only host never loads it (invariant 335); a
+   host with GitLab and no GitHub sign-in still gets the page, titled "Merge requests" (`pageNoun`). What GitLab can't
+   do here is absent, never broken (`FORGE_ACTIONS`, `forgeActs`): a GitLab row has Merge, Auto-merge and Add reviewers
+   through glab (invariant 336), no Approve, Ready for review or Back to draft (its review row's action is Open, a
+   batch's refusal says "not on GitLab yet"), and its pane shows the description from the list read (no request) with
+   no Conversation or Files. GitLab's list says nothing of pipelines, required approvals, threads or line counts, so
+   those slots are blank (`Glyph.unknown`), never a dash or "+0 −0", and nothing says them aloud. A host that fails keeps its last rows and says GitLab. Guarded by
+   `tests/pr-inbox-gitlab.test.ts` (a fake glab).
+348. **No chat in the side panel** (`no-chat-in-the-side-panel`). The workspace view in the side panel sits beside the
+   agent's own chat, so its board draws no chat at all: no Chat tile (empty or not), no send box, no last messages
+   (`Board`: the main agent's tile only off the panel). An agent's own page, opened from the index, is a drill-down
+   and keeps its steps. The developer, 2026-12-08: "the chat panel is not really needed, maybe just a small panel being
+   able to send a message / ask a question the agent is ok (shown only when the workspace view is the main view, and
+   not the sidebar to an agent tab)"; 2026-12-09, after round 4 still drew one: "don't show chat panel on the sidebar,
+   I told you multiple times, it makes no sense". Guarded by `tests/view-r-tab.test.ts` (the panel at 440 px and on a
+   phone draws the board with no Chat tile, header or send box).
+349. **A task message rechecks its task** (`a-task-message-rechecks-its-task`). Every queued message that asks an agent to
+   work a task (a repair's tasks, a scheduled task's time trigger) reads the task again when it goes, after its last
+   wait (a Paseo read, the agent's running turn), never only when it was queued: a task marked Not needed, done,
+   waived, moved or removed meanwhile cancels the message with why (`closedTaskReason`, `CLOSED_TASK`,
+   `shared/finished.ts`), and a repair re-checks its tasks' eligibility on that fresh read too. That holds for a
+   resend as well: a send that may have left (`uncertain`), once its arrival check confirms it never arrived, asks
+   its channel again before the stored text goes (`Channel.beforeResend`, both channels), so a task closed since the
+   first attempt cancels it there too. Who closed it is said: the developer's Not needed, an agent's confirmed
+   `waive_task` (`waivedBy` `agent:<id>`, `notNeededByAgent`), or a plain waive. 2026-12-09 (#649 review): a repair
+   re-read the workspace after `observe` but sent the batch's tasks unchecked, a scheduled task went out whatever the
+   task's status, and an uncertain send confirmed absent resent its stored text unchecked. Guarded by
+   `tests/task-message-rechecks.test.ts`.
+350. **The Assistant is never the Overseer** (`the-assistant-is-never-the-overseer`). In 2.8.0 the Overseer was renamed
+   the Assistant: every string a person or an agent reads (UI labels, the Home and sidebar row, the panel, Settings,
+   accessibility labels, toasts, tool descriptions, the Assistant's own prompt, README and docs/) says Assistant, and
+   "agent" stays the word for the workers, so the Assistant never reads as just any agent. Internals keep the old
+   word so nothing breaks for an existing install or an agent's prompt: tool names (`follow_overseer_*`,
+   `overseer_*`), RPC names (`follow.overseer-*`), settings keys (`enable_overseer`, the `overseer` role and feature
+   ids), stored ids and kinds (`overseer-forward`, `ask:overseer`), file and module names, and data paths
+   (`overseer.json`, `overseer-digest.json`, `overseer-home`). Old forwards in chats keep being read
+   ("From the developer via Overseer:", `FORWARD_PREFIXES`), search still finds the row by its old name
+   (`overseerMatches`). Paseo's workspace and agent are titled Assistant (`assistantTitle`, `nameWorkspace`,
+   `server/overseer.ts`: once per worker, on start and the 10-minute check, through set_workspace_title and
+   update_agent): a workspace with no title (Paseo showed its folder, `overseer-home`) or one titled
+   `LEGACY_OVERSEER_TITLE`, and an agent titled that; a name the developer gave either stays, and the folder (a data
+   path) keeps its name. Guarded by `tests/overseer.test.ts` and `tests/no-overseer-in-ui.test.ts` (every string, JSX text and regex in
+   `client/`, `shared/`, `server/`, `scripts/` and the entry files, and the prose of docs/, changes/, skills/, README,
+   OVERVIEW and PRODUCT; each exemption with its reason).
+351. **One atomic-write helper** (`one-atomic-write-helper`). Follow-up replaces its own files (plugin data dir) through
+   `writeFileAtomic` in `server/atomic-write.ts`: a temp file beside the target with a unique name (pid, a counter and a
+   random suffix), then a rename, and the temp file removed when either fails. A hand-rolled `<file>.<pid>.tmp` name
+   is shared by every write in one process, so two concurrent writes rename the same temp file and all but one reject
+   with ENOENT. User-owned config files keep going through `server/write-through.ts`. Guarded by
+   `tests/atomic-write.test.ts` (concurrent writes all land and the last lands whole, a failed write leaves no temp file, and
+   a sweep that fails on any pid-only temp file name in the repo).
+352. **The header button opens what Settings says** (`header-button-opens-what-settings-say`). The Follow-up button in a
+   workspace's header opens the target Display `header_button_opens` names, read at press time: `view` (the default;
+   unset or unknown reads it, invariant 7) the workspace view's main-area tab, `side` the side panel beside the chat.
+   A second press does what Paseo's own side panel button does: `side` hides the side panel while Follow-up is the tab
+   in front there (another tab in front: Follow-up comes to the front instead), and `view` goes back to the tab that was
+   in front before the first press (none, or closed since: the view's neighbour in its pane; alone there, the view
+   stays). A press never does nothing while there is somewhere to go. Opening goes through the same calls as
+   before; only the second press reads Paseo 0.19's workspace layout (`client.workspaceLayout`), and without it, or when
+   it throws, every press opens (`pressHeader`, `shared/header-press.ts`). Follow-up's list as Paseo's sidebar view is
+   not a choice: Paseo has no plugin call that switches the sidebar view. Agents read and set it through
+   `display_settings`/`set_display`. 2026-12-07, a teammate of the developer's wanted the button to open Follow-up beside
+   the chat. Guarded by `tests/header-button.test.ts` and `tests/agent-parity.test.ts`.
+
+353. **Focus hides nothing silently** (`focus-hides-nothing-silently`). Focus (Display's Project and Labels filter,
+   `shared/focus.ts`) reaches every count: Home's list and the sidebar view, the strip and badges, Follow-up's sidebar
+   item badge, Catch up's count, deck and end, "Sign off & next" (Home, ⌘K, `/ok
+   next`), Done while you were away, and `inbox_list`/`catch_up_deck`. Every Needs-you row Display shows is either kept
+   or counted in `ArrangedHome.outsideFocus`, the "N need you elsewhere" on the focus line and the tools'
+   `outsideFocus`; no focused surface leads with a row the list hides (`focusedModel`). A peek (a tap on that count)
+   shows everything on one screen and changes nothing saved: the badge and the phone keep the focus. 2026-12-06, the
+   developer asked to hide everything outside the project being worked on; the filter already hid rows but Catch up
+   and "& next" still dealt every project, and nothing said what waited outside. Guarded by
+   `tests/focus-mode.test.ts` and `INVARIANTS`.
+354. **The focus test is one function** (`focus-is-one-test`). `focusKeeps(view, { project, labels })` is the only rule
+   for what is inside the focus. `arrangeHome`, the worker's `catch_up_deck`, `inbox_list` and the
+   Assistant's digest read it, and a path that sends the developer a notification calls it with the row's workspace and
+   the saved `home_view`, sending only on true: what pings is what the list keeps, with no notification setting to keep
+   in sync. Guarded by `tests/focus-mode.test.ts` and `INVARIANTS`.
+
+355. **You can always find where you are** (`the-current-row-is-always-drawn`, `the-current-row-is-always-findable`,
+   `never-yank-a-list-being-scrolled`). In every list Home's list feeds (Home and the sidebar view), the current row
+   (the sidebar view's open chat, Home's selected row) is always drawn: a closed group, a closed project, a Quiet fold,
+   a page, Updates' cap and the backlog line draw it under their header (`here: "folded"`), and Display's filters
+   (Active, Project, Labels, Show background) draw it quietly (faded) where it would sit, under a header with no count
+   when its group is otherwise empty (`here: "filtered"`, `listEntries` `current`, `shared/list-entries.ts`). Counts
+   never change for it. A search's results and a status filter list only what was asked for. The row wears a 3 px
+   bar in the foreground colour on its left edge (`CurrentMark`, over the blocking bar's place; the accent is for actions); scrolled off, a marker with only its
+   name and an arrow sits on the list's top or bottom edge (`CurrentWaypoint`), and a press scrolls there and pulses
+   the row once (no pulse with reduced motion). A switch from outside the list (a link, ⌘K, a notification, the list's
+   first draw, as a phone's drawer opening) scrolls the row into view, unless the developer scrolled the list in the
+   last 2 s or picked the row in it (`mayReveal`, `shared/current-row.ts`). Scroll state lives in the marker's own
+   store (`client/current-row.tsx`), so scrolling never redraws the list. 2026-12-08, the developer: "Sometimes I have
+   a hard time finding where the workspace that I'm currently in, is in the sidebar"; the open row was a faint fill,
+   hidden by a folded Quiet or the Active filter, and nothing pointed at it once scrolled off. Guarded by
+   `tests/current-row.test.ts` and `scripts/screenshots.mjs --only sidebar-locate` (review only; writes
+   `sidebar-locate-<before|after>.json`).
+356. **An app-wide surface covers every host** (`app-wide-surfaces-cover-every-host`). Each host runs its own copy of
+   Follow-up (its own bundle, sources and RPCs), but Paseo mounts an app-wide surface, the sidebar view, from one copy,
+   and its props name no host. Such a surface never draws only the copy Paseo mounted: with two hosts or more it draws
+   one section per host in the app's order (`useHosts`), each named and foldable, an offline host marked. Every copy
+   registers its own section on `globalThis` (`registerSidebarSection`, `client/sidebar-view.tsx`), and one pure rule
+   (`assignHostSections`, `shared/sidebar-hosts.ts`) says which copy draws which host, from the workspaces each copy's
+   host lists, then the host a surface gave it, so the answer is the same whichever copy is mounted and a host is
+   never drawn twice. A copy's section is its own list, bound to its own model, actions and host's refs, in its own
+   error boundary; a host with no copy here (no Follow-up, or a version before this rule) draws its workspaces as plain
+   rows that open on that host. Hosts are never merged into one list. One host draws as before. 2026-12-08 (the
+   multi-host audit): with two hosts, Needs you showed one arbitrary host's workspaces, hid every other host's, and
+   flipped host as hosts went offline and back. Guarded by `tests/sidebar-every-host.test.ts`.
+357. **Modules import each other without a cycle** (`no-import-cycles`). In `client/` and `shared/` no module reaches
+   itself through value imports. A cycle makes evaluation order depend on which module loads first, so a value read
+   at one module's top level can still be in its temporal dead zone when the other side loads first. Type-only
+   imports are erased and don't count, and neither does a dynamic `import()`. When a lower module needs something
+   from a hub, that piece moves into a module of its own that imports neither side; nothing re-exports it from the
+   hub. 2026-12-10: main had five cycles, one of them 28 client modules around `client/home.tsx`, which other surfaces
+   imported back for its reply box and permission block. The fix split out `client/agent-live.tsx`,
+   `client/reply-box.tsx`, `client/display-split.tsx`, `client/display-store.ts` (the Display store, apart from its
+   settings screen), `client/layout-notice.tsx`, `client/priority-line.tsx`, `client/note-link.tsx`,
+   `client/card-link.tsx`, `client/spec-card-chip.tsx`, `client/before-after.tsx` and `shared/pr-tone.ts`, and moved
+   `pendingAt` into `shared/task-due.ts`. The same day, in 2.8.0's sidebar rows, `client/sidebar-rows.tsx` read
+   `PRS_NAME` from `client/prs-entry.tsx`, which reached back to it, and a test that loaded the pair the other way
+   round threw "Cannot access 'PRS_NAME' before initialization". Guarded by `tests/import-cycles.test.ts`, which
+   builds the static graph from the source imports and names each cycle with the modules tangled in it.
+370. **The Pull requests page's keys are Home's walk plus its buttons** (`prs-keys-are-the-walk-plus-its-buttons`).
+   On desktop web the page walks its rows through Home's one hook (`useListKeys`, invariant 27: J/K, ↑/↓, Home/End,
+   ↵/O, S), with its own keys through the hook's `onExtra` under the same guards (never typing, never under a menu or
+   dialog, only while focus is on the page or nothing is focused with the page on screen). One list, `PRS_KEYS`
+   (`shared/prs-keys.ts`), is what the handler reads and the keys sheet draws, and the sheet lists only keys that work
+   in the current state (`prsKeysSheet`: M and A only when they'd act, Esc only with a pane or a selection, G with two
+   sections). M and A run the plan the row's button and the batch bar run (`keyBatch` over `batchOf`, then
+   `follow.pr-batch`, which `pr_batch` also runs, so agent parity holds), on the selection or else the cursor's row,
+   never on a row whose click is still running. Esc closes the pane first, then clears the selection; with neither it
+   stays Paseo's. Every key is plain (⇧ only for J/K), none is a combo in `PASEO_BOUND` other than the plain Enter and
+   Esc a focused surface owns, and a letter the page shares with Home means the same thing there; Home's P opens the
+   page only while its feature is on. Guarded by `tests/prs-keys.test.ts` and `scripts/screenshots.mjs --only prs-keys`.
+371. **Every Pull requests row has the row menu, and every item is an agent's too** (`prs-row-menu`). A row's ⋯, a
+   right-click, the menu key or ⇧F10 and a long-press open one list, `prRowMenu` (`shared/pr-menu.ts`), drawn by
+   Home's `RowMenu` (invariant 13): Open on its forge, Copy link, Send to an agent (Open workspace for a PR a tracked
+   workspace owns, as the pane), and the section's others from the design's table, never its own primary. An item the
+   forge can't take (`FORGE_ACTIONS`) or a surface can't serve (Dispatch off) is left out, never dead. Every item has a
+   `ROW_ACTIONS` entry naming the agent tool with the same plan → confirm (Auto-merge, Mark as draft and Pick
+   reviewers… are `pr_batch`, which takes `reviewers`; Send to an agent is `pr_send_to_agent`, dispatch's dry run and
+   confirm) or why it needs none (opening, copying). Send to an agent only opens Dispatch's form with the PR and the
+   words ("Fix review comments" on the developer's own with unresolved threads or changes requested, "Work on this PR"
+   on the developer's own with nothing to fix, "Review this PR" on someone else's); it never starts anything
+   itself. Copy stack copies the rail's PRs as `#N title` lines through `refOf`. Guarded by `tests/pr-menu.test.ts`
+   and `tests/row-menu.test.ts`.
+372. **What the Pull requests page can take back, it offers to** (`prs-undo-takes-it-back`). After Auto-merge, Turn
+   off auto-merge, Ready for review, Mark as draft, Add reviewers or Pick reviewers…, one toast for the whole batch
+   offers Undo for `UNDO_MS` (8 s); Undo runs the inverse (`UNDO_OF`, `shared/pr-undo.ts`) through `follow.pr-batch`,
+   so `pr_batch` takes every inverse with the same plan → confirm. Add reviewers' Undo is `remove_reviewers` with
+   exactly the logins that PR was asked (the batch answers them), never anyone else's request or a review already
+   given. Merge and Approve have no Undo: a merge is final and GitHub can't take an approval back. A batch's plan reads
+   the page's own writes for `WRITE_KEEP_MS` (`afterWrite`), so a search that still reads the old state never refuses
+   the Undo; the rows stay as read, so none jumps section under the developer. Guarded by `tests/pr-undo.test.ts`.
+373. **One review-requested search** (`one-review-requested-search`). The Pull requests page's GraphQL search
+   (`server/pr-inbox.ts`) is the only review-requested search Follow-up runs. The ranker, the daily message and
+   Settings → Sources' Retry read it through `PrInbox.reviewRequests` (`liveRankSources`' `reviews`): the page's copy
+   while under `BADGE_MS` (10 min) old, else that same search once, joined with one in flight (Retry reads fresh).
+   Invariant 328 still holds: the reader loads on its first ask, and before the page was opened or with the feature
+   off the read is GitHub only, never wakes the page or its badge, and marks its copy partial so the page reads again
+   before showing it. Under the reserve (invariant 60) it answers from the last copy. A failed search throws its own
+   error (GitHub off reads as the source off), never "no requests"; an account that fails leaves the others' rows.
+   2026-12-09, the developer: fewer GitHub calls matter most; the ranker's own hourly REST search per account ran
+   beside the page's. Guarded by `tests/pr-shared-search.test.ts` (an hour of ticks on a fake GitHub, before and after).
+374. **A PR description reads GitHub's Markdown, never its HTML** (`pr-bodies-read-githubs-markdown`). The one parser
+   (`shared/markdown.ts`) reads GitHub's extras a PR body uses: a table (head, rows, alignment from the delimiter row,
+   short rows padded) drawn as a grid whose cells wrap, or, when its box gives a column less than `TABLE_MIN_COLUMN`
+   (`tableFits`), as stacked rows of "head cell" lines, never a sideways scroll (invariant 155); a task item's box,
+   read-only (a checkbox to assistive tech, checked or not, disabled, never pressable); `<details>` with its
+   `<summary>` as a fold, closed unless the tag says `open`, its body read as Markdown. `bodyMarkdown` keeps
+   `<details>`/`<summary>` (a `<details>` starting its own line), turns `<img>` into an image and `<br>` into a line
+   break, drops comments, and drops every other tag with its words kept; those two are the only tags read as
+   structure, and nothing is ever rendered as HTML. The one-line view reads a box as ☐/☑, a table as its rows, a fold
+   as its summary and words. Every surface on the parser gets the same. Guarded by `tests/pr-markdown.test.ts` and
+   `scripts/screenshots.mjs --only prs-markdown`.
+375. **The page edits its own sections, and a refused filter says so** (`prs-sections-on-the-page`). Add section (the
+   sections column's last item; once a PR is open and on a phone, after the last card) takes a name and a filter in
+   GitHub's search words, up to `CUSTOM_MAX` (6); it is offered only below the cap and where GitHub is listed, and on a
+   page that lists GitLab too the form says the filter searches GitHub only. Each card has one gear (`sectionMenu`,
+   `shared/pr-sections.ts`, drawn by Home's `RowMenu`): Sort, Start folded, Hide, and for a custom section Rename…,
+   Edit filter…, Move up/down and Delete; it replaces the card's Sort cycle and Hide buttons. Every edit is one whole
+   `PrSections` value through `follow.set-pr-sections` (`applySectionOp`), which `set_pr_sections` sends with plan →
+   confirm; each gear item's `ROW_ACTIONS` entry names it, and the server checks the value by the page's own rules
+   (`checkSections`: unique names, never a built-in's, no filter that can't match beside `is:pr is:open`). Custom
+   sections are cards after the built-in ones, drawn even when empty. A filter GitHub refuses comes back as an error on
+   its own alias and stays that card's (`customErrors`): the card says "GitHub couldn't search this filter" with
+   GitHub's words and Edit filter, never an empty card, never the page's error, and `pr_inbox` gives agents the same.
+   A filter not searched yet reads "Searching GitHub for …". Guarded by `tests/pr-sections.test.ts`.
+376. **The pane's facts ride reads Follow-up already makes** (`pr-facts-ride-the-pane-read`). The Pull requests pane's
+   facts column (Status, Checks, Reviewers, Linked, Assignees, Labels) costs no new request: assignees, the issues the
+   PR closes (`closingIssuesReferences`) and up to 100 checks on its head (`CHECKS_PAGE`) ride the pane's one
+   `detailQuery` (1 point measured before and after, 2026-12-09); a read holding a running check is read again after
+   `OPEN_MS`, a settled one when the PR moves. Linked (`prIssueLinks`, `shared/linked.ts`) adds the branch's Linear keys
+   (less those the owning workspace excluded) and its linked issues from linked.json, never a Linear read; a key nobody linked opens at the
+   Linear address another item gives, else shows as plain words. A merge request shows what GitLab's list gives
+   (assignees) and the branch's issue; its View all opens the pipelines. Checks' View all lists every check in place
+   from that read (failed first, `checksInOrder`, a page at a time, the rest a link), else opens the forge's Checks tab (`checksUrl`). Reviewers has Add
+   on the developer's own open, ready PR (`canAddReviewers`: the `ReviewerPicker` in place, `pr_batch` add_reviewers
+   with `reviewers`, whose plan asks the picked beside those already asked and refuses only a pick of nobody new; the
+   write asks only those with no open request, `alreadyAsked`, so Undo takes back this click's requests, never older) and
+   Refresh (the page's fresh read, `pr_inbox` `fresh`). Description has Edit on the developer's own open PR
+   (`editLink`: the PR on GitHub, `/edit` on GitLab). On a narrow pane or a phone the column folds into Checks ·
+   Reviewers · Linked · Assignees lines (`foldedFacts`), each opening its block in place; Pick reviewers… opens Reviewers.
+   `pr_detail` returns assignees, linked and checks (`factsForAgent`). Guarded by `tests/pr-facts.test.ts` and
+   `scripts/screenshots.mjs --only prs-facts`.
+377. **One PR detail** (`one-pr-detail`). A PR's description, conversation, files and facts column are one component,
+   `PrDetailBody` (`client/pr-detail.tsx`, with the pane's `Facts` of invariant 376 and `DetailFacts`), with one read
+   hook (`useDescription`): the Pull requests page's pane and the workspace view's PR sheet (`PrSheet`,
+   `client/pr-sheet.tsx`) both draw it, each with its own facts in its facts slot (the pane's `Facts`: status, checks,
+   reviewers, linked, assignees, labels; the sheet's workspace facts, Add to repairs and merge and reviewer controls,
+   still in `DialogFrame`, invariant 43). One place per fact: the sheet's own status already says the checks and
+   reviewers, so from the detail it adds only `DetailFacts` (Linked, Assignees), never a second Checks or Reviewers
+   block; Description's Edit is `editLink` on both, on the sheet only when the read says the developer opened it
+   (`sheetEdit`, `PrDetail.mine`: GitHub's `viewerDidAuthor`, GitLab's author among their logins). No surface draws a
+   PR's description, threads, files or facts column its own way, and only `client/pr-detail.tsx` reads
+   `follow.pr-detail`. What a read shows never depends on which surface read first: it passes the head the caller
+   knows (`head`; a kept read for another head is read again), a tracked merge request the list never read gets its
+   description from GitLab once (`mrDescription`), a thread write drops the PR's other kept reads (`dropOtherReads`),
+   the feature off draws nothing from a warm cache, the Files heading never shows a partial sum as the PR's
+   (`fileTotals`), and the facts keep one parent across the width breakpoint so the sheet's picker stays open. The sheet reads it only while open, only with the Pull requests feature
+   on (`sheetReads`, `shared/pr-subject.ts`; invariant 328), keyed by the PR's head and newest thread, the same read
+   and cache as the pane's (invariants 329, 331). DESIGN.md (2.8.0): the sheet showed status, no description.
+   Guarded by `tests/pr-sheet-detail.test.ts`.
+
+380. **A written claim is released** (`a-written-claim-is-released`). Every way the worker exits gives back a
+   `worker.lock` claim it wrote, whenever in start-up the exit comes. The store owns the release (`Store.releaseLock`,
+   `server/store.ts`), known from before the claim is written, and the worker's stop asks the store for it, never for
+   a release start-up was handed back (that one doesn't exist yet in the window between the claim reaching disk and
+   `lock()` returning). A claim that lands after `close()` began is removed at once and `lock()` refuses. Invariant 40
+   still holds: the release is synchronous and only removes this store's own token. 2026-12-09, CI: the orphaned
+   worker's host went away right after its claim was written; `stop()` captured the still-null release, so the worker
+   exited 1.25 s later holding the lock (about 1 run in 15 under load). Guarded by `tests/worker-lock.test.ts`
+   (`SLOW_LOCK_RETURN_MS` holds the window open, so it fails every time without the rule).
 
 ## Bugs
 
@@ -3814,11 +4523,16 @@ up-to-date image is always to hand. It stays out of the npm package; the README'
 
 See [docs/releasing.md](docs/releasing.md). In short:
 
-- **A release needs Tom's manual permission, every time.** No agent releases on its own. Features and fixes ship to a
-  beta by default (`X.Y.Z-beta.N`, npm `beta` dist-tag). Anything else needs Tom's explicit OK for that exact version
-  before it's tagged: an rc (`2.0.0-rc.0`), a stable version, npm `latest`, or a hotfix (a hotfix skips the beta, not
-  the permission). Ask him for the exact version (see Versioning), and quote his OK in the release commit body or the
-  annotated tag. His OK covers that version only: a different number needs a new OK.
+- **A release needs Tom's permission; what counts as it depends on the kind** (Tom, 2026-12-08: "Please don't
+  release minor version before me approving the release notes in an rc" / "patch versions are fine, I trust you").
+  No agent releases outside these rules. Features and fixes ship to a beta by default (`X.Y.Z-beta.N`, npm `beta`
+  dist-tag); betas need no ask.
+  - **A minor or major stable** (`X.Y.0`) ships only after an rc (`X.Y.0-rc.N`) carried its final curated notes, was
+    installed, and Tom approved those notes. Cut the rc, install it, tell him, and wait. His OK naming the version is
+    not enough on its own. Quote his approval of the notes in the release commit body or the annotated tag.
+  - **A patch** (fixes only) needs no per-version ask: beta first, then tell Tom it shipped. A stable hotfix is a
+    patch too and needs no ask either (Tom, 2026-12-05: "If it's not that hard I give you perms to release a patch by yourself"); it may skip its own beta when the fixed code already ran live in a beta.
+    Tell Tom after it ships.
 - A PR that changes something users see adds `changes/<branch>.md` (rules in `changes/README.md`).
 - The orchestrator (Tom, or the coordinating agent he runs releases from), not the feature PR, runs
   `npm run release:notes <version>`, then bumps the version in the same release commit, tags `vX.Y.Z`, and lets the
@@ -3836,8 +4550,8 @@ See [docs/releasing.md](docs/releasing.md). In short:
 - **A stable hotfix ships from the last stable tag** (invariant 156, docs/releasing.md "Stable hotfix"): a
   `release/vX.Y.Z` branch from that tag, `git cherry-pick -x` of the approved `main` commits (plus `main`'s
   two workflow files while the tag predates them), curated patch notes and the bump in the release commit, `vX.Y.Z`
-  tagged on the branch after Tom's OK naming the version. `latest` moves; `beta` stays. Then a small PR on `main` adds
-  the hotfix's CHANGELOG section and removes the shipped fragment.
+  tagged on the branch (a patch, so no ask; tell Tom after it ships). `latest` moves; `beta` stays. Then a small PR on `main` adds the hotfix's CHANGELOG section and removes the
+  shipped fragment.
 
 ### Versioning
 
@@ -3852,8 +4566,9 @@ Pick the version right before the release, never by keeping the betas' number:
 
 1. `npm run release:version` prints the next stable version and why. It counts from the newest stable section:
    a pending `changes/feat-*.md` makes a minor, and anything else a patch.
-2. Ask Tom for that exact version, with the reason. Nothing that isn't a beta (a stable, an rc, a hotfix) is ever cut
-   without his OK, and his OK names the version.
+2. A minor or major: cut its rc with the final curated notes, install it, and ask Tom to approve those notes; the
+   stable waits for that approval (How releases work). A patch, a stable hotfix included, needs no ask; tell Tom it
+   shipped.
 3. `npm run release:notes <version>` drafts the section. It refuses a patch while a feature note is pending
    (`--allow-features` only with Tom's OK). Never hand-write a version's section, and bump only in the release commit.
 
@@ -3875,7 +4590,8 @@ Guarded by `npm run check:notes` and `release:notes` (`scripts/release-notes.mjs
 - **Write for the person using Follow-up.** Name what they can now do or what stopped bothering them, in their words:
   no PR numbers, file names, internal terms (worker, RPC, store), or measurements nobody asked for.
 - **The full list stays collapsed.** `release:notes` puts every fragment in the `<details>` "Full changelog" block.
-  It shows on GitHub, never in the app, and doesn't count toward the limits above. Don't copy it into the curated part.
+  It shows on GitHub, never in the app, and doesn't count toward the limits above. Don't copy it into the curated part,
+  and don't link to it: What's new ends every version with its own Full changelog link (invariant 313).
 - **Fragments** follow `changes/README.md`: one to three plain bullets per PR, named after the branch (`feat-`,
   `fix-`, `perf-`), which is how `release:version` and `release:notes` tell a feature from a fix.
 

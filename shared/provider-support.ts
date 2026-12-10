@@ -115,9 +115,9 @@ export function guardAction(providers: readonly NoteProvider[]): string {
  */
 export function providerNotes(providers: readonly NoteProvider[], summariesOn: string | null): string[] {
   const acp = providers.filter(p => p.available && !hasHooks(p.id) && (p.acp ?? isAcp(p.id))).map(p => p.label);
-  const needs = summariesOn && !guardedProvider(summariesOn) ? ["Summaries' linked issues", "Compass", "Ask"] : [];
+  const needs = summariesOn && !guardedProvider(summariesOn) ? ["Summaries' linked issues", "Sources", "Ask"] : [];
   return [
     acp.length ? `${list(acp)} ${acp.length > 1 ? "read" : "reads"} Follow-up's instructions from a tool at the start of each session. Nothing to set up.` : null,
-    needs.length ? `Compass, Ask and Summaries' linked issues read other people's messages, so they need Summaries on an agent Follow-up can keep read-only. ${guardAction(providers)} for Summaries; until then Compass and Ask stay off and Summaries leave out linked issues.` : null,
+    needs.length ? `Sources, Ask and Summaries' linked issues read other people's messages, so they need Summaries on an agent Follow-up can keep read-only. ${guardAction(providers)} for Summaries; until then Sources and Ask stay off and Summaries leave out linked issues.` : null,
   ].filter((x): x is string => !!x);
 }

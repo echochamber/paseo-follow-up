@@ -37,7 +37,7 @@ export type JobRowModel = {
 export const NO_PROMPT_MODE: Record<string, string> = { claude: "bypassPermissions", codex: "full-access" };
 
 const WONT_RUN: Record<AgentRole, string> = {
-  about: "this won't run", ranker: "this won't run", overseer: "the Overseer can't start", recovery: "recovery agents won't start", dispatch: `${NEW_NAME} can't start work`,
+  about: "this won't run", ranker: "this won't run", overseer: "the Assistant can't start", recovery: "recovery agents won't start", dispatch: `${NEW_NAME} can't start work`,
 };
 
 /** A recommendation's label, in the same words as a saved pick. */

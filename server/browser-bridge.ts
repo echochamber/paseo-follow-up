@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { browserBatches, browserCommandSchema, type BrowserCommand, type BrowserPr, type BrowserResult } from "../shared/pr-actions";
 import { cacheAge } from "../shared/cache-age";
+import { prKeyOf } from "../shared/forge";
 
 type Pending = { command: BrowserCommand; clientId: string | null; timer: ReturnType<typeof setTimeout>; resolve: (r: BrowserResult) => void };
 export class BrowserBridge {
@@ -12,7 +13,7 @@ export class BrowserBridge {
     return { ready, reason: ready ? null : "Open Graphite in Chrome and grant this machine access to the repository in Send to Paseo settings." };
   }
   cached(repo: string, number: number, head: string): BrowserPr | null {
-    const saved = this.observations.get(`${repo}#${number}`);
+    const saved = this.observations.get(prKeyOf(repo, number));
     return saved && cacheAge(Date.now(), saved.at) < 15_000 && saved.pr.head === head ? saved.pr : null;
   }
   exchange(clientId: string, ready: boolean, results: BrowserResult[], acceptJobs = true, repositories: string[] = []): { jobs: BrowserCommand[]; accepted: string[] } {
@@ -33,7 +34,7 @@ export class BrowserBridge {
       if (result.prs.some(p => p.repo !== job.command.repo || !job.command.prs.some(t => t.number === p.number))) continue;
       if (result.applied.some(n => !job.command.prs.some(p => p.number === n))) continue;
       clearTimeout(job.timer); this.pending.delete(result.id);
-      for (const pr of result.prs) this.observations.set(`${pr.repo}#${pr.number}`, { at: Date.now(), pr });
+      for (const pr of result.prs) this.observations.set(prKeyOf(pr.repo, pr.number), { at: Date.now(), pr });
       while (this.observations.size > 1000) this.observations.delete(this.observations.keys().next().value!);
       job.resolve(result); accepted.push(result.id);
     }

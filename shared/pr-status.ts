@@ -1,5 +1,6 @@
 import type { ListPr as Pr } from "./list";
 import { deployed } from "./follow-up";
+import { refOf, fullRefOf } from "./forge";
 
 /**
  * What a PR's checks are doing, the one reading every surface uses (checks-say-what-they-are-doing): failed (a required
@@ -40,7 +41,7 @@ export function prPresentation(pr: Pr): { label: string; tone: "merged" | "appro
 
 /** One reference on the agent line and the PR row; an unknown project repository stays qualified. */
 export function prReference(pr: Pick<Pr, "repo" | "number">, workspaceRepo: string | null | undefined): string {
-  return `${workspaceRepo?.toLowerCase() === pr.repo.toLowerCase() ? "" : pr.repo}#${pr.number}`;
+  return `${workspaceRepo?.toLowerCase() === pr.repo.toLowerCase() ? refOf(pr.repo, pr.number) : fullRefOf(pr.repo, pr.number)}`;
 }
 
 export const MERGE_QUEUED_STATUSES = ["QUEUED_TO_MERGE", "WAITING_TO_MERGE", "REBASING", "HANDED_OFF_TO_EXTERNAL_MERGE_QUEUE"];

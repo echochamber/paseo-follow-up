@@ -12,6 +12,7 @@ import { FakeStatsGithub } from "./support/fake-stats-github";
 import { rm, trackPersistence } from "./support/store-temp-dir";
 import { clock } from "./fixtures";
 import { until } from "./support/until";
+import { checkedApi } from "./support/checked-graphql";
 
 /** The service over the fake repository: search and team queries answered beside the fake's pages. */
 async function service(o: { teamReadable?: boolean; zone?: string; at?: number } = {}) {
@@ -20,12 +21,12 @@ async function service(o: { teamReadable?: boolean; zone?: string; at?: number }
   const directory = await mkdtemp(join(tmpdir(), "fu-stats-svc-"));
   const fake = new FakeStatsGithub(() => now);
   const calls: string[] = [];
-  const api = { graphql: async (repo: string, query: string, vars: Record<string, string>) => {
+  const api = checkedApi({ graphql: async (repo: string, query: string, vars: Record<string, string>) => {
     if (query.includes("search(")) { calls.push("search"); return { data: { rateLimit: { cost: 1, remaining: 4000, resetAt: new Date(now + 3_600_000).toISOString(), limit: 5000 }, repository: repo === fake.repo ? { id: "R1" } : null, search: { issueCount: repo === fake.repo ? fake.inWindow(90).length : 0 } } }; }
     if (query.includes("organization(")) { calls.push("team"); return { data: { rateLimit: { cost: 1, remaining: 4000, resetAt: new Date(now + 3_600_000).toISOString(), limit: 5000 }, organization: o.teamReadable ? { team: { members: { nodes: [{ login: "alice" }, { login: "bob" }] } } } : null } }; }
     calls.push("page");
     return fake.graphql(repo, query, vars);
-  }, rest: fake.rest.bind(fake) };
+  }, rest: fake.rest.bind(fake) });
   const budgets = new Map<string, Budget>();
   const stats = trackPersistence(directory, new PrStats({ directory, api, clientTimeZone: () => zone, now: () => now, log: () => undefined,
     gate: { budget: owner => budgets.get(owner), noteRateLimit: (owner, r) => budgets.set(owner, { remaining: r.remaining!, resetAt: Date.parse(r.resetAt!), limit: r.limit }), noteLimited: () => undefined, allowsBackground: () => true } }));

@@ -1,0 +1,1 @@
+- On Paseo 0.20.3 and later, Follow-up recognises its own tool calls in a chat from the tool Paseo names on each call, so every agent's calls get Follow-up's rows however its provider spells them.

@@ -1,11 +1,12 @@
+// Vendored from paseo-plugin-kit v0.5.0-beta.1 (report-issue/index.ts). Do not edit; change the kit and run `paseo-kit vendor report-issue <dir>`.
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { extname } from "node:path";
 import { z } from "zod";
-import { Redactor, looksSecret, type RedactionContext, type Replacement } from "./redact";
-import { FIELD_HELP, RECOMMENDED, REPORT_KINDS, REQUIRED, labelsFor, missingFields, newIssueUrl, plainTitle, renderBody, renderDiagnostics, slug, type Diagnostics, type DiagnosticsSection, type ReportFields, type ReportKind } from "./render";
-import { ASSETS_REPO, ReportAuthError, ReportRefusedError, addComment, assetPaths, createIssue, existingIssue, findDuplicates, ownRecentComments, ownRecentIssues, publicRepos, reportMarker, uploadAssets, whoAmI, type Duplicate, type Filed, type ReportGithub } from "./github";
+import { Redactor, looksSecret, type RedactionContext, type Replacement } from "./redact.ts";
+import { FIELD_HELP, RECOMMENDED, REPORT_KINDS, REQUIRED, labelsFor, missingFields, newIssueUrl, plainTitle, renderBody, renderDiagnostics, slug, type Diagnostics, type DiagnosticsSection, type ReportFields, type ReportKind } from "./render.ts";
+import { ASSETS_REPO, ReportAuthError, ReportRefusedError, addComment, assetPaths, createIssue, existingIssue, findDuplicates, ownRecentComments, ownRecentIssues, publicRepos, reportMarker, uploadAssets, whoAmI, type Duplicate, type Filed, type ReportGithub } from "./github.ts";
 
 /**
  * Report an issue: a plugin-agnostic module that lets an agent file a bug, feature request or feedback about a plugin
@@ -146,7 +147,8 @@ export class Reporter {
   private uncertain = new Set<string>();
   private visibility = new Map<string, { public: boolean; at: number }>();
   private now: () => number;
-  constructor(private c: ReportPluginConfig) { this.now = c.now ?? Date.now; }
+  private c: ReportPluginConfig;
+  constructor(c: ReportPluginConfig) { this.c = c; this.now = c.now ?? Date.now; }
 
   /** One tool call. `caller` is the agent, from the host (never an argument): a plan runs only for the agent that made it. */
   async run(caller: string, raw: unknown): Promise<Record<string, unknown>> {
@@ -448,4 +450,4 @@ export async function manualIssueLink(c: Pick<ReportPluginConfig, "name" | "repo
 }
 
 export { REPORT_KINDS, type Diagnostics, type DiagnosticsSection, type ReportKind, type ReportGithub, type RedactionContext };
-export { environment, LogRing } from "./diagnostics";
+export { environment, LogRing } from "./diagnostics.ts";

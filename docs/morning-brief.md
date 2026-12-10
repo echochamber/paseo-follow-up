@@ -44,8 +44,8 @@ build on Dispatch's dialog and actions; every source the proxy can reach and Ask
   `openedByYou` (null: can't tell).
 - **Who raised it** isn't read: Linear's `get_issue` history (`stateHistory`) records workflow states, not priority
   changes, so the brief says "raised Low → High" without a name.
-- One sweep at a time; a second caller joins the one in flight. Every call is a short `mcpproxy call tool-read`
-  process with a 20 s bound, as the Summary's are.
+- One sweep at a time; a second caller joins the one in flight. Every call is one read through the source directory
+  (a short `mcpproxy call tool-read`, or one agent-reader turn without mcpproxy) with a 20 s bound, as the Summary's are.
 
 ## The snapshot and the log
 
@@ -81,10 +81,17 @@ today). An agent's read (`linear_queue`) never moves it.
   sweeps at its first tick after; a tight governor makes it wait, still due;
 - when the developer opens the brief and the last complete sweep is older than `QUEUE.staleMs` (6 h), in the
   background, so the reply doesn't wait on Linear;
-- on Sweep now (`sweep_queue`), which waits up to 45 s and then answers `running`;
+- on Sweep now (the queue screen's button, `follow.sweep-queue`), which waits up to 45 s and then answers `running`,
+  and on Regenerate (`regenerate_day`), which sweeps beside its other reads;
 - once, when the ranker runs with no snapshot at all (a fresh install).
 
 Nothing reads Linear while the brief is closed except the morning sweep.
+
+**A morning is one read** (`a-morning-is-one-read`, invariant 324). The loop starts the morning round's parts together:
+the sweep, the sources check, Compass's read and the daily message's chat read. The sweep reads every queue state side by
+side (each state's first page at once, then its own cursor), so on the agent reader the round's calls land inside one
+gather window and run as one `source-read` turn; a usual queue (one page per state) is one wave. The day's message is
+built once they are all back (`DailyMessages.tick(round)`).
 
 ## The clock
 
@@ -98,7 +105,7 @@ elsewhere) unless Settings picks the days. The ranker's automatic runs use the s
   every issue changed since the last workday's sweep (stable all day, so opening the brief doesn't re-rank), each with
   its change. Its "not started" list is read from the queue: Urgent, or raised to High or Urgent, with no workstream.
 - **Agents:** `linear_queue` (read: the queue by priority, filtered all / no-workspace / changed, each issue's workspace
-  or none and its change, the changes since, the sweep's health) and `sweep_queue` (planned). The Overseer, untracked
+  or none and its change, the changes since, the sweep's health) and `regenerate_day` (planned; `sweep_queue` is its old name). The Assistant, untracked
   root agents and main agents get them; contributors, recovery agents and subagents don't (invariant 4).
 - An issue "has a workspace" by Dispatch's one predicate (`issueWorkspaces`, `shared/issue-workspace.ts`,
   a-taken-issue-is-not-a-suggestion): an unarchived workspace links it, or tracks a PR whose branch or title names its
@@ -106,9 +113,12 @@ elsewhere) unless Settings picks the days. The ranker's automatic runs use the s
 
 ## In the brief
 
-The brief pane (Home with nothing selected, `client/home.tsx` `BriefPane`) draws the queue under Catch up
-(`client/brief-since.tsx`, words from `shared/brief-since.ts`). Opening the pane is the developer's read: its one
-`follow.linear-queue` call passes `open: true` (`a-change-is-against-what-you-last-saw`); nothing else does.
+Since 2.8.0 there is no brief pane: the queue's changes are the daily message's Since yesterday lines, which the worker
+builds from the same `sinceBlock` (words from `shared/brief-since.ts`), and the Assistant panel (below) shows them.
+Showing a message that read Linear is the developer's read: the panel's one `follow.linear-queue` call per mount passes
+`open: true` (`a-change-is-against-what-you-last-saw`); nothing else does. The message's footer has a "Your Linear
+queue" link beside Regenerate, which opens the queue screen (a link, not a Since line: it isn't something that happened). What follows describes the Since block's lines (`client/brief-since.tsx` still
+draws them for the queue screen).
 
 - **The Since block:** "Since Friday · your Linear queue" (`sinceWords`: a time today, yesterday, a weekday this week,
   else a date), at most `SINCE_LINES` (5) lines in `changesSince`'s order. New Low and No-priority issues fold into
@@ -141,61 +151,147 @@ The brief pane (Home with nothing selected, `client/home.tsx` `BriefPane`) draws
   back; a workspace for it, a raise taken back, or the issue leaving ends it without one. `linear_queue` returns them
   as `raised`.
 
-## The daily brief
+## The daily message
 
-Home's brief pane (nothing selected) opens with the developer's day (`shared/daily-brief.ts`, `client/daily-brief.tsx`;
-invariant 197, `the-brief-is-one-model`). Top to bottom:
+Today's page of the Assistant (`shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx`;
+`daily-message.json`). One model for every surface that shows it (**`the-day-is-one-message`**, invariant 323): the
+Assistant row's line and dot, its chat card, the message in the Assistant panel (below) and `daily_message`.
 
-- **The date and one headline** about the day (`dayHeadline`). Before the first meeting it says the day's shape
-  ("2 meetings before 11:30, then the day is yours.", "A full day: 6 meetings, about 5 hours of them."); once the day
-  has started it counts from now ("In Pricing review until 12:00, then Platform sync at 16:30.", "Free until 16:30,
-  then Platform sync.", "No more meetings today."). It observes and never commands. With no calendar read today, the
-  headline is Home's ("Start with acme-billing. …").
-- **The day line** (`dayLine`): today's meetings from 08:00 to 19:00 in the brief's zone (wider when a meeting falls
+The order is what to do first, then what happened: Catch up, Action items, Your main tasks, Since yesterday, The day,
+on every surface. Section headers are Home's small caps (the kit's desktop `section`, Follow-up's one group-head
+style), the same on desktop and phones; Home's own headers keep theirs.
+
+| Part | What | Built by |
+| --- | --- | --- |
+| Title | The date and what's in it, in code: "Tue, Mar 3 · 2 asks from Slack, ACME-311 raised to Urgent"; nothing: "Nothing new since yesterday". Never a concept name | `messageHeadline` |
+| Catch up | "Catch up on 2 that need you" ("1 that needs you"; Catch up's own button, `MODE.buttonNeeds`): it counts Needs-you rows, never asks, and shows when Needs you lists anything: the workspaces there are Catch up's, not the message's | Home's deck |
+| Action items | At most 5: asks to the developer from the round's chat read (one fast-model pick, each quote checked verbatim against what was read, the link the message's own: `validAsks`), then issues nobody's on. Each item's meta line says why it is one, from the rule that picked it: "Slack · Dana asked you in DM", "Linear · raised to Urgent · assigned to you, no workspace on it" (a raise of an issue a workspace already has is only its Since line), "Dana: renewal call Thu · no workspace on it" (a note says who said it, so no feature name). A quote shows only when it says more than the title (`quoteSaysMore`). Open a workspace (Dispatch's first action, the same toast and Undo; a chat ask's workspace is named by its short title, `dispatchFor`) and ⋯ (the Dispatch dialog) are quiet text buttons beside the meta line, always shown (a phone has no hover), wrapping under it where they don't fit; an item with a workspace shows it instead. Catch up is the message's one filled button | `askPrompt`, `validAsks`, `issueActions`, `issueWhy`, `askWhy` |
+| Your main tasks | What Needs you doesn't list: issues nobody's on that aren't action items, reviews asked of the developer, then running or waiting workspaces in Home's order (AI priority when it's on); never a workspace with a Needs-you row, never one twice; at most 3, and no section when none is left | `mainTasks` |
+| Since yesterday | The Since block's lines (the queue's changes, what Compass heard), PRs merged since the last workday ended, rows cleared | the worker's models, no read of its own |
+| The day | The day line, when the morning read kept today's meetings | `dayLine` |
+| Footer | Regenerate · "Updated 09:02 · Linear, Slack, GitHub" (the chat card: "updated 09:02") · Connect more. No source on: no card; the footer's ghost "Connect Slack, Linear or your calendar" in place of Connect more, only while no invite row shows (the invite is then the one call to action); Catch up stays the panel's only filled button | `readWords` |
+
+**When.** Once each workday after the sweep time, from the worker's one loop, after the round's reads are back; a
+tight governor makes it wait, still due. And on Regenerate (the footer's button or `regenerate_day`): at most once per
+5 minutes (`REGENERATE_MIN_MS`), never two at once; it answers at once (`started`, `running` or `recent`) and builds in
+the background, reading the sweep and chat again; the pane reads every 3 s while a build runs. Zero sources on: no read
+and no model call, the message is built from GitHub and the workspaces (`nothing-runs-unset`).
+
+**The day never wakes the Assistant** (`the-day-never-wakes-the-overseer`, invariant 325). The build is a job
+(`day-asks`, `outside`, on the Summaries role's provider and model), never an Assistant turn. A new day's message (not a
+Regenerate of the same day) is offered to the Assistant's chat as a card (`daily-message`, id `day:<day>`), appended only
+while the Assistant is loaded (`DayTimeline`, the `BriefTimeline` rule); otherwise it waits for discovery's next update,
+never by a resume or a poll, and is dropped when the day changes or Cards in chats is off. Not started: no card.
+
+**The row.** The Assistant row (Home and the sidebar view) shows today's title while it is idle or not started, and the
+unread dot in ink (never the accent: green means running or finished in these lists; never amber: amber means needs
+you) until the developer opens the message on any device
+(`seenAt`, host-scoped, `follow.daily-message-seen`). The home feed carries the signal (`day`); on Paseo 0.15 the
+Assistant's 15 s poll reads it. The Assistant row and the chat card open the Assistant panel, which marks it read at once.
+Home's detail pane with nothing selected shows the panel too, but there it counts as read only once it has been on
+screen in a visible, focused window (on a phone: the app active) for `SEEN_DWELL_MS` (`useSeenOnShow`): a window left
+open behind another at 09:00 keeps the dot. Home's
+Morning brief row and its brief pane are gone.
+
+## The Assistant panel
+
+One component, `OverseerPanel` (`client/overseer-panel.tsx`, invariant 338 `one-overseer-panel`), in three places:
+
+| Where | How it opens |
+| --- | --- |
+| Home's detail pane | The Assistant row selected, or nothing selected (it replaced the brief pane) |
+| Follow-up's screen, full width (`view=overseer`) | The sidebar view's Assistant row, and the day's card in the Assistant's chat |
+| A phone's full screen | The Assistant row (Home's list or the sidebar view), the chat card; ← goes back |
+
+Top to bottom: the header (Assistant, its model, Restart when Settings → Agents changed it, Open full for the native
+chat), today's message (above), What's moving, the conversation (the Chat section's read, invariant 1: live while the
+Assistant is loaded, its saved transcript otherwise, never loading it; its open decision card; Start the Assistant before
+the first start). A pane at least `PANEL_SIDE_MIN` (1100 px) wide puts the message and What's moving on the left and the
+conversation in a column on the right (`panelLayout`); narrower panes and phones stack them, message first, and the
+reply box ("Ask, or give a task") is pinned under the scroll (`DockedPane`). With the Assistant off the panel is the
+message and What's moving only. Section headers are Home's small caps.
+
+**What's moving** (`whatsMoving`, `shared/overseer-panel.ts`; folded on phones): workspaces running now with what each
+is on (the now-line, else the row's line), at most 5 then "+N more working", then workspaces finished since the start
+of today, newest first, at most 3. A tap opens the workspace. **The panel says each thing once**
+(`the-panel-says-each-thing-once`, invariant 339): no workspace with a Needs-you row (the list beside it; the message's
+Catch up covers those), none that Your main tasks or an action item names, none twice.
+
+The selected row's title and the message's headline both show on desktop: kept, since the panel also opens on its own
+(the sidebar, a phone, the chat card), where the headline is the only title.
+
+## Setup by conversation
+
+The Assistant connects the developer's tools with them, in its chat, and its setup tools' results draw as Follow-up's
+own cards there, never as raw tool output (`shared/source-setup.ts`, `server/source-setup.ts`,
+`client/source-setup.tsx`; a setup call folds into a `setup` row in `shared/turn.ts`).
+
+**Entry points**, each one click that is the consent to start the Assistant (`follow.source-setup-start`, which records
+that setup started and sends "Set up my sources."): Settings → Sources' top card (Let the Assistant connect your tools ·
+Start setup), the message's footer (Set up / Connect more), New's Linear line, onboarding's Sources row while Sources is
+off, and the one Needs-you invite. Each opens the Assistant panel in **setup mode**: for two hours after a start, until
+the Ready card's Build today's message finishes it (`follow.source-setup-state`), the conversation is titled "Setting up
+your sources"; beside the message it takes 56 % of the pane, and stacked it comes first with the message folded under
+it as "Today so far".
+
+| Step | Card | Tool |
+| --- | --- | --- |
+| Explain and discover | What connecting gives you (one line per kind, from the recipes), then What I found on this machine: each server by its own name, how it's reached (claude.ai connector, Claude Code, Codex, mcpproxy), its kind and health (Connected, Needs sign-in, Couldn't connect, Reads need Claude Code), GitHub "Already on" | `sources_scan` (lists only) |
+| Test | Tested with one read: a count ("Read 23 issues", "Read 4 meetings"), never content | `source_test {server}` |
+| Ask | Which of these do you use? (the Assistant's `needs_you` decision, the panel's decision card) | `needs_you` |
+| Connect | Connect <name>: the exact `claude mcp add …` command and its scope, Apply / Cancel; after Apply, "Added" with its time | `source_connect` (planned) |
+| Sign in | <name> needs a sign-in: a connector's link to claude.ai's connectors page, or a CLI login's link with a paste-back field; only the button that applies shows (I signed in, or Finish sign-in once an address is pasted) | `source_sign_in {server}`, `{server, callback}` |
+| Turn on | Ready: what your day reads: a switch per source (on for what passed a test, with its tested line), Build today's message (sets the switches, regenerates today's message, finishes setup) | `set_compass` dry run of `inputs.on` only |
+
+Apply and Cancel, I signed in and Finish sign-in tell the Assistant what happened in one line, so it carries on (tests
+again after a sign-in or a connect). Connect targets Claude Code only: reads go through Claude Code
+([Sources](#sources)), so a server added to Codex alone wouldn't be read.
+
+**setup-changes-config-only-after-confirm** (invariant 340): nothing changes the developer's agent config without their
+Apply on the exact command shown, or an agent's confirmed `source_connect` (a stdio command also needs their Approve,
+invariant 310). The plan refuses a name Claude Code already lists, an address that isn't https (http only for
+localhost), a name outside `[A-Za-z0-9._-]` and a command starting with `-`; the command is an argument array.
+
+**sign-in-callback-is-local-and-single-use** (invariant 341): a pasted callback is accepted only for a login Follow-up
+started in the last 10 minutes, only as `http://localhost` or `http://127.0.0.1` on that login's port and redirect path,
+with a `code`, no user info, and never the same address twice (only its hash is kept). It goes to that login's own input
+(`--no-browser` waits for it), never fetched by Follow-up; a stop ends every login Follow-up started.
+
+**The invite** (`inviteShown`): one Needs-you row, "Connect Slack, Linear or your calendar to your day" · Set up · the
+two-click Remove, on a host with tracked workspaces where no source is on or ever was, whose sources don't start on by
+themselves (not mcpproxy), while the Assistant is on. Remove is recorded in `source-setup.json` (`follow.dismiss`
+`{alert: "follow-up/sources-invite"}`, with Undo), so it never comes back on any device. It is a suggestion: its row
+sits last in Needs you (Home and the sidebar view) and no number counts it (`countedAlerts`): Needs you's header and
+strip, the sidebar badge and the message's Catch up all count the rows that need the developer. While it shows, it is
+the one call to action, so the message's footer has no Connect button; after Remove the footer offers it.
+
+**Nothing runs unset**: a fresh install's Sources switch (`enable_compass`) starts off, written once at its first start
+(`freshDefault`); turning a source on (Settings, the Ready card, `set_compass`) turns it on while that default still
+holds it. Existing installs keep their switch.
+
+## The day line
+
+Since 2.8.0 no screen draws the daily brief and `follow.daily-brief` is gone: the Assistant panel replaced Home's brief
+pane, and `daily_brief` is an alias of `daily_message`. What stays is the day line (`shared/daily-brief.ts`, invariant
+197, `the-brief-is-one-model`), which the daily message draws (`DayLineView`, `client/daily-message.tsx`):
+
+- **One headline** about the day (`dayHeadline`). Before the first meeting it says the day's shape ("2 meetings before
+  11:30, then the day is yours.", "A full day: 6 meetings, about 5 hours of them."); once the day has started it counts
+  from now ("In Pricing review until 12:00, then Platform sync at 16:30.", "Free until 16:30, then Platform sync.", "No
+  more meetings today."). It observes and never commands.
+- **The line** (`dayLine`): today's meetings from 08:00 to 19:00 in the brief's zone (wider when a meeting falls
   outside) as solid marks in muted ink, the longest open stretch still ahead as a quiet fill, and now as a thin ink
   rule. No status colour (DESIGN.md: green and amber mean done and needs you). A meeting with no end reads as half an
   hour; another day's events and all-day events are left out. A screen reader hears every meeting, now and the stretch.
-- **Catch up** stays the pane's one filled button, with no number (`MODE.buttonPlain`): the deck counts asks and the
-  list counts workspaces, so "Catch up · 6 asks" beside "Needs you today · 5" read as a mismatch. Home's strip and a
-  phone's list keep the counted button. The old "Open <workspace>" fallback is gone: the first Needs-you row is that move.
-- **Needs you today** (`TodayList`): one numbered list of exactly the rows Needs you lists (invariant 311), in Home's
-  order: other plugins' asks and agents' approval requests first, then issues nobody's on, then the workspace rows; at
-  most `TODAY_MAX` (7) lines, the rest "+N more in Needs you". Phones only, where the brief is its own screen: on
-  desktop Home's own Needs you sits right beside the pane in the same order, so the pane doesn't say it again
-  (`daily_brief` still returns the list). Each line is a title, why it's here (the row's word and line, the raise and
-  its source, or the plugin's detail) and where it goes: a Needs-you line selects its row, which opens the workspace
-  view in Home's pane (`section` names the card it's about, as the redesigned view's `CardKey`: `needs`, or `work` for
-  a merge or reviewers line, for the view to open at); an issue opens New on it (Start…); another plugin's ask or an
-  approval request opens Needs you, where its buttons are. `daily_brief` gives agents each line's tool
-  (`answer_question`, `merge`, `sign_off`, `dispatch`, `alert_action`, …), so every click has its agent action; an
-  approval request's is `none`, since only the developer answers it (invariant 310).
-- **Since** (the Linear queue's block), unchanged.
-- **Already sorted**: one block for what used to be three (Cleared, Done while away, Waiting on others): what cleared
-  since the last workday ended, one line for what Follow-up did on its own with View log, and "N waiting on others":
-  a count, not the group's rows, that opens Home's Waiting on others group (desktop filters the list beside it; a
-  phone goes back to Home's list, filtered, `?group=waiting`).
-- **Sources**: one quiet line at the end (Paseo, GitHub), no heading.
 
-| Before (the brief pane to 2.6) | After |
-| --- | --- |
-| Headline "Start with X. …" | The day's shape when the calendar was read today; else "Start with X" as before. X is line 1 of the list |
-| Catch up · N asks, or Open X | Catch up, no number (the list beside it counts workspaces) |
-| — | The day line |
-| — | Phones: Needs you today, numbered, each line opening its row, Needs you, or Start…. Desktop: none (Home's Needs you is beside it) |
-| Since block | Since block |
-| Waiting on others · Cleared since · Done while away (header, 4 log rows, a note) | Already sorted: three short lines and View log; waiting is "N waiting on others", a tap to that group |
-| Sources (header and dots) | One line of dots |
-
-**Where the meetings come from.** The ranker's run already reads the calendar for its inputs. It now keeps what it
-read in `ranker.json` (`calendar`: the developer's date, when, and each meeting's title, start, end and link), and the
-ranking still reads the meetings without their ends, so its input hash doesn't move. `follow.daily-brief` returns
-today's kept meetings (`Ranker.calendarToday`; another day's are not today's) with the worker's own build of the brief;
-the pane reads it on mount and again when the queue's revision or the last ranking moves, and builds the list from
-Home's live model, so answering a question moves its line at once. Nothing reads a calendar for the brief.
+**Where the meetings come from.** The ranker's run already reads the calendar for its inputs. It keeps what it read in
+`ranker.json` (`calendar`: the developer's date, when, and each meeting's title, start, end and link), and the ranking
+still reads the meetings without their ends, so its input hash doesn't move. The message's build takes today's kept
+meetings (`Ranker.calendarToday`; another day's are not today's). Nothing reads a calendar for the day line.
 
 ## Settings
 
-Settings → Compass (it was Settings → Morning brief: [compass.md](compass.md#settings--compass-one-place-for-priority-inputs);
+Settings → Sources (it was Settings → Compass, and before that Morning brief: [compass.md](compass.md#settings--compass-one-place-for-priority-inputs);
 `client/morning-brief-settings.tsx`, `shared/morning-brief.ts`, `server/morning-brief.ts`), stored host-scoped in
 `morning-brief.json` ([data-files.md](data-files.md); not `brief.json`, the hooks' file).
 
@@ -220,11 +316,9 @@ plan from Compass, else last week's. The ranker reads that link once a day (one 
 [ai-roles.md](ai-roles.md)); a new link is read right away so Settings can show its title, and that read is the
 ranker's for the day.
 
-**The one-time import** (decision Q6): the first time the file is read with nothing set, the morning-brief skill's
-registry (`~/.codex/skills/morning-brief/references/sources.json`) is read at run time. Its `claude_artifact`
-source's discovery block (author and channels) becomes the plan's person and channels, which the one-time move then
-turns into a Compass source, and its verified link the first plan; with no discovery block, its link becomes Use a
-link. It runs once, found or not, never replaces a choice already made, and never copies, logs or edits the file.
+**No import:** Follow-up reads no other tool's files for its settings. Until 2.8 it imported another tool's plan
+registry once; the one host that had it ran it long ago, so the import is gone, and what it left (`importedAt`, and a
+person and channels the one-time move turns into a Compass source) still reads as before.
 
 **Linear queue and When:** which states count (Triage, Backlog, Todo, In Progress; at least one; behind the Linear
 queue row's chevron), the sweep time (When's "Morning read at"), "changes
@@ -237,11 +331,27 @@ the time zone (blank: automatic) and the workdays (the zone's usual week until c
 
 ## Sources
 
-Every source the brief reads is found by the tools mcpproxy offers, never by a server's name
+Every source the brief reads is found by the tools its server offers, never by a server's name
 (`nothing-built-in-about-a-workplace`; `shared/brief-sources.ts`, `server/source-tools.ts`, `server/brief-sources.ts`).
+The servers come from one of two hosts behind `SourceDirectory` (`sources-need-no-proxy`, invariant 321):
 
-**Discovery:** `mcpproxy tools list --risk read -o json` (every read-only tool: its server, name, description and input
-schema) and `mcpproxy upstream list -o json` (each server's own state). The tool list is read the first time any reader
+| Host | When | Servers and health | Tools | Reads |
+| --- | --- | --- | --- | --- |
+| mcpproxy | it is on PATH (it wins; installed but down is its error) | `mcpproxy upstream list -o json` | `mcpproxy tools list --risk read -o json` | `mcpproxy call tool-read` |
+| Agent reader (`server/source-hosts.ts`, `shared/source-hosts.ts`) | no mcpproxy | `claude mcp list` (the claude.ai connectors included) and `codex mcp list --json`, with the CLI's health; a Codex-only server is listed, not read | one guarded fast-model turn per new server (`source-list`): ToolSearch loads its tools by exact name and the reply describes them; only names ToolSearch itself returned are kept, write shapes dropped; kept in `source-tools.json` | one guarded turn per round (`source-read`): reads asked within `ROUND_GATHER_MS` (300 ms) of each other gather into one turn (`a-morning-is-one-read`, invariant 324), each call's result the event stream's `tool_use_result` for that planned call with its exact arguments, never the model's words; a background read of the same call reuses it for 3 h |
+
+Both agent-reader turns run on the AI-jobs runner (`outside`, the hourly ceiling, the usage record), always Claude, on
+the Summaries role's model when it is Claude and Haiku otherwise, with `--setting-sources ""` (no hooks, settings,
+skills or CLAUDE.md; the claude.ai connectors still load), user-scoped servers passed with `--mcp-config` from Claude
+Code's own file, and the job guard granting exactly ToolSearch and the planned tool. Nothing runs unset
+(`nothing-runs-unset`, invariant 322): on the agent reader a recipe starts off, a read uses only servers the developer
+turned on, and the morning's background check lists only those. Viewing never spends: Settings opening asks only the
+CLIs' lists, so a server no turn has looked at shows as found, with the CLI's health and a switch; turning it on lists
+it, and Check sources again lists the rest. Measured 2026-12-08 (Claude Code 2.1, Haiku): a listing turn of two servers (39 tools) ~40 s and ~2 cents; `claude
+mcp list` ~8 s for 23 servers.
+
+**Discovery:** the host's tool list (every read-only tool: its server, name, description and input schema) and its
+server list (each server's own state). The tool list is read the first time any reader
 needs a tool, and again only when Settings → Morning brief opens, on Check sources again and once on a workday morning
 after the sweep time (`BriefSources.tick`, from the worker's loop: `the-brief-has-one-timer`). The RPCs answer at once
 from what is known; a check or a Retry runs after the reply and the card polls every 1.5 s until it's done.
@@ -259,11 +369,14 @@ shape and input schema.
 
 GitHub (every `gh` account's review requests) and Paseo (Follow-up's own state, always on) are built in. A server
 with read tools but no recipe is an [Ask](#ask) source, off until previewed and turned on; one with no read tools at all
-is listed under "more on mcpproxy the brief can't read", folded, with no switch. The developer's own chat id is read
+is listed under "more Follow-up can't read", folded, with no switch. On the agent reader a found server whose tools
+aren't listed yet is folded there too ("more not read"), with a switch: turning it on lists its tools (one fast-model
+turn), and an Ask source found that way stays off until previewed. The developer's own chat id is read
 from the chat tool's description at run time.
 
-**Only reads** (`sources-are-read-only`): `SourceDirectory.call` is the one place that runs `mcpproxy call`, always
-`tool-read`, with a tool from the read list, carrying only the inputs that tool's schema takes (`fitArgs`; a calendar's
+**Only reads** (`sources-are-read-only`): `SourceDirectory` is the one place that reads: `mcpproxy call` is always
+`tool-read`, and the agent reader's grant is the one planned tool; never a tool whose name has a write shape
+(`WRITE_SHAPE`), on either host, even when a recipe's pattern would take it. Every read uses a tool from the read list, carrying only the inputs that tool's schema takes (`fitArgs`; a calendar's
 range goes into whatever inputs it has: `rangeArgs`). Replies are parsed tolerantly (`parseEvents`, `parseMail`: JSON at
 any depth, else text lines).
 
@@ -272,9 +385,10 @@ no server has asks again before it gets `NoSourceError` (at most once per `MISS_
 that was down when the worker first asked is found once it's back. A failed discovery (mcpproxy down) is the answer for
 `FAILED_DISCOVERY_MS` (60 s); Settings' check and Check sources again always ask.
 
-**Health per source:** `ok`; `sign-in` (the server waits for an OAuth sign-in: sign in through mcpproxy or the claude.ai
-connector, since a headless host can't open a browser); `failed` (not connected, quarantined, or the last read's one
-line, with Retry; a sign-in row has Check again and the command to copy); `off` (turned off here, or in mcpproxy). The last read is the newest of the ranker's run (chat,
+**Health per source:** `ok`; `sign-in` (the server waits for an OAuth sign-in, in its host's words: a claude.ai
+connector is connected in claude.ai's Connectors settings, a Claude Code server with /mcp, an mcpproxy one through
+mcpproxy, since a headless host can't open a browser); `failed` (not connected, quarantined, or the last read's one
+line, with Retry; a sign-in row has Check again and the command to copy); `off` (turned off here, in mcpproxy, or a Codex-only server: "Reads need Claude Code or mcpproxy."). The last read is the newest of the ranker's run (chat,
 calendar, mail, GitHub; `ranker.json` keeps each failed source's line), the sweep (Linear) and a Retry. A source turned
 off is skipped by the ranker (shown as off, not failed) and by Compass.
 
@@ -320,6 +434,7 @@ the model does with them, a call still has to pass validation and a link still h
 | This week's plan | none of its own: it arrives with Compass's read | 0; a new link's title is the ranker's daily plan read |
 | Chat, calendar, mail (in the ranker's run) | 2 chat, 1 calendar, 1 mail (off by default) | 0 |
 | Discovery | 2 calls: on Settings open, Check sources again and once a workday morning | 0 |
+| The daily message | none of its own: the round's reads (on the agent reader, one turn for the round) | 1 fast call a day for the asks, only when the chat read found messages; one more per Regenerate |
 | An Ask source (each one turned on) | at most 3, once a workday morning | 1 (the items), plus 1 when its plan is made (weekly, or when its tools change); about 3 k tokens |
 
 Idle, the queue costs one file stat per 15 s tick. Tests: `tests/linear-queue.test.ts`, `tests/ranker.test.ts`, `tests/morning-brief.test.ts`, `tests/brief-sources.test.ts`, `tests/ask.test.ts`.

@@ -1,4 +1,5 @@
-import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
+import { writeFileAtomic } from "./atomic-write";
+import { readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { defaultChannel, isChannel, type Channel } from "../shared/version";
 import type { UpdateMode } from "../shared/updates";
@@ -30,9 +31,7 @@ export class UpdatesStore {
   }
   async write(next: UpdatesFile): Promise<void> {
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    await writeFile(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
-    await rename(tmp, this.file);
+    await writeFileAtomic(this.file, JSON.stringify(next, null, 2));
     this.cache = next;
   }
 }
