@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AgentToolDefinition, AgentToolContext, PluginSessionOpenRequest } from "@getpaseo/plugin/server";
-import { callableTools, checkArgs, compact, overseerTools, runTool, schemas, toolList, type ToolTuple } from "./mcp.mjs";
+import { actionTools, callableTools, checkArgs, compact, overseerTools, runTool, schemas, SETUP_ACTIONS, toolList, type ToolTuple } from "./mcp.mjs";
 import type { Role } from "./scopes";
 import { featureOffError } from "../shared/agent-text.mjs";
 
@@ -28,7 +28,14 @@ export function availableTools(flags: SessionFlags, live: Live): ToolTuple[] {
   const role = live.role === "main" && flags.recovery ? "recovery" : live.role;
   const off = [...new Set([...(flags.off ?? []), ...(live.off ?? [])])];
   const base = role ? callableTools(role === "recovery", role === "contributor", brief, false, acting, off) : callableTools(false, false, brief, true, acting, off);
-  return [...base, ...(flags.overseer && !flags.recovery ? overseerTools : [])];
+  return withOverseer(base, flags.overseer && !flags.recovery, acting, off);
+}
+/** The Overseer's own tools, and its setup actions listed directly (setup by conversation), once each. */
+function withOverseer(list: ToolTuple[], overseer: boolean, acting: boolean, off: string[]): ToolTuple[] {
+  if (!overseer) return list;
+  // Setup actions need the actions lease, as every action does.
+  const setup = acting ? (actionTools as ToolTuple[]).filter(t => SETUP_ACTIONS.includes(t[0]) && !off.includes(t[0]) && !list.some(a => a[0] === t[0])) : [];
+  return [...list, ...overseerTools, ...setup];
 }
 
 /**
@@ -42,7 +49,7 @@ export function attachableTools(flags: SessionFlags): ToolTuple[] {
   const off = flags.off ?? [];
   for (const list of [toolList(false, false, flags.brief, false, flags.root, off), toolList(false, true, flags.brief, false, flags.root, off), toolList(false, false, flags.brief, true, flags.root, off)])
     for (const t of list) if (!all.some(a => a[0] === t[0])) all.push(t);
-  return [...all, ...(flags.overseer ? overseerTools : [])];
+  return withOverseer(all, flags.overseer, flags.root, off);
 }
 
 type PaseoConfig = { daemon?: { mcp?: { enabled?: boolean; injectIntoAgents?: boolean } }; agents?: { providers?: Record<string, { paseoTools?: { enabled?: boolean; disabledTools?: string[] } }> } };
@@ -62,7 +69,7 @@ export type Invoke = (method: string, input: Record<string, unknown>, context: A
  * `lead`: text that goes before one call's result, once (server/session-prompt.ts changedInstructions: workspace
  * instructions that changed since the session's system prompt). Any provider reads a tool result.
  */
-export function nativeTools(flags: SessionFlags, live: (agentId: string) => Promise<Live>, invoke: Invoke, workflows: "graphite" | "github" | "mixed" | null = null, lead?: (agentId: string) => Promise<string | null>): AgentToolDefinition[] {
+export function nativeTools(flags: SessionFlags, live: (agentId: string) => Promise<Live>, invoke: Invoke, workflows: "graphite" | "github" | "gitlab" | "mixed" | null = null, lead?: (agentId: string) => Promise<string | null>): AgentToolDefinition[] {
   const list = attachableTools(flags);
   const shapes = schemas(list, workflows);
   return list.map((tool, i) => ({

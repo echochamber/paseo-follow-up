@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { Engine, healBatches, type Runtime, type Gateway } from "../server/engine";
 import { Store } from "../server/store";
 import type { Batch, Snapshot, Workspace } from "../shared/model";
-import { needsYou, type NeedItem } from "../shared/attention";
+import { liveNeedItems, needsYou, type NeedItem } from "../shared/attention";
 import { flagHeadline } from "../shared/headline";
 import { activity } from "../shared/activity";
 import { violations, INVARIANTS } from "../shared/status-invariants";
@@ -226,7 +226,7 @@ test("a-person-part-is-a-person-item: the part the agent says waits on a person 
   const first = await sendOne(f);
   await f.engine.acknowledge("main-agent", first.id, "in_progress", "Fixing thread 1.", undefined, undefined, WAITS);
   let w = await f.get();
-  const item = needsYou(w, f.now()).find(i => i.kind === "person");
+  const item = liveNeedItems(w, f.now()).find(i => i.kind === "person");
   assert.ok(item && item.kind === "person", "the person's part is in Needs you");
   assert.equal(item.detail, WAITS, "in the agent's words");
   assert.match(item.title, /^Part of #12 waits on its reviewer$/);
@@ -239,14 +239,14 @@ test("a-person-part-is-a-person-item: the part the agent says waits on a person 
   assert.equal(f.sends.length, 2);
   assert.match(f.sends[1].text, /Leave this part for a person: "Thread 2 asks whether signing keys rotate/, "the update doesn't ask for that part again");
   w = await f.get();
-  assert.ok(needsYou(w, f.now()).some(i => i.kind === "person" && i.taskKey === item.taskKey), "still the developer's after the review changed");
+  assert.ok(liveNeedItems(w, f.now()).some(i => i.kind === "person" && i.taskKey === item.taskKey), "still the developer's after the review changed");
   assert.deepEqual(violations(w, f.now()), []);
 
   // The agent's next answer without a person part: nothing waits on a person any more.
   const second = w.batches.find(b => b.state === "sent")!;
   await f.engine.acknowledge("main-agent", second.id, "completed", "Fixed both threads after the reviewer answered.");
   w = await f.get();
-  assert.ok(!needsYou(w, f.now()).some(i => i.kind === "person"));
+  assert.ok(!liveNeedItems(w, f.now()).some(i => i.kind === "person"));
 });
 
 test("a-person-part-is-a-person-item: Send to agent hands the part back; the invariant holds with the part drawn", async t => {
@@ -257,7 +257,7 @@ test("a-person-part-is-a-person-item: Send to agent hands the part back; the inv
   const key = (await f.get()).batches[0]!.tasks[0]!.key;
   await f.store.mutate(s => { controlWorkspace(s, { workspaceId: "workspace", retryTask: key }, f.now()); });
   const w = await f.get();
-  assert.ok(!needsYou(w, f.now()).some(i => i.kind === "person"), "handed back to the agent");
+  assert.ok(!liveNeedItems(w, f.now()).some(i => i.kind === "person"), "handed back to the agent");
   assert.equal(w.batches.find(b => b.id === first.id)!.waitingOn, undefined);
   const part = INVARIANTS.find(i => i.id === "a-person-part-is-a-person-item")!;
   const drawn = { ...w, batches: w.batches.map(b => b.id === first.id ? { ...b, waitingOn: WAITS } : b), prs: w.prs.map(p => ({ ...p, snapshot: { ...p.snapshot!, state: "OPEN" as const } })) };
@@ -281,7 +281,7 @@ test("a-person-part-is-a-person-item: 'already on it' keeps the part, the agent'
   const second = w.batches.find(b => b.state === "sent")!;
   await f.engine.acknowledge("main-agent", second.id, "in_progress", "Still on thread 1.");
   w = await f.get();
-  const items = needsYou(w, f.now());
+  const items = liveNeedItems(w, f.now());
   const person = items.find(i => i.kind === "person");
   assert.ok(person && person.kind === "person" && person.part && person.detail === WAITS, "an in_progress answer carries the part over");
 

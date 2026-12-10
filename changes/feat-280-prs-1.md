@@ -1,0 +1,3 @@
+- A Pull requests page: every open PR you're on, in sections by what each needs from you, with its description beside the list.
+- Approve, merge, turn on auto-merge or add reviewers from a row or for several at once, even for PRs no workspace tracks.
+- PR stats moved under the page's header, and the sidebar has a Pull requests row. Turn either off in Settings → Following.

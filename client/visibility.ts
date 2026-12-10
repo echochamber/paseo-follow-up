@@ -35,3 +35,24 @@ export function whileVisible(ms: number, run: () => void): ReturnType<typeof set
 }
 /** The poll interval for now: `visibleMs` in the foreground, `hiddenMs` otherwise. */
 export const pollDelay = (visibleMs: number, hiddenMs: number): number => appVisible() ? visibleMs : hiddenMs;
+
+type FocusDoc = Doc & { hasFocus?: () => boolean };
+type Win = { addEventListener(type: string, fn: () => void): void; removeEventListener(type: string, fn: () => void): void };
+const win = (): Win | undefined => { const w = (globalThis as { window?: Win }).window; return w && typeof w.addEventListener === "function" ? w : undefined; };
+
+/**
+ * Whether the developer can be looking at the app now: in the foreground (`appVisible`; on a phone the app active) and,
+ * on web and desktop, its window focused (`document.hasFocus`). A window open behind another one at 09:00 is visible
+ * but not looked at. Unknown counts as looked at.
+ */
+export function appLookedAt(): boolean {
+  if (!appVisible()) return false;
+  try { const d = doc() as FocusDoc | undefined; return typeof d?.hasFocus === "function" ? d.hasFocus() : true; } catch { return true; }
+}
+/** Calls `changed` whenever `appLookedAt` may have changed: foreground, background, window focus and blur. */
+export function onLookedAtChange(changed: () => void): () => void {
+  const off = onVisibilityChange(changed);
+  const w = win();
+  try { w?.addEventListener("focus", changed); w?.addEventListener("blur", changed); } catch { /* no window */ }
+  return () => { off(); try { w?.removeEventListener("focus", changed); w?.removeEventListener("blur", changed); } catch { /* no window */ } };
+}

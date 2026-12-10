@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { bundleStores, fakeHost, settle } from "./client-stores";
 import { displayPreferences } from "../shared/display";
 import { NEW_NAME, NEW_ROW } from "../shared/new-name";
+import { ownedTitle } from "../shared/sidebar-rows";
 
 /**
  * Invariant new-row-is-optional: the sidebar's New row follows the Display switch `enable_new_sidebar_row` (live, from
@@ -35,7 +36,7 @@ test("the New row shows by default, and an unreadable or missing switch keeps it
   const c = await open();
   try {
     assert.equal(c.shown(), 1, "registered at start");
-    assert.equal(c.rows.find(r => r.id === "new")?.title, NEW_NAME, "Paseo's Settings → Sidebar lists it under the name");
+    assert.equal(c.rows.find(r => r.id === "new")?.title, ownedTitle(NEW_NAME), "Paseo's Settings → Sidebar lists it under the name, owned (invariant 332)");
     await c.push({});
     assert.equal(c.shown(), 1, "a document without the field keeps the row");
   } finally { c.close(); }

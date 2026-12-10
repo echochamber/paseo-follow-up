@@ -4,7 +4,7 @@
 // questions (Home's extras, kept current by the home feed; client/more-context.tsx), so nothing polls, and every act is
 // one request (`follow.question-action`, which the agent tool `question_action` also makes).
 import { PagedRows } from "./paged-list";
-import { LayoutNotice } from "./home-chrome";
+import { LayoutNotice } from "./layout-notice";
 import { usePhysicalQuery } from "./layout-capture";
 import { useKept } from "./kept";
 import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -26,7 +26,8 @@ import { AttachImageButton, ImageField, PICKER_ON, useImageAttachments } from ".
 import { HintBubble, HintIcon, useHint } from "./hint";
 import type { ImageTarget, ImageUpload } from "../shared/images";
 import { useContextStore } from "./more-context";
-import { notice } from "./toast-store";
+import { notice, pushToast } from "./toast-store";
+import { READ_FAILED, READ_HINT, READ_WORD } from "../shared/read";
 import type { PaseoWorkspaces } from "./home-data";
 import { Field } from "./field";
 
@@ -139,18 +140,20 @@ export function AnswerView({ r, theme, compact, now, mainAgentId, meta = true, b
 }
 
 /**
- * What to do with an answer: Done (primary), Reply, Make a task, and ⋯ (Copy, Open in chat). Only what the server
+ * What to do with an answer: Read (primary), Reply, Make a task, and ⋯ (Copy, Open in chat). Only what the server
  * takes: no Make a task without an answer, Ask again in place of Reply for a failed ask. `keys`: Catch up's desktop
- * card names its keys (D, W, T, O). `bar`: a phone's thumb bar (Done grows, Make a task reads "Task").
+ * card names its keys (D, W, T, O). `bar`: a phone's thumb bar (Read grows, Make a task reads "Task"). Read is the one
+ * word for anything that only needs acknowledging (a-read-only-item-has-one-read, `READ_WORD`), and it is never busy:
+ * the answer leaves on the click (`useReadAnswer`).
  */
-export function AnswerActions({ r, theme, compact, onDone, onReply, onTask, onAskAgain, openChat, busy, keys = false, bar = false, extra }: {
-  r: ContextRequest; theme: Theme; compact: boolean; onDone: () => void; onReply: () => void; onTask: () => void; onAskAgain: () => void; openChat?: () => void;
+export function AnswerActions({ r, theme, compact, onRead, onReply, onTask, onAskAgain, openChat, busy, keys = false, bar = false, extra }: {
+  r: ContextRequest; theme: Theme; compact: boolean; onRead: () => void; onReply: () => void; onTask: () => void; onAskAgain: () => void; openChat?: () => void;
   busy: QuestionAction | "again" | null; keys?: boolean; bar?: boolean; /** More items for ⋯ (Catch up: Skip). */ extra?: ReactNode;
 }) {
   const c = theme.colors; const t = text(c, compact);
   const [more, setMore] = useState(false);
-  // A narrow row can't hold Done · Reply · Make a task · ⋯ on one line: Make a task reads "Task" there (its label stays
-  // whole), and narrower still (a phone's panel, ~306 pt) Done, Reply and Task drop their icons, so the row never wraps.
+  // A narrow row can't hold Read · Reply · Make a task · ⋯ on one line: Make a task reads "Task" there (its label stays
+  // whole), and narrower still (a phone's panel, ~306 pt) Read, Reply and Task drop their icons, so the row never wraps.
   const [width, setWidth] = useState(0);
   const narrow = width > 0 && width < (keys ? 440 : 380);
   const tight = width > 0 && width < (compact ? 340 : 300);
@@ -166,7 +169,7 @@ export function AnswerActions({ r, theme, compact, onDone, onReply, onTask, onAs
     {/* ⋯ sits outside the wrapping group, so it stays at the row's end when the buttons wrap. */}
     <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: bar ? "nowrap" : "wrap", gap: 8, flexShrink: 1, minWidth: 0 }}>
-      <Button theme={theme} compact={compact} grow={bar} kind="primary" icon={tight ? undefined : "Check"} title={`Done${k("D")}`} accessibilityLabel={`Done${k("D")}`} accessibilityHint="Marks the answer read; it stays in the history" loading={busy === "done"} disabled={!!busy} onPress={onDone} />
+      <Button theme={theme} compact={compact} grow={bar} kind="primary" icon={tight ? undefined : "Check"} title={`${READ_WORD}${k("D")}`} accessibilityLabel={`${READ_WORD}${k("D")}`} accessibilityHint={READ_HINT} disabled={!!busy} onPress={onRead} />
       {failed ? <Button theme={theme} compact={compact} icon="RotateCcw" title="Ask again" loading={busy === "again"} disabled={!!busy} onPress={onAskAgain} />
         : <Button theme={theme} compact={compact} icon={tight ? undefined : "Reply"} title={`Reply${k("W")}`} accessibilityLabel={`Reply${k("W")}`} accessibilityHint="Asks a follow-up question in the same thread" disabled={!!busy} onPress={onReply} />}
       {!!r.answer && !failed && <Button theme={theme} compact={compact} icon={tight ? undefined : "ListTodo"} title={`${bar || narrow ? "Task" : "Make a task"}${k("T")}`} accessibilityLabel={`Make a task${k("T")}`} accessibilityHint="Adds a task for the agent that answered, with this question and answer as its note" loading={busy === "task"} disabled={!!busy} onPress={onTask} />}
@@ -233,10 +236,12 @@ export function ReplyForm({ r, theme, compact, onSent, onCancel }: { r: ContextR
 }
 
 /** One unread answer on the card: the answer in full, its actions, and Reply's field when open. */
-export function AnswerItem({ r, theme, compact, now, mainAgentId, openAgent, meta = true }: { r: ContextRequest; theme: Theme; compact: boolean; now: number; mainAgentId: string | null; openAgent?: (agentId: string) => void;
-  /** The state line above the question; off where a header already says it (the workspace view's reader). */ meta?: boolean }) {
+export function AnswerItem({ r, theme, compact, now, mainAgentId, openAgent, meta = true, onRead }: { r: ContextRequest; theme: Theme; compact: boolean; now: number; mainAgentId: string | null; openAgent?: (agentId: string) => void;
+  /** The state line above the question; off where a header already says it (the workspace view's reader). */ meta?: boolean;
+  /** After Read: where the item was open on its own (the new view's reader), it moves on, so nothing read stays on screen. */ onRead?: () => void }) {
   const c = theme.colors;
   const acts = useQuestionActs();
+  const readAnswer = useReadAnswer();
   const [replying, setReplying] = useState(false);
   const [busy, setBusy] = useState<QuestionAction | "again" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -249,12 +254,21 @@ export function AnswerItem({ r, theme, compact, now, mainAgentId, openAgent, met
     <AnswerView r={r} theme={theme} compact={compact} now={now} mainAgentId={mainAgentId} meta={meta} />
     {replying ? <ReplyForm r={r} theme={theme} compact={compact} onCancel={() => setReplying(false)} onSent={() => { setReplying(false); notice("Reply sent · it shows here while the agent answers"); }} />
       : <AnswerActions r={r} theme={theme} compact={compact} busy={busy} openChat={openChat}
-        onDone={() => run("done", () => acts.act(r.id, "done"), "Done · in History")}
+        onRead={() => { readAnswer(r.id); onRead?.(); }}
         onReply={() => setReplying(true)}
         onTask={() => run("task", () => acts.act(r.id, "task"), "Made a task for the agent that answered")}
-        onAskAgain={() => run("again", async () => { await acts.ask({ workspaceId: r.workspaceId, agentId: r.cardKey ? r.agentId : r.askedOf, cardKey: r.cardKey, card: r.card || undefined, ask: r.ask, via: r.via === "slash" ? "slash" : r.cardKey ? "more" : "field" }); await acts.act(r.id, "done"); })} />}
+        onAskAgain={() => run("again", async () => { await acts.ask({ workspaceId: r.workspaceId, agentId: r.cardKey ? r.agentId : r.askedOf, cardKey: r.cardKey, card: r.card || undefined, ask: r.ask, via: r.via === "slash" ? "slash" : r.cardKey ? "more" : "field" }); await acts.act(r.id, "read"); })} />}
     {!!error && <Text accessibilityRole="alert" style={[text(c, compact).meta, { color: c.statusDanger }]}>{error}</Text>}
   </View>;
+}
+
+/**
+ * Read (a-read-only-item-has-one-read): the answer leaves every list on the click (the store reads it as read before
+ * the request, client/home-view.ts) and its toast is the only thing a refusal shows: the answer is back, and why.
+ */
+export function useReadAnswer(): (id: string) => void {
+  const acts = useQuestionActs();
+  return id => { void acts.act(id, "read").catch(e => { pushToast("error", `${READ_FAILED}: ${errorText(e)}`); }); };
 }
 
 /** A question still asking: spinner, when it was sent, and Withdraw (never Done: there is nothing to read yet). */

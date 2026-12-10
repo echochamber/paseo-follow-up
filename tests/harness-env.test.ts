@@ -143,6 +143,8 @@ test("harnessConfig turns off every provider whose tool is stubbed, and only tho
   const config = harnessConfig({ port: 4321, mcp: true, webUi: true, extra: { plugins: { x: { enabled: true } } } });
   assert.equal(config.daemon.listen, "127.0.0.1:4321");
   assert.equal(harnessConfig({ port: 4321, listen: "/tmp/acme/paseo.sock" }).daemon.listen, "/tmp/acme/paseo.sock");
+  assert.deepEqual(harnessConfig({ port: 4321, cors: ["http://localhost:1"] }).daemon.cors, { allowedOrigins: ["http://localhost:1"] });
+  assert.equal("cors" in config.daemon, false);
   assert.deepEqual([config.daemon.relay.enabled, config.daemon.browserTools.enabled, config.daemon.mcp.injectIntoAgents, config.features.webUi.enabled, config.plugins.x.enabled], [false, false, true, true, true]);
 });
 

@@ -26,7 +26,7 @@ export function newProbe(): ViewProbe { return { texts: 0, views: 0, rpcs: {}, l
 
 /** WorkspaceView bundled for Node into `node_modules/.cache/<tag>`. Set `globalThis.__viewProbe` before rendering. */
 export async function bundleView(root: string, tag: string): Promise<{ WorkspaceView: (p: Record<string, unknown>) => unknown; display?: { publishDisplay?: (v: unknown) => void } }> {
-  return bundleClient(root, tag, `export { WorkspaceView } from "./client/panel";\nexport * as display from "./client/display";`) as never;
+  return bundleClient(root, tag, `export { WorkspaceView } from "./client/panel";\nexport * as display from "./client/display-store";`) as never;
 }
 
 /** Any client entry bundled the same way (Home's list cost, tests/home-cost.test.ts). */
@@ -51,7 +51,7 @@ const View = R.forwardRef((p, _ref) => { probe().views++; if (p.onLayout) probe(
 const Text = p => { probe().texts++; return pass(p); };
 const TextInput = R.forwardRef((p, _ref) => { probe().inputs.push({ label: p.accessibilityLabel ?? p.placeholder, onChangeText: p.onChangeText }); return null; });
 const FlatList = p => R.createElement(R.Fragment, null, ...(p.data ?? []).map((item, index) => R.createElement(R.Fragment, { key: p.keyExtractor ? p.keyExtractor(item, index) : index }, p.renderItem({ item, index }))));
-const Pressable = R.forwardRef((p, _ref) => { const pr = probe(); if (pr.presses && (p.onPress || p.onLongPress || p.onHoverIn)) pr.presses.push({ label: p.accessibilityLabel, onPress: p.onPress, onLongPress: p.onLongPress, onHoverIn: p.onHoverIn, style: typeof p.style === "function" ? p.style({ pressed: false }) : p.style }); return R.createElement(R.Fragment, null, typeof p.children === "function" ? p.children({}) : p.children ?? null); });
+const Pressable = R.forwardRef((p, _ref) => { const pr = probe(); if (pr.presses && (p.onPress || p.onLongPress || p.onHoverIn)) pr.presses.push({ label: p.accessibilityLabel, selected: p.accessibilityState?.selected, onPress: p.onPress, onLongPress: p.onLongPress, onHoverIn: p.onHoverIn, style: typeof p.style === "function" ? p.style({ pressed: false }) : p.style }); return R.createElement(R.Fragment, null, typeof p.children === "function" ? p.children({}) : p.children ?? null); });
 // One caller per contract, as the real hook: a fresh one per render re-runs every effect that depends on it (an agent card's
 // saved-turn read then loops forever).
 const rpcCallers = new Map();

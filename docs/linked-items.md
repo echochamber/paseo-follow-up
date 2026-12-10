@@ -10,7 +10,7 @@ and, when someone links one on purpose, any other URL. PRs are not linked items,
   `applyCheck`, `takeBudget`) and the one-time migration from Summary links (`migrateAboutLinks`).
 - `server/linked.ts` has `LinkedStore` (`linked.json`, written atomically, read on use and never cached in the worker),
   `LinkedService` (drain and migrate) and `liveLinkedSources`, which runs Linear's `get_issue` and `list_teams`
-  through mcpproxy, like the Summary.
+  through the source directory, like the Summary.
 - `shared/linked-extract.ts` is pure too. It extracts references from text Follow-up already reads (`timelineRefs`,
   `workspaceRefs`).
 - `shared/linked-display.ts` is pure: what the chip, the sheet and Home's search show. `client/linked.tsx` draws it, and

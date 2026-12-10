@@ -18,7 +18,8 @@ import { TOOL_INPUT } from "../server/agent-actions";
 import { refineTasksRpc } from "../shared/contracts";
 import { rankReplySchema, reasonReplySchema } from "../shared/ranker";
 import { planReplySchema } from "../server/ranker";
-import { buildHome, briefPane } from "../shared/home";
+import { buildHome } from "../shared/home";
+import { whatsMoving } from "../shared/overseer-panel";
 import { listEntry } from "../shared/list";
 import { agentCard } from "../shared/status";
 import { activity } from "../shared/activity";
@@ -142,7 +143,7 @@ test("pr-scale: GitHub-mode auto-merge and merge on a 260-PR stack keep their re
   } finally { await f.close(); }
 });
 
-test("pr-scale: the panel, Home, pr-workspaces and the status checks build for the big workspace", () => {
+test("pr-scale: the panel, Home, the Assistant panel's What's moving, pr-workspaces and the status checks build for the big workspace", () => {
   const w = bigWorkspace(); const now = clock + 60_000;
   const entry = listEntry(w); assert.ok(entry);
   agentCard(w, now);
@@ -150,7 +151,7 @@ test("pr-scale: the panel, Home, pr-workspaces and the status checks build for t
   assert.ok(Array.isArray(violations(w, now)));
   const model = buildHome({ rows: [], tracked: [w], paseo: [], now });
   assert.ok(model.groups.some(g => g.items.length));
-  briefPane({ model, rows: [], tracked: [w], now });
+  whatsMoving({ model, tasks: [], actions: null, now, timeZone: "UTC" });
   const state = { version: 1, workspaces: [w], workspaceOptOuts: [], migrations: [] } as unknown as State;
   assert.equal(prClaims(state, "example/app", 10_100).length, 1);
   const many = Array.from({ length: 12 }, (_, i) => ({ workspace: { ...w, id: `w${i}` }, agent: { status: "idle" } }));
@@ -194,8 +195,8 @@ test("pr-scale: a schema error reaches people and agents as one plain sentence, 
 });
 
 test("pr-scale: prRefs and browserBatches", () => {
-  assert.equal(prRefs([1, 2, 3], 2), "#1, #2 +1 more");
-  assert.equal(prRefs([1, 2]), "#1, #2");
+  assert.equal(prRefs(["#1", "#2", "#3"], 2), "#1, #2 +1 more");
+  assert.equal(prRefs(["!1", "!2"]), "!1, !2");
   assert.deepEqual(browserBatches([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
   assert.deepEqual(browserBatches([]), []);
 });
@@ -206,6 +207,7 @@ test("pr-scale: prRefs and browserBatches", () => {
  * until someone decides which it is (invariant pr-scale-lists-batch-not-throw).
  */
 const FIXED_CAPS: Record<string, string> = {
+  "shared/source-setup.ts:args:20": "a server's command-line arguments in setup's connect plan (one `claude mcp add`), never grows with a workspace",
   "shared/contracts.ts:seen:50": "report outcomes the sheet just toasted; reports.json keeps at most 50 reports, never grows with a workspace",
   "shared/model.ts:alerts:ALERT_SOURCES_MAX * ALERT_ITEMS_MAX": "what other plugins send about one workspace (follow.attention-set): at most 20 items per plugin and 32 plugins, never grows with a workspace",
   "server/alerts.ts:dismissed:200": "Home-level rows the developer removed, pruned to the live ones on every tick; at most 32 plugins times 20 items, never grows with a workspace",

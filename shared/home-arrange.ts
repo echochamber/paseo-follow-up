@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { focusKeeps, focusOn } from "./focus";
 import { GROUP_TITLE, HOME_GROUPS, groupLines, homeCounts, type HomeCounts, type HomeGroup, type HomeGroupId, type HomeModel, type PaseoWorkspaceLite, type Workstream } from "./home";
 
 /**
@@ -31,6 +32,9 @@ export type ActiveWindow = typeof ACTIVE_WINDOWS[number];
 export const ACTIVE_LABEL: Record<ActiveWindow, string> = { any: "Any time", "1": "Last day", "7": "Last week", "30": "Last month" };
 /** The line's words: "Active in the last week". */
 export const ACTIVE_SHORT: Record<ActiveWindow, string> = { any: "any time", "1": "the last day", "7": "the last week", "30": "the last month" };
+/** This surface's part of the filter line: "Active in the last week · 19 hidden", or null with Any time. */
+export const activeLine = (within: ActiveWindow, hidden: number): string | null =>
+  within === "any" ? null : `Active in ${ACTIVE_SHORT[within]}${hidden ? ` · ${hidden} hidden` : ""}`;
 export const isActiveWindow = (v: unknown): v is ActiveWindow => typeof v === "string" && (ACTIVE_WINDOWS as readonly string[]).includes(v);
 export type Surface = "home" | "sidebar";
 /** Each surface's Active window from the Display values; unset or unreadable reads Any time (invariant 7). */
@@ -75,8 +79,11 @@ export const homeViewSchema = z.object({
 export type HomeView = z.infer<typeof homeViewSchema>;
 export const DEFAULT_HOME_VIEW: HomeView = homeViewSchema.parse({});
 export const parseHomeView = (v: unknown): HomeView => { const r = homeViewSchema.safeParse(v ?? {}); return r.success ? r.data : DEFAULT_HOME_VIEW; };
-/** A filter is narrowing the list (the options button's dot, the line above the list). */
-export const homeViewFiltered = (v: HomeView) => v.projects.length > 0 || v.labels.length > 0;
+/**
+ * A filter is narrowing the list (the options button's dot, the line above the list, search's "past your filters").
+ * Today that is Focus (shared/focus.ts: Project and Labels, named); a later filter joins here, not in a second test.
+ */
+export const homeViewFiltered = (v: HomeView) => focusOn(v);
 
 /** A section the list draws: a status group, a project, or the whole list (Grouping › None). */
 export type HomeSection = { key: string; kind: "group" | "project" | "all"; group: HomeGroupId | null; title: string; items: Workstream[]; count: number };
@@ -90,6 +97,11 @@ export type ArrangedHome = {
   hidden: number;
   /** Of those, rows only the Active filter hid (the line's count). */
   inactive: number;
+  /**
+   * Needs-you lines Focus hid (counted as Home counts Needs you), for "N need you elsewhere" on the focus line, Catch
+   * up's end and the agent tools' `outsideFocus`. Rows Show background hides aren't the focus's and don't count.
+   */
+  outsideFocus: number;
   /**
    * Every status group's rows the filters kept, pinned ones included, in Home's group order: what a status filter
    * (the sidebar's status badges, Home's strip) lists and counts, so a count is always the rows it shows.
@@ -109,20 +121,23 @@ export function arrangeHome(model: HomeModel, view: HomeView, workspaces: (id: s
   const facts = (s: Workstream) => s.workspaceId ? workspaces(s.workspaceId) : undefined;
   const projects = new Set<string>(), labels = new Set<string>();
   let hidden = 0, inactive = 0;
+  const outside: Workstream[] = [];
   // Fail open (invariant 7): without the agents' activity map nothing is known to be old, so nothing hides.
   const cutoff = active.within === "any" || model.activityKnown === false ? null : new Date(active.now - Number(active.within) * 86_400_000).toISOString();
-  const keep = (s: Workstream) => {
+  const keep = (s: Workstream, group: HomeGroupId) => {
     const f = facts(s);
     if (s.project) projects.add(s.project);
     for (const l of f?.labels ?? []) labels.add(l);
-    const ok = (view.show_background || !f?.background)
-      && (!view.projects.length || (!!s.project && view.projects.includes(s.project)))
-      && (!view.labels.length || (f?.labels ?? []).some(l => view.labels.includes(l)));
+    const shown = view.show_background || !f?.background;
+    // The focus test is focusKeeps, the one a notification path calls (focus-is-one-test, invariant 354).
+    const focused = focusKeeps(view, { project: s.project, labels: f?.labels });
+    if (shown && !focused && group === "needs") outside.push(s);
+    const ok = shown && focused;
     if (!ok) { hidden++; return false; }
     if (cutoff && !keepsAnyway(s, !!f?.pinnedAt) && (s.activeAt ?? "") < cutoff) { hidden++; inactive++; return false; }
     return true;
   };
-  const groups = model.groups.map(g => ({ ...g, items: g.items.filter(keep) }));
+  const groups = model.groups.map(g => ({ ...g, items: g.items.filter(s => keep(s, g.id)) }));
   const hostHasPins = [...model.byKey.values()].some(s => facts(s)?.pinnedAt !== undefined);
   const pinnedAt = (s: Workstream) => facts(s)?.pinnedAt ?? null;
   const pinned = hostHasPins ? groups.flatMap(g => g.items.filter(s => pinnedAt(s)))
@@ -149,7 +164,7 @@ export function arrangeHome(model: HomeModel, view: HomeView, workspaces: (id: s
     .concat(groups.some(g => g.id === "running") || !working.length ? [] : [{ id: "running" as const, title: GROUP_TITLE.running, items: working }])
     .filter(g => g.items.length).sort((a, b) => HOME_GROUPS.indexOf(a.id) - HOME_GROUPS.indexOf(b.id))
     .map(g => ({ id: g.id, title: g.title, items: g.items }));
-  return { byGroup, pinned, sections, projects: [...projects].sort((a, b) => a.localeCompare(b)), labels: [...labels].sort((a, b) => a.localeCompare(b)), hidden, inactive };
+  return { byGroup, pinned, sections, projects: [...projects].sort((a, b) => a.localeCompare(b)), labels: [...labels].sort((a, b) => a.localeCompare(b)), hidden, inactive, outsideFocus: groupLines(outside) };
 }
 
 /** The title a row shows: the workspace's title, or its branch under Title › Branch name (the title when it has none). */

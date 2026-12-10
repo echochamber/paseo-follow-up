@@ -121,13 +121,13 @@ to explain" action as a planned/confirmed tool.
 
 ![more context](catch-up/cu-more-phone-light.png)
 
-Picked: **the Overseer inline plus Ask the agent**, both shipped, to try in the beta.
+Picked: **the Assistant inline plus Ask the agent**, both shipped, to try in the beta.
 
 - **Suggestions, "I don't get it" first.** Most of the time the question just isn't understood and needs a simple
   explanation and more context, so the first chip asks for a plain-language explanation of the question plus what is
   needed to decide. Then "Why does it matter?", "What did it try?", "What if I take the recommendation?", and the
   developer's own words.
-- **Ask the Overseer.** It answers from what it already reads (every workspace's state, agents' transcripts on disk)
+- **Ask the Assistant.** It answers from what it already reads (every workspace's state, agents' transcripts on disk)
   and wakes no one.
 - **Ask the agent.** Authoritative: the ask goes to the card's agent as a queued message. It may wake the agent, only
   because the developer asked.
@@ -136,15 +136,15 @@ Picked: **the Overseer inline plus Ask the agent**, both shipped, to try in the 
   comes back as the very next card (right after the one on screen, never interrupting it), with the answer on the
   card. A card handled elsewhere while it waits doesn't come back; Back still reaches it; the finished screen counts
   what is still getting context. Invariant `context-never-blocks-the-deck`.
-- **How the answer returns.** The asked agent (or the Overseer) replies with `context_reply` and the request's id; an
+- **How the answer returns.** The asked agent (or the Assistant) replies with `context_reply` and the request's id; an
   agent that ends its turn without it settles the ask as "answered in its chat" (Open chat). The answer reaches the
   client on Home's feed, so nothing polls.
 
-| Overseer answer on the card | Asked the agent: the card waits |
+| Assistant answer on the card | Asked the agent: the card waits |
 | --- | --- |
 | ![overseer](catch-up/cu-overseer-phone-light.png) | ![asked](catch-up/cu-asked-phone-dark.png) |
 
-With the Overseer off, More context offers only Ask the agent.
+With the Assistant off, More context offers only Ask the agent.
 
 ## Flow
 
@@ -222,7 +222,7 @@ Tom, 2026-11-17:
 3. **Desktop: A, the queue rail.** Keys matter on desktop: every action is reachable from the keyboard (A–H, W, ⌘↵,
    J/K, M, N, L, O, ?, Esc, plus the More context chips and the rail), keys show in the hint line, button tooltips and
    a `?` overlay, and a test checks they never collide with Paseo's or Home's keys.
-4. **More context: the Overseer inline plus Ask the agent**, with "I don't get it" first and the deck never waiting
+4. **More context: the Assistant inline plus Ask the agent**, with "I don't get it" first and the deck never waiting
    (above).
 5. **Answering: pick, then Send.**
 6. **Order: Home's Needs-you order.**
@@ -235,7 +235,7 @@ carry labels for screen readers and tooltips on desktop.
 1. **Name:** Go through (recommended), One by one, Triage, or Focus.
 2. **Phone layout:** A one card (recommended) or B answer sheet.
 3. **Desktop:** queue rail (recommended) or one column.
-4. **More context:** Overseer inline plus Ask the agent (recommended), Overseer only, or agent only.
+4. **More context:** Assistant inline plus Ask the agent (recommended), Assistant only, or agent only.
 5. **Answering speed:** pick then Send, two taps (recommended: the note field sits between them, and Back shows what
    was sent), or one tap on an option sends at once with a 6-second Undo (faster, but no room for a note).
 6. **Deck order:** Home's Needs-you order (recommended) or quick wins first.

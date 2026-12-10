@@ -1,14 +1,12 @@
 import { FAKE_SERVERS, discoveryReply, toolOf } from "./fixtures/mcpproxy-tools";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { rm, testStore, tempDir } from "./support/store-temp-dir";
 import { MorningBrief, MorningBriefStore, mcpproxyChat, type ChatSearch } from "../server/morning-brief";
 import { RPC_TOOLS } from "../server/agent-parity";
 import { briefSince, type QueueFile } from "../shared/linear-queue";
 import {
-  PLAN_WHO_MOVED, applyPlanChange, artifactLinks, briefSummary, effectivePlan, emptyMorningBrief, findArtifactLink, importFromRegistry, morningBriefFileSchema, parseChatRefs, planCard, planSettingsSchema, type PlanView,
+  PLAN_WHO_MOVED, applyPlanChange, artifactLinks, briefSummary, effectivePlan, emptyMorningBrief, findArtifactLink, morningBriefFileSchema, parseChatRefs, planCard, planSettingsSchema, type PlanView,
 } from "../shared/morning-brief";
 
 // Settings → Compass: this week's plan (From Compass, a link, off; the one-time import; a plan arriving from Compass)
@@ -20,10 +18,11 @@ const H = 3_600_000;
 const ART = "https://claude.ai/artifact/0a1b2c3d-week-plan";
 const ART2 = "https://claude.ai/artifact/9f8e7d6c-week-plan";
 
-/** The morning-brief skill's registry, same shape, fictional values. */
-const REGISTRY = JSON.stringify({ sources: [{ id: "weekly-plan", label: "Weekly plan", url: `${ART}?share=KEY123`, reader: "claude_artifact",
-  discovery: { server: "chat", author_id: "UALICE0001", author_name: "alice", channels: [{ id: "CPLAN00001", label: "#planning" }, { id: "CROAD00001", label: "roadmap" }],
-    selected_message_ts: "1.2", selected_message_url: "https://chat.example/x", selected_shared_at: "2026-11-23T09:12:00Z", selected_shared_in: "planning", checked_at: "2026-11-23T09:15:00Z", status: "ok", detail: "found" } }] });
+/**
+ * What an older install's one-time import left in the file (the import itself is gone): Find it for me's person and
+ * channels, and the link it found. Fictional values.
+ */
+const IMPORTED = { person: { id: "UALICE0001", name: "alice" }, channels: [{ id: "CPLAN00001", name: "planning" }, { id: "CROAD00001", name: "roadmap" }] };
 
 function fakeChat() {
   const calls: string[] = [];
@@ -35,19 +34,22 @@ function fakeChat() {
   return chat;
 }
 
-async function setup(t: TestContext, o: { registry?: string | null; chat?: ChatSearch | null; env?: string | null; readPlan?: (url: string) => Promise<{ title: string | null; items: unknown[] }> } = {}) {
+async function setup(t: TestContext, o: { imported?: boolean; chat?: ChatSearch | null; env?: string | null; readPlan?: (url: string) => Promise<{ title: string | null; items: unknown[] }> } = {}) {
   const directory = await tempDir(t, "morning-brief-");
-  const registry = join(directory, "sources.json");
-  if (o.registry !== null) await writeFile(registry, o.registry ?? REGISTRY);
   const time = { now: TUE };
   const logs: string[] = [];
   const store = testStore(MorningBriefStore, directory);
+  if (o.imported !== false) await store.mutate(f => {
+    f.importedAt = new Date(TUE - H).toISOString();
+    f.plan = { ...planSettingsSchema.parse({}), mode: "compass", ...IMPORTED };
+    f.found = { url: ART, postedAt: "2026-11-23T09:12:00.000Z", where: "planning", foundAt: new Date(TUE - H).toISOString(), source: null };
+  });
   let n = 0;
-  const brief = new MorningBrief({ store, chat: o.chat === undefined ? fakeChat() : o.chat, env: () => o.env ?? null, deviceZone: () => "Asia/Jerusalem", registry, now: () => time.now, readPlan: o.readPlan, log: l => logs.push(l), newId: () => `s-moved${++n}` });
-  return { brief, store, time, logs, registry };
+  const brief = new MorningBrief({ store, chat: o.chat === undefined ? fakeChat() : o.chat, env: () => o.env ?? null, deviceZone: () => "Asia/Jerusalem", now: () => time.now, readPlan: o.readPlan, log: l => logs.push(l), newId: () => `s-moved${++n}` });
+  return { brief, store, time, logs };
 }
 
-test("the one-time import, then the move: the registry's person and channels become a Compass source that posts the plan, its link the first plan; values never logged", async t => {
+test("the one-time move: an older import's person and channels become a Compass source that posts the plan, its link the first plan; values never logged", async t => {
   const { brief, logs, time, store } = await setup(t);
   const plan = await brief.planView();
   assert.equal(plan.mode, "compass");
@@ -63,24 +65,22 @@ test("the one-time import, then the move: the registry's person and channels bec
     { who: { kind: "person", person: { id: "UALICE0001", name: "alice" } }, roles: ["priorities", "plan"], places: ["dm:UALICE0001", "channel:CPLAN00001", "channel:CROAD00001"] },
   ]);
   assert.deepEqual(plan.sources, [{ id: "s-moved1", label: "alice · plan" }], "the plan card names the source that posts it");
-  assert.equal(logs.length, 2, "one line for the import, one for the move");
+  assert.equal(logs.length, 1, "one line for the move");
   for (const value of ["alice", "UALICE0001", "planning", "0a1b2c3d", "KEY123"]) assert.ok(!logs.join("\n").includes(value), `the log names no value (${value})`);
   // Once: turning it off sticks across reads, and the move never runs twice.
   await brief.setPlan({ mode: "off" });
   time.now += H;
-  assert.equal((await brief.planView()).mode, "off", "the import never runs twice");
+  assert.equal((await brief.planView()).mode, "off", "a choice made after the move sticks");
   assert.equal((await store.read()).compass.sources.length, 1);
 });
 
-test("the import: a missing or unusable registry imports nothing; a setting made before the import is never replaced; Find it for me's file reads as From Compass", async t => {
-  const none = await setup(t, { registry: null });
+test("no import: a new install's plan comes from Compass and nothing reads another tool's files; a setting made before stays; Find it for me's file reads as From Compass", async t => {
+  const none = await setup(t, { imported: false });
   assert.equal((await none.brief.planView()).mode, "compass", "a new install's plan comes from Compass");
-  assert.ok((await none.brief.planView()).importedAt, "it still counts as run");
-  assert.equal(importFromRegistry("{not json", TUE), null);
-  assert.equal(importFromRegistry(JSON.stringify({ sources: [{ reader: "other", url: ART }] }), TUE), null);
-  const linkOnly = importFromRegistry(JSON.stringify({ sources: [{ reader: "claude_artifact", url: ART }] }), TUE)!;
-  assert.equal(linkOnly.plan.mode, "link", "no discovery block: the link alone, pasted");
-  // A file that already has a choice (an older install that set it) keeps it.
+  assert.equal((await none.brief.planView()).importedAt, null, "nothing is imported");
+  const src = await (await import("node:fs/promises")).readFile("server/morning-brief.ts", "utf8");
+  assert.doesNotMatch(src, /skills|registry|homedir/, "no read of another tool's files");
+  // A file that already has a choice keeps it.
   const kept = await setup(t);
   await kept.store.mutate(f => { f.plan = { ...planSettingsSchema.parse({}), mode: "link", link: ART2, linkAt: new Date(TUE).toISOString() }; });
   assert.equal((await kept.brief.planView()).url, ART2);

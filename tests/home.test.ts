@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildHome, briefPane, homeCounts, prLabelText, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, quietFolds, tailSteps, type PaseoWorkspaceLite } from "../shared/home";
+import { buildHome, homeCounts, prLabelText, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, quietFolds, tailSteps, type PaseoWorkspaceLite } from "../shared/home";
 import type { InboxRow, Reason } from "../shared/inbox";
 import type { Batch, Workspace } from "../shared/model";
 import { pr, snapshot, workspace } from "./fixtures";
@@ -155,17 +155,6 @@ test("news-is-not-an-ask (281): a workspace with a live Needs-you item is never 
   assert.deepEqual(paneButtons({ permissions: 0, decisions: false, items: ["alert"], flagged: true, news: true, hasAgent: true }).buttons, ["later", "open_full", "reply"], "the preview drops Read and Read & next");
   assert.deepEqual(paneButtons({ permissions: 0, decisions: false, items: [], flagged: true, news: true, hasAgent: true }).buttons.slice(0, 2), ["sign_off", "sign_off_next"], "news alone keeps Read");
   assert.deepEqual(paneButtons({ permissions: 0, decisions: false, items: ["alert"], flagged: true, news: false, hasAgent: true }).buttons.slice(0, 2), ["sign_off", "sign_off_next"], "an ask flag keeps its sign-off");
-});
-
-test("the brief pane names the first move and what Follow-up did since the last workday", () => {
-  const tracked = [ws("f", { batches: [batch({ state: "completed", sentAt: at(600), settledAt: at(500), result: "Lint fixed" })] })];
-  const rows = [flagged("perm", "permission", 3, { workspaceTitle: "Vendor risk export" }), row("s", { signedOffAt: at(30) })];
-  const model = buildHome({ now: NOW, rows, tracked, paseo: [] });
-  const pane = briefPane({ model, rows, tracked, now: NOW });
-  assert.match(pane.headline, /^Start with Vendor risk export\. It's waiting on a permission\./);
-  assert.equal(pane.first!.key, "agent:perm");
-  assert.equal(pane.away.count, 2); // sent, then finished
-  assert.match(pane.cleared ?? "", /1 marked read/);
 });
 
 test("the log lists only Follow-up's own actions, not merges or questions", () => {

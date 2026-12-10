@@ -2,7 +2,8 @@ import { featureOnNow } from "./features";
 import { Platform } from "react-native";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { isDesktopApp, isMac, matchesShortcut, newShortcutPreset, searchShortcutOf, shortcutLabel, type KeyEventLike, type NewShortcut, type SearchShortcut } from "../shared/search-key";
-import { displayValues, subscribeDisplay } from "./display";
+import { displayValues } from "./display-store";
+import { subscribeDisplay } from "./display-store";
 import { requestSearch } from "./search-focus";
 import type { FilterStepOwner, SearchFocus } from "../shared/search-focus";
 
@@ -84,4 +85,25 @@ export function installSearchShortcut(client: PluginClientContext, key: SearchKe
   };
   doc.addEventListener("keydown", onKey, true);
   return () => { live = false; offDisplay(); doc.removeEventListener("keydown", onKey, true); };
+}
+
+/**
+ * One press of Search from anywhere, for Paseo 0.20's action (keys-are-paseo-actions-on-0-20): the same steps as the
+ * listener's match above. The sidebar view's filter first (invariant 190), then Home's search (invariant 116).
+ */
+export function searchPress(client: PluginClientContext, open: { screenId: string; focus: SearchFocus; filter?: FilterStepOwner }): () => void {
+  return () => {
+    const step = open.filter?.press() ?? { to: "home", carry: "" };
+    if (step.to === "filter") return;
+    requestSearch(open.focus, () => client.openScreen({ screenId: open.screenId }), step.carry);
+  };
+}
+
+/**
+ * Keeps both keys on the Display settings, for Paseo 0.20's actions, whose default binding follows them. Dispatch off
+ * removes New's action itself there (installAnywhereActions), so New's key is the pick as it is.
+ */
+export function followDisplayKeys(search: SearchKey, next: NewKey): () => void {
+  const now = displayValues(); if (now) { search.set(now.search_shortcut); next.set(now.new_shortcut); }
+  return subscribeDisplay(values => { search.set(values.search_shortcut); next.set(values.new_shortcut); });
 }

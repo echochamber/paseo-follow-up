@@ -46,6 +46,8 @@ const EXEMPT: Record<string, string> = {
   "follow.check-pr-action": "Re-checks a PR action against GitHub; read-only.",
   "follow.request-reviewers": "Requests reviewers on GitHub; with Remember on, the list is saved before the request.",
   "follow.reviewer-suggestions": "Suggestions are the repository's collaborators, from GitHub; read-only.",
+  "follow.pr-detail": "Opening a PR's pane reads its description from GitHub once per head and caches it; read-only.",
+  "follow.pr-patch": "Opening a changed file in a PR's pane reads its patch from GitHub once per head and caches it; read-only.",
   "follow.pr-workflow": "Settings → PR workflow resolves each repository's workflow (Graphite or GitHub); read-only.",
   "follow.set-pr-workflow": "Saves the setting, then re-resolves the workflow for the view it returns.",
   // Rename title with AI: the dialog shows "Suggesting a name…" and Try again, and the rename is Paseo's own title.
@@ -57,7 +59,7 @@ const EXEMPT: Record<string, string> = {
   "follow.set-project-tracking": "Checks the project against Paseo's list before saving the toggle.",
   "follow.agent-settings": "Settings → Agents reads Paseo's provider catalog (cached ten minutes); read-only.",
   "follow.set-agent-setting": "Saves the role's agent, then returns the view with Paseo's provider catalog.",
-  "follow.set-feature": "A Display-backed switch (Dispatch, Compass, the Overseer, AI priority, Summaries) is saved through the host's own settings RPC over the daemon connection, as set_display's confirm is; the host gives the worker no other write. agents.json switches reply at once.",
+  "follow.set-feature": "A Display-backed switch (Dispatch, Compass, the Assistant, AI priority, Summaries) is saved through the host's own settings RPC over the daemon connection, as set_display's confirm is; the host gives the worker no other write. agents.json switches reply at once.",
   "follow.onboarding-checks": "Getting started's readiness checks run gh and ask Paseo; read-only.",
   "follow.updates": "Settings → General asks Paseo for this install's source and npm for a newer version; read-only.",
   "follow.set-updates": "Saves the update mode, then returns the view above.",
@@ -77,9 +79,13 @@ const EXEMPT: Record<string, string> = {
   "follow.report-issue-link": "Open on GitHub builds the prefilled link with the versions block, asking Paseo for the daemon's version; read-only.",
   "follow.retry-move": "2.0's Try again on the plugin-id move asks Paseo for this install's id and source to see the move failed, records the ask, then returns the view above; the move itself runs after the reply. A timeout loses nothing; one click asks again.",
   // The Overseer. Follow-up: queue the developer's question like brief answers (overseer-ask carries their words).
-  "follow.overseer-start": "Starts the Overseer agent through Paseo; its status says starting until it's up.",
-  "follow.overseer-restart": "Restarts the Overseer agent through Paseo.",
-  "follow.overseer-ask": "Sends the developer's question to the Overseer agent through Paseo. The search box keeps the words unless it succeeds (client/home.tsx).",
+  "follow.overseer-start": "Starts the Assistant agent through Paseo; its status says starting until it's up.",
+  "follow.overseer-restart": "Restarts the Assistant agent through Paseo.",
+  // Setup by conversation: each waits on the developer's own CLI or the Overseer, by design (one click, one result).
+  "follow.source-setup-start": "Starts the Assistant if needed and sends it the setup ask through Paseo, as overseer-ask does; the button spins until it's sent.",
+  "follow.source-connect": "Apply runs `claude mcp add` (up to 60 s) and replies with what it added; the card's Apply spins meanwhile.",
+  "follow.source-sign-in": "Finish sign-in hands the pasted address to the running login and waits for it to end (up to 60 s); the button spins meanwhile.",
+  "follow.overseer-ask": "Sends the developer's question to the Assistant agent through Paseo. The search box keeps the words unless it succeeds (client/home.tsx).",
 };
 
 test("rpc ack: every RPC the client calls replies within ACK_MS while Paseo, the daemon and GitHub hang", { timeout: 180_000 }, async t => {

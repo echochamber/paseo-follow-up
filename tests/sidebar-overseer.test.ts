@@ -17,7 +17,7 @@ const cases: [string, Parameters<typeof overseerRowState>[0], Parameters<typeof 
   ["idle", on, idle],
 ];
 
-test("the sidebar view lists the Overseer row exactly when Home would, in every state", () => {
+test("the sidebar view lists the Assistant row exactly when Home would, in every state", () => {
   for (const [state, status, row] of cases) {
     const home = overseerRowState(status, row);
     assert.equal(home?.state, state);
@@ -26,24 +26,24 @@ test("the sidebar view lists the Overseer row exactly when Home would, in every 
   assert.equal(listOverseerRow({ enabled: false, agentId: null, error: null }, null, ""), null, "off on Home, off here");
 });
 
-test("a filter keeps the Overseer row only when the query is about it", () => {
+test("a filter keeps the Assistant row only when the query is about it", () => {
   assert.equal(listOverseerRow(on, idle, "over")?.state, "idle");
   assert.equal(listOverseerRow(on, asks, "release order")?.state, "asks", "words of its line");
   assert.equal(listOverseerRow(on, idle, "billing"), null, "anything else hides it");
 });
 
-test("the filter's match in the Overseer's line is highlighted like a row's", () => {
+test("the filter's match in the Assistant's line is highlighted like a row's", () => {
   assert.deepEqual(listOverseerRow(on, asks, "release")?.ranges, [[20, 27]], "Asks you · Pick the release order");
   assert.equal(listOverseerRow(on, idle, "overseer")?.ranges, undefined, "a match on its name marks nothing in the line");
   assert.deepEqual(overseerLineRanges("Retry, then retry again", "retry"), [[0, 5], [12, 17]]);
 });
 
-test("selecting the row opens the Overseer's chat, or Home's pane for Start and a failed restart", () => {
+test("selecting the row opens the Assistant's chat, or Home's pane for Start and a failed restart", () => {
   assert.deepEqual(cases.map(([s]) => [s, overseerRowTarget(s as never)]),
     [["start", "home"], ["error", "home"], ["running", "chat"], ["asks", "chat"], ["idle", "chat"]]);
 });
 
-test("the sidebar view hands HomeList the Overseer row", async () => {
+test("the sidebar view hands HomeList the Assistant row", async () => {
   const source = await readFile(join(import.meta.dirname, "..", "client", "sidebar-view.tsx"), "utf8");
   const list = source.match(/<HomeList\b([\s\S]*?)\/>/)?.[1] ?? "";
   assert.match(list, /\boverseer=\{/, "HomeList gets the overseer prop");

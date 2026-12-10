@@ -18,6 +18,7 @@ import { holderOf } from "../shared/issue-workspace";
 export type { DispatchPlan, ExistingWorkspace, SourceRoute } from "../shared/dispatch";
 import type { LinearList } from "./linear-issues";
 import { NEW_OF, NEW_WORK } from "../shared/new-name";
+import { bareRef } from "../shared/forge";
 
 /**
  * New's worker side (docs/dispatch.md): the dispatch store (`dispatch.json`), reading a source, the preview every
@@ -315,7 +316,7 @@ export class DispatchService {
     const project = (await this.d.projects().catch(() => [] as DispatchProject[])).find(p => p.id === r.projectId);
     if (!project) { await this.patch(id, { state: "failed", step: "Finding the project", error: `${r.projectName} isn't in Paseo any more.`, leftBehind: "Nothing was created.", prompt: null }); return; }
     const local = r.workspace === "local";
-    await this.patch(id, { state: "creating", step: local ? `Opening ${project.name}` : r.prNumber ? `Checking out #${r.prNumber}` : `Creating the worktree from ${r.base}`, attempts: r.attempts + 1, nextTryAt: null, error: null });
+    await this.patch(id, { state: "creating", step: local ? `Opening ${project.name}` : r.prNumber ? `Checking out ${bareRef(r.prNumber)}` : `Creating the worktree from ${r.base}`, attempts: r.attempts + 1, nextTryAt: null, error: null });
     let workspace: WorkspaceHandle;
     try {
       const sourceSpec = local ? { kind: "directory", path: project.path, projectId: project.id }

@@ -99,7 +99,7 @@ test("never on yourself: an agent can't answer its own brief or act on its own i
 
 test("set_display: trust bypass and the other Display switches, planned, merged into the current document", async () => {
   const f = rpcFixture();
-  assert.deepEqual((await f.agent.run("a", "display_settings", {}) as { values: unknown }).values, { home_sort: "priority", sidebar_sort: "priority", home_view: DEFAULT_HOME_VIEW, home_active: "any", sidebar_active: "any", home_detail_fraction: 0.42, catch_up_rail_fraction: 0.28, search_shortcut: "mod-shift-k", open_workspace_on: "view", language: "app", enable_trust_bypass: true, enable_inbox: true, enable_ranker: true });
+  assert.deepEqual((await f.agent.run("a", "display_settings", {}) as { values: unknown }).values, { home_sort: "priority", sidebar_sort: "priority", home_view: DEFAULT_HOME_VIEW, home_active: "any", sidebar_active: "any", home_detail_fraction: 0.42, catch_up_rail_fraction: 0.28, search_shortcut: "mod-shift-k", open_workspace_on: "view", header_button_opens: "view", language: "app", enable_trust_bypass: true, enable_inbox: true, enable_ranker: true });
   await assert.rejects(f.agent.run("a", "set_display", { values: { enable_everything: true } }), /unknown setting/);
   const same = await f.agent.run("a", "set_display", { values: { enable_inbox: true } }) as { planId: string | null };
   assert.equal(same.planId, null, "nothing changes, nothing to confirm");
@@ -155,6 +155,18 @@ test("sidebar_sort: an agent sets one surface's order without moving the other",
   const values = (await f.agent.run("a", "display_settings", {}) as { values: { home_sort: string; sidebar_sort: string } }).values;
   assert.deepEqual([values.home_sort, values.sidebar_sort], ["name", "recent"]);
   await assert.rejects(f.agent.run("a", "set_display", { values: { sidebar_sort: "loudest" } }), /sidebar_sort/);
+});
+
+test("header_button_opens (invariant 352): an agent reads the default and changes what the header button opens", async () => {
+  const f = rpcFixture();
+  const read = await f.agent.run("a", "display_settings", {}) as { values: { header_button_opens: string }; header_button_opens: string[] };
+  assert.equal(read.values.header_button_opens, "view");
+  assert.deepEqual(read.header_button_opens, ["view", "side"]);
+  const plan = await f.agent.run("a", "set_display", { values: { header_button_opens: "side" } }) as { planId: string; changes: unknown };
+  assert.deepEqual(plan.changes, [{ key: "header_button_opens", from: "view", to: "side" }]);
+  await f.agent.run("a", "set_display", { confirm: true, planId: plan.planId });
+  assert.equal((await f.agent.run("a", "display_settings", {}) as { values: { header_button_opens: string } }).values.header_button_opens, "side");
+  await assert.rejects(f.agent.run("a", "set_display", { values: { header_button_opens: "sidebar" } }), /header_button_opens/);
 });
 
 test("sidebar_active and home_active (invariant 294): an agent sets one surface's Active filter, the other stays", async () => {

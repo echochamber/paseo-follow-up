@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { overviewWaits, prWait, GROUP_MIN } from "../shared/overview-waits";
+import { overviewPrRows, overviewWaits, prWait, GROUP_MIN } from "../shared/overview-waits";
 import { clock, pr, snapshot, workspace } from "./fixtures";
 import type { Pr, Workspace } from "../shared/model";
 
@@ -92,8 +92,10 @@ test("295: merged and approved PRs wait on nothing here", () => {
 
 test("295: one source: the Overview draws overviewWaits, never its own PR words", async () => {
   const view = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
-  const ov = view.slice(view.indexOf('case "overview": {'), view.indexOf("return <View style={{ flex: 1, minHeight: 0 }}>\n    {nav"));
-  assert.match(ov, /overviewWaits\(w, now, \{ hold \}\)/);
+  // The Overview is the board (invariant 343): Board and its tiles, up to the Activity tile's colours.
+  const ov = view.slice(view.indexOf("function Board("), view.indexOf("const ACTIVITY_INK"));
+  assert.ok(ov.length > 1000, "the board's source is found");
+  assert.match(ov, /overviewPrRows\(w, now, \{ hold \}\)/, "the tile reads overviewWaits through overviewPrRows (every open PR, invariant 343)");
   assert.doesNotMatch(ov, /prWord\(compactPrStatus/, "no second wording of a PR's wait");
   assert.match(ov, /numberOfLines=\{goalOpen \? undefined : 2\}/, "the goal: two lines, then Read all");
 });
@@ -104,7 +106,8 @@ test("295: the head's PR count is whole or left out: never '0 of …', never cut
   const count = headline(open, clock).find(p => p.landed !== undefined);
   assert.ok(count && count.landed === 0, "the count part says how many landed");
   const head = await readFile(new URL("../client/view-r-header.tsx", import.meta.url), "utf8");
-  assert.match(head, /p\.landed === undefined \|\| p\.landed > 0 && \(!wide \|\| width >= HEAD_COUNT_MIN\)/, "nothing landed, or no room: no count");
+  // The count is the view's one PR tally (invariant 343: "14 open, 3 merged"), never "0 of …"; with no room it is left out.
+  assert.match(head, /p\.landed === undefined \? \[p\] : wide && width < HEAD_COUNT_MIN \? \[\] : \[\{ \.\.\.p, text: prTallyText\(tally\), landed: undefined \}\]/, "no room: no count; else the tally");
   assert.match(head, /\{status\(0\)\}/, "the wide status never shrinks into an ellipsis");
 });
 
@@ -146,7 +149,7 @@ test("295: the head, the PR rows and the overview draw the queued fix from one s
   assert.match(head, /queuedFix\(w, now, hold\)/, "the head (tab, side panel, phone) reads the same answer");
   assert.match(head, /queued\.line/, "the head says the fix is queued and why");
   assert.match(view, /queuedFix\(w, now, hold\)/, "the overview and the PR rows read the same answer");
-  assert.match(view, /overviewWaits\(w, now, \{ hold \}\)/);
+  assert.match(view, /overviewPrRows\(w, now, \{ hold \}\)/);
   assert.match(view, /fix\.hold/, "the machine-wide reason, once");
   assert.match(view, /SendFixNow/, "Send now where the server would take it");
 });
@@ -202,14 +205,14 @@ test("295: one source for agent state: a compacting main agent reads compacting 
   const ctx = { needs: [], cards: [], permissions: 0, brief: null };
   const w = workspace({ repo: "acme/shop", mainBusy: "compacting" } as never);
   for (const status of ["idle", "running"]) {
-    const rows = [{ agentId: w.mainAgentId, title: "Main", status, subagents: 0 }] as never[];
+    const rows = [{ agentId: w.mainAgentId, title: "Main", status }] as never[];
     const main = workspaceNow(w, rows, clock).find(n => n.role === "main")!;
     assert.equal(main.state.kind, "compacting", `${status}: the Overview's main agent row`);
     assert.equal(sectionSummary("agents", w, clock, { ...ctx, rows }).state, "1 compacting", `${status}: the index's Agents line says what the Overview says`);
   }
   const free = workspace({ repo: "acme/shop" });
-  assert.equal(sectionSummary("agents", free, clock, { ...ctx, rows: [{ agentId: free.mainAgentId, title: "Main", status: "idle", subagents: 0 }] as never[] }).state, "idle");
-  assert.equal(sectionSummary("agents", free, clock, { ...ctx, rows: [{ agentId: free.mainAgentId, title: "Main", status: "running", subagents: 2 }] as never[] }).state, "1 working · 2 subagents");
+  assert.equal(sectionSummary("agents", free, clock, { ...ctx, rows: [{ agentId: free.mainAgentId, title: "Main", status: "idle" }] as never[] }).state, "idle");
+  assert.equal(sectionSummary("agents", free, clock, { ...ctx, rows: [{ agentId: free.mainAgentId, title: "Main", status: "running" }] as never[], subagents: { [free.mainAgentId]: { live: 2, all: 2 } } }).state, "1 working · 2 subagents");
   const src = await readFile(new URL("../shared/view-r.ts", import.meta.url), "utf8");
   const agents = src.slice(src.indexOf('case "agents"'), src.indexOf('case "tasks"'));
   assert.match(agents, /workspaceNow\(/, "the Agents line counts the same lines the Overview draws");
@@ -220,4 +223,18 @@ test("295: on a phone the hold box puts Send now under the hold text; wide keeps
   const view = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
   const box = view.slice(view.indexOf("function FixQueued"), view.indexOf("function SendFixNow"));
   assert.match(box, /flexDirection: compact \? "column" : "row"/, "phone (compact): text, then Send now under it");
+});
+
+test("343: the PR tile lists what its count counts: every open PR, approved ones after the waits", async () => {
+  const { prTally } = await import("../shared/view-r");
+  const key = (r: ReturnType<typeof overviewPrRows>[number]) => r.kind === "pr" ? [r.key] : r.prs.map(x => x.key);
+  const one = workspace({ repo: "acme/shop", prs: [own(1, { reviewDecision: "APPROVED" }), own(2), own(3, { state: "MERGED" })] });
+  const rows = overviewPrRows(one, clock);
+  assert.equal(rows.flatMap(key).length, prTally(one).open, "two open: two rows");
+  assert.equal(rows.at(-1)!.kind === "pr" && rows.at(-1)!.words, "approved · ready to merge");
+  const many = workspace({ repo: "acme/shop", prs: [1, 2, 3, 4].map(n => own(n, { reviewDecision: "APPROVED" })) });
+  const grouped = overviewPrRows(many, clock);
+  assert.equal(grouped.length, 1, "GROUP_MIN approved fold into one row");
+  assert.equal(grouped[0]!.words, "4 PRs approved · ready to merge");
+  assert.equal(grouped.flatMap(key).length, prTally(many).open);
 });

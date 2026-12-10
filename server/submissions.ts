@@ -1,7 +1,9 @@
+import { realPrError } from "../shared/pr-error";
 import type { Pr, Workspace } from "../shared/model";
+import { prOfUrl, SUBMITTED_PR_URL, prKeyOf } from "../shared/forge";
 
 export type Submission = { repo: string; number: number; agentId: string; branch: string | null };
-const reference = /https:\/\/(?:github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)|app\.graphite\.(?:com|dev)\/github\/pr\/([\w.-]+)\/([\w.-]+)\/(\d+))(?=[/?#\s]|$)/;
+const reference = SUBMITTED_PR_URL;
 
 /** Ignore command-like text inside quoted arguments and comments; never execute shell text. */
 function unquoted(command: string): string {
@@ -34,9 +36,18 @@ export function submittedPrs(items: readonly unknown[], agentId: string, reposit
     if (/<</.test(command) || /--(?:help|dry-run)\b/.test(command)) continue;
     const gh = /(?:^|[;&|\n])\s*(?:timeout\s+\d+\s+)?gh\s+pr\s+create\b/.test(command);
     const gt = /(?:^|[;&|\n])\s*(?:timeout\s+\d+\s+)?gt\s+(?:submit|ss)\b/.test(command);
-    if (!gh && !gt) continue;
+    const glab = /(?:^|[;&|\n])\s*(?:timeout\s+\d+\s+)?glab\s+mr\s+(?:create|new)\b/.test(command);
+    if (!gh && !gt && !glab) continue;
     const output = d.output.replace(/\x1b\[[0-9;]*m/g, "");
     for (const line of output.split(/\r?\n/)) {
+      // glab mr create prints the new merge request's URL alone on its line (after "!18 Title (branch)").
+      if (glab) {
+        const mr = /^https?:\/\/\S+$/.test(line.trim()) ? prOfUrl(line.trim()) : null;
+        if (!mr || mr.forge !== "gitlab" || mr.repo.toLowerCase() !== repository.toLowerCase() || !Number.isSafeInteger(mr.number) || mr.number < 1) continue;
+        const key = prKeyOf(repository, mr.number);
+        found.set(key, { repo: repository, number: mr.number, agentId, branch: found.get(key)?.branch ?? null });
+        continue;
+      }
       const match = reference.exec(line);
       if (!match) continue;
       const repo = `${match[1] ?? match[4]}/${match[2] ?? match[5]}`;
@@ -44,7 +55,7 @@ export function submittedPrs(items: readonly unknown[], agentId: string, reposit
       if (repo.toLowerCase() !== repository.toLowerCase() || !Number.isSafeInteger(number) || number < 1) continue;
       const branch = gt ? /^(\S+): https:\/\/\S+ \((?:created|updated)\)\s*$/.exec(line)?.[1] ?? null : null;
       if (!(gh && line.trim() === match[0]) && !(gt && (branch || line.trim() === `View your PR at ${match[0]}`))) continue;
-      const key = `${repository}#${number}`;
+      const key = prKeyOf(repository, number);
       const previous = found.get(key);
       found.set(key, { repo: repository, number, agentId, branch: branch ?? previous?.branch ?? null });
     }
@@ -56,8 +67,8 @@ export function submittedPrs(items: readonly unknown[], agentId: string, reposit
 export function reconcileSubmittedStacks(w: Workspace): void {
   for (const p of w.prs.filter(p => p.discoveredFromSubmission)) {
     const s = p.snapshot;
-    if (p.error || !s?.complete || !s.headBranch || !s.base) continue;
-    const parents = w.prs.filter(row => row.key !== p.key && row.repo === p.repo && !row.error && row.snapshot?.complete && row.snapshot.headBranch && row.snapshot.headBranch !== row.snapshot.trunk && row.snapshot.headBranch === s.base);
+    if (realPrError(p.error) || !s?.complete || !s.headBranch || !s.base) continue;
+    const parents = w.prs.filter(row => row.key !== p.key && row.repo === p.repo && !realPrError(row.error) && row.snapshot?.complete && row.snapshot.headBranch && row.snapshot.headBranch !== row.snapshot.trunk && row.snapshot.headBranch === s.base);
     const parent = parents.length === 1 ? parents[0] : null;
     let cursor: Pr | undefined = parent ?? undefined;
     const seen = new Set([p.key]); let cycle = false;
@@ -65,7 +76,7 @@ export function reconcileSubmittedStacks(w: Workspace): void {
     if (!cycle) p.parent = parent?.key ?? null;
   }
   for (const p of w.prs.filter(p => p.discoveredFromSubmission && !p.parent)) {
-    if (!p.error && p.snapshot?.complete && p.snapshot.headBranch) p.stack = p.snapshot.headBranch;
+    if (!realPrError(p.error) && p.snapshot?.complete && p.snapshot.headBranch) p.stack = p.snapshot.headBranch;
   }
   for (const p of w.prs.filter(p => p.discoveredFromSubmission)) {
     let root = p; const seen = new Set([p.key]);

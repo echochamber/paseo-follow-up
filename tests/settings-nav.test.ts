@@ -11,13 +11,13 @@ const store = (): KeyValue & { data: Map<string, string> } => { const data = new
 test("categories: seven, General first, in order; every setting the old page had is still rendered (moved, not dropped)", async () => {
   assert.deepEqual(SETTINGS_CATEGORIES.map(c => c.id), ["general", "following", "reviewers", "agents", "new", "display", "brief"]);
   const source = (await Promise.all(["client/settings.tsx", "client/display.tsx", "client/reviewers.tsx", "client/agents.tsx", "client/job-rows.tsx"].map(f => readFile(f, "utf8")))).join("\n");
-  for (const label of ["Follow every workspace", "Auto-send for new workspaces", "Pause auto-send after", "Repairs at once", "Follow this workspace", "While a question is open", "Sidebar item", "Workspace header button", "Composer pill",
+  for (const label of ["Follow every workspace", "Auto-send for new workspaces", "Pause auto-send after", "Repairs at once", "Follow this workspace", "While a question is open", "In the sidebar", "Workspace header button", "Composer pill",
     "Needs-you inbox", "Flag merged and closed PRs", "Ask agents to state what they need", "DEFAULT_LIST", "Add reviewer", "Trust bypass agents"]) assert.ok(source.includes(label), label);
   assert.ok(/<PermissionsSection theme=\{theme\} \/>[\s\S]*<ProjectsFold/.test(source), "Permissions sits in Following, after Defaults");
   assert.ok(/<WorkspacesFold[\s\S]*<AdvancedSection[\s\S]*\n  <\/>;/.test(source), "Q177: Advanced is Following's last section, no tab of its own");
   assert.ok(!/title="Permissions"[\s\S]{0,400}title="Needs-you inbox"|DisplaySections[\s\S]*<PermissionsSection/.test(source.slice(source.indexOf("export function DisplaySections"))), "and not under Inbox & display");
   // The Overseer's and AI priority's switches sit in their job rows, as feature switches (invariant 242).
-  assert.ok(/overseer: "overseer", ranker: "ranker"/.test(source), "the Overseer and AI priority switches sit in their job rows");
+  assert.ok(/overseer: "overseer", ranker: "ranker"/.test(source), "the Assistant and AI priority switches sit in their job rows");
   // Same RPCs as before: UI only.
   for (const rpc of ["followSettingsRpc", "setFollowSettingsRpc", "projectSettingsRpc", "setProjectTrackingRpc", "reviewerSettingsRpc", "saveReviewersRpc", "agentSettingsRpc", "setAgentSettingRpc"]) assert.ok(source.includes(rpc), rpc);
   assert.ok(!/SettingsSelect label="Workspace"/.test(source), "the 100-option workspace select is gone");

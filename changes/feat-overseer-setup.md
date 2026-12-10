@@ -1,0 +1,2 @@
+- The Assistant can connect your tools: Set up has it find what your agents already reach, test each with one read and add what's missing after you OK the exact command, sign-in included.
+- Settings → Compass is now Settings → Sources, and a new install starts with it off until you turn a source on.

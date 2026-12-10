@@ -96,7 +96,7 @@ test("the-blocking-bar-is-per-row: an inset bar per blocking row, one rule on ev
   assert.deepEqual([at("needs", 0), at("needs", 1), at("needs", 2), at("older", 0), at("later", null)], [true, false, false, false, false]);
 });
 
-test("the Overseer row has one subtitle while nothing happens, on every surface", async () => {
+test("the Assistant row has one subtitle while nothing happens, on every surface", async () => {
   assert.equal(overseerRowState({ enabled: true, agentId: null, error: null }, null)?.line, OVERSEER_INVITE);
   assert.equal(overseerRowState({ enabled: true, agentId: "ov", error: null }, null)?.line, OVERSEER_INVITE);
   const row = block(await src("client/home-list.tsx"), "function OverseerRow(");
