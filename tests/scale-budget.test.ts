@@ -147,20 +147,48 @@ test("scale gate: test:scale fails on its budgets; test:scale:live reports them 
 test("scale budget: the realistic idle budget is computed from its named terms, which match CI's readings", async () => {
   const { readFile } = await import("node:fs/promises");
   const b = await import("../scripts/scale-budget.mjs");
-  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, b.CI_IDLE_P50_MB + b.IDLE_SPREAD_SDS * b.CI_IDLE_SD_MB, "the total is the sum of its terms");
-  assert.match(await readFile("scripts/scale-budget.mjs", "utf8"), /REALISTIC_IDLE_BUDGET_MB = CI_IDLE_P50_MB \+ IDLE_SPREAD_SDS \* CI_IDLE_SD_MB;/, "computed, not typed in");
+  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, b.CI_IDLE_P50_MB + b.IDLE_SPREAD_SDS * b.CI_IDLE_UPPER_SD_MB, "the total is the sum of its terms");
+  assert.match(await readFile("scripts/scale-budget.mjs", "utf8"), /REALISTIC_IDLE_BUDGET_MB = CI_IDLE_P50_MB \+ IDLE_SPREAD_SDS \* CI_IDLE_UPPER_SD_MB;/, "computed, not typed in");
   assert.equal(b.idleBudgetMb("realistic"), b.REALISTIC_IDLE_BUDGET_MB);
   const xs = (await readFile("tests/fixtures/ci-idle-rss.txt", "utf8")).split("\n").filter(Boolean).map(Number);
   assert.ok(xs.length >= b.MIN_READINGS && xs.every(Number.isFinite), `at least ${b.MIN_READINGS} CI readings, numbers only`);
-  const mean = xs.reduce((n, x) => n + x, 0) / xs.length;
-  const sd = Math.sqrt(xs.reduce((n, x) => n + (x - mean) ** 2, 0) / xs.length);
   assert.ok(Math.abs(median(xs) - b.CI_IDLE_P50_MB) <= 1, `CI_IDLE_P50_MB ${b.CI_IDLE_P50_MB} vs the readings' median ${median(xs)}`);
-  assert.ok(Math.abs(sd - b.CI_IDLE_SD_MB) <= 1, `CI_IDLE_SD_MB ${b.CI_IDLE_SD_MB} vs the readings' ${sd.toFixed(2)}`);
+  assert.ok(Math.abs(b.upperSpreadMb(xs) - b.CI_IDLE_UPPER_SD_MB) <= 0.5, `CI_IDLE_UPPER_SD_MB ${b.CI_IDLE_UPPER_SD_MB} vs the readings' ${b.upperSpreadMb(xs).toFixed(2)}`);
+  assert.ok(Math.abs(b.robustSdMb(xs) - b.CI_IDLE_ROBUST_SD_MB) <= 0.5, `CI_IDLE_ROBUST_SD_MB ${b.CI_IDLE_ROBUST_SD_MB} vs the readings' ${b.robustSdMb(xs).toFixed(2)}`);
   const rate = (step: number) => b.stepFailRate(xs, step, 1, b.REALISTIC_IDLE_BUDGET_MB);
   assert.equal(rate(0), 0, "every reading it came from passes");
   // scale-retain.cjs's 20 MB (half V8 heap, half native) is the synthetic regression the gate must catch.
   assert.ok(rate(20) >= 0.75, `a +20 MB step fails most runs: ${rate(20).toFixed(2)}`);
   assert.ok(rate(25) >= 0.9, `a +25 MB step fails (nearly) every run: ${rate(25).toFixed(2)}`);
+});
+
+/**
+ * idle-budget-measures-the-side-it-guards (2026-12-10): the idle gate fails only high readings, and a HeapSettler settle
+ * in or just before the window only pulls a reading down (40-60 MB). Main's plain SD grew 5.7 to 7.6 from such runs
+ * alone while the readings above the median tightened, and the plain-SD rule would have raised the budget 248 to 261,
+ * where a +20 MB regression fails 1 run in 10. The budget's spread is the readings' spread above their median, so more
+ * settled runs move it only through the median (10 % more: under 1 MB, where the plain rule moves 15), and the drift
+ * limit's spread is 1.4826 × MAD, which a tail under ~20 % of the readings doesn't move.
+ */
+test("scale budget: the low tail barely moves the idle budget or the drift limit; the plain SD would", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const b = await import("../scripts/scale-budget.mjs");
+  const xs = (await readFile("tests/fixtures/ci-idle-rss.txt", "utf8")).split("\n").filter(Boolean).map(Number);
+  const budget = (r: number[]) => median(r) + b.IDLE_SPREAD_SDS * b.upperSpreadMb(r);
+  const plain = (r: number[]) => { const m = r.reduce((n, x) => n + x, 0) / r.length; return median(r) + b.IDLE_SPREAD_SDS * Math.sqrt(r.reduce((n, x) => n + (x - m) ** 2, 0) / r.length); };
+  // As many more settled runs, each 40-60 MB under the median. Adding them moves the median down a little, which is all
+  // the one-sided budget sees; the plain-SD rule takes the whole tail as noise to absorb.
+  const settled = (share: number) => [...xs, ...Array.from({ length: Math.round(xs.length * share) }, (_, i) => median(xs) - 40 - (i % 21))];
+  const tenth = settled(0.1);
+  assert.ok(budget(tenth) - budget(xs) <= 1, `10 % more settled runs: budget ${budget(xs).toFixed(1)} -> ${budget(tenth).toFixed(1)}`);
+  assert.ok(plain(tenth) - plain(xs) >= 10, `the plain-SD rule would loosen it: ${plain(xs).toFixed(1)} -> ${plain(tenth).toFixed(1)}`);
+  assert.ok(b.robustSdMb(tenth) - b.robustSdMb(xs) <= 0.5, `the drift limit's spread holds: ${b.robustSdMb(xs).toFixed(2)} -> ${b.robustSdMb(tenth).toFixed(2)}`);
+  const quarter = settled(0.25);
+  assert.ok(budget(quarter) - budget(xs) <= 5 && plain(quarter) - plain(xs) >= 25, `a quarter: ${(budget(quarter) - budget(xs)).toFixed(1)} vs the plain rule's ${(plain(quarter) - plain(xs)).toFixed(1)}`);
+  // The high side still counts: readings spread wider above the median make a wider budget.
+  const wider = xs.map(x => x >= median(xs) ? x + (x - median(xs)) : x);
+  assert.ok(budget(wider) > budget(xs) + 5, "a wider high side widens the budget");
+  assert.equal(b.DRIFT_LIMIT_MB, Math.round(3 * 1.25 * b.CI_IDLE_ROBUST_SD_MB / Math.sqrt(b.DRIFT_WINDOW) * 10) / 10, "3 standard errors of a window's median, from the robust spread");
 });
 
 /**
@@ -470,7 +498,7 @@ test("scale budget: the gates' budgets are repo constants, never read from CI at
   const b = await import("../scripts/scale-budget.mjs");
   assert.equal(b.REALISTIC_PEAK_BUDGET_MB, 341);
   assert.equal(b.REALISTIC_CPU_BUDGET_PCT, 3.44);
-  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, 248.1);
+  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, 248.8);
   assert.equal(b.peakBudgetMb("realistic"), 341); assert.equal(b.cpuBudgetPct("realistic"), 3.44);
   const src = await readFile("scripts/scale-budget.mjs", "utf8");
   assert.doesNotMatch(src, /^\s*import\b|\bimport\(|\brequire\(|readFile|execFile|fetch\(/m, "scale-budget.mjs is pure: no imports, no reads, no network");
@@ -487,10 +515,11 @@ test("scale drift: a peak step on main fails the scale-drift job (exit 1, ::erro
   const { writeFile, mkdtemp, readFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
+  const { CI_IDLE_P50_MB } = await import("../scripts/scale-budget.mjs");
   const dir = await mkdtemp(join(tmpdir(), "drift-"));
   const run = async (peak: (i: number) => number) => {
     const f = join(dir, `r${Math.random()}.jsonl`);
-    await writeFile(f, Array.from({ length: 20 }, (_, i) => JSON.stringify({ at: `2026-12-07T${String(i).padStart(2, "0")}:00:00Z`, sha: `c0ffee${String(i).padStart(2, "0")}`, idleMb: 231, peakMb: peak(i) })).join("\n") + "\n");
+    await writeFile(f, Array.from({ length: 20 }, (_, i) => JSON.stringify({ at: `2026-12-07T${String(i).padStart(2, "0")}:00:00Z`, sha: `c0ffee${String(i).padStart(2, "0")}`, idleMb: CI_IDLE_P50_MB, peakMb: peak(i) })).join("\n") + "\n");
     return spawnSync(process.execPath, ["scripts/scale-readings.mjs", "--drift", "--from", f], { encoding: "utf8", timeout: 20_000, env: { ...process.env, GH_TOKEN: "" } });
   };
   const steady = await run(i => 327 + (i % 5));
