@@ -4361,6 +4361,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `PRS_NAME` from `client/prs-entry.tsx`, which reached back to it, and a test that loaded the pair the other way
    round threw "Cannot access 'PRS_NAME' before initialization". Guarded by `tests/import-cycles.test.ts`, which
    builds the static graph from the source imports and names each cycle with the modules tangled in it.
+359. **Paths compare resolved** (`paths-compare-resolved`). A path Follow-up compares with one Node or another process
+   resolved (a script's `import.meta.url`, the agent hook's own directory, the temp dir, a settings file's target) is
+   resolved on both sides, symlinks and all, so a symlinked Paseo home, data dir or checkout (macOS: `/var` is
+   `/private/var`) names one place. A path that may not exist yet resolves its deepest existing folder
+   (`realpathNearest`, `server/write-through.ts`). A script's entry check compares `realpathSync(process.argv[1])` with
+   `fileURLToPath(import.meta.url)`, never the path as typed. 2026-12-09, an outside contributor on macOS: started
+   through a symlinked home, the update watchdog saw itself as an import and never ran, and the worker's workspace text
+   named the bridge unresolved while the hook's named it resolved, so every session start said it all again. Guarded by
+   `tests/symlinked-paths.test.ts` (the watchdog run through a symlinked folder, a scan of every entry check).
 370. **The Pull requests page's keys are Home's walk plus its buttons** (`prs-keys-are-the-walk-plus-its-buttons`).
    On desktop web the page walks its rows through Home's one hook (`useListKeys`, invariant 27: J/K, ↑/↓, Home/End,
    ↵/O, S), with its own keys through the hook's `onExtra` under the same guards (never typing, never under a menu or
