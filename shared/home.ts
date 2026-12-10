@@ -95,6 +95,10 @@ export type PaseoWorkspaceLite = {
   pinnedAt?: string | null;
   /** Paseo's workspace labels. */
   labels?: string[];
+  /** The host's label, on a row from another host in the merged sidebar list (a-host-label-names-only-the-others). */
+  host?: string;
+  /** Its host can't be reached: the row is as last seen, muted (one-list-covers-every-host). */
+  offline?: true;
   /** A workspace an agent or plugin started in the background; hidden unless Show background is on. */
   background?: boolean;
 };

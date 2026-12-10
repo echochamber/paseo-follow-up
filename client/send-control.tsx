@@ -6,7 +6,7 @@
  * phones; the new view's page), and a row's Send chip calls the same `useSendBatch` (client/row-chips.tsx).
  */
 import { useCallback, useContext, useState } from "react";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { QueryClientContext } from "@tanstack/react-query";
 import { sendRpc } from "../shared/contracts";

@@ -1,6 +1,7 @@
 import { displayValues } from "./display-store";
 import { useEffect, useMemo, useRef } from "react";
-import { usePaseo, useRpc } from "@getpaseo/plugin/client";
+import { usePaseo } from "@getpaseo/plugin/client";
+import { ownerPaseoFor, useRoutedRpc as useRpc } from "./fleet";
 import { copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { controlRpc, sendRpc, setFollowSettingsRpc, workspaceAboutRpc } from "../shared/contracts";
@@ -45,10 +46,12 @@ export function useRowMenu(host: RowMenuHost) {
   const paseoApi = usePaseo() as { workspaces?: { archive?: (id: string) => Promise<{ error: string | null; canceled?: boolean }>; ref?: (id: string) => { setPinned?: (pinned: boolean) => Promise<{ pinnedAt: string | null }> } } } | null;
   const send = useRpc(sendRpc); const control = useRpc(controlRpc); const about = useRpc(workspaceAboutRpc); const setFollow = useRpc(setFollowSettingsRpc);
   // Read through a ref so build and pick stay one stable pair: the list's memoised rows compare them by identity.
-  const archiveWorkspace = typeof paseoApi?.workspaces?.archive === "function" ? (id: string) => paseoApi.workspaces!.archive!(id) : null;
+  // A row another host owns (the merged sidebar list): that host's own Paseo API (fleet-sources-route-to-the-owner).
+  const apiFor = (id: string) => (ownerPaseoFor(id) as unknown as typeof paseoApi) ?? paseoApi;
+  const archiveWorkspace = typeof paseoApi?.workspaces?.archive === "function" ? (id: string) => apiFor(id)!.workspaces!.archive!(id) : null;
   // Pin to top / Unpin: Paseo's own setWorkspacePinned, on hosts whose workspace handle has it.
   const setPinned = typeof paseoApi?.workspaces?.ref === "function" ? (id: string, pinned: boolean) => {
-    const ref = paseoApi.workspaces!.ref!(id);
+    const ref = apiFor(id)!.workspaces!.ref!(id);
     if (typeof ref?.setPinned !== "function") throw new Error("This Paseo can't pin workspaces.");
     return ref.setPinned(pinned);
   } : null;

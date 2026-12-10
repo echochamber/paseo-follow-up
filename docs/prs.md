@@ -438,6 +438,11 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   Waiting on others, Waiting on the author, Drafts, Merging and recently merged (folded), then All and up to 6 custom
   sections (`set_pr_sections`). Each section keeps its sort, fold and hide per host (`pr-sections.json`). The sections
   column names each by its short name (`SECTION_NAV`), which wraps instead of being cut; a press shows only that section.
+  Needs your review holds someone else's PR only while it asks the developer's review (`needsYourReview`, invariant
+  399): asked, not a draft, not reviewed since its last push, and its review requirement not met. Once GitHub says
+  approved (or, with no requirement, someone else approved and no change request is open) it moves to Waiting on the
+  author with "Approved by Dana" and no Approve at rest; the sidebar's count, `pr_inbox` and the review requests read
+  the same rule.
   A stack sits whole in its lowest open PR's section, and each stacked row says its own state then the PR below it
   (`stackedWord`): "Ready · after #2220" in green only when it is approved, else "Needs review · after #2220" or
   "Checks failed · after #2220". A narrow row (pane open, phone) leaves out muted words that repeat its section, but
