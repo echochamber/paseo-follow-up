@@ -2989,8 +2989,10 @@ export default function contribute(server: PluginServerContext) {
     gh: async (): Promise<GhResult> => {
       const state = await githubSetup().check();
       if (!state.on) return { error: state.off, message: "" };
-      const user = await githubApi().restAs(null, "user") as { login?: unknown } | null;
-      return { login: typeof user?.login === "string" ? user.login : "" };
+      // Every signed-in account, never only whichever gh has active (invariant 394); null only for an explicit token.
+      const listed = await githubApi().accounts().catch(() => [] as string[]);
+      const user = await githubApi().restAs(listed[0] ?? null, "user") as { login?: unknown } | null;
+      return { login: listed.length ? listed.join(", ") : typeof user?.login === "string" ? user.login : "" };
     },
     catalog: () => providerCatalog.read(),
     use: async () => {
