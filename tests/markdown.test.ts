@@ -290,3 +290,19 @@ test("360: one file chip: agent cards draw RichText's FileRun, with no second co
   assert.match(cards, /if \(r\.file\) return <FileRun [^>]*file=\{r\.file\}/, "a card's file run is the one chip");
   assert.doesNotMatch(cards, /Copy path/, "no second chip with its own copy and label");
 });
+
+test("a fenced code block has one Copy that copies the whole block, a clamped one too", async () => {
+  const { copied } = await import("./support/native/plugin-ui.mjs" as string) as { copied: string[] };
+  const md = "Run this first:\n\n```sh\nnpm run migrate:staging\nnpm run seed\n```\n\nThen tell me.";
+  const { r } = await render(md);
+  const buttons = r.root.findAll(n => typeof n.type === "string" && n.props.accessibilityLabel === "Copy code" && typeof n.props.onPress === "function");
+  assert.equal(buttons.length, 1, "one Copy per block");
+  copied.length = 0;
+  await act(async () => { (buttons[0]!.props.onPress as () => void)(); });
+  assert.deepEqual(copied, ["npm run migrate:staging\nnpm run seed"]);
+  const clamped = await render(md, { numberOfLines: 3 });
+  const cut = clamped.r.root.findAll(n => typeof n.type === "string" && n.props.accessibilityLabel === "Copy code" && typeof n.props.onPress === "function");
+  if (cut.length) { copied.length = 0; await act(async () => { (cut[0]!.props.onPress as () => void)(); }); assert.deepEqual(copied, ["npm run migrate:staging\nnpm run seed"], "a clamped block copies all of it"); }
+  const plain = await render(md, { markdown: undefined, plain: true, numberOfLines: 1 });
+  assert.equal(plain.r.root.findAll(n => n.props.accessibilityLabel === "Copy code").length, 0, "a plain line has no buttons");
+});

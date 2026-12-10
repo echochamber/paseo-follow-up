@@ -60,7 +60,6 @@ test("one-turn-end-decision: the facts decide, never the provider", () => {
   assert.equal(all({ root: false, role: null }).any, false, "not a root agent: nothing");
   assert.equal(all({ nudgeOn: false }).nudge, false);
   assert.equal(all({ askedElsewhere: true }).nudge, false, "one decision, one card");
-  assert.equal(all({ needsYouCalled: true }).sync, false, "calling needs_you skips the follow-up sync block so Paseo preserves the reply");
   assert.equal(all({ trigger: "event", developerTurn: false }).nudge, false, "the event nudges only a turn the developer started");
   assert.equal(all({ trigger: "event", developerTurn: true }).nudge, true);
   assert.deepEqual(all({ due: [{ id: "t1", key: "k", revision: 1, dueAt: new Date(0).toISOString(), line: "Check the export" }], receipt: {} }).due, ["Check the export"]);

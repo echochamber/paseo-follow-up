@@ -130,7 +130,7 @@ export function bookkeepingTurn(before, after, followToolRan) {
 }
 export function turnEndDecision(f) {
   const tracked = f.role === "main" || f.role === "contributor";
-  const sync = tracked && f.changed && !f.synced && !f.needsYouCalled && !f.bookkeeping;
+  const sync = tracked && f.changed && !f.synced && !f.bookkeeping;
   const nudge = f.role !== "contributor" && f.role !== "recovery" && f.root && f.nudgeOn && !f.needsYouCalled && !f.askedElsewhere && !f.bookkeeping
     && (f.trigger === "hook" || f.developerTurn === true);
   const picked = tracked && f.due?.length ? pickNudges(f.due, f.receipt ?? {}, f.now) : { lines: [], receipt: null };

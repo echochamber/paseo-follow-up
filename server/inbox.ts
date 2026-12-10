@@ -560,7 +560,7 @@ export class Inbox {
       const status = await this.settledStatus(agent.id);
       const quiet = finishIsQuiet(stated.agent?.kind ?? null, status);
       // The ask replaces the reply's last line as the reason's detail (§4); the fallback keeps the old detail.
-      const brief = await this.creator(root.rootId, turnId, "", "finished", reply.text ? { ...stated, replyText: reply.text } : stated, !quiet || stated.agent?.kind === "done", quiet);
+      const brief = await this.creator(root.rootId, turnId, "", "finished", stated, !quiet || stated.agent?.kind === "done", quiet);
       await this.apply([{ agentId: root.rootId, event: { type: "turn_end", outcome: "completed", detail: reply?.text ? lastLine(reply.text) : "", delegated: root.delegated, quiet, ...(stated.agent?.kind === "done" ? { done: true, ...(asked ? { asked: true } : {}) } : {}) }, brief }]);
     } else if (outcome.kind === "failed") {
       const message = outcome.error.message || "Turn failed";

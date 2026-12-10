@@ -1,1 +1,1 @@
-- Keep agent replies visible on turns ending with `needs_you` and surface copyable shell commands plus a collapsed reply excerpt on ask cards.
+- Code blocks in agent text have a Copy button, so a command an agent asks you to run is one click from your clipboard.

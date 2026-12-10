@@ -155,32 +155,6 @@ function WithImages({ img, c, compact, row, children }: { img?: ImageAttachments
   return img ? <ImageField model={img} theme={{ colors: c }} compact={compact} row={row}>{children}</ImageField> : <>{children}</>;
 }
 /**
- * Neutral copyable shell commands and collapsed fallback reply excerpt attached by Follow-up when available.
- */
-function FallbackContext({ b, c, compact }: { b: Brief; c: Colors; compact: boolean }) {
-  const [showReply, setShowReply] = useState(false);
-  const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
-  if (!b.commands?.length && !b.replyExcerpt) return null;
-  return <View style={{ gap: 6 }}>
-    {!!b.commands?.length && b.commands.map((cmd, idx) => <View key={`${idx}:${cmd}`} style={{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 8, backgroundColor: withAlpha(c.foreground, isLight(c) ? 0.05 : 0.08), paddingHorizontal: 10, paddingVertical: 8 }}>
-      <Text selectable style={{ flex: 1, minWidth: 0, color: c.foreground, fontFamily: mono(), fontSize: 12, lineHeight: 18 }}>{cmd}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={copiedCmd === cmd ? "Copied command" : "Copy command"}
-        onPress={() => { setCopiedCmd(cmd); void copyText(cmd).catch(() => undefined); setTimeout(() => setCopiedCmd(v => v === cmd ? null : v), 1800); }}
-        style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 7, minHeight: compact ? 36 : 24, borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: pressed || hovered ? c.surface2 : c.surface0 })}>
-        <Icon name={copiedCmd === cmd ? "Check" : "Copy"} size={12} color={copiedCmd === cmd ? c.statusSuccess : c.foregroundMuted} />
-        <Text style={{ color: copiedCmd === cmd ? c.statusSuccess : c.foregroundMuted, fontSize: 11, fontWeight: "600" }}>{copiedCmd === cmd ? "Copied" : "Copy"}</Text>
-      </Pressable>
-    </View>)}
-    {!!b.replyExcerpt && <View style={{ gap: 6 }}>
-      <NoteLink icon={showReply ? "ChevronUp" : "ChevronDown"} label={showReply ? "Hide agent reply" : "Show agent reply"} a11y={showReply ? "Hide agent reply" : "Show agent reply"} disabled={false} onPress={() => setShowReply(v => !v)} c={c} compact={compact} />
-      {showReply && <View style={{ borderRadius: 8, backgroundColor: withAlpha(c.foreground, isLight(c) ? 0.04 : 0.06), paddingHorizontal: 10, paddingVertical: 8 }}>
-        <RichText selectable style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 19 }}>{b.replyExcerpt}</RichText>
-      </View>}
-    </View>}
-  </View>;
-}
-
-/**
  * The card's body: decisions, error text, details, context, facts and links, and the agent's extra ask. Shared by the
  * open card and by a past card's read-only "Show full question", so a past question reads exactly as it was asked.
  */
@@ -261,7 +235,6 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
     {!!b.mono && !b.ask.endsWith(b.mono) && <View style={{ borderRadius: 8, backgroundColor: withAlpha(c.statusDanger, isLight(c) ? 0.07 : 0.1), paddingHorizontal: 10, paddingVertical: 8 }}>
       <RichText selectable numberOfLines={tight && !readonly ? 3 : undefined} style={{ color: c.foreground, fontFamily: mono(), fontSize: 12, lineHeight: 18 }}>{b.mono}</RichText>
     </View>}
-    <FallbackContext b={b} c={c} compact={compact} />
 
     {!readonly && extra && tight && !extrasFit(b, height) && <Pressable accessibilityRole="button" aria-expanded={details} accessibilityLabel={details ? "Hide details" : "Show details"} onPress={() => setDetails(v => !v)} hitSlop={6}
       style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", minHeight: compact ? 44 : 24 }}>
@@ -586,7 +559,6 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
           style={{ flexGrow: 1, flexShrink: 1, flexBasis: 200, minWidth: 0, color: acts ? c.foreground : c.foregroundMuted, fontSize: 14, lineHeight: 20, fontWeight: acts ? "600" : "400" }}>{askText}</RichText>
         {moves.map(m => <Btn key={m.kind} label={moveLabel(m)} icon={moveIcon(m)} disabled={moveOff(m)} onPress={() => press(m)} c={c} compact={compact} hint={MOVE_HINT[m.kind]} />)}
       </View>
-      <FallbackContext b={b} c={c} compact={compact} />
       {!!error && <Text accessibilityRole="alert" style={{ color: c.statusDanger, fontSize: 13, lineHeight: 18 }}>{error}</Text>}
       {!!mergeWhy && <Text accessibilityRole="alert" style={{ color: c.statusWarning, fontSize: 13, lineHeight: 18 }}>{mergeWhy}</Text>}
     </RevealScope>;
