@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { ChatAnswersSeen } from "./chat-seen";
 import { View } from "react-native";
-import { Pressable, Text } from "./text";
+import { Text } from "./text";
 import type { PluginButtonIconProps, PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { listRpc, workspacesFeed } from "../shared/contracts";
@@ -11,6 +11,8 @@ import type { Workspace } from "../shared/model";
 import { activeNeeds, needsYou } from "../shared/attention";
 import { useSidebarViewActive } from "./inbox";
 import { useHomeCounts, type HomeSources } from "./home-data";
+import { CountBadge, SidebarGear, useDisplayNow } from "./sidebar-rows";
+import { catchUpRowOn, followUpRowActive } from "../shared/sidebar-rows";
 import { onVisible, whileVisible } from "./visibility";
 import { FOLLOW_UP_ICON, NEED_DOT, needDotBox } from "./follow-up-icon";
 import { WhatsNewGate } from "./release-notes";
@@ -211,19 +213,14 @@ export function sidebarItem(sources: HomeSources, screenId: string, links: { ope
     // The same count as Home's status strip, group header and brief line (useHomeCounts, invariant 249).
     const count = useHomeCounts(sources).needs;
     const inSidebarView = useSidebarViewActive();
-    const c = theme.colors;
-    const shown = count > 0 && !inSidebarView;
+    const display = useDisplayNow();
+    // The count shows once (invariant 333): on Catch up while its row is on.
+    const shown = count > 0 && !inSidebarView && !catchUpRowOn(display);
     // What's new and setup's popup mount here too (the sidebar is always there), so they show even if you live in agent chats.
-    return <><ViewSync /><WhatsNewGate surface="sidebar" theme={theme} compact={layout.compact} /><SetupGate surface="sidebar" theme={theme} compact={layout.compact} deps={{ openSettings: links.openSettings, openHome: () => openScreen({ screenId }) }} /><ToastHost theme={theme} compact={layout.compact} /><SidebarRow icon={FOLLOW_UP_ICON} active={currentScreen?.screenId === screenId} onPress={() => openScreen({ screenId, params: { section: "needs" } })}
+    return <><ViewSync /><WhatsNewGate surface="sidebar" theme={theme} compact={layout.compact} /><SetupGate surface="sidebar" theme={theme} compact={layout.compact} deps={{ openSettings: links.openSettings, openHome: () => openScreen({ screenId }) }} /><ToastHost theme={theme} compact={layout.compact} /><SidebarRow icon={FOLLOW_UP_ICON} active={followUpRowActive(currentScreen, screenId, catchUpRowOn(display))} onPress={() => openScreen({ screenId, params: { section: "needs" } })}
       trailing={<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-        {shown && <View accessibilityLabel={`${count} need${count === 1 ? "s" : ""} you`} style={{ minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: c.statusWarning }}>
-          <Text style={{ color: c.surface0, fontSize: 11, lineHeight: 14, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{count}</Text>
-        </View>}
-        {/* Settings in one press from the sidebar. A button in the row's trailing slot presses on its own, not the row. */}
-        {links.openSettings && <Pressable accessibilityRole="button" accessibilityLabel="Follow-up settings" hitSlop={layout.compact ? 10 : 4} onPress={() => links.openSettings?.()}
-          style={state => ({ alignItems: "center", justifyContent: "center", width: layout.compact ? 28 : 20, height: layout.compact ? 28 : 20, borderRadius: 4, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
-          <Icon name="Settings" size={layout.compact ? 16 : 13} color={c.foregroundMuted} />
-        </Pressable>}
+        {shown && <CountBadge theme={theme} count={count} label={`${count} need${count === 1 ? "s" : ""} you`} />}
+        {links.openSettings && <SidebarGear theme={theme} compact={layout.compact} onPress={() => links.openSettings?.()} />}
       </View>} /></>;
   };
 }

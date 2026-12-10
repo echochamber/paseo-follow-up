@@ -54,6 +54,7 @@ const AGENT_FIELDS = [
   /\btitleText\b/, /\bs\.title\b/, // PR titles
   /\bws\.title\b/, // workspace titles (an agent renames them)
   /\br\.text\b/, // Activity's timeline lines ("Task done · <the agent's title>"), turn rows
+  /\bissue\.title\b/, // a PR's linked issues (invariant 376): an agent's link_item may set the title
 ];
 
 /** Matches that hold Follow-up's own copy or already-parsed runs: file, the snippet's field, why. */
@@ -64,6 +65,7 @@ const EXEMPT: [string, RegExp, string][] = [
   ["card-blocks.tsx", /\br\.text\b/, "runs shared/card-md.ts already parsed"],
   ["release-notes.tsx", /\br\.text\b/, "runs shared/changelog.ts already parsed"],
   ["prs.tsx", /\bg\.words\b/, "a PR status glyph's words, Follow-up's own (shared/pr-inbox.ts statusGlyphs: \"Checks failed: lint\")"],
+  ["pr-detail.tsx", /\bg\.words\b/, "a PR status glyph's words, Follow-up's own (shared/pr-inbox.ts statusGlyphs: \"Checks failed: lint\", the pane's Status fact)"],
   ["view-r.tsx", /\bd\.words\b/, "a dock tile's state, Follow-up's own counts (sectionSummary: \"1 to fix\", \"in review\")"],
 ];
 

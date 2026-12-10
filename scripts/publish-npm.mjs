@@ -1,7 +1,7 @@
 // Publish once. npm acceptance and registry visibility are separate states.
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 export const VERIFY_TIMEOUT_MS = 45 * 60_000;
 export const POLL_INTERVAL_MS = 15_000;
@@ -92,7 +92,8 @@ export async function publishPackage(pkg, deps = {}) {
   await waitForPublication(pkg, integrity, distTag, deps);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Resolved on both sides: import.meta.url is the real path, argv[1] the path as typed (a symlinked folder differs).
+if ((() => { try { return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })()) {
   try { await publishPackage(JSON.parse(readFileSync("package.json", "utf8"))); }
   catch (error) { console.error(`::error::[${error.code ?? "NPM_VERIFICATION_ERROR"}] ${error.message}`); process.exitCode = 1; }
 }

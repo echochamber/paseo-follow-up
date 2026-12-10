@@ -81,8 +81,14 @@ test("prs-row-menu: only what the forge supports (FORGE_ACTIONS); a GitLab row r
   assert.ok(prRowMenu(input(rowOf(lab({ number: 42, reviewers: [] })))).some(i => i.action === "pr_pick_reviewers"), "GitLab takes reviewers");
 });
 
-test("prs-row-menu: Send to an agent's words: Fix review comments on yours, Review this PR on someone else's (MR on GitLab)", () => {
-  assert.equal(sendWords(rowOf(waiting)), "Fix review comments");
+test("prs-row-menu: Send to an agent's words: Fix review comments on yours with comments to fix, Review this PR on someone else's (MR on GitLab)", () => {
+  // Your own PR says "Fix review comments" only when there is something to fix: unresolved threads or changes requested.
+  assert.equal(sendWords(rowOf(waiting)), "Work on this PR", "no threads, no changes requested");
+  assert.equal(sendWords(rowOf(ready)), "Work on this PR", "Ready to merge with nothing open");
+  assert.equal(sendWords(rowOf(pr({ number: 3110, decision: "changes", reviewers: [{ login: "rin-q", state: "changes" }] }))), "Fix review comments");
+  assert.equal(sendWords(rowOf(pr({ number: 3111, decision: "required", threads: { resolved: 1, total: 3, fromOthers: true } }))), "Fix review comments");
+  assert.equal(sendWords(rowOf(pr({ number: 3112, decision: "approved", threads: { resolved: 2, total: 2, fromOthers: true } }))), "Work on this PR", "every thread resolved");
+  assert.equal(sendWords(rowOf(pr({ number: 3113, repo: "gitlab.example.com/group/app" }))), "Work on this MR");
   assert.equal(sendWords(rowOf(review)), "Review this PR");
   const mr = pr({ number: 43, repo: "gitlab.example.com/group/app", author: someone, requested: "you", reviewers: [{ login: "kai-dev", state: "waiting" }] });
   assert.equal(sendWords(rowOf(mr)), "Review this MR");
@@ -139,7 +145,8 @@ test("prs-row-menu: Retry on a picked Add reviewers asks the picked logins again
   const src = await readFile("client/prs.tsx", "utf8");
   assert.match(src, /title="Retry"[^\n]*ctx\.retry\(row, o\.action\)/, "Retry goes through ctx.retry");
   assert.match(src, /retryReviewers\(action, pickedLogins\.current\[row\.key\]\)/);
-  assert.match(src, /<ReviewerPicker key=\{row\.key\}/, "each PR's picker starts from its own choices");
+  // The picker sits in the pane's Reviewers fact, part of the one PR detail (invariant 377).
+  assert.match(await readFile("client/pr-detail.tsx", "utf8"), /<ReviewerPicker key=\{row\.key\}/, "each PR's picker starts from its own choices");
   assert.match(src, /saveReviewers\(\{ repo, reviewers \}\)\.then\(data => \{ cache\.setQueryData\(reviewerSettingsKey, data\); setReviewerConfig\(data\.config\)/, "Remember updates the saved list the next picker reads");
 });
 

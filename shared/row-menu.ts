@@ -38,8 +38,11 @@ export const ROW_ACTIONS = {
   copy_branch: { exempt: "Copies text to the clipboard and changes nothing." },
   rewrite_summary: { tool: "workspace_about" },
   rename_ai: { tool: "ai_rename" },
+  important: { tool: "mark_important", note: "important=true." },
+  not_important: { tool: "mark_important", note: "important=false." },
   pin: { tool: "pin_workspace", note: "pinned=true." },
   unpin: { tool: "pin_workspace", note: "pinned=false." },
+  focus: { tool: "set_display", note: "values.home_view = { projects: [<the row's project>], labels: [] } (Focus, shared/focus.ts)." },
   make_main: { tool: "make_main_agent" },
   stop_following: { tool: "set_follow_settings" },
   report: { tool: "report_issue", note: "workspace_id=<id>; the developer's report goes to an agent through report_send with workspaceId, as the sheet's Send does." },
@@ -62,6 +65,14 @@ export const ROW_ACTIONS = {
   pr_auto_merge: { tool: "pr_batch", note: "action: \"auto_merge\" or \"auto_merge_off\"." },
   pr_draft: { tool: "pr_batch", note: "action: \"draft\"." },
   pr_pick_reviewers: { tool: "pr_batch", note: "action: \"add_reviewers\" with reviewers: the logins picked." },
+  // A Pull requests section card's gear (shared/pr-sections.ts, invariant 375): each sends the whole new sections value.
+  section_sort: { tool: "set_pr_sections", note: "prefs[<section id>].sort." },
+  section_fold: { tool: "set_pr_sections", note: "prefs[<section id>].folded." },
+  section_hide: { tool: "set_pr_sections", note: "prefs[<section id>].hidden; false brings it back." },
+  section_rename: { tool: "set_pr_sections", note: "custom[i].name." },
+  section_filter: { tool: "set_pr_sections", note: "custom[i].filter, in GitHub's search words." },
+  section_move: { tool: "set_pr_sections", note: "custom's order is the page's order." },
+  section_delete: { tool: "set_pr_sections", note: "custom without it." },
 } as const satisfies Record<string, { tool: string; note?: string } | { exempt: string }>;
 export type RowActionId = keyof typeof ROW_ACTIONS;
 
@@ -75,6 +86,8 @@ export type RowMenuItem = {
   arg?: string;
   /** Supporting text under the label (a question's title). */
   hint?: string;
+  /** A submenu's choice that is in effect now (a section's sort): a check in the popover, a filled chip on touch. */
+  current?: boolean;
   /** A submenu that opens in place (Later). */
   children?: RowMenuItem[];
   /** Destructive: asks first with this line. Several lines (`\n`): the first is the step's question, set as its title. */
@@ -142,7 +155,7 @@ function archiveConfirmItem(title: string, f: ArchiveFacts): Pick<RowMenuItem, "
 export type RowMenuInput = {
   /** The UI text lookup (shared/i18n.ts); English when absent. Converted so far: the moves (Later, its times, Sign off). */
   t?: Tr;
-  s: Pick<Workstream, "key" | "agentId" | "workspaceId" | "title" | "agent"> & Partial<Pick<Workstream, "readyToArchive">>;
+  s: Pick<Workstream, "key" | "agentId" | "workspaceId" | "title" | "agent"> & Partial<Pick<Workstream, "readyToArchive" | "project">>;
   /**
    * The agent's inbox flag (needs), snoozed or not: it gets Later and Sign off. A snoozed row's Later changes the time.
    * Needs-you rows raised only by the workspace (a hold, repairs to send) carry no inbox flag, so they have no Later:
@@ -154,7 +167,7 @@ export type RowMenuInput = {
   /** The clock, for the Later choices (default now). */
   now?: Date;
   /** The tracked workspace, when Follow-up follows it. */
-  w?: Pick<Workspace, "id" | "mainAgentId" | "enable_tracking" | "prs"> & Partial<Pick<Workspace, "doneCheckResult" | "completion" | "declaration" | "archived" | "runtimeBusy" | "hold">> | null;
+  w?: Pick<Workspace, "id" | "mainAgentId" | "enable_tracking" | "prs"> & Partial<Pick<Workspace, "doneCheckResult" | "completion" | "declaration" | "archived" | "runtimeBusy" | "hold" | "important">> | null;
   /** needsYou(w): what Answer, Send, Retry and Resume read. */
   needs?: readonly NeedItem[];
   /** Paseo's current branch for the workspace. */
@@ -181,6 +194,8 @@ export type RowMenuInput = {
    * lists Follow-up settings.
    */
   settings?: boolean;
+  /** The saved focus (`home_view`), so the menu offers Focus on this row's project unless that is already the focus. Absent: no Focus item. */
+  focus?: { projects: readonly string[]; labels: readonly string[] };
   /** Display `enable_summaries`: false leaves Rewrite summary out (off-means-fully-off). Absent is on. */
   summaries?: boolean;
 };
@@ -189,7 +204,7 @@ const MAX_ANSWERS = 2;
 
 /** The row's menu, in sections: triage, answer, fix, go, copy and tidy. Only what applies to this row is listed. */
 export function rowMenu(input: RowMenuInput): RowMenuSection[] {
-  const { s, flagged, snoozedUntil, w, needs = [], branch, canAsk, workspaceLater, archive, pinnedAt, settings, summaries, now = new Date(), t = english } = input;
+  const { s, flagged, snoozedUntil, w, needs = [], branch, canAsk, workspaceLater, archive, pinnedAt, settings, summaries, focus, now = new Date(), t = english } = input;
   const sections: RowMenuSection[] = [];
   const add = (key: string, items: (RowMenuItem | null | false | undefined)[]) => {
     const kept = items.filter((x): x is RowMenuItem => !!x);
@@ -213,6 +228,11 @@ export function rowMenu(input: RowMenuInput): RowMenuSection[] {
       children: laterChoices(now, t).map(([id, label]) => ({ key: `later_ws:${id}`, action: "later_ws" as const, label, icon: "Clock", arg: id })) },
     !!workspaceLater.snoozedUntil && { key: "bring_back_ws", action: "bring_back_ws", label: "Bring back now", icon: "BellRing" },
   ] : [];
+  // Important (invariant 319), beside Pin in "go": its Needs-you rows lead Needs you. Any workspace Follow-up
+  // has a record of, followed or not; an archived one has no Needs you to lead.
+  const important: RowMenuItem | null = w && !w.archived ? (w.important
+    ? { key: "not_important", action: "not_important", label: "Not important", icon: "StarOff" }
+    : { key: "important", action: "important", label: "Mark important", icon: "Star" }) : null;
   add("triage", [archiveFirst && archiveItem, ...triage]);
 
   // 2. Answer the open questions, stopped ones first (needsYou's order).
@@ -239,7 +259,10 @@ export function rowMenu(input: RowMenuInput): RowMenuSection[] {
     !!(s.agentId || s.workspaceId) && { key: "open_chat", action: "open_chat", label: s.agentId ? "Open chat" : "Open workspace", icon: "PanelRightOpen" },
     canAsk && { key: "ask_overseer", action: "ask_overseer", label: "Ask the Assistant", icon: "MessagesSquare" },
     // Paseo's own words and pin: it shows in Paseo's sidebar and in Follow-up's Pinned alike.
+    important,
     !!s.workspaceId && pinnedAt !== undefined && (pinnedAt ? { key: "unpin", action: "unpin", label: "Unpin", icon: "PinOff" } : { key: "pin", action: "pin", label: "Pin to top", icon: "Pin" }),
+    // Focus: one move from a row to its project's focus (Display → Focus does the rest). Hidden when it already is.
+    !!s.project && !!focus && !(focus.projects.length === 1 && focus.projects[0] === s.project && !focus.labels.length) && { key: "focus", action: "focus", label: `Focus on ${s.project}`, icon: "Crosshair", arg: s.project },
     // Follow-up's own settings, where the menu stands in for the view's second gear.
     !!settings && { key: "settings", action: "settings", label: "Follow-up settings", icon: "Settings" },
   ]);

@@ -1,0 +1,1 @@
+- New: Pull requests: Add section makes your own section from GitHub search words, and each section's gear sorts, folds, hides, renames, moves or deletes it. A filter GitHub can't search says so on its card.

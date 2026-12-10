@@ -4,67 +4,38 @@ import { useQuery } from "@tanstack/react-query";
 import { displayFeed, inboxListRpc, trustBypassRpc } from "../shared/contracts";
 import { openFeed } from "./feeds";
 import { SendToPaseoCard } from "./send-to-paseo";
-import { SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { useKeyBadge } from "./key-badge";
+import { NEW_ACTION, SEARCH_ACTION } from "./anywhere-actions";
 import { isMac, searchShortcutHint, searchShortcutOf, searchShortcutOptions, type SearchShortcut , isDesktopApp, newShortcutHint, newShortcutOptions, newShortcutPreset, type NewShortcut} from "../shared/search-key";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, type ReactElement, type ReactNode } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { Text } from "./text";
 import { sharedRead } from "./shared-read";
-import { BRIEF_NUDGE_HINT, DEFAULT_OPEN_WORKSPACE_ON, displayPreferences, displayRpc, newViewOn, trustCountText, type OpenWorkspaceOn } from "../shared/display";
+import { BRIEF_NUDGE_HINT, DEFAULT_OPEN_WORKSPACE_ON, headerButtonOpens, type HeaderButtonOpens, displayPreferences, displayRpc, trustCountText, type OpenWorkspaceOn } from "../shared/display";
 import { sidebarVisibility } from "./sidebar-visibility";
+import { SidebarRowsCard, SIDEBAR_ROWS_INFO, SIDEBAR_ROWS_PASEO } from "./sidebar-rows";
 import { appVisible, onVisible } from "./visibility";
 import { NEW_NAME } from "../shared/new-name";
 import { isLanguageChoice, languageOptions, languageRowShown, localesNow, SAME_AS_PASEO } from "../shared/i18n";
 import { useAppLocale, useText } from "./i18n";
 import { recallLastKnown, registerLastKnown } from "./last-known";
 import { ACTIVE_LABEL, ACTIVE_WINDOWS, activeWindows, type ActiveWindow } from "../shared/home-arrange";
+import { type Display, subscribeDisplay, publishDisplay, type DisplayDoc, publishDisplayDoc, displayDoc, forgetDisplayDoc } from "./display-store";
+
+/** Where the keys change on Paseo 0.20+. */
+export const PASEO_SHORTCUTS_HINT = "Change the key in Paseo's Settings → Shortcuts.";
+/** A key set to None on Paseo 0.20+: picked here first, since Paseo's Settings → Shortcuts lists only keys that exist. */
+export const PICK_THEN_PASEO_HINT = "Pick a key here, then change it any time in Paseo's Settings → Shortcuts.";
+
+/** A Settings → Keyboard row for a key Paseo owns (Paseo 0.20+): its badge, and where to change it. No picker. */
+function PaseoKeyRow({ label, hint, badge }: { label: string; hint: string; badge: ReactElement | null }) {
+  return <KeyRow label={label} hint={hint}>{badge}</KeyRow>;
+}
+const KeyRow = SettingsRow;
 
 /** Settings' Active rows say what Display → Active says on each list. */
 const ACTIVE_HINT = { home: "Also in Home's Display menu. Workspaces that need you, are working or sending, snoozed or pinned always show.", sidebar: "Also in the sidebar's Display menu, set separately from Home." };
-
-type Display = import("zod").infer<typeof displayPreferences.schema>;
-const listeners = new Set<(values: Display) => void>();
-export function subscribeDisplay(listener: (values: Display) => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
-/** The last Display values this client read (null until the first read): for choices made on a click, like where to open a workspace. */
-let latest: Display | null = null;
-listeners.add(values => { latest = values; });
-export const displayValues = (): Display | null => latest;
-/** Hands Display values to every follower (the settings screen's read, the feed, tests). */
-export function publishDisplay(values: Display) { for (const listener of listeners) listener(values); }
-/**
- * Display enable_cards as this client last read it, live: false only once a read said off (unknown is on, invariant 7).
- * Every place that draws an agent's card, or a link to one, asks this, so off draws none (docs/cards.md).
- */
-/** The workspace view as the index and reader (invariant 220): only while Display enable_workspace_view_beta is on. */
-export function useNewView(): boolean {
-  return useSyncExternalStore(subscribeDisplay, () => newViewOn(latest), () => false);
-}
-export function useCardsOn(): boolean {
-  return useSyncExternalStore(subscribeDisplay, () => latest?.enable_cards !== false, () => true);
-}
-/**
- * Display enable_summaries, live (off-means-fully-off): false only once a read said off. Off, no surface asks the worker
- * for a Summary, draws one or offers Rewrite.
- */
-export function useSummariesOn(): boolean {
-  return useSyncExternalStore(subscribeDisplay, () => latest?.enable_summaries !== false, () => true);
-}
-/**
- * Display enable_chat_cards as this client last read it (off-means-fully-off): false only once a read said off. Every
- * timeline transformer and renderer Follow-up adds to a chat asks this, so off leaves Paseo's own rows.
- */
-export const chatCardsOn = (): boolean => latest?.enable_chat_cards !== false;
-export function useChatCardsOn(): boolean {
-  return useSyncExternalStore(subscribeDisplay, chatCardsOn, () => true);
-}
-/**
- * The Display document as it arrives (the feed's push or a read), for Home's order (client/home-view.ts): one
- * follow.display-feed per client, the Display store's (invariant 142). A late follower gets the last document at once.
- */
-type DisplayDoc = { status: string; values?: unknown };
-let latestDoc: DisplayDoc | null = null;
-const docFollowers = new Set<(doc: DisplayDoc) => void>();
-export function followDisplayDoc(follower: (doc: DisplayDoc) => void) { docFollowers.add(follower); if (latestDoc) follower(latestDoc); return () => { docFollowers.delete(follower); }; }
 
 /** R2's measurement, where it's cheap to look: how often agents stated what they need on a flagged turn. */
 export function briefShareText(stats: { days: number; total: number; tool: number; structured: number; fallback: number } | undefined): string {
@@ -138,6 +109,13 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
     if (values !== undefined) publishDisplay(values);
   }, [values]);
 
+  // keys-are-paseo-actions-on-0-20: on Paseo 0.20+ the keys are Paseo's actions, changed in its Settings → Shortcuts.
+  const searchBadge = useKeyBadge(SEARCH_ACTION);
+  const newBadge = useKeyBadge(NEW_ACTION);
+  const paseoKeys = !!searchBadge;
+  // A key Paseo owns: its action has a binding, which a None pick doesn't register.
+  const searchOwned = paseoKeys && settings.status === "ready" && searchShortcutOf(settings.values.search_shortcut) !== "none";
+  const newOwned = !!newBadge && settings.status === "ready" && newShortcutPreset(settings.values.new_shortcut, isDesktopApp()) !== "none";
   if (settings.status === "loading") return <ActivityIndicator accessibilityLabel="Loading display settings" color={theme.colors.foregroundMuted} />;
   if (settings.status !== "ready") return (
     <View style={{ gap: 12 }}>
@@ -165,10 +143,16 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
       {settings.values.enable_inbox && !!share.data?.briefStats && <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>{briefShareText(share.data.briefStats)}</Text>}
       {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
     </SettingsSection>
+    <SettingsSection title="In the sidebar" info={SIDEBAR_ROWS_INFO}>
+      <SidebarRowsCard theme={theme} compact={compact} />
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>{SIDEBAR_ROWS_PASEO}</Text>
+    </SettingsSection>
     <SettingsSection title="Where it shows" info="Command-K (Ctrl-K on Windows and Linux) works whatever you hide here. Agents stay in Needs you until you sign them off or write to them; opening an agent doesn't clear it.">
       <SettingsCard>
-        <SettingsSwitch label="Sidebar item" hint="Opens Follow-up with Needs you first. Its badge counts the agents that need you." value={settings.values.showSidebar} disabled={settings.saving} onValueChange={(showSidebar) => save({ showSidebar })} />
         <SettingsSwitch label="Workspace header button" hint="An icon in each workspace header. A dot appears when that workspace needs you." value={settings.values.enable_header_button} disabled={settings.saving} onValueChange={(enable_header_button) => save({ enable_header_button })} />
+        <SettingsSelect label="Header button opens" hint="Press it again to go back, or to close the side panel."
+          value={headerButtonOpens(settings.values)} options={[{ value: "view", label: "Workspace view" }, { value: "side", label: "Side panel" }]} disabled={settings.saving || !settings.values.enable_header_button}
+          onValueChange={(header_button_opens: HeaderButtonOpens) => save({ header_button_opens })} />
         <SettingsSwitch label="Needs-you inbox" hint="Off: no agent is flagged. The pill still shows workspace items, and the sidebar badge counts workspaces instead." value={settings.values.enable_inbox} disabled={settings.saving} onValueChange={(enable_inbox) => save({ enable_inbox })} />
         <SettingsSwitch label="Flag merged and closed PRs" hint="At the lowest priority, as the cue to archive." value={settings.values.enable_inbox_pr_closed} disabled={settings.saving || !settings.values.enable_inbox} onValueChange={(enable_inbox_pr_closed) => save({ enable_inbox_pr_closed })} />
       </SettingsCard>
@@ -195,12 +179,16 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
     </SettingsSection>
     {Platform.OS === "web" && <SettingsSection title="Keyboard" info="Follow-up's key never takes one Paseo uses, and inside a code editor the editor keeps it. Pick None to keep it free.">
       <SettingsCard>
-        <SettingsSelect label="Search from anywhere" hint={searchShortcutHint}
+        {/* keys-are-paseo-actions-on-0-20: a key Paseo owns shows as its badge; one set to None keeps the picker, since
+            Paseo 0.20.0's Settings → Shortcuts lists an action only once it has a key. */}
+        {searchOwned ? <PaseoKeyRow label="Search from anywhere" hint={`${searchShortcutHint} ${PASEO_SHORTCUTS_HINT}`} badge={searchBadge} />
+          : <SettingsSelect label="Search from anywhere" hint={!paseoKeys ? searchShortcutHint : `${searchShortcutHint} ${PICK_THEN_PASEO_HINT}`}
           value={searchShortcutOf(settings.values.search_shortcut)} options={searchShortcutOptions(isMac())} disabled={settings.saving}
-          onValueChange={(search_shortcut: SearchShortcut) => save({ search_shortcut })} />
-        <SettingsSelect label={`${NEW_NAME} from anywhere`} hint={newShortcutHint(isDesktopApp(), isMac())}
+          onValueChange={(search_shortcut: SearchShortcut) => save({ search_shortcut })} />}
+        {newOwned ? <PaseoKeyRow label={`${NEW_NAME} from anywhere`} hint={`Opens ${NEW_NAME} from any screen, even mid-message. ${PASEO_SHORTCUTS_HINT}`} badge={newBadge} />
+          : <SettingsSelect label={`${NEW_NAME} from anywhere`} hint={!paseoKeys ? newShortcutHint(isDesktopApp(), isMac()) : `${newShortcutHint(isDesktopApp(), isMac())} ${PICK_THEN_PASEO_HINT}`}
           value={newShortcutPreset(settings.values.new_shortcut, isDesktopApp())} options={newShortcutOptions(isMac())} disabled={settings.saving}
-          onValueChange={(new_shortcut: NewShortcut) => save({ new_shortcut })} />
+          onValueChange={(new_shortcut: NewShortcut) => save({ new_shortcut })} />}
       </SettingsCard>
     </SettingsSection>}
     </>
@@ -218,7 +206,7 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
   let pending = false;
   let generation = 0;
   const update = (values: Display) => { generation += 1; sidebar.set(values.showSidebar); };
-  listeners.add(update);
+  const offUpdate = subscribeDisplay(update);
   const refresh = async () => {
     if (disposed || pending) return;
     pending = true;
@@ -232,7 +220,7 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
   };
   const apply = (result: DisplayDoc) => {
       if (!disposed && result.status === "ready") {
-        latestDoc = result; for (const follower of docFollowers) follower(result);
+        publishDisplayDoc(result);
         const parsed = displayPreferences.schema.safeParse(result.values);
         if (parsed.success) { sidebar.set(parsed.data.showSidebar); publishDisplay(parsed.data); }
       }
@@ -248,14 +236,14 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
   // (the header button and pill wait on these values); the feed's first event replaces it.
   const kept = recallLastKnown("display", displayFeed.event);
   if (kept) apply(kept);
-  const offKeep = registerLastKnown("display", () => latestDoc);
+  const offKeep = registerLastKnown("display", displayDoc);
   const feed = openFeed(client, displayFeed, {}, { event: doc => { generation += 1; apply(doc); }, down: pollDisplay, up: stopPoll });
   if (!feed) pollDisplay();
   const offVisible = onVisible(() => { if (!feed?.live) void refresh(); });
   return () => {
     disposed = true; offKeep(); feed?.stop();
     if (timer) clearInterval(timer); offVisible();
-    listeners.delete(update); latestDoc = null;
+    offUpdate(); forgetDisplayDoc();
     sidebar.dispose();
   };
 }

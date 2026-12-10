@@ -118,7 +118,7 @@ const NO_WORKSPACE: Record<string, string> = {
   enable_merge_when_ready: "the PRs named in the call", disable_merge_when_ready: "the PRs named in the call", send_repairs: "one batch's receipt",
   retry_batch: "control receipt, measured as set_auto_send", add_repair: "control receipt, measured as set_auto_send", inbox_list: "inbox rows, bounded in tests/bounded-tools.test.ts", read: "inbox rows named in the call", sign_off: "inbox rows named in the call",
   snooze: "inbox rows named in the call", snooze_workspace: "one workspace's snooze", set_finish_flags: "agents named in the call", set_priorities: "priority rows, one per workspace",
-  agent_settings: "settings", display_settings: "settings", set_display: "settings", ai_rename: "a title", pin_workspace: "one flag", dispatch: "one dispatch plan", pr_send_to_agent: "one dispatch plan",
+  agent_settings: "settings", display_settings: "settings", set_display: "settings", ai_rename: "a title", pin_workspace: "one flag", mark_important: "one flag", dispatch: "one dispatch plan", pr_send_to_agent: "one dispatch plan",
   // Overseer tools answer from Home's model and one agent's digest: a row per workspace, never a workspace's lists.
   workstreams: "Home rows, one per workspace", agent_digest: "one agent's last steps (default 10)", route_candidates: "a score per workspace",
   send_to_agent: "a send receipt", start_workspace: "a dispatch receipt", rerank: "ranker state",

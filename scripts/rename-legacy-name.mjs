@@ -8,7 +8,8 @@
 //
 // This file spells the old name only in pieces, so the scan test can cover it too.
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
 
 const F = "follow", T = "through";
@@ -48,7 +49,8 @@ export function trackedFiles(cwd = process.cwd()) {
   return execFileSync("git", ["ls-files", "-z"], { cwd, encoding: "utf8" }).split("\0").filter(Boolean);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Resolved on both sides, so a symlinked checkout runs it (invariant 359).
+if ((() => { try { return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })()) {
   const check = process.argv.includes("--check");
   const changed = [];
   for (const file of trackedFiles()) {

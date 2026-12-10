@@ -3,7 +3,8 @@ import { CHECKS_NOT_STARTED, PR_CHECKING_WORD, checksState } from "./pr-status";
 import { finishedTask } from "./finished";
 import type { ArchiveFacts } from "./row-menu";
 import { sendingOf, type Sending } from "./sending";
-import { activeNeeds, liveLine, workspaceNeeds, needsYou, prTone, sendAsk, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
+import { activeNeeds, liveLine, workspaceNeeds, needsYou, sendAsk, stackOrder, workspaceSnoozed, type NeedItem } from "./attention";
+import { prTone, type PrTone } from "./pr-tone";
 import { activity, type Activity } from "./activity";
 import { followUpObligations, recoveryBatch } from "./follow-up";
 import { rowLine, rowWord, flagAt, flagHeadline, FYI_KEYS, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
@@ -18,7 +19,7 @@ import { freshPriorities, priorityRow, type Priority, type PrioritySourceKind } 
 import { DEFAULT_SORT, sortItems, type SortMode } from "./sort";
 import { messageSender, notificationText, senderLabel, workItems } from "./message-sender";
 import { ANSWER_TIER, type ContextRequest } from "./catch-up";
-import { questionLine, questionsByWorkspace } from "./your-questions";
+import { answerLine, questionLine, questionsByWorkspace } from "./your-questions";
 import { chipsSig, rowChips, type RowChips } from "./row-chips";
 import { prLink } from "./presentation";
 import { refOf, changeNoun, leadingRef } from "./forge";
@@ -140,6 +141,11 @@ export type Workstream = {
   activeAt?: string | null;
   /** Existing importance data: a big open question. */
   urgent?: boolean;
+  /**
+   * The developer marked the row's workspace important (`Workspace.important`): in Needs you it sorts after blocking
+   * asks and before everything else (invariant 319), and the row wears a quiet star so the order explains itself.
+   */
+  important?: boolean;
   /** The nearest task deadline, when a scheduled task has one. */
   due?: string | null;
   /** A fresh external priority (Priority sort): the one-line reason and its sources. Never invented. */
@@ -428,7 +434,7 @@ export function badges(input: { headline: Headline | null; row?: InboxRow; works
 
 function sigOf(s: Omit<Workstream, "sig">): string {
   return [s.group, s.tier, s.icon, s.tone, s.title, s.agent, s.lead ? `${s.lead.text}:${s.lead.position}` : "", s.line, s.word, s.at, s.wakeAt ?? "", s.readyToArchive, s.badges.map(b => b.text).join("|"), s.pr ? `${s.pr.label}:${s.pr.checks?.text}` : "",
-    s.priority ? `${s.priority.reason}:${s.priority.source?.label}` : "", s.compass ?? "", s.sendNow ? `send:${s.sendNow.batchId}` : "", chipsSig(s.chips), s.running ?? 0].join("\u0001");
+    s.priority ? `${s.priority.reason}:${s.priority.source?.label}` : "", s.compass ?? "", s.sendNow ? `send:${s.sendNow.batchId}` : "", chipsSig(s.chips), s.running ?? 0, s.important ? "important" : ""].join("\u0001");
 }
 const sendNowOf = (s: Sending) => s.state === "queued" && s.canSendNow ? { batchId: s.batchId, count: s.count, what: s.what } : null;
 /** Where a review row's Open #N goes: the row's PR through prLink (Graphite or GitHub), like every row that names a PR. */
@@ -444,6 +450,8 @@ function chipsOf(key: HeadlineKey, agentId: string | null, w: Workspace | undefi
   const questions = [...order.map(id => qs.find(q => q.id === id)).filter(<T,>(q: T | undefined): q is T => !!q), ...qs.filter(q => !order.includes(q.id))];
   return rowChips({ key, agentId, workspaceId: w?.id ?? null, brief: brief ?? null, questions: questions as never, liveItems: items, pr: pr ? { label: pr.label, url: chipPrUrl(w, pr) } : null, send: sendAsk(items) });
 }
+/** The quiet mark an Important workspace's row and the view's head wear after the title (invariant 319); labels say "Important". */
+export const IMPORTANT_STAR = " ★";
 const make = (s: Omit<Workstream, "sig">): Workstream => ({ ...s, sig: sigOf(s) });
 const stripSig = ({ sig: _sig, ...s }: Workstream): Omit<Workstream, "sig"> => s;
 const lowerFirst = lowerLead;
@@ -648,8 +656,11 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
       if (row.group === "needs" || row.group === "later") continue;
       const answer = q.unread[0];
       // An unread answer to the developer's own question is an update: Read marks it read (question_action done).
-      if (answer) out[at] = make({ ...stripSig(row), group: "updates", tier: ANSWER_TIER, icon: "MessageSquareReply", tone: "muted", word: "Answer", line: questionLine(answer.ask), at: answer.settledAt ?? answer.askedAt, readyToArchive: false,
-        chips: { target: { kind: "answer", requestId: answer.id }, chips: [{ kind: "signoff" }] } });
+      if (answer) {
+        const preview = answer.answer ? answerLine(answer.answer) : "";
+        out[at] = make({ ...stripSig(row), group: "updates", tier: ANSWER_TIER, icon: "MessageSquareReply", tone: "muted", word: "Answer", line: preview || questionLine(answer.ask), at: answer.settledAt ?? answer.askedAt, readyToArchive: false,
+          chips: { target: { kind: "answer", requestId: answer.id }, chips: [{ kind: "signoff" }] } });
+      }
       else if (q.asking[0]) out[at] = make({ ...stripSig(row), line: `Asking · ${questionLine(q.asking[0].ask)}` });
     }
   }
@@ -695,13 +706,18 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     const activeAt = [lastActive.get(s.key) ?? null, s.workspaceId ? lastActive.get(s.workspaceId) ?? null : null].filter((x): x is string => !!x).sort().at(-1) ?? null;
     const urgent = !!w?.questions.some(q => questionOpen(q) && !!q.big);
     const due = w ? followUpObligations(w).filter(o => !finishedTask(o)).map(o => taskSchedule(o, w, now).dueAt).filter((x): x is string => !!x).sort()[0] ?? null : null;
-    const priority = p ? { score: p.score, reason: p.reason, source: p.sources[0] ? { kind: p.sources[0].kind, label: p.sources[0].label } : null } : null;
+    // An update that happened after its workspace was ranked (a merge, a close, a finish, an answer) outlives the
+    // reason: it was written about what the row said before. The score still orders the row; the line waits for the
+    // next ranking, which the row's change starts (a-reason-never-predates-its-update).
+    const outlived = !!p && s.group === "updates" && !!s.at && s.at > p.at;
+    const priority = p && !outlived ? { score: p.score, reason: p.reason, source: p.sources[0] ? { kind: p.sources[0].kind, label: p.sources[0].label } : null } : null;
     // Rule 5 of main-agent claims: a quiet badge for a day after an agent or Follow-up changed the main agent.
     // Last in line, so it never pushes out a badge that asks for something.
     const badges = w && recentMainChange(w, now) ? [...s.badges, { text: "Main agent changed", tone: "muted" as const }].slice(0, 2) : s.badges;
     const compass = s.workspaceId && noteOwner.get(s.workspaceId) === s.key ? input.compass![s.workspaceId] : null;
     const n = runningMarkOf(s, w);
-    return make({ ...stripSig(s), badges, activityAt, activeAt, urgent, due, priority, compass, ...(n ? { running: n } : {}) });
+    const important = !!w?.important;
+    return make({ ...stripSig(s), badges, activityAt, activeAt, urgent, due, priority, compass, ...(n ? { running: n } : {}), ...(important ? { important } : {}) });
   });
   const byGroup = new Map<HomeGroupId, Workstream[]>(HOME_GROUPS.map(g => [g, []]));
   for (const s of finished) byGroup.get(s.group)!.push(s);

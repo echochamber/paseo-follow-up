@@ -11,6 +11,9 @@ import { z } from "zod";
 import { PAGE } from "./paged";
 import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
 
+/** The page's name before any read, and in Settings (the feature's own name; the settings index reads static labels). */
+export const PRS_NAME = "Pull requests";
+
 export type ReviewState = "approved" | "changes" | "waiting" | "commented";
 export type Reviewer = { login: string; name?: string; team?: boolean; bot?: boolean; state: ReviewState };
 export type ChecksState = "passed" | "failed" | "running" | "none";
@@ -97,6 +100,8 @@ export const EMPTY_SECTIONS: PrSections = { custom: [], prefs: {} };
 export const prInboxViewSchema = z.object({
   prs: z.array(inboxPrSchema), logins: z.array(z.string()), seen: z.record(z.string(), z.number()),
   sections: prSectionsSchema, customKeys: z.record(z.string(), z.array(z.string())),
+  /** A custom section whose filter GitHub refused: its id → GitHub's words (invariant 375; never an empty card). */
+  customErrors: z.record(z.string(), z.string()).optional(),
   at: z.number().nullable(), error: z.string().nullable(),
   /** GitHub's limit is low: the page updates again at this time (ms). */
   waitUntil: z.number().nullable(),
@@ -134,11 +139,30 @@ export const FILE_CHANGES = ["added", "modified", "removed", "renamed", "copied"
 /** One changed file as the pane lists it and an agent reads it (pr_detail): its path, what changed and its +/−. */
 export const prFileSchema = z.object({ path: z.string(), change: z.enum(FILE_CHANGES), additions: z.number(), deletions: z.number() });
 export type PrFile = z.infer<typeof prFileSchema>;
+/** One check run or status on the PR's head, as the pane's View all lists it (invariant 376). */
+export const CHECK_STATES = ["failed", "running", "passed", "skipped"] as const;
+export const prCheckSchema = z.object({ name: z.string(), state: z.enum(CHECK_STATES), url: z.string().nullable() });
+export type PrCheck = z.infer<typeof prCheckSchema>;
+/**
+ * An issue the PR is about (invariant 376): a GitHub issue it closes, a Linear key in its branch, or an issue its
+ * workspace has linked (shared/linked.ts `prIssueLinks`). `url` null: nothing says where it lives, so it isn't a link.
+ */
+export const prIssueSchema = z.object({ kind: z.enum(["issue", "linear"]), key: z.string(), title: z.string().nullable(), url: z.string().nullable(), status: z.string().nullable(), tone: z.enum(["done", "active", "todo", "cancelled"]).nullable() });
+export type PrIssue = z.infer<typeof prIssueSchema>;
+export const prPersonSchema = z.object({ login: z.string(), name: z.string().optional() });
 export const prDetailSchema = z.object({
   key: z.string(), body: z.string(), images: z.record(z.string(), z.string()),
+  // Invariant 376 (`pr-facts-ride-the-pane-read`): assignees, the issues it closes and every check on its head ride the
+  // pane's one request; `linked` adds the branch's Linear keys and the workspace's linked issues from linked.json.
+  assignees: z.array(prPersonSchema).default([]),
+  linked: z.array(prIssueSchema).default([]),
+  checks: z.array(prCheckSchema).default([]), checksTotal: z.number().default(0),
   threads: z.array(reviewThreadSchema).default([]), threadsTotal: z.number().default(0), threadsCursor: z.string().nullable().default(null),
   // Invariant 331 (`pr-files-ride-the-description-read`): the first FILES_PAGE changed files ride the same request.
   files: z.array(prFileSchema).default([]), filesTotal: z.number().default(0), filesCursor: z.string().nullable().default(null),
+  // Invariant 377: whether the developer opened it, from the forge (GitHub's viewerDidAuthor, GitLab's author among the
+  // developer's logins), so the sheet's Edit follows the pane's rule; absent when unknown (no Edit).
+  mine: z.boolean().optional(),
 });
 export type PrDetail = z.infer<typeof prDetailSchema>;
 /** Threads per read, and comments per thread (GitHub's own page sizes; the rest is a count). */
@@ -175,7 +199,7 @@ export const LISTED_FORGES: readonly Forge[] = ["github", "gitlab"];
 /**
  * What the page can do to a change on each forge. GitLab's merge, auto-merge and reviewers go through glab (invariant
  * 336); approving and draft or ready aren't built for GitLab yet, so they are absent on its rows (no button, a batch's
- * refusal says "not on GitLab yet"), never a button that fails.
+ * refusal names it: "is on GitLab, where Follow-up can't approve yet"), never a button that fails.
  */
 export const FORGE_ACTIONS: Record<Forge, readonly BatchKind[]> = {
   github: BATCH_ACTIONS,
@@ -252,9 +276,13 @@ export type Row = {
   /** The primary shows at rest (else on hover). */
   restful: boolean;
   unread: boolean;
+  /** The developer's logins, so the review words say "you" for them (`reviewWords`). */
+  me?: readonly string[];
 };
 
-export type Section = { id: AnySection; name: string; nav: string; rows: Row[]; count: number; folded: boolean; hidden: boolean; sort: SortKey; custom?: CustomSection };
+export type Section = { id: AnySection; name: string; nav: string; rows: Row[]; count: number; folded: boolean; hidden: boolean; sort: SortKey; custom?: CustomSection;
+  /** A custom section GitHub refused the filter of, in GitHub's words. */ filterError?: string;
+  /** A custom section not searched yet (just added or its filter changed). */ reading?: boolean };
 
 export const ago = (ms: number) => {
   const m = Math.max(0, Math.round(ms / 60_000));
@@ -272,6 +300,17 @@ export function initials(name: string): string {
 const firstName = (r: Reviewer) => r.name?.split(" ")[0] ?? r.login;
 const reviewerOf = (p: InboxPr, s: ReviewState) => { const r = p.reviewers.find(x => x.state === s); return r ? firstName(r) : null; };
 
+/**
+ * A stacked PR's word in its base's section: its own state, then the PR below it. Green "Ready" only when it is
+ * approved (or needs no review) with no failed check; one that still needs review never reads as ready.
+ */
+function stackedWord(p: InboxPr, parent: InboxPr): { text: string; tone: Tone } {
+  const after = `after ${refOf(parent.repo, parent.number)}`;
+  if (p.checks.state === "failed") return { text: `Checks failed · ${after}`, tone: "danger" };
+  if (p.decision === "required") return { text: `Needs review · ${after}`, tone: "muted" };
+  return { text: `Ready · ${after}`, tone: "approved" };
+}
+
 /** The row's word, in its tone; empty when the section's name already says it (red to fix, amber needs you, green approved, purple merged). */
 export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, now: number): { text: string; tone: Tone } {
   if (p.state === "MERGED") return { text: `Merged ${ago(now - (p.mergedAt ?? now))} ago`, tone: "merged" };
@@ -282,7 +321,7 @@ export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, n
     const who = reviewerOf(p, "changes");
     return p.decision === "changes" ? { text: `Changes requested${who ? ` · ${who}` : ""}`, tone: "warning" } : { text: `${open} unresolved`, tone: "warning" };
   }
-  if (section === "ready") return parent ? { text: `Ready · after ${refOf(parent.repo, parent.number)}`, tone: "approved" } : { text: p.decision === "none" ? "" : "Approved", tone: "approved" };
+  if (section === "ready") return parent ? stackedWord(p, parent) : { text: p.decision === "none" ? "" : "Approved", tone: "approved" };
   if (section === "noreviewers") return parent ? { text: `No reviewers · after ${refOf(parent.repo, parent.number)}`, tone: "muted" } : { text: "", tone: "muted" };
   if (section === "author") {
     const r = p.yourReview;
@@ -345,11 +384,13 @@ export type InboxInput = {
   sections?: PrSections;
   /** Each custom section's PR keys, from its own search alias. */
   customKeys?: Record<string, readonly string[]>;
+  /** A custom section's refused filter, in GitHub's words. */
+  customErrors?: Record<string, string>;
 };
 export type Inbox = { sections: Section[]; rows: Map<string, Row>; stacks: Map<string, Stack>; repos: string[]; oneRepo: boolean; all: Row[]; noun: PageNoun };
 
 /** Every section with its rows. A stack sits whole in the section of its lowest open PR, base first. */
-export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections: prefs = EMPTY_SECTIONS, customKeys = {} }: InboxInput): Inbox {
+export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections: prefs = EMPTY_SECTIONS, customKeys = {}, customErrors = {} }: InboxInput): Inbox {
   const repos = [...new Set(prs.map(p => p.repo))].sort();
   const shown = repo ? prs.filter(p => p.repo === repo) : prs;
   const stacks = stacksOf(shown);
@@ -370,7 +411,7 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     const n = section === "ready" ? mergeCount(p, stacks) : 1;
     const key = prKey(p);
     rows.set(key, {
-      key, pr: p, section, mine: mineOf(p, logins), stack, parent,
+      key, pr: p, section, mine: mineOf(p, logins), stack, parent, me: logins,
       word: wordOf(p, section, parent, now), primary: primaryOf(section, p, n), restful: RESTFUL.includes(section),
       unread: p.state === "OPEN" && (seen[key] ?? 0) < p.updatedAt,
     });
@@ -385,7 +426,9 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
   sections.push(make("all", SECTION_NAMES.all, SECTION_NAV.all, all));
   for (const c of prefs.custom) {
     const keys = new Set(customKeys[c.id] ?? []);
-    sections.push(make(`custom:${c.id}`, c.name, c.name.length > 18 ? `${c.name.slice(0, 17)}…` : c.name, all.filter(r => keys.has(r.key)), c));
+    const s = make(`custom:${c.id}`, c.name, c.name.length > 18 ? `${c.name.slice(0, 17)}…` : c.name, all.filter(r => keys.has(r.key)), c);
+    const error = customErrors[c.id];
+    sections.push(error ? { ...s, filterError: error } : c.id in customKeys ? s : { ...s, reading: true });
   }
   return { sections, rows, stacks, repos, oneRepo: repos.length <= 1 || !!repo, all: sortRows(all, "updated", stacks, "all"), noun: pageNoun(repos) };
 }
@@ -448,13 +491,21 @@ function whoNames(names: readonly string[]): string {
   if (first.length <= 2) return first.join(" and ");
   return `${first.slice(0, 2).join(", ")} +${first.length - 2}`;
 }
-const reviewersIn = (p: InboxPr, state: InboxPr["reviewers"][number]["state"]) => p.reviewers.filter(r => r.state === state).map(r => r.name ?? r.login);
+const isMe = (login: string, me: readonly string[]) => me.some(l => l.replace(/^@/, "").toLowerCase() === login.replace(/^@/, "").toLowerCase());
+/** Who is in a review state, the developer first as "you" (never their own name). */
+const reviewersIn = (p: InboxPr, state: InboxPr["reviewers"][number]["state"], me: readonly string[] = []) => {
+  const there = p.reviewers.filter(r => r.state === state);
+  const you = there.some(r => isMe(r.login, me));
+  return [...(you ? ["you"] : []), ...there.filter(r => !isMe(r.login, me)).map(r => r.name ?? r.login)];
+};
 /**
  * The review decision once, with who: "Changes requested by Dana", "Approved by Dana and Rin", "Review required from
- * Kai". The pane says it in this one line, never again as its state, a merge blocker or a reviewer's line.
+ * Kai". The pane says it in this one line, never again as its state, a merge blocker or a reviewer's line. The
+ * developer (`me`, their logins) is "you", never their own name: "Needs your review", "Approved by you and Dana".
  */
-export function reviewWords(p: InboxPr): string {
-  const by = (state: InboxPr["reviewers"][number]["state"]) => { const n = reviewersIn(p, state); return n.length ? whoNames(n) : ""; };
+export function reviewWords(p: InboxPr, me: readonly string[] = []): string {
+  if (p.decision === "required") { const w = reviewersIn(p, "waiting", me); if (w.length === 1 && w[0] === "you") return "Needs your review"; }
+  const by = (state: InboxPr["reviewers"][number]["state"]) => { const n = reviewersIn(p, state, me); return n.length ? whoNames(n) : ""; };
   switch (p.decision) {
     case "approved": { const w = by("approved"); return w ? `Approved by ${w}` : "Approved"; }
     case "changes": { const w = by("changes"); return w ? `Changes requested by ${w}` : "Changes requested"; }
@@ -464,13 +515,13 @@ export function reviewWords(p: InboxPr): string {
 }
 /** The merge is blocked by the review alone (GitHub's BLOCKED with a review decision that explains it). */
 export const reviewBlocks = (p: InboxPr) => p.mergeable === "blocked" && (p.decision === "changes" || p.decision === "required") && p.blockedBy !== "Required checks or rules";
-export function reviewGlyph(p: InboxPr): Glyph {
+export function reviewGlyph(p: InboxPr, me: readonly string[] = []): Glyph {
   const what = "review" as const;
   if (p.state === "MERGED") return { what, kind: "merged", tone: "merged", words: "Merged" };
   switch (p.decision) {
-    case "approved": return { what, kind: "approved", tone: "approved", words: reviewWords(p) };
-    case "changes": return { what, kind: "changes", tone: "warning", words: reviewWords(p) };
-    case "required": return { what, kind: "required", tone: "muted", words: reviewWords(p) };
+    case "approved": return { what, kind: "approved", tone: "approved", words: reviewWords(p, me) };
+    case "changes": return { what, kind: "changes", tone: "warning", words: reviewWords(p, me) };
+    case "required": return { what, kind: "required", tone: "muted", words: reviewWords(p, me) };
     // GitLab's list doesn't say whether approval is required: unknown, a blank slot, never "No review needed".
     default: return forgeOf(p.repo) === "gitlab" ? { what, kind: "none", tone: "muted", words: "", unknown: true } : { what, kind: "none", tone: "muted", words: "No review needed" };
   }
@@ -495,16 +546,17 @@ export function mergeGlyph(p: InboxPr): Glyph {
     default: return { what, kind: "blocked", tone: "muted", words: p.blockedBy ? `Blocked: ${p.blockedBy}` : "Blocked" };
   }
 }
-/** The row's three status glyphs, in column order: checks, review, mergeable. */
-export const statusGlyphs = (p: InboxPr): Glyph[] => [checksGlyph(p), reviewGlyph(p), mergeGlyph(p)];
+/** The row's three status glyphs, in column order: checks, review, mergeable. `me`: the developer's logins ("you"). */
+export const statusGlyphs = (p: InboxPr, me: readonly string[] = []): Glyph[] => [checksGlyph(p), reviewGlyph(p, me), mergeGlyph(p)];
 /**
  * The pane's facts: the row's glyphs in the same words, less what the pane head already says. A review decision is
  * said once, with who (`reviewWords`): the head's state word, or else its glyph line, and a merge "Blocked" that only
- * repeats the review is left out.
+ * repeats the review is left out. Checks are said once too: when there are any, the pane's Checks block (or its
+ * folded Checks line) says them, so Status doesn't.
  */
 export function paneFacts(r: Row): Glyph[] {
   const head = mergeState(r).text;
-  return statusGlyphs(r.pr).filter(g => !g.unknown && g.words !== head && !(g.what === "merge" && g.kind === "blocked" && reviewBlocks(r.pr)));
+  return statusGlyphs(r.pr, r.me).filter(g => !g.unknown && g.words !== head && !(g.what === "checks" && r.pr.checks.state !== "none") && !(g.what === "merge" && g.kind === "blocked" && reviewBlocks(r.pr)));
 }
 /** The reviewers a pane lists apart from the review line: those whose state `reviewWords` doesn't already name. */
 export function reviewersBesideWords(p: InboxPr): InboxPr["reviewers"] {
@@ -517,7 +569,7 @@ export const threadsWords = (p: InboxPr) => `${p.threads.resolved} of ${p.thread
 /** The row's words for a screen reader. */
 export function rowLabel(r: Row, now: number): string {
   const p = r.pr;
-  const parts = [`${refOf(p.repo, p.number)} ${p.title}`, `by ${p.author.name}`, r.word.text || SECTION_NAMES[r.section], ...statusGlyphs(p).filter(g => !g.unknown).map(g => g.words)];
+  const parts = [`${refOf(p.repo, p.number)} ${p.title}`, `by ${p.author.name}`, r.word.text || SECTION_NAMES[r.section], ...statusGlyphs(p, r.me).filter(g => !g.unknown).map(g => g.words)];
   if (p.threads.total) parts.push(threadsWords(p));
   if (r.stack) parts.push(`${r.stack.at} of ${r.stack.of} in its stack`);
   // GitLab's list has no line counts: none is said rather than "+0 −0".
@@ -540,6 +592,18 @@ export function outcomeWord(o: Outcome): { text: string; tone: Tone; running: bo
   if (o.phase === "failed") return { text: o.reason ?? "Failed", tone: "danger", running: false };
   return { ...DONE[o.action], running: false };
 }
+/** What the row's own action is called on its button (the section's primary words). */
+const ACTION_LABEL: Record<Action, string> = { approve: "Approve", open: "Open", merge: "Merge", add_reviewers: "Add reviewers", auto_merge: "Auto-merge", ready: "Ready for review" };
+/**
+ * The row's action cell while an action runs or after it ran. The row's word already says what is happening
+ * (`outcomeWord`), so the cell never says it again: running, the button keeps its own name and spins; done, the cell
+ * only marks it (an empty label: the icon, with the word for a screen reader).
+ */
+export function outcomeButton(o: Outcome): { label: string; spinning: boolean } {
+  if (o.phase === "running") return { label: ACTION_LABEL[o.action], spinning: true };
+  if (o.phase === "failed") return { label: "Retry", spinning: false };
+  return { label: "", spinning: false };
+}
 
 // ---------- batches: the bar, pr_batch and the row's own button ----------
 
@@ -547,10 +611,14 @@ export type Refusal = { key: string; why: string };
 /** What one action does with some PRs: the runs in order (merges base first, each pinned to the head shown), and what it refuses and why. */
 export type BatchPlan = { action: BatchKind; runs: { key: string; head: string }[]; refused: Refusal[]; first: string[] };
 
-export function refuseWhy(action: BatchKind, r: Row): string | null {
+const bareLogin = (login: string) => login.replace(/^@/, "").toLowerCase();
+/** What a refusal says Follow-up can't do on a forge yet (`FORGE_ACTIONS`), as "…where Follow-up can't <verb> yet". */
+const UNBUILT_VERB: Record<BatchKind, string> = { merge: "merge", approve: "approve", auto_merge: "turn on auto-merge", auto_merge_off: "turn off auto-merge",
+  ready: "mark it ready", draft: "mark it as a draft", add_reviewers: "ask reviewers", remove_reviewers: "take back a review request" };
+export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[]): string | null {
   const p = r.pr;
   if (p.state !== "OPEN") return "already merged";
-  if (!forgeActs(p.repo, action)) return `not on ${forgeOf(p.repo) === "gitlab" ? "GitLab" : "GitHub"} yet`;
+  if (!forgeActs(p.repo, action)) return `is on ${forgeOf(p.repo) === "gitlab" ? "GitLab" : "GitHub"}, where Follow-up can't ${UNBUILT_VERB[action]} yet`;
   const theirs = `someone else's ${abbrOf(p.repo)}`;
   switch (action) {
     case "merge":
@@ -568,7 +636,11 @@ export function refuseWhy(action: BatchKind, r: Row): string | null {
       return p.draft ? null : "not a draft";
     case "add_reviewers":
       if (!r.mine) return theirs;
-      return p.draft ? "draft" : p.reviewers.length ? "has reviewers" : null;
+      if (p.draft) return "draft";
+      // The pane's Add (invariant 376) asks the people picked beside those already there; only a pick of nobody new is refused.
+      // GitHub lists a team as @org/team and the picker sends org/team, so both sides drop the @ before comparing.
+      if (picked?.length) return picked.every(l => p.reviewers.some(x => x.state === "waiting" && bareLogin(x.login) === bareLogin(l))) ? "already asked" : null;
+      return p.reviewers.length ? "has reviewers" : null;
     case "draft":
       if (!r.mine) return theirs;
       return p.draft ? "already a draft" : null;
@@ -582,12 +654,12 @@ export function refuseWhy(action: BatchKind, r: Row): string | null {
 }
 
 /** The plan for one batch action on these keys (unknown keys are refused). */
-export function batchPlan(action: BatchKind, keys: readonly string[], inbox: Pick<Inbox, "rows" | "stacks">): BatchPlan {
+export function batchPlan(action: BatchKind, keys: readonly string[], inbox: Pick<Inbox, "rows" | "stacks">, picked?: readonly string[]): BatchPlan {
   const refused: Refusal[] = []; const take: Row[] = []; const first: string[] = [];
   for (const key of [...new Set(keys)]) {
     const r = inbox.rows.get(key);
     if (!r) { refused.push({ key, why: "not on the page" }); continue; }
-    const why = refuseWhy(action, r);
+    const why = refuseWhy(action, r, action === "add_reviewers" ? picked : undefined);
     if (why) refused.push({ key, why }); else take.push(r);
   }
   if (action === "merge") {
@@ -639,17 +711,28 @@ export function mergeState(r: Row): { text: string; tone: Tone } {
   if (p.draft) return { text: "Draft", tone: "muted" };
   if (p.mergeable === "conflicts") return { text: "Conflicts with the base branch", tone: "danger" };
   if (p.checks.state === "failed") return { text: `${p.checks.failed} check${p.checks.failed === 1 ? "" : "s"} failed`, tone: "danger" };
-  if (p.decision === "changes") return { text: reviewWords(p), tone: "warning" };
+  if (p.decision === "changes") return { text: reviewWords(p, r.me), tone: "warning" };
   if (!p.canMerge) return { text: "Waits on its maintainers", tone: "muted" };
-  if (reviewBlocks(p)) return { text: reviewWords(p), tone: "muted" };
+  if (reviewBlocks(p)) return { text: reviewWords(p, r.me), tone: "muted" };
   if (p.blockedBy) return { text: p.blockedBy, tone: "muted" };
   if (p.checks.state === "running") return { text: "Checks running", tone: "muted" };
   if (p.mergeable === "clean" && (p.decision === "approved" || p.decision === "none")) return { text: "Ready to merge", tone: "approved" };
-  if (p.decision === "required") return { text: reviewWords(p), tone: "muted" };
+  if (p.decision === "required") return { text: reviewWords(p, r.me), tone: "muted" };
   return { text: "Blocked", tone: "muted" };
 }
 
 /** A stack rail row's pill, in plain words. */
+/**
+ * The word a narrow row (pane open, phone) shows: muted words repeat their section there and are left out, except one
+ * that names the open PR below it (`… after #N`, `Waits on #N`): the section doesn't say the order. A running action's word always shows.
+ */
+export function narrowWord(row: Pick<Row, "word" | "parent">, running: boolean): Row["word"] | null {
+  const w = row.word;
+  if (!w.text) return null;
+  if (running || w.tone !== "muted") return w;
+  return row.parent && w.text.includes(refOf(row.parent.repo, row.parent.number)) ? w : null;
+}
+
 export function railPill(p: InboxPr, parent: InboxPr | null): { text: string; tone: Tone } {
   if (p.state === "MERGED") return { text: "Merged", tone: "merged" };
   if (p.draft) return { text: "Draft", tone: "muted" };
@@ -673,15 +756,17 @@ export function reviewCount(inbox: Pick<Inbox, "sections">, now: number): { coun
 export const AGENT_ROWS = 25;
 /** pr_inbox's answer: each section with each PR's key, url, word, status words and the pr_batch actions it takes. */
 export function inboxForAgent(v: PrInboxView, now: number) {
-  const inbox = buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys });
+  const inbox = buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys, customErrors: v.customErrors });
   return {
     noun: inbox.noun.Many, logins: v.logins, readAt: v.at ? new Date(v.at).toISOString() : null, error: v.error,
     ...(v.waitUntil ? { githubWait: `GitHub limit low · updates again at ${new Date(v.waitUntil).toISOString()}` } : {}),
-    sections: inbox.sections.filter(s => s.count && s.id !== "all").map(s => ({
+    // A custom section shows even when empty, with its filter and GitHub's refusal (invariant 375).
+    sections: inbox.sections.filter(s => (s.count || s.custom) && s.id !== "all").map(s => ({
       id: s.id, name: s.name, count: s.count,
+      ...(s.custom ? { filter: s.custom.filter, ...(s.filterError ? { filterError: s.filterError } : {}), ...(s.reading ? { reading: true } : {}) } : {}),
       prs: s.rows.slice(0, AGENT_ROWS).map(r => ({
         key: r.key, url: r.pr.url, title: r.pr.title, author: r.pr.author.login, state: r.pr.state,
-        word: r.word.text || null, status: statusGlyphs(r.pr).filter(g => !g.unknown).map(g => g.words),
+        word: r.word.text || null, status: statusGlyphs(r.pr, r.me).filter(g => !g.unknown).map(g => g.words),
         ...(r.stack ? { stack: `${r.stack.at} of ${r.stack.of}` } : {}),
         ...(r.pr.threads.total ? { threads: threadsWords(r.pr) } : {}),
         ...(r.pr.workspace ? { workspace: r.pr.workspace } : {}),
@@ -696,18 +781,20 @@ export function inboxForAgent(v: PrInboxView, now: number) {
 /**
  * A PR body as the page's Markdown draws it: GitHub bodies mix in HTML, which the page never renders as HTML (invariant
  * 145's rule: no HTML). An `<img>` becomes a Markdown image (so it loads through follow.pr-image like any other), a
- * `<br>` a line break, comments go, and any other tag is dropped with its words kept.
+ * `<br>` a line break, comments go, `<details>` and `<summary>` stay for the parser's fold (invariant 374, a `<details>`
+ * starting its own line), and any other tag is dropped with its words kept.
  */
 export function bodyMarkdown(body: string): string {
   return body
     .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/[ \t]*(<details\b[^>]*>)/gi, (_tag, open: string, at: number, all: string) => at === 0 || all[at - 1] === "\n" ? open : `\n${open}`)
     .replace(/<img\b[^>]*>/gi, tag => {
       const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
       const alt = /\balt\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1] ?? "Image";
       return src ? `![${alt.replace(/[[\]]/g, "")}](${src})` : "";
     })
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/?(?:details|summary|p|div|span|sub|sup|picture|source|kbd|b|strong|i|em|code|a|h[1-6]|ul|ol|li|table|thead|tbody|tr|td|th)\b[^>]*>/gi, "")
+    .replace(/<\/?(?:p|div|span|sub|sup|picture|source|kbd|b|strong|i|em|code|a|h[1-6]|ul|ol|li|table|thead|tbody|tr|td|th)\b[^>]*>/gi, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -818,6 +905,61 @@ export function hangingIndent(text: string, tab = 4, cap = Infinity): { columns:
 /** The longest patch an agent reads whole (every-tool-reply-is-bounded); past it, `clipped`. */
 export const AGENT_PATCH_CHARS = 20_000;
 /** pr_detail's files: each changed file with its +/−, and how to page the rest. */
+// ---------- the pane's facts column (invariant 376) ----------
+
+const CHECK_ORDER: Record<PrCheck["state"], number> = { failed: 0, running: 1, passed: 2, skipped: 3 };
+/** View all's list: failed first, then running, passed and skipped, each in GitHub's order. */
+export const checksInOrder = (checks: readonly PrCheck[]) => checks.map((c, i) => [c, i] as const).sort((a, b) => CHECK_ORDER[a[0].state] - CHECK_ORDER[b[0].state] || a[1] - b[1]).map(([c]) => c);
+/** Where View all opens when the pane hasn't every check: GitHub's Checks tab, GitLab's pipelines. */
+export const checksUrl = (p: Pick<InboxPr, "repo" | "url">) => `${p.url}/${forgeOf(p.repo) === "gitlab" ? "pipelines" : "checks"}`;
+/** The Checks line: "5 passed · 1 failed: lint · 2 running", or "No checks". */
+export function checksWords(ck: InboxPr["checks"]): string {
+  if (ck.state === "none") return "No checks";
+  return [ck.passed && `${ck.passed} passed`, ck.failed && `${ck.failed} failed${ck.failedNames.length ? `: ${ck.failedNames.join(", ")}` : ""}`, ck.running && `${ck.running} running`].filter(Boolean).join(" · ");
+}
+export const reviewerWord = (s: ReviewState) => s === "approved" ? "approved" : s === "changes" ? "asked for changes" : s === "commented" ? "commented" : "requested";
+/**
+ * Edit on the developer's own open PR's description: the forge's editor, as a link (DESIGN.md phase 2a; editing in
+ * place comes later). GitHub has no address for the editor itself, so it opens the PR, whose description has Edit;
+ * GitLab's merge request has its edit page.
+ */
+export function editLink(r: { mine: boolean; pr: Pick<InboxPr, "state" | "url" | "repo"> }): { label: string; url: string } | null {
+  if (!r.mine || r.pr.state !== "OPEN" || !r.pr.url) return null;
+  const site = changeNoun([r.pr.repo]).site;
+  return { label: `Edit on ${site}`, url: forgeOf(r.pr.repo) === "gitlab" ? `${r.pr.url}/edit` : r.pr.url };
+}
+/** The Reviewers block's Add: the developer's own open, ready PR, on a forge that can ask reviewers. */
+export const canAddReviewers = (r: Pick<Row, "mine" | "pr">) => r.mine && r.pr.state === "OPEN" && !r.pr.draft && forgeActs(r.pr.repo, "add_reviewers");
+export type FoldedFact = { id: "checks" | "reviewers" | "linked" | "assignees"; label: string; text: string };
+/**
+ * The facts column folded into lines under the head (narrow pane and phone): Checks · Reviewers · Linked · Assignees,
+ * each one line that opens its block in place. A line that would say nothing (no checks, nothing linked, nobody
+ * assigned) is left out; Reviewers always shows, since Add lives there.
+ */
+export function foldedFacts(p: InboxPr, d: (Pick<PrDetail, "linked"> & Partial<Pick<PrDetail, "assignees">>) | undefined): FoldedFact[] {
+  const out: FoldedFact[] = [];
+  if (p.checks.state !== "none") out.push({ id: "checks", label: "Checks", text: checksWords(p.checks) });
+  const who = p.reviewers.map(r => `${(r.name ?? r.login).split(" ")[0]} ${reviewerWord(r.state)}`);
+  out.push({ id: "reviewers", label: "Reviewers", text: who.join(" · ") || "Nobody asked yet" });
+  const linked = d?.linked ?? [];
+  const first = linked[0];
+  if (first) out.push({ id: "linked", label: "Linked", text: `${issueRef(first)}${first.title ? ` ${first.title}` : ""}${linked.length > 1 ? ` · +${linked.length - 1}` : ""}` });
+  const assigned = d?.assignees ?? [];
+  if (assigned.length) out.push({ id: "assignees", label: "Assignees", text: assigned.map(a => a.name ?? a.login).join(", ") });
+  return out;
+}
+/** How an issue reads on screen: a GitHub issue as its `#N` (prRef), a Linear issue as its key. */
+export const issueRef = (i: Pick<PrIssue, "kind" | "key">) => i.kind === "issue" ? prRef(i.key) : i.key;
+/** pr_detail's facts: who is assigned, the issues it is about and every check on its head (the pane's facts column). */
+export function factsForAgent(d: PrDetail) {
+  return {
+    assignees: d.assignees.map(a => a.login),
+    linked: d.linked.map(i => ({ key: i.key, kind: i.kind, title: i.title, url: i.url, status: i.status })),
+    checks: checksInOrder(d.checks).map(c => ({ name: c.name, state: c.state, ...(c.url ? { url: c.url } : {}) })),
+    ...(d.checksTotal > d.checks.length ? { moreChecks: d.checksTotal - d.checks.length } : {}),
+  };
+}
+
 export function filesForAgent(d: PrDetail) {
   return { files: d.files, ...(d.filesCursor ? { more: d.filesTotal - d.files.length, filesAfter: d.filesCursor } : {}) };
 }

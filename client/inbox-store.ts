@@ -6,7 +6,7 @@ import { NO_SUBAGENTS, withoutWithdrawnAsks, type InboxRow } from "../shared/inb
 import type { Question } from "../shared/questions";
 import { withSettledBrief } from "../shared/optimistic-answers";
 import { onNoReviewRepos, setHandedBackPrs } from "../shared/pr-workflow";
-import { subscribeDisplay } from "./display";
+import { subscribeDisplay } from "./display-store";
 import { onVisible, whileVisible } from "./visibility";
 import { createDoneWindows } from "./done-windows";
 import { recallLastKnown, registerLastKnown } from "./last-known";
