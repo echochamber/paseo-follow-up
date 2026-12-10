@@ -11,7 +11,7 @@ import { createElement as ce } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { testQueryClient } from "./support/query-client";
 import { AVATARS_PER_READ, AvatarLoader, MAX_AVATAR_BYTES, avatarKey, parseAvatarKey } from "../shared/avatars";
-import { AVATARS_KEPT, AVATAR_MISS_MS, Avatars } from "../server/avatars";
+import { AVATARS_KEPT, AVATAR_KEPT_BYTES, AVATAR_MISS_MS, Avatars } from "../server/avatars";
 
 const root = join(import.meta.dirname, "..");
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 1, 2, 3]);
@@ -61,6 +61,25 @@ test("the worker's cache is bounded", async () => {
   const avatars = new Avatars({ githubBase: "https://avatars.githubusercontent.com", fetch: (async () => new Response(PNG)) as typeof fetch });
   for (let i = 0; i < AVATARS_KEPT + 50; i += 50) await avatars.read(Array.from({ length: 50 }, (_, j) => `github.com/user-${i + j}`));
   assert.ok((avatars as unknown as { kept: Map<string, unknown> }).kept.size <= AVATARS_KEPT);
+});
+
+test("the worker's pictures fit a memory budget, the oldest dropped first", async () => {
+  // A self-hosted GitLab may ignore `width=`: 500 full-size pictures as data: URLs would be ~170 MB in the worker.
+  assert.equal(MAX_AVATAR_BYTES, 64 * 1024);
+  const big = new Uint8Array(MAX_AVATAR_BYTES); big.set(PNG);
+  let fetches = 0;
+  const avatars = new Avatars({ githubBase: "https://avatars.githubusercontent.com", fetch: (async () => { fetches++; return new Response(big); }) as typeof fetch });
+  const keys = Array.from({ length: 200 }, (_, i) => `github.com/big-${i}`);
+  for (let i = 0; i < keys.length; i += 20) await avatars.read(keys.slice(i, i + 20));
+  const kept = (avatars as unknown as { kept: Map<string, { value: Promise<string | null> }> }).kept;
+  const held = await Promise.all([...kept.values()].map(e => e.value));
+  const bytes = held.reduce((n, v) => n + (v?.length ?? 0), 0);
+  assert.ok(bytes <= AVATAR_KEPT_BYTES, `${bytes} bytes kept, budget ${AVATAR_KEPT_BYTES}`);
+  assert.ok(kept.size >= 64, "the budget still holds a page of faces");
+  assert.ok(kept.has(keys.at(-1)!) && !kept.has(keys[0]!), "the oldest picture is dropped first");
+  const count = fetches;
+  await avatars.read([keys.at(-1)!]);
+  assert.equal(fetches, count, "a kept picture is not fetched again");
 });
 
 test("the client asks in batches, once per key, and a failed read keeps the initials", async () => {
