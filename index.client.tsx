@@ -332,8 +332,7 @@ export default function contribute(host: PluginClientContext) {
   // Phase 2: only on hosts with the sidebar-view API (Paseo main after 2026-11-07).
   const views = sidebarViewHost(host);
   // Setup offers "Use Follow-up as your sidebar" only once the view is registered (invariant 289).
-  if (views) {
-    markSidebarViewOffered();
+  if (views) { markSidebarViewOffered();
     const sidebar = inboxSidebarView(sources, openOverseer, openPanel, dockSide, searchKey);
     removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: sidebar }));
     // Paseo mounts one copy's view; every copy (one per host) offers its own section to it (app-wide-surfaces-cover-every-host).
