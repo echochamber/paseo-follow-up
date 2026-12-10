@@ -62,12 +62,11 @@ test("two hosts or more: one list, every host's workspaces, rows and tracked wor
   // Readers memoise on what a store returns: the same list until a copy changes.
   assert.equal(fleet.inbox.rows(), fleet.inbox.rows());
   assert.equal(fleet.paseo.all(), fleet.paseo.all());
-  const model = buildHome({ rows: fleet.inbox.rows() as never, tracked: fleet.live.all() as never, paseo: fleet.paseo.all() as never, now: Date.parse("2026-12-10T10:00:00.000Z"), sort: "recent", priorities: null, hidden: [], hold: null, compass: null, raised: 0, questions: null, agentActivity: null } as never);
-  const quiet = [...model.byKey.values()].filter(s => s.group === "quiet").map(s => s.workspaceId);
-  assert.ok(quiet.includes("wks_c1"), "the host without Follow-up adds its workspace as a plain Quiet row");
-  const counts = homeCounts(model as never);
-  const total = Object.values(counts as Record<string, number>).reduce((a, b) => a + (typeof b === "number" ? b : 0), 0);
-  assert.ok(total >= 4, "every host's rows are counted in one set of numbers");
+  // The model the list builds, over every host's Paseo workspaces (no tracked fixtures needed for Quiet).
+  const model = buildHome({ rows: [], tracked: [], paseo: fleet.paseo.all() as never, now: Date.parse("2026-12-10T10:00:00.000Z") });
+  const quiet = [...model.byKey.values()].filter(s => s.group === "quiet").map(s => s.workspaceId).sort();
+  assert.deepEqual(quiet, ["wks_a1", "wks_a2", "wks_b1", "wks_c1"], "every host's workspaces in one Quiet group, the plain host's included");
+  assert.equal(homeCounts(model).quiet, 4, "one set of numbers, summed over every host");
 });
 
 test("the merged stores change when any copy changes, and only then", () => {

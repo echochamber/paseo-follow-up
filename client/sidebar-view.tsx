@@ -1,16 +1,15 @@
 import { countedAlerts, isInvite } from "../shared/source-setup";
 import * as sdk from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/client";
-import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ComponentType } from "react";
-import { ScrollView } from "@getpaseo/plugin/client/ui";
-import { assignHostSections, hostListNote, LIST_SETTLE_MS, type SidebarHost } from "../shared/sidebar-hosts";
-import { CardBoundary } from "./card-boundary";
+import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { assignHostSections, FLEET_CONTRACT, hostOfflineLine, type SidebarHost } from "../shared/sidebar-hosts";
+import { createFleetSources, setFleetRouter, type FleetCopy, type PlainWorkspace } from "./fleet";
 import { AlertRows } from "./alert-rows";
 import { Platform, View } from "react-native";
 import { displayValues } from "./display-store";
 import { rowOpenSteps } from "../shared/display";
 import { dockBesideChat, runOpenSteps } from "./open-steps";
-import { Pressable, Text } from "./text";
+import { Text } from "./text";
 import { UndoBar, useInbox, useSidebarViewMounted } from "./inbox";
 import { livePeekQuestion, useRowChipActions, type ChipRow } from "./row-chips";
 import { PeekHost } from "./turn-view";
@@ -73,9 +72,13 @@ const modifiedPick = () => lastPress.modified && Date.now() - lastPress.at < 1_0
  */
 const noSubscribe = () => () => undefined;
 const noLabel = () => null;
-export function inboxSidebarView(sources: HomeSources, openOverseer: () => void, openView: (workspaceId: string) => void, dockSide: (workspaceId: string) => void, searchKey?: SearchKey) {
-  /** This copy's list, bound to its own host (`hostId`, null when it is the only host drawn). */
-  function NeedsYouBody({ view, hostId }: { view: SidebarViewProps; hostId: string | null }) {
+export function inboxSidebarView(own: HomeSources, openOverseer: () => void, ownView: (workspaceId: string) => void, ownDock: (workspaceId: string) => void, searchKey?: SearchKey) {
+  /**
+   * The list, bound to `src`: this copy's own sources with one host (today's view, unchanged), or every copy merged
+   * (one-list-covers-every-host). `hostId` keeps the refs to one host (a #627 section an older copy still mounts).
+   */
+  function NeedsYouBody({ view, hostId, src, foot }: { view: SidebarViewProps; hostId: string | null; src?: { sources: HomeSources; openView(id: string): void; dockSide(id: string): void }; foot?: ReactNode }) {
+    const sources = src?.sources ?? own, openView = src?.openView ?? ownView, dockSide = src?.dockSide ?? ownDock;
     const refs = sdk as unknown as RefSdk;
     useSidebarViewMounted();
     // The search key's label: its first press lands in the filter (the-search-key-tries-the-sidebar-filter-first).
@@ -180,6 +183,7 @@ export function inboxSidebarView(sources: HomeSources, openOverseer: () => void,
         </View>}
         // A search lists every workspace, archived ones and those Display's filters hide too, so the footer says so.
         footer={filter.results ? <Text style={{ color: c.foregroundMuted, fontSize: touch ? 13 : 11, paddingHorizontal: 8, paddingTop: 10, paddingBottom: 32 }}>{searchFooter(homeViewFiltered(display) || within !== "any", touch)}</Text> : undefined} />
+      {foot}
       <View style={{ position: "absolute", left: 8, right: 8, bottom: 8 }}><UndoBar store={sources.inbox} theme={view.theme} touch={touch} /></View>
       <RenameHost theme={view.theme} compact={touch} />
       </PeekHost>
@@ -187,18 +191,18 @@ export function inboxSidebarView(sources: HomeSources, openOverseer: () => void,
   }
   const Body = NeedsYouBody as SidebarSection["Body"];
   return Object.assign(function NeedsYouSidebar(view: SidebarViewProps) {
-    // app-wide-surfaces-cover-every-host: with two hosts or more, a section per host, each drawn by its own copy.
+    // one-list-covers-every-host (invariant 356): with two hosts or more, one list over every copy; one host, today's.
     const hosts = (sdk as unknown as RefSdk).useHosts?.() ?? [];
-    return hosts.length > 1 ? <HostSections {...view} /> : <NeedsYouBody view={view} hostId={null} />;
+    return hosts.length > 1 ? <FleetList view={view} hosts={hosts} own={own} Body={NeedsYouBody} /> : <NeedsYouBody view={view} hostId={null} />;
   }, { Body });
 }
 
 /**
- * app-wide-surfaces-cover-every-host (invariant 356). Paseo mounts the sidebar view from one installation, but each
- * host runs its own copy of Follow-up (its own bundle, sources and RPCs). Every copy registers its section here, on
- * `globalThis` (the one thing the copies share), and the mounted view draws one section per host: a host whose copy
- * registered draws that copy's own list, bound to its own model and actions; any other host (no Follow-up, or an older
- * one) draws its workspaces as plain rows that open on that host. Nothing is merged across hosts.
+ * one-list-covers-every-host (invariant 356). Paseo mounts the sidebar view from one installation, but each host runs
+ * its own copy of Follow-up (its own bundle, sources and RPCs). Every copy registers here, on `globalThis` (the one
+ * thing the copies share), with its fleet entry (`contract: FLEET_CONTRACT`): its stores and its host-bound actions.
+ * The mounted view merges every compatible copy into one list (client/fleet.ts); a host without one (no Follow-up, or an
+ * older copy that registered without the contract) adds its workspaces as plain rows that open on that host.
  */
 export type SidebarSection = {
   /** The workspace ids this copy's host lists (its own model's source). */
@@ -207,6 +211,9 @@ export type SidebarSection = {
   /** The host a mounted surface of this copy was given, if any. */
   knownHost(): string | null;
   Body: ComponentType<{ hostId: string | null; view: SidebarViewProps }>;
+  /** The fleet contract; absent on copies before it (2.8.0-beta.0), which then draw as plain rows. */
+  contract?: number;
+  fleet?: Pick<FleetCopy, "sources" | "rpc" | "paseo" | "openView" | "dockSide">;
 };
 type SectionRegistry = { sections: Map<string, SidebarSection>; listeners: Set<() => void>; version: number; next: number };
 const sectionRegistry = (): SectionRegistry =>
@@ -231,61 +238,64 @@ function useSections(): ReadonlyMap<string, SidebarSection> {
   return reg.sections;
 }
 
-export function HostSections(view: SidebarViewProps) {
+/** When each host was last seen online, for the offline foot line (module-wide: the view may remount). */
+const lastOnline = new Map<string, number>();
+type BodyType = ComponentType<{ view: SidebarViewProps; hostId: string | null; src?: { sources: HomeSources; openView(id: string): void; dockSide(id: string): void }; foot?: ReactNode }>;
+
+/** Two hosts or more: every host's rows in one list, drawn by the mounted copy over the merged sources. */
+export function FleetList({ view, hosts, own, Body }: { view: SidebarViewProps; hosts: readonly SidebarHost[]; own: HomeSources; Body: BodyType }) {
   const refs = sdk as unknown as RefSdk;
-  const hosts = refs.useHosts?.() ?? [];
   const all = refs.useWorkspaces({});
   const sections = useSections();
   const placed = assignHostSections(hosts, all, [...sections].map(([key, s]) => ({ key, workspaceIds: s.workspaceIds(), knownHost: s.knownHost() })));
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
-  const c = view.theme.colors;
-  const touch = view.layout.compact;
-  return <View style={{ flex: 1 }}>
-    {placed.map(({ host, section }) => {
-      const open = !folded.has(host.serverId);
-      const Body = section ? sections.get(section)?.Body : undefined;
-      const offline = host.status !== "online";
-      return <View key={host.serverId} style={{ flex: open ? 1 : 0, minHeight: 0 }}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${host.label}${offline ? ", offline" : ""}`}
-          onPress={() => setFolded(f => { const n = new Set(f); if (n.has(host.serverId)) n.delete(host.serverId); else n.add(host.serverId); return n; })}
-          style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: touch ? 44 : 28, paddingHorizontal: touch ? 12 : 8, borderBottomWidth: 1, borderBottomColor: c.border }}>
-          <Text style={{ color: c.foregroundMuted, fontSize: touch ? 13 : 11 }}>{open ? "▾" : "▸"}</Text>
-          <Text numberOfLines={1} style={{ flexShrink: 1, color: c.foreground, fontSize: touch ? 14 : 12, fontWeight: "600" }}>{host.label}</Text>
-          {offline ? <Text style={{ color: c.foregroundMuted, fontSize: touch ? 13 : 11 }}>offline</Text> : null}
-        </Pressable>
-        {open ? (Body
-          // Another copy's list: its failure stays inside its own section.
-          ? <CardBoundary theme={view.theme} compact={touch} name={`${host.label} section`} resetKey={section}><Body hostId={host.serverId} view={view} /></CardBoundary>
-          : <PlainRows hostId={host.serverId} status={host.status} view={view} />) : null}
-      </View>;
-    })}
-  </View>;
+  for (const h of hosts) if (h.status === "online") lastOnline.set(h.serverId, Date.now());
+  const copies: FleetCopy[] = [];
+  const older: SidebarHost[] = [];
+  const plainHosts: string[] = [];
+  for (const { host, section } of placed) {
+    const s = section ? sections.get(section) : undefined;
+    if (s?.contract === FLEET_CONTRACT && s.fleet) copies.push({ key: section!, contract: FLEET_CONTRACT, hostId: host.serverId, label: host.label, online: host.status === "online", ...s.fleet });
+    else { plainHosts.push(host.serverId); if (s) older.push(host); }
+  }
+  // The mounted copy leads (its display, sort and Overseer); not placed on a host yet, it still draws, on no host.
+  let lead = copies.find(c => c.sources === own) ?? null;
+  if (!lead) { const mine = [...sections].find(([, s]) => s.fleet?.sources === own);
+    if (mine?.[1].fleet) { lead = { key: mine[0], contract: FLEET_CONTRACT, hostId: "", label: "", online: true, ...mine[1].fleet }; copies.unshift(lead); } }
+  // Plain hosts' workspaces: their refs, titled by Paseo's own descriptor (one probe per row, nothing drawn).
+  const plainRefs = useMemo(() => all.filter(r => plainHosts.includes(r.hostId)), [all, plainHosts.join("|")]);
+  const [titles, setTitles] = useState<ReadonlyMap<string, { title: string; pinnedAt?: string | null }>>(new Map());
+  const note = useCallback((id: string, info: { title: string; pinnedAt?: string | null } | null) => setTitles(m => {
+    const was = m.get(id);
+    if (info && was?.title === info.title && was?.pinnedAt === info.pinnedAt) return m;
+    if (!info && !was) return m;
+    const next = new Map(m); if (info) next.set(id, info); else next.delete(id); return next;
+  }), []);
+  const plain = useMemo<PlainWorkspace[]>(() => plainRefs.map(r => { const t = titles.get(r.id);
+    return { hostId: r.hostId, workspace: { id: r.id, name: t?.title ?? r.id, project: null, activityAt: null, ...(t && "pinnedAt" in t ? { pinnedAt: t.pinnedAt ?? null } : {}) } };
+  }), [plainRefs, titles]);
+  const copyKey = copies.map(c => `${c.key}@${c.hostId}`).join("|");
+  const hostKey = hosts.map(h => `${h.serverId}:${h.status}:${h.label}`).join("|");
+  const fleet = useMemo(() => lead ? createFleetSources(lead, copies, hosts, plain) : null, [lead, copyKey, hostKey, plain]);
+  useEffect(() => (fleet ? setFleetRouter(fleet) : undefined), [fleet]);
+  const c = view.theme.colors, touch = view.layout.compact;
+  const lines = [
+    ...hosts.filter(h => h.status !== "online").map(h => hostOfflineLine(h.label, lastOnline.get(h.serverId) ?? Date.now())),
+    ...older.map(h => `${h.label} runs an older Follow-up; update it to see its asks here.`),
+  ];
+  const foot = lines.length ? <View testID="follow-up-host-foot" style={{ paddingHorizontal: touch ? 12 : 8, paddingVertical: 6, borderTopWidth: 1, borderTopColor: c.border, gap: 2 }}>
+    {lines.map(l => <Text key={l} style={{ color: c.foregroundMuted, fontSize: touch ? 13 : 11 }}>{l}</Text>)}
+  </View> : null;
+  return <>
+    {plainRefs.map(r => <PlainProbe key={r.key} r={r} note={note} />)}
+    {fleet ? <Body view={view} hostId={null} src={{ sources: fleet, openView: fleet.openView, dockSide: fleet.dockSide }} foot={foot} /> : <Body view={view} hostId={null} foot={foot} />}
+  </>;
 }
 
-/** A host without a Follow-up copy here: its workspaces as plain rows, each opening on its own host. */
-function PlainRows({ hostId, status, view }: { hostId: string; status: string; view: SidebarViewProps }) {
-  const refs = sdk as unknown as RefSdk;
-  const workspaces = refs.useWorkspaces({ hosts: [hostId] });
-  const c = view.theme.colors;
-  // Since when this section has seen the host online: an empty list right after it connects may not have arrived yet.
-  const [onlineAt, setOnlineAt] = useState<number | null>(() => status === "online" ? Date.now() : null);
-  const [, tick] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => { setOnlineAt(status === "online" ? Date.now() : null); }, [status]);
-  useEffect(() => { if (onlineAt === null) return; const t = setTimeout(tick, LIST_SETTLE_MS); return () => clearTimeout(t); }, [onlineAt]);
-  const note = hostListNote(status, workspaces.length, onlineAt === null ? 0 : Date.now() - onlineAt);
-  return <ScrollView style={{ flex: 1 }}>
-    {workspaces.length ? workspaces.map(r => <PlainRow key={r.key} r={r} view={view} />)
-      : <Text style={{ color: c.foregroundMuted, fontSize: view.layout.compact ? 13 : 11, padding: 8 }}>{note}</Text>}
-  </ScrollView>;
-}
-
-function PlainRow({ r, view }: { r: Ref; view: SidebarViewProps }) {
+/** Reads one plain row's title (and pin) from Paseo's descriptor; draws nothing. */
+function PlainProbe({ r, note }: { r: Ref; note(id: string, info: { title: string; pinnedAt?: string | null } | null): void }) {
   const w = (sdk as unknown as RefSdk).useWorkspace(r);
-  const title = w?.title || w?.name || r.id;
-  const touch = view.layout.compact;
-  const active = view.active.workspace?.key === r.key;
-  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={() => view.navigation.openWorkspace(r)}
-    style={{ minHeight: touch ? 44 : 28, justifyContent: "center", paddingHorizontal: touch ? 12 : 8, backgroundColor: active ? sidebarSelected(view.theme.colors) : undefined }}>
-    <Text numberOfLines={1} style={{ color: view.theme.colors.foreground, fontSize: touch ? 14 : 12 }}>{title}</Text>
-  </Pressable>;
+  const title = w ? w.title || w.name || null : null;
+  const pinnedAt = w && "pinnedAt" in w ? w.pinnedAt ?? null : undefined;
+  useEffect(() => { note(r.id, title ? { title, ...(pinnedAt !== undefined ? { pinnedAt } : {}) } : null); }, [r.id, title, pinnedAt]);
+  return null;
 }

@@ -44,7 +44,11 @@ const root = await fs.mkdtemp(join(tmpdir(), "follow-multi-host-"));
 const log = (...a) => console.error("[multi-host]", ...a);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const PROVIDER = "acme-acp";
-const VIEWPORT = { width: 1440, height: 1000 };
+// --viewport <w>x<h> (default 1440x1000; 390x844 draws the phone layout, the sidebar opened as Paseo's drawer).
+const [vw, vh] = arg("--viewport", "1440x1000").split("x").map(Number);
+const VIEWPORT = { width: vw, height: vh };
+const PHONE = vw < 768;
+const TAG = PHONE ? "-phone" : "";
 
 // Invented data only. Host A and host B each hold two workspaces; the first of each has an open question.
 const SEED = {
@@ -151,7 +155,7 @@ try {
   const errorText = async () => (await page.locator("text=/error|failed|not available|disconnected|offline|unreachable|couldn.t/i").evaluateAll(els => els.filter(e => e.getBoundingClientRect().width > 0).map(e => (e.innerText || "").trim().slice(0, 160)))).filter(Boolean).slice(0, 8);
 
   async function step(id, what, work) {
-    const file = `${mode}-${id}.png`; const entry = { id, what, shot: file };
+    const file = `${mode}-${id}${TAG}.png`; const entry = { id, what, shot: file };
     const errorsBefore = consoleErrors.length;
     try { Object.assign(entry, (await work()) ?? {}); }
     catch (error) { entry.error = String(error.message ?? error).split("\n")[0].slice(0, 400); }
@@ -182,6 +186,8 @@ try {
     await settle(1000);
     return { viewOptions: options.length, menu: menu.map(t => t.trim()).filter(Boolean) };
   };
+  // Phones: the sidebar is Paseo's drawer, opened from its menu button.
+  const openDrawer = async () => { if (!PHONE) return; await page.getByRole("button", { name: /sidebar|menu|navigation/i }).first().click({ timeout: 5000 }).catch(() => {}); await settle(1500); };
   const viewList = async () => {
     const view = page.getByTestId("plugin-sidebar-view").first();
     const present = await view.isVisible().catch(() => false);
@@ -219,7 +225,7 @@ try {
     await step("1b-home-host-b", "Follow-up Home on host B's route (/h/<B>/plugin/follow-up/...)", async () => { await goHome(hosts.b.serverId); return await homeList(); });
     await step("1c-paseo-sidebar", "Paseo's own workspace sidebar (default view)", async () => { await page.goto(ORIGIN); await closeSheets(); await settle(6000); return { paseoSidebar: await listedIn(page, await sidebarRegion()) }; });
     // 2. The "Follow-up: Needs you" sidebar view.
-    await step("2-sidebar-view", "Sidebar view picker → Follow-up: Needs you, on Home (host A)", async () => { const picked = await pickSidebarView(); await goHome(hosts.a.serverId); return { ...picked, ...(await viewList()) }; });
+    await step("2-sidebar-view", "Sidebar view picker → Follow-up: Needs you, on Home (host A)", async () => { const picked = await pickSidebarView(); await goHome(hosts.a.serverId); await openDrawer(); return { ...picked, ...(await viewList()) }; });
     // 3. A host-B workspace from the sidebar view, then its Follow-up side panel.
     await step("3a-host-b-workspace", `Host B's "${bTitle}" opened from the sidebar view`, async () => ({ ...(await openSidebarTitle(bTitle)), onHostB: page.url().includes(hosts.b.serverId) }));
     await step("3b-host-b-panel", `Follow-up side panel on host B's "${bTitle}"`, async () => { const r = await openSidePanel(); const panelText = (await page.locator("text=/Needs you|Default for new accounts|Only mentions/").allInnerTexts().catch(() => [])).slice(0, 6); return { ...r, onHostB: page.url().includes(hosts.b.serverId), panelText }; });
@@ -248,7 +254,8 @@ try {
     await step("5b-view-b-stopped", "Sidebar view with host B stopped", async () => {
       const view = page.getByTestId("plugin-sidebar-view").first();
       const said = async re => (await view.locator(`text=${re}`).count().catch(() => 0)) > 0;
-      return { ...(await viewList()), saysUnreachable: await said("/Can.t reach this host right now/"), saysEmpty: await said("/No workspaces on this host/") };
+      await openDrawer();
+      return { ...(await viewList()), saysUnreachable: await said("/Can.t reach (this host right now|host-b)/"), saysEmpty: await said("/No workspaces on this host/") };
     });
     await step("5c-home-b-route-stopped", "Home on host B's route with host B stopped", async () => { await goHome(hosts.b.serverId); return await homeList(); });
     await startDaemon(hosts.b); await connect(hosts.b);
@@ -259,7 +266,7 @@ try {
     const fu = hosts[withFollowUp[0]];
     await step("6a-home", `Follow-up Home on host ${fu.name}'s route (the only host with Follow-up)`, async () => { await goHome(fu.serverId); return await homeList(); });
     if (mode === "b") await step("6a2-home-host-a-route", "Follow-up Home on host A's route (A has no Follow-up)", async () => { await goHome(hosts.a.serverId); return await homeList(); });
-    await step("6b-sidebar-view", "Sidebar view picker → Follow-up: Needs you", async () => { const picked = await pickSidebarView(); await goHome(fu.serverId); return { ...picked, ...(await viewList()) }; });
+    await step("6b-sidebar-view", "Sidebar view picker → Follow-up: Needs you", async () => { const picked = await pickSidebarView(); await goHome(fu.serverId); await openDrawer(); return { ...picked, ...(await viewList()) }; });
     await step("6c-host-b-workspace", `Host B's "${bTitle}" workspace`, async () => ({ ...(await openSidebarTitle(bTitle)), onHostB: page.url().includes(hosts.b.serverId) }));
     await step("6d-host-b-panel", `Follow-up side panel on host B's "${bTitle}"`, async () => ({ ...(await openSidePanel()), onHostB: page.url().includes(hosts.b.serverId) }));
   }

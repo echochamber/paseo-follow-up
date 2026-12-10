@@ -1,11 +1,11 @@
-// app-wide-surfaces-cover-every-host (AGENTS.md). Paseo mounts a plugin's sidebar view once, from the first host (in
+// one-list-covers-every-host (AGENTS.md invariant 356, was app-wide-surfaces-cover-every-host). Paseo mounts a plugin's sidebar view once, from the first host (in
 // serverId order) that has the plugin, and its props name no host. Before 2.7.3 Follow-up's Needs-you view drew only
 // that host's model, so with two hosts every other host's workspaces disappeared from the sidebar, and which host it
 // showed flipped as hosts went offline and back. Every id and label here is invented.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { createElement as ce } from "react";
+import { createElement as ce, Fragment } from "react";
 import { assignHostSections } from "../shared/sidebar-hosts";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 
@@ -44,49 +44,52 @@ test("one host: one section, today's view", () => {
 register("./support/native/hooks.mjs", import.meta.url);
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: { type: unknown; props: Record<string, any> }) => boolean): { props: Record<string, any> }[] }; unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
 const stand = await import("./support/native/plugin-client.mjs" as string) as { refHost: { set(v: { hosts: unknown[]; workspaces: unknown[]; titles: Record<string, string> }): void } };
-const { HostSections, registerSidebarSection } = await import("../client/sidebar-view");
+const { FleetList, registerSidebarSection } = await import("../client/sidebar-view");
+const { FLEET_CONTRACT } = await import("../shared/sidebar-hosts");
 const { Text } = await import("react-native");
 
-test("the mounted view draws each host's section: Follow-up hosts their own list, the rest plain rows that open on their host (B1)", async () => {
-  stand.refHost.set({ hosts: hosts.slice(0, 2), workspaces: refs.slice(0, 3).map(r => ({ ...r, kind: "workspace", key: `${r.hostId}/${r.id}` })), titles: { wks_b1: "acme payments" } });
-  const opened: unknown[] = [];
-  const Body = ({ hostId }: { hostId: string | null }) => createElement(Text, null, `follow-up list for ${hostId}`);
-  const off = registerSidebarSection({ workspaceIds: () => ["wks_a1", "wks_a2"], subscribe: () => () => undefined, knownHost: () => null, Body: Body as never });
-  const colors = new Proxy({}, { get: () => "#888888" });
-  const view = { theme: { colors } as never, layout: { compact: false } as never, active: { workspace: null, agent: null }, dismiss() {},
-    navigation: { openWorkspace: (r: unknown) => opened.push(r), openAgent() {}, openTerminal() {}, openProject() {} } };
-  let r: ReturnType<typeof create> | undefined;
-  try {
-    await act(() => { r = create(createElement(HostSections, view)); });
-    const texts = r!.root.findAll(n => n.type === "Text" || n.type === Text).map(n => [n.props.children].flat().join(""));
-    assert.ok(texts.includes("dev-box") && texts.includes("build-box"), "each host is named");
-    assert.ok(texts.includes("follow-up list for srv-alpha"), "alpha draws its own Follow-up list, bound to alpha");
-    assert.ok(texts.includes("acme payments"), "beta, without Follow-up, keeps its workspaces in the sidebar");
-    const row = r!.root.findAll(n => typeof n.props.onPress === "function" && n.props.accessibilityLabel === "acme payments")[0]!;
-    await act(() => { row.props.onPress(); });
-    assert.deepEqual(opened, [{ hostId: "srv-beta", id: "wks_b1", kind: "workspace", key: "srv-beta/wks_b1" }], "a plain row opens its workspace on its own host");
-  } finally { await act(() => { r?.unmount(); }); off(); }
-});
+/** One copy's stores, as thin as the merge reads them. */
+function copySources(ws: { id: string; name: string }[]) {
+  const store = { subscribe: () => () => undefined, version: () => 0 };
+  const lites = ws.map(w => ({ ...w, project: null, activityAt: null }));
+  return {
+    paseo: { ...store, all: () => lites, get: (id: string) => lites.find(w => w.id === id), stop: async () => undefined },
+    live: { ...store, all: () => [], archived: () => [], get: () => undefined },
+    inbox: { ...store, rows: () => [], subagents: () => ({}) },
+    extras: { ...store },
+  } as never;
+}
 
-test("an unreachable host's section never says it has no workspaces; only an online, loaded, empty one does", async () => {
-  const { hostListNote, HOST_EMPTY, HOST_UNREACHABLE, LIST_SETTLE_MS } = await import("../shared/sidebar-hosts");
-  for (const status of ["offline", "connecting", "error", "idle"]) assert.equal(hostListNote(status, 0, 60_000), HOST_UNREACHABLE, status);
-  assert.equal(hostListNote("online", 0, 0), HOST_UNREACHABLE, "just online: its list may not have arrived");
-  assert.equal(hostListNote("online", 0, LIST_SETTLE_MS), HOST_EMPTY, "online long enough and still empty: empty");
-  assert.equal(hostListNote("online", 2, 0), null, "rows: no line");
-  assert.equal(hostListNote("offline", 2, 0), null, "rows it still knows: drawn, no line");
-
-  stand.refHost.set({ hosts: [hosts[0]!, { serverId: "srv-gamma", label: "spare-box", status: "offline" }], workspaces: [], titles: {} });
-  const Body = ({ hostId }: { hostId: string | null }) => createElement(Text, null, `follow-up list for ${hostId}`);
-  const off = registerSidebarSection({ workspaceIds: () => [], subscribe: () => () => undefined, knownHost: () => "srv-alpha", Body: Body as never });
+test("one list over every host: Follow-up hosts merged, a host without it as plain rows, an older copy and an offline host each one foot line", async () => {
+  const fourHosts = [...hosts.slice(0, 2), { serverId: "srv-gamma", label: "spare-box", status: "offline" }, { serverId: "srv-delta", label: "old-box", status: "online" }];
+  stand.refHost.set({ hosts: fourHosts,
+    workspaces: [...refs, { hostId: "srv-delta", id: "wks_d1" }].map(r => ({ ...r, kind: "workspace", key: `${r.hostId}/${r.id}` })), titles: { wks_c1: "acme sandbox", wks_d1: "acme archive" } });
+  const own = copySources([{ id: "wks_a1", name: "acme checkout" }, { id: "wks_a2", name: "acme search" }]);
+  const fleetOf = (sources: unknown) => ({ sources: sources as never, rpc: (async () => null) as never, paseo: {} as never, openView() {}, dockSide() {} });
+  const Body = () => null;
+  const offs = [
+    registerSidebarSection({ workspaceIds: () => ["wks_a1", "wks_a2"], subscribe: () => () => undefined, knownHost: () => null, Body: Body as never, contract: FLEET_CONTRACT, fleet: fleetOf(own) }),
+    registerSidebarSection({ workspaceIds: () => ["wks_b1"], subscribe: () => () => undefined, knownHost: () => null, Body: Body as never, contract: FLEET_CONTRACT, fleet: fleetOf(copySources([{ id: "wks_b1", name: "acme payments" }])) }),
+    // 2.8.0-beta.0 registered without the contract: its host's workspaces draw as plain rows, with one line.
+    registerSidebarSection({ workspaceIds: () => ["wks_d1"], subscribe: () => () => undefined, knownHost: () => null, Body: Body as never }),
+  ];
+  const drawn: { names: string[]; hosts: (string | undefined)[]; foot: unknown }[] = [];
+  const Probe = ({ src, foot }: { src?: { sources: { paseo: { all(): { name: string; host?: string }[] } } }; foot?: unknown }) => {
+    const all = src?.sources.paseo.all() ?? [];
+    drawn.push({ names: all.map(w => w.name), hosts: all.map(w => w.host), foot });
+    return createElement(Fragment, null, createElement(Text, null, "list"), foot);
+  };
   const colors = new Proxy({}, { get: () => "#888888" });
   const view = { theme: { colors } as never, layout: { compact: false } as never, active: { workspace: null, agent: null }, dismiss() {},
     navigation: { openWorkspace() {}, openAgent() {}, openTerminal() {}, openProject() {} } };
   let r: ReturnType<typeof create> | undefined;
   try {
-    await act(() => { r = create(createElement(HostSections, view)); });
+    await act(() => { r = create(createElement(FleetList, { view, hosts: fourHosts, own, Body: Probe })); });
+    const last = drawn.at(-1)!;
+    assert.deepEqual([...last.names].sort(), ["acme archive", "acme checkout", "acme payments", "acme sandbox", "acme search"], "one list: every host's workspaces");
     const texts = r!.root.findAll(n => n.type === "Text" || n.type === Text).map(n => [n.props.children].flat().join(""));
-    assert.ok(texts.includes("Can't reach this host right now."), `the offline host says it can't be reached: ${texts.join(" | ")}`);
-    assert.ok(!texts.includes("No workspaces on this host."), "never that it has none");
-  } finally { await act(() => { r?.unmount(); }); off(); }
+    assert.ok(texts.some(t => /^Can't reach spare-box\. Showing what it had at \d\d:\d\d\.$/.test(t)), "the offline host: one foot line");
+    assert.ok(texts.includes("old-box runs an older Follow-up; update it to see its asks here."));
+    assert.ok(!texts.includes("dev-box") && !texts.includes("build-box"), "no host headers");
+  } finally { await act(() => { r?.unmount(); }); offs.forEach(off => off()); }
 });

@@ -1,0 +1,1 @@
+- With two hosts or more, Follow-up's sidebar view is one list again: every host's workspaces in the same groups, one set of counts, the host named on rows from your other hosts.
