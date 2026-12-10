@@ -96,6 +96,8 @@ export type WorkspaceShare = { id: string; title: string; calls: number; tokens:
 export type FeatureLine = {
   feature: Feature; title: string; does: string;
   tokens: number; calls: number; costUsd: number | null;
+  /** Calls with no price, left out of `costUsd` (invariant 391). */
+  uncosted?: number;
   /** Calls whose provider reported no tokens: shown as such, never as 0. */
   unknown: number;
   /** Calls counted from the ask's size (a Stop-hook reminder: its tokens are part of the agent's turn). */
@@ -118,6 +120,8 @@ export const usageStatsSchema = z.object({
   period: z.enum(PERIODS),
   from: z.string(), to: z.string(),
   tokens: z.number(), calls: z.number(), costUsd: z.number().nullable(),
+  /** Calls with no price (invariant 391): left out of `costUsd`, which then says how many it covers. Never $0. */
+  uncosted: z.number().default(0),
   unknown: z.number(), byItself: z.number(),
   held: z.object({ ceiling: z.number(), usage: z.number(), paced: z.number() }),
   limit: z.custom<LimitShare>().nullable(),
@@ -301,7 +305,7 @@ export function usageStats(records: readonly UsageRecord[], opts: {
     const sw = switchOf(feature, ctx);
     const off = sw && !sw.on;
     return { feature, ...FEATURE_INFO[feature], tokens: t, calls: rs.length, unknown: rs.filter(r => !reported(r)).length, estimated: rs.filter(r => estimate(r) !== null).length,
-      byItself: rs.filter(ranByItself).length, costUsd: c.length ? c.reduce((a, b) => a + b, 0) : null, share, models,
+      byItself: rs.filter(ranByItself).length, costUsd: c.length ? c.reduce((a, b) => a + b, 0) : null, uncosted: rs.length - c.length, share, models,
       heavy: share >= HEAVY_SHARE && t >= HEAVY_MIN_TOKENS, tip: null, switch: sw,
       offSince: off ? rs.reduce((a, r) => r.at > a ? r.at : a, rs[0]!.at) : null, workspaces: [] };
   }).map(line => {
@@ -354,7 +358,7 @@ export function usageStats(records: readonly UsageRecord[], opts: {
   ];
   const first = firstMs === null ? null : new Date(firstMs).toISOString();
   const recordedSince = period === "week" && firstMs !== null && dayStart(firstMs) > dayStart(now) - 6 * DAY ? new Date(dayStart(firstMs)).toISOString() : null;
-  return { period, from: new Date(range.from).toISOString(), to: new Date(range.to).toISOString(), tokens, calls: inRange.length, costUsd: costs.length ? costs.reduce((a, b) => a + b, 0) : null,
+  return { period, from: new Date(range.from).toISOString(), to: new Date(range.to).toISOString(), tokens, calls: inRange.length, costUsd: costs.length ? costs.reduce((a, b) => a + b, 0) : null, uncosted: inRange.length - costs.length,
     unknown: inRange.filter(r => !reported(r)).length, byItself: inRange.filter(ranByItself).length,
     held: { ceiling: heldRows.filter(r => r.reason === "ceiling").length, usage: heldRows.filter(r => r.reason === "usage").length, paced: heldRows.filter(r => r.reason === "paced").length },
     limit, meter: opts.window, features, buckets, bucketMs: range.bucketMs, busiest, idle, first, recordedSince, now: new Date(now).toISOString(), vsAverage: dayRatio(records, now, period, firstMs), autoTurnsPerHour };
@@ -379,6 +383,10 @@ export function tokenWords(n: number): string {
   return String(n);
 }
 export const pctWords = (p: number) => p < 1 && p > 0 ? "under 1%" : `${Math.round(p)}%`;
+/** "$1.20 at API prices", with "for 3 of 5 calls" when some have no price (invariant 391): never a partial sum as the whole. */
+export const priceWords = (usd: number | null, calls: number, uncosted = 0): string | null => {
+  const c = costWords(usd); return c ? `${c} at API prices${uncosted ? ` for ${calls - uncosted} of ${calls} calls` : ""}` : null;
+};
 export const costWords = (usd: number | null) => usd === null ? null : usd < 0.01 ? "under $0.01" : `$${usd.toFixed(usd < 10 ? 2 : 0)}`;
 const weekday = (iso: string) => new Date(iso).toLocaleDateString("en-US", { weekday: "long" });
 export const clockWords = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -387,9 +395,10 @@ export function headline(s: UsageStats): { big: string; line: string; tone: "ok"
   const what = s.period === "window" ? "in this 5-hour window" : s.period === "today" ? "today" : s.recordedSince ? `since ${weekday(s.recordedSince)}` : "in the last 7 days";
   if (s.calls && !s.tokens) return { big: `${s.calls} model ${s.calls === 1 ? "call" : "calls"}`, line: `The provider didn't report tokens for ${s.calls === 1 ? "it" : "them"}, so there's no count to show.`, tone: "ok" };
   if (!s.calls) return { big: "Nothing yet", line: `Follow-up hasn't called a model ${what}.`, tone: "ok" };
-  if (s.limit && s.period === "window") return { big: s.limit.ourPct < 1 ? "Under 1% of your 5-hour limit" : `About ${pctWords(s.limit.ourPct)} of your 5-hour limit`, line: `${tokenWords(s.tokens)} tokens in ${s.calls} calls, ${selfWords(s)}. Your ${s.limit.account} meter is at ${s.limit.windowPct}%, so the other ${pctWords(s.limit.windowPct - s.limit.ourPct)} is your own agents.`, tone: s.limit.ourPct >= 10 ? "warning" : "ok" };
+  // Unpriced calls are left out of the share (invariant 391), so with any it is a floor and says so.
+  if (s.limit && s.period === "window") return { big: s.limit.uncosted ? `At least ${pctWords(s.limit.ourPct)} of your 5-hour limit` : s.limit.ourPct < 1 ? "Under 1% of your 5-hour limit" : `About ${pctWords(s.limit.ourPct)} of your 5-hour limit`, line: `${tokenWords(s.tokens)} tokens in ${s.calls} calls, ${selfWords(s)}. Your ${s.limit.account} meter is at ${s.limit.windowPct}%, so the other ${pctWords(s.limit.windowPct - s.limit.ourPct)} is your own agents.`, tone: s.limit.ourPct >= 10 ? "warning" : "ok" };
   const ratio = s.vsAverage !== null && s.vsAverage >= 1.5 ? ` That's ${s.vsAverage >= 10 ? Math.round(s.vsAverage) : s.vsAverage.toFixed(1)} times an average day this week.` : s.vsAverage !== null && s.vsAverage < 0.75 ? " Less than an average day this week." : "";
-  return { big: `${tokenWords(s.tokens)} tokens`, line: `${s.calls} model calls ${what}, ${selfWords(s)}${costWords(s.costUsd) ? ` · ${costWords(s.costUsd)} at API prices` : ""}.${ratio}`, tone: s.vsAverage !== null && s.vsAverage >= 3 ? "warning" : "ok" };
+  return { big: `${tokenWords(s.tokens)} tokens`, line: `${s.calls} model calls ${what}, ${selfWords(s)}${priceWords(s.costUsd, s.calls, s.uncosted) ? ` · ${priceWords(s.costUsd, s.calls, s.uncosted)}` : ""}.${ratio}`, tone: s.vsAverage !== null && s.vsAverage >= 3 ? "warning" : "ok" };
 }
 /** "Recorded since Tuesday": a quiet install's 7 days, under the period control. */
 export const recordedWords = (s: Pick<UsageStats, "recordedSince">) => s.recordedSince ? `Recorded since ${weekday(s.recordedSince)}` : null;
