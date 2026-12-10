@@ -106,6 +106,9 @@ export function useRowMenu(host: RowMenuHost) {
         case "open_chat": return runAction({ label: "Open", run: async () => openFull(s), success: null });
         case "settings": return runAction({ label: "Follow-up settings", run: async () => deps().host.openSettings?.(), success: null });
         case "ask_overseer": return runAction({ label: "Ask the Assistant", run: async () => prefillAsk?.(`About ${s.title}: `), success: null });
+        // Important (invariant 319): the row moves to the top of Needs you, after blocking asks, and wears the star.
+        case "important": return runAction({ label: "Mark important", run: async () => { await control({ workspaceId, important: true }); after(); }, success: `${s.title} is important`, failure: `Couldn't mark ${s.title} important` }, `important:${workspaceId}`);
+        case "not_important": return runAction({ label: "Not important", run: async () => { await control({ workspaceId, important: false }); after(); }, success: `${s.title} is no longer important`, failure: `Couldn't change ${s.title}` }, `important:${workspaceId}`);
         case "pin": return runAction({ label: "Pin to top", run: async () => { await deps().setPinned!(workspaceId, true); }, success: `Pinned ${s.title}`, failure: `Couldn't pin ${s.title}` }, `pin:${workspaceId}`);
         case "focus": return runAction({ label: "Focus", run: async () => { deps().host.sources.extras.setView({ projects: [arg], labels: [] }); }, success: null });
         case "unpin": return runAction({ label: "Unpin", run: async () => { await deps().setPinned!(workspaceId, false); }, success: `Unpinned ${s.title}`, failure: `Couldn't unpin ${s.title}` }, `pin:${workspaceId}`);

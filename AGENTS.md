@@ -3893,6 +3893,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    offered Done · Reply · Make a task: "also here it should show read and not done, and instantly disappear when
    clicked on". Guarded by `tests/read-acknowledges.test.ts`, `tests/native-render.test.ts` and
    `tests/needs-you-chips.test.ts`.
+319. **Important leads Needs you** (`important-leads-needs-you`). The developer can mark any workspace Follow-up has a
+   record of (followed or not, not archived) Important from its row menu (Mark important / Not important), and an
+   agent can with `mark_important` (planned, confirmed, recorded as `agent:<id>`). Both run one mutator
+   (`controlWorkspace` `important`, stored as `Workspace.important`). Every surface that lists Needs you (Home, the
+   sidebar view's own sort, Catch up's deck) orders it through `compareFor` (`shared/sort.ts`). Priority: blocking
+   asks first (tier 0), then the rows of Important workspaces, then the ranker's score and urgency, so the ranker
+   orders only within each group; Recent, Oldest waiting and Name: Important rows first, the rest as before; outside
+   Needs you the mark changes nothing. The row says why it moved: a quiet star after its
+   title (`IMPORTANT_STAR`, muted, at the meta size) and "Important" in its label, and the workspace view's head wears the same star. Marking
+   moves no activity time (Recent keeps its order), and a Transfer move carries it. It is not Paseo's pin. 2026-12-08,
+   Q251 = B: "Important" on a workspace puts it first in Needs you, over the ranker, as its own toggle. Guarded by
+   `tests/important-leads-needs-you.test.ts` and `tests/row-menu.test.ts`.
 321. **Sources need no proxy** (`sources-need-no-proxy`). Every outside read works without mcpproxy: `SourceDirectory`
    (server/source-tools.ts) has two hosts behind its one seam. mcpproxy, when it is on PATH, wins and works as before;
    installed but down is still its error, so nothing is read twice. Without it (ENOENT) the **agent reader**
