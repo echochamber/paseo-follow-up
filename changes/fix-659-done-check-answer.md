@@ -1,1 +1,1 @@
-- When the main agent checks and finds work left, Needs you says Done wasn't declared and why, with Ask again, instead of a failed delivery with Retry.
+- When the main agent checks and finds work left, the workspace row says Done wasn't declared and why, with Ask to finish again in its menu, instead of a failed delivery with Retry.
