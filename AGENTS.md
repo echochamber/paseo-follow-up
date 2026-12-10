@@ -4586,6 +4586,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    merge request doesn't name the commit a review was on, so there a push alone doesn't answer it; a re-request clears
    GitLab's own state. 2026-12-10, a developer's report: a PR marked Changes requested by someone else read as
    something to update while they were waiting on that reviewer. Guarded by `tests/pr-ownership.test.ts` and `INVARIANTS`.
+387. **A panel row tap shows its row** (`a-panel-row-tap-shows-its-row`). Every row of the Assistant panel that names a
+   Home row (Your main tasks, Since yesterday, What's moving, an action item's workspace button) hands its key to
+   `onRow`, and `onRow` always shows that row somewhere on screen (`panelRowOpener`, `client/panel-row.ts`): in Home's
+   detail pane beside the list, on a phone the row's own screen, and on the full-width Assistant page (`view=overseer`,
+   which draws the panel alone) Home with the row selected (`openItem` with `at`). Never a bare select on a page with no
+   detail pane. A key finds its row even after the row changed form (`resolveRow`: the day's message keeps the
+   `ws:<id>` it was built with while the row became `agent:<id>`), never the Assistant panel in its place. 2026-12-10,
+   live QA of 2.8.0-beta.0: on that page every such row did nothing on a desktop; the fix's render then opened Home with
+   the panel still drawn, for a stale key. Guarded by `tests/panel-row-shows-its-row.test.ts`.
 388. **A panel line reads as its row** (`a-panel-line-reads-as-its-row`). A main task's or What's moving's meta in the
    Assistant panel is its Home row's line, clamped as the row clamps it (`META_LINES`, `shared/daily-message.ts`: one
    line on a desktop, two on a phone); the whole line is the row's accessibility label. 2026-12-10, live QA of
