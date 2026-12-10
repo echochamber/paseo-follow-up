@@ -721,7 +721,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    block every later start. Every wait is reported. Meanwhile RPCs answer at once with "Waiting for the previous
    Follow-up worker to exit" (`follow.list` keeps the client's last list). Only a lock with no valid owner or
    unreadable state stays an error. The old side: a worker whose host IPC channel closes without a stop
-   (`disconnect`) stops within its deadline, frees the lock and exits. 2026-11-16: Paseo's self-update restarted its
+   (`disconnect`) stops within its deadline, frees the lock and exits, even mid start-up (invariant 380). 2026-11-16: Paseo's self-update restarted its
    daemon worker, which exited at its own 10 s force-exit before stopping any plugin, and its tree kill missed them;
    the orphaned worker kept the lock, the new one threw "Another follow-up worker is running.", and Follow-up stayed
    down until a reload. Guarded by `tests/worker-lock.test.ts`.
@@ -4380,6 +4380,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Reviewers · Linked · Assignees lines (`foldedFacts`), each opening its block in place; Pick reviewers… opens Reviewers.
    `pr_detail` returns assignees, linked and checks (`factsForAgent`). Guarded by `tests/pr-facts.test.ts` and
    `scripts/screenshots.mjs --only prs-facts`.
+380. **A written claim is released** (`a-written-claim-is-released`). Every way the worker exits gives back a
+   `worker.lock` claim it wrote, whenever in start-up the exit comes. The store owns the release (`Store.releaseLock`,
+   `server/store.ts`), known from before the claim is written, and the worker's stop asks the store for it, never for
+   a release start-up was handed back (that one doesn't exist yet in the window between the claim reaching disk and
+   `lock()` returning). A claim that lands after `close()` began is removed at once and `lock()` refuses. Invariant 40
+   still holds: the release is synchronous and only removes this store's own token. 2026-12-09, CI: the orphaned
+   worker's host went away right after its claim was written; `stop()` captured the still-null release, so the worker
+   exited 1.25 s later holding the lock (about 1 run in 15 under load). Guarded by `tests/worker-lock.test.ts`
+   (`SLOW_LOCK_RETURN_MS` holds the window open, so it fails every time without the rule).
 
 ## Bugs
 
