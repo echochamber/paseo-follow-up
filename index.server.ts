@@ -73,8 +73,8 @@ import { Github } from "./server/github";
 import { PrStats } from "./server/pr-stats";
 import { pendingRepair, repairOf } from "./server/pr-send-fix";
 import { sendItems } from "./shared/send-words";
-import { ReviewerConfigStore, ReviewerSuggestions } from "./server/reviewer-config";
-import { repoKey } from "./shared/reviewers";
+import { ReviewerConfigStore, ReviewerSuggestions, lastAskedFromHistory } from "./server/reviewer-config";
+import { lastAsked, mergeAsked, repoKey } from "./shared/reviewers";
 import { Graphite } from "./server/graphite";
 import { BrowserBridge } from "./server/browser-bridge";
 import { PrActions } from "./server/pr-actions";
@@ -294,7 +294,7 @@ export default function contribute(server: PluginServerContext) {
   // (settled), which would wait on this very queue forever (harness 2026-11-11: follow.answer-question timed out).
   // Invariant 280: the developer's free text left a card's questions open; the note for the turn-end check (server/replied-open.ts).
   const repliedOpen = new RepliedOpen(directory);
-  store.onChanged = async state => { await writeScopes(state); void inbox.questionsChanged(state.workspaces).catch(() => undefined); void repliedOpen.prune(state.workspaces).catch(() => undefined); feeds.workspaces(); };
+  store.onChanged = async state => { mergeAsked(lastAskedFromHistory(state)); await writeScopes(state); void inbox.questionsChanged(state.workspaces).catch(() => undefined); void repliedOpen.prune(state.workspaces).catch(() => undefined); feeds.workspaces(); };
   const agentHooks = new AgentHooks(directory, clientEntry());
   // Whether Codex runs Follow-up's hooks (it skips one the developer hasn't reviewed in its /hooks): asked when a Codex
   // agent's turn starts, never at start-up (a-hook-codex-doesnt-run-falls-back).
@@ -1510,7 +1510,8 @@ export default function contribute(server: PluginServerContext) {
     const config = await reviewerStore.read();
     const seen = new Set(Object.keys(config.repos));
     for (const w of (await store.snapshot()).workspaces) for (const p of w.prs) seen.add(repoKey(p.repo));
-    return { config, repos: [...seen].sort(), noReview: noReviewRepos(prWorkflow.current()), review: { ...configReviewRules(prWorkflow.current()), logins: [...reviewRules().logins] } };
+    // Who was last asked per repository (invariant 395), so Home's Add reviewers names who the page names.
+    return { config, lastAsked: lastAsked(), repos: [...seen].sort(), noReview: noReviewRepos(prWorkflow.current()), review: { ...configReviewRules(prWorkflow.current()), logins: [...reviewRules().logins] } };
   };
   const prWorkflowRepos = async () => {
     const repos = new Set((await reviewerSettings()).repos);
@@ -1595,6 +1596,8 @@ export default function contribute(server: PluginServerContext) {
       list: async (host, since) => { const m = await import("./server/gitlab"); return m.listMine(m.glabApi(), host, since); },
       description: async key => { const m = await import("./server/gitlab"); return m.mrDescription(m.glabApi(), key); },
     },
+    // Add reviewers' third source (invariant 395): who Follow-up last asked per repository, from the state it holds.
+    lastAsked: () => lastAsked(),
     workspaceOf: async key => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.prs.some(p => p.key === key))?.id ?? null,
     workspaceTitle: async id => (await store.snapshot()).workspaces.find(w => w.id === id)?.title ?? null,
     // Send fix (invariant 397): the tracked PR's queued repair, and the send Send now and send_repairs make.

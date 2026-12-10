@@ -456,6 +456,31 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   it on GitHub), the pane's buttons, the stack's Merge stack and the batch bar for selected rows all run
   `follow.pr-batch`, which `pr_batch` runs too. A tracked PR goes through its workspace's PR actions; any other through
   `PrActions.inboxAct`, pinned to the head the row showed.
+- **Add reviewers in one click** (invariant 395, `add-reviewers-is-one-click-everywhere`; `shared/reviewer-preset.ts`).
+  Every row on No reviewers yet knows whom its click asks and says where they came from in its word ("Rin Quill, asked
+  on #3095"): the repository's saved list (Settings → Reviewers), else the default list, else the people last asked on
+  that repository, from the developer's newest other PR on the page with reviewers or Follow-up's own record of a
+  request (`lastAskedFromHistory` over the workspaces' PR actions, plus the page's own requests), whichever is newer,
+  at most `RECENT_MAX`, never the author or the developer. The worker's read carries the lists it asks from
+  (`PrInboxView.reviewers`, `lastAsked`), so the page, `pr_inbox` (`addReviewers`: whom and why) and the batch read one
+  answer (`reviewerPreset`). With nobody to suggest the button reads Pick reviewers… and opens the picker; the pane
+  keeps Pick others… beside Add reviewers. Bulk: the batch bar offers Add reviewers N for the selected rows that name
+  someone, and the No reviewers yet card's header Add reviewers to all N (`sectionAsks`); each PR asks its own people
+  (`batchPlan` runs carry `reviewers`), a PR with nobody is refused ("nobody to suggest: pick reviewers"), and one
+  Undo toast takes each back. Not used: GitHub's suggested reviewers (in the list read they timed the search out; per
+  PR about a second each and often empty) and CODEOWNERS (GitHub already asks code owners itself). 2026-12-10, the
+  developer: "for PRs with no reviewers assigned, make sure I can add (and bulk add) reviewers in one click"; the
+  row's click sent no names and failed on every repository without a saved list ("No reviewers set").
+  **Home asks the same people.** The worker keeps one record of who was last asked per repository (`lastAsked`,
+  `mergeAsked` in `shared/reviewers.ts`): its recorded requests on every state change, the page's own PRs with people
+  on them (`ownAsked`) and every submitted request (`noteAsked`). `askedFor` reads the saved list, the default, then
+  that record, and Needs you's ask (`asksForReviewers`, its title with ", asked on #N" for a recent pick), the brief's
+  names, `reviewersScope`, and `follow.request-reviewers` / `add_reviewers` with no names all read it, so a repository
+  without a saved list asks on Home too, the same people the page names. The client gets the record with the reviewer
+  settings (`follow.reviewer-settings` `lastAsked`). **Who may ask:** GitHub lets Triage and up request reviews, Read
+  not, so the page's Add reviewers follows `canRequest` (`viewerPermission` TRIAGE or higher, `canAsk`), never merge
+  rights: a Triage row keeps its button, a Read row has none and says "Only maintainers can add reviewers here", and
+  `pr_batch` refuses it ("can't request reviews here").
 - **Send fix** (invariant 397, `a-tracked-pr-sends-its-fix-from-the-page`; `server/pr-send-fix.ts`). A tracked PR whose
   workspace has a repair queued about it carries `repair` (how many of the queued repairs are about it, read from
   stored state at every view, so a send or a new repair shows without a GitHub read). Its row's primary is Send fix on

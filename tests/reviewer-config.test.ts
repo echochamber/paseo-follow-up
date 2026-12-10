@@ -8,7 +8,7 @@ import { PrActions } from "../server/pr-actions";
 import { BrowserBridge } from "../server/browser-bridge";
 import { Github } from "../server/github";
 import { ReviewerConfigStore, ReviewerSuggestions, seedFromHistory } from "../server/reviewer-config";
-import { allAssigned, configuredReviewers, emptyReviewerConfig, resolveReviewers, reviewerConfig, reviewerEntrySchema, setReviewerConfig, splitReviewers, withoutAuthor, type ReviewerConfig } from "../shared/reviewers";
+import { allAssigned, configuredReviewers, emptyReviewerConfig, resolveReviewers, reviewerConfig, reviewerEntrySchema, setLastAsked, setReviewerConfig, splitReviewers, withoutAuthor, type ReviewerConfig } from "../shared/reviewers";
 import { needsYou } from "../shared/attention";
 import { pickBrief } from "../shared/brief";
 import { snapshot, pr, workspace, clock } from "./fixtures";
@@ -84,6 +84,8 @@ test("the picker's Remember saves a repository list in reviewers.json (owner-onl
   const dir = await tmp(t);
   const reviewers = testStore(ReviewerConfigStore, dir);
   setReviewerConfig(emptyReviewerConfig());
+  // An earlier test's pick recorded who was asked on example/app (invariant 395); this one starts with nobody asked.
+  setLastAsked({});
   const w = workspace({ prs: [pr({ snapshot: snapshot({ reviewers: open() }) })] });
   assert.equal(needsYou(w).some(i => i.kind === "reviewers"), false, "nothing configured: no Needs-you row");
   await reviewers.save("Example/App", [{ login: "ana", name: "Ana" }, { login: "ana", name: "dup" }, { login: "acme/platform", name: null }]);
