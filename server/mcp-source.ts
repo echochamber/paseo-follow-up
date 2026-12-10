@@ -297,7 +297,7 @@ export const mcpSource: string = [
   "    off: \"Off: no page, sidebar row, icon, ⌘K item or badge, and nothing is searched on GitHub. Sections and read marks are kept; PR stats stays in Settings.\",",
   "    tools: [\"pr_inbox\", \"pr_detail\", \"pr_patch\", \"pr_batch\", \"pr_send_to_agent\", \"pr_reply\", \"pr_resolve\", \"set_pr_sections\"],",
   "    gates: [",
-  "      { id: \"prs:read\", kind: \"background\", where: \"index.server.ts\", what: \"the page's search and the badge's read (PrInbox asks it before every read)\" },",
+  "      { id: \"prs:read\", kind: \"background\", where: \"index.server.ts\", what: \"the page's search, the badge's read and the worker's warm read every 10 minutes (PrInbox asks it before every read)\" },",
   "      { id: \"prs:sidebar\", kind: \"surface\", where: \"client/prs-entry.tsx\", what: \"the sidebar's Pull requests row\" },",
   "      { id: \"prs:home\", kind: \"surface\", where: \"client/home.tsx\", what: \"Home's Pull requests icon and its p key\" },",
   "      { id: \"prs:command\", kind: \"surface\", where: \"index.client.tsx\", what: \"⌘K's Pull requests item\" },",

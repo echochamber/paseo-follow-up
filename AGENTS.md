@@ -4015,12 +4015,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    since refuses it ("New commits on #N since you looked"), and Approve sends that head as the review's `commit_id`.
    Merges in a stack run base first (`batchPlan`), and a PR the developer can't merge is refused up front, never
    offered (invariant 8). Guarded by `tests/pr-inbox-server.test.ts` and `tests/pr-inbox.test.ts`.
-328. **The Pull requests page reads only when asked** (`the-pr-page-reads-only-when-asked`). Nothing reads GitHub for the
-   page before it is first opened in a worker's life, and nothing at all while its feature switch (`prs`, invariant 242)
-   is off. Open, it reads one search per GitHub account (`graphqlAs`) at most every 60 s while on screen
+328. **The Pull requests page reads only when asked** (`the-pr-page-reads-only-when-asked`). Superseded in part by
+   invariant 398: with the feature on, the worker keeps the page's list warm before it is opened. Nothing at all is read
+   while its feature switch (`prs`, invariant 242) is off. Open, it reads one search per GitHub account (`graphqlAs`) at most every 60 s while on screen
    (`refetchIntervalInBackground` off, so never while hidden), and stops under GitHub's reserve (invariant 60) with the
-   time it reads again on the page. The sidebar row's count reads the worker's copy every 10 minutes, which reads GitHub
-   for it only after the page was opened. A description and its images load only when its pane opens, and only images
+   time it reads again on the page. The sidebar row's count reads the worker's copy every 10 minutes. A description and its images load only when its pane opens, and only images
    GitHub signed (`SIGNED_HOSTS`, at most 5 MB, image bytes). Guarded by `tests/pr-inbox-server.test.ts`.
 329. **A PR's threads ride its description's read** (`pr-threads-ride-the-description-read`). The pane reads a PR's
    review threads (the first 50, 30 comments each) in the same GraphQL request as its description (`detailQuery`,
@@ -4488,9 +4487,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`server/pr-inbox.ts`) is the only review-requested search Follow-up runs. The ranker, the daily message and
    Settings → Sources' Retry read it through `PrInbox.reviewRequests` (`liveRankSources`' `reviews`): the page's copy
    while under `BADGE_MS` (10 min) old, else that same search once, joined with one in flight (Retry reads fresh).
-   Invariant 328 still holds: the reader loads on its first ask, and before the page was opened or with the feature
-   off the read is GitHub only, never wakes the page or its badge, and marks its copy partial so the page reads again
-   before showing it. Under the reserve (invariant 60) it answers from the last copy. A failed search throws its own
+   With the page's feature off the read is GitHub only, never wakes the page or its badge, and marks its copy partial
+   so the page reads again before showing it (never saved, invariant 398). Under the reserve (invariant 60) it answers from the last copy. A failed search throws its own
    error (GitHub off reads as the source off), never "no requests"; an account that fails leaves the others' rows.
    2026-12-09, the developer: fewer GitHub calls matter most; the ranker's own hourly REST search per account ran
    beside the page's. Guarded by `tests/pr-shared-search.test.ts` (an hour of ticks on a fake GitHub, before and after).
@@ -4671,6 +4669,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    its account, never the built-in CLI's. 2026-12-10, an outside report (#688): agents on a provider extending
    `claude` got every turn-end check twice (the Stop hook and a visible chat message), and Compass refused to run on
    it. Guarded by `tests/provider-extends.test.ts`.
+398. **The Pull requests page opens on its last list** (`the-pr-page-opens-on-its-last-list`). With the feature on,
+   opening the page draws the last list at once, with when it was read ("Updated 5m ago"), and reads again in place,
+   even right after the worker started (an install, a reload, an idle unload). The last full search is saved behind the
+   reply to `pr-inbox-cache.json` (`PrInbox.persist`, through `WriteBehind`): its copy and each account's last answer
+   (invariant 394's per-account rule survives a restart). A saved copy is shown only for the accounts and custom
+   section filters it was read with (`savedSig`); another account or filter drops it, never showing another list. The
+   worker keeps it warm (`PrInbox.warm`) every `BADGE_MS` from a minute after start-up, page opened or not, as
+   background work (it waits while the governor holds it); the badge reads on the same cadence. Off, nothing loads,
+   reads or is saved. The accounts' searches run side by side, so a read costs the slowest account, not their sum.
+   2026-12-10, on 2.8.0-beta.1: after every worker start the page sat on "Not read yet · Reading your pull requests
+   from GitHub…" for the whole first search, measured 16-20 s (two accounts searched one after the other, 6.5-10 s
+   each for the per-PR checks, threads and reviews of about 100 PRs), because the copy lived in memory only and nothing
+   read before the page opened. The other pages that draw GitHub data read stored copies already (PR statistics from
+   their records, invariant 68; Home's PR facts from the workspaces' snapshots). Guarded by
+   `tests/pr-page-instant.test.ts` and `tests/pr-inbox-server.test.ts`.
 
 ## Bugs
 
