@@ -33,9 +33,23 @@ export function repoMerge(repository: Node): NonNullable<Snapshot["repoMerge"]> 
 }
 
 /** The newest CHANGES_REQUESTED review among each reviewer's latest, bot or person (invariant 305), else null. */
-function changesRequested(reviews: Node[]): { at: string; commit: string | null } | null {
+function changesRequested(reviews: Node[]): { at: string; commit: string | null; by?: string } | null {
   const asks = reviews.filter(r => r.state === "CHANGES_REQUESTED" && typeof r.submittedAt === "string").sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt));
-  return asks[0] ? { at: asks[0].submittedAt, commit: asks[0].commit?.oid ?? null } : null;
+  const by = asks[0]?.author?.login;
+  return asks[0] ? { at: asks[0].submittedAt, commit: asks[0].commit?.oid ?? null, ...(typeof by === "string" ? { by } : {}) } : null;
+}
+/**
+ * An open thread with who started it and whether the developer did, or wrote its newest comment (invariant 382), from
+ * `viewerDidAuthor` on its first and last comment. A field GitHub didn't send is left out: unknown still asks.
+ */
+function threadOf(t: Node, observedAt: string): Snapshot["threads"][number] {
+  const first = t.first?.nodes?.[0]; const last = t.comments?.nodes?.[0];
+  return {
+    id: t.id, updatedAt: last?.updatedAt ?? observedAt,
+    ...(typeof first?.author?.login === "string" ? { by: first.author.login } : {}),
+    ...(first?.viewerDidAuthor === true ? { own: true } : {}),
+    ...(last?.viewerDidAuthor === true ? { answered: true } : {}),
+  };
 }
 export function parsePr(pr: Node, trunk: string, observedAt: string, required: string[]): Snapshot {
   const threads = pr.reviewThreads;
@@ -82,7 +96,8 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
       complete: !!pr.author?.login && pr.reviewRequests?.pageInfo?.hasNextPage === false && pr.latestReviews?.pageInfo?.hasNextPage === false && pr.reviewRequests.nodes.every((r: Node) => ["User", "Team"].includes(r.requestedReviewer?.__typename)),
     },
     mergeWhenReady: "unknown",
-    threads: threads.nodes.filter((t: Node) => !t.isResolved).map((t: Node) => ({ id: t.id, updatedAt: t.comments.nodes[0]?.updatedAt ?? observedAt })),
+    threads: threads.nodes.filter((t: Node) => !t.isResolved).map((t: Node) => threadOf(t, observedAt)),
+    ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}),
     failedChecks, otherFailedChecks, checksPending, checksRunning, ...(checksHead ? { checksHead } : {}), checksSeen,
     complete: !threads.pageInfo.hasNextPage && !contexts?.pageInfo.hasNextPage && (pr.state !== "OPEN" || pr.mergeable !== "UNKNOWN"), observedAt,
     ...(typeof pr.mergeStateStatus === "string" ? { mergeStateStatus: pr.mergeStateStatus } : {}),
@@ -129,12 +144,12 @@ export function fingerprint(pr: Node): Fingerprint | null {
 
 /** Ruleset rules for a ref (GraphQL `Ref.rules`), the same set REST `rules/branches/<branch>` returns. */
 const RULES = "rules(first:100){pageInfo{hasNextPage} nodes{type repositoryRuleset{enforcement} parameters{...on RequiredStatusChecksParameters{requiredStatusChecks{context}}}}}";
-const fields = `number title url state updatedAt headRefOid headRefName baseRefName isDraft mergeable mergeStateStatus reviewDecision mergedAt closedAt mergeCommit{oid} isInMergeQueue autoMergeRequest{enabledAt}
+const fields = `number title url state updatedAt viewerDidAuthor headRefOid headRefName baseRefName isDraft mergeable mergeStateStatus reviewDecision mergedAt closedAt mergeCommit{oid} isInMergeQueue autoMergeRequest{enabledAt}
 author{login}
 reviewRequests(first:100){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Team{slug}}}}
 latestReviews(first:100){pageInfo{hasNextPage} nodes{state submittedAt commit{oid} author{__typename login}}}
 baseRef{branchProtectionRule{requiredStatusCheckContexts} ${RULES} associatedPullRequests(first:100,states:[OPEN]){nodes{number headRefName state headRepository{nameWithOwner}}}}
-reviewThreads(first:100){pageInfo{hasNextPage} nodes{id isResolved comments(last:1){nodes{updatedAt}}}}
+reviewThreads(first:100){pageInfo{hasNextPage} nodes{id isResolved first:comments(first:1){nodes{author{login} viewerDidAuthor}} comments(last:1){nodes{updatedAt viewerDidAuthor}}}}
 commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100){${COUNTS} pageInfo{hasNextPage} nodes{
 ...on CheckRun{name status conclusion} ...on StatusContext{context state}
 }}}}}}`;

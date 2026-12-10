@@ -30,6 +30,7 @@ import { OTHER_LABEL, isOther } from "../shared/questions";
 import { foldPointerBrief } from "../shared/needs-block";
 import { cacheAge } from "../shared/cache-age";
 import { repoOfKey, refOf } from "../shared/forge";
+import { developersPr, threadsToFix } from "../shared/pr-ownership";
 // The brief answer texts live with the brief (shared, so the status invariants build the same message).
 export { briefAnswer, briefAnswers } from "../shared/brief";
 
@@ -1431,10 +1432,13 @@ export function followUpEvents(follow: FollowState, enablePrClosed: boolean): { 
       const agentId = pr.registeredAgentId ?? w.mainAgentId;
       // The agent is already repairing: its own turn end will flag when it's done.
       const repairing = w.batches.some(b => (b.recipientAgentId ?? w.mainAgentId) === agentId && ["sending", "sent"].includes(b.state) && !b.settledAt);
+      // Someone else's PR (invariant 381): its checks, threads and conflicts are its author's, never "to fix" here.
+      const fixes = developersPr(s);
+      const toFix = threadsToFix(s);
       if (s.state === "OPEN") {
-        if (s.failedChecks.length) events.push({ agentId, event: { type: "ci", dedupeKey: `${pr.key}:${s.head}:checks`, detail: `${refOf(pr.repo, pr.number)} ${s.failedChecks.slice(0, 3).join(", ")}`, suppressed: repairing || automatic } });
-        if (s.threads.length) events.push({ agentId, event: { type: "review", dedupeKey: `${pr.key}:threads:${s.threads.map(t => t.id).sort().join(",")}`, detail: `${s.threads.length} review thread${s.threads.length === 1 ? "" : "s"} to fix on ${refOf(pr.repo, pr.number)}`, suppressed: repairing || automatic } });
-        if (s.conflict) events.push({ agentId, event: { type: "review", dedupeKey: `${pr.key}:conflict:${s.head}`, detail: `Merge conflict to fix on ${refOf(pr.repo, pr.number)}`, suppressed: repairing || automatic } });
+        if (fixes && s.failedChecks.length) events.push({ agentId, event: { type: "ci", dedupeKey: `${pr.key}:${s.head}:checks`, detail: `${refOf(pr.repo, pr.number)} ${s.failedChecks.slice(0, 3).join(", ")}`, suppressed: repairing || automatic } });
+        if (toFix.length) events.push({ agentId, event: { type: "review", dedupeKey: `${pr.key}:threads:${toFix.map(t => t.id).sort().join(",")}`, detail: `${toFix.length} review thread${toFix.length === 1 ? "" : "s"} to fix on ${refOf(pr.repo, pr.number)}`, suppressed: repairing || automatic } });
+        if (fixes && s.conflict) events.push({ agentId, event: { type: "review", dedupeKey: `${pr.key}:conflict:${s.head}`, detail: `Merge conflict to fix on ${refOf(pr.repo, pr.number)}`, suppressed: repairing || automatic } });
         // Reviewers are the developer's job, and don't wait for threads or CI. Skipped only while a reviewer request
         // or merge is already in flight for this PR (so a second request isn't asked for while GitHub catches up).
         if (reviewersAskStands(pr, w))

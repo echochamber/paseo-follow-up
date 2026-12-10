@@ -30,6 +30,8 @@ import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from 
 import { agentAnswered, conditionId, isCapped, mainWait, NO_PROGRESS_CAP, personHeld, personPart, sendDecision, stuckRepair, taskGone } from "./send-decision";
 import { messageStrip, obligationDelivery, repairRows } from "./task-rows";
 import { followUpObligations } from "./follow-up";
+import { changeRequestAnswer, reviewAsks as reviewAsksOf, someoneElses, threadsToFix as fixThreads } from "./pr-ownership";
+import { needsRepair } from "./attention";
 import { PRESENCE, claimsWorking, taskStatus, waitedAgent } from "./task-status";
 import { cadence, movingReason, OBSERVATION_FRESH_MS, POLL_IDLE_MS, RUNNING_POLL_MS, TICK_MS } from "./poll";
 import { staleUpdatePhase, type UpdatePhase } from "./updates";
@@ -1221,6 +1223,44 @@ export const INVARIANTS: Invariant[] = [
       for (const q of (w.questions ?? []).slice(0, 5)) {
         const [title, number] = questionFields(q as Parameters<typeof questionFields>[0]);
         if (leadsWithQuestionNumber(title!.text) || number!.text !== q.id) return `the Questions list's row for ${q.id} reads "${title!.text}"`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "only-the-developers-pr-is-repaired",
+    why: "Invariant 381. 2026-12-10, a developer's report: their review on a teammate's PR (a branch in the repository itself, not a fork) was picked up as fix work, and the agent pushed to the teammate's branch. Push rights are not ownership: someone else's PR is never repair work, never reads as the agent's to fix, and no queued message carries a repair about it.",
+    check(w) {
+      for (const p of w.prs) {
+        if (!someoneElses(p.snapshot)) continue;
+        if (needsRepair(p)) return `${p.key} is someone else's PR but reads as needing a repair`;
+        const queued = w.batches.find(b => b.state === "pending" && b.tasks.some(t => t.target === p.key && ["conflict", "review", "checks", "restack"].includes(t.kind)));
+        if (queued) return `a queued message (${queued.id}) carries a repair for someone else's PR ${p.key}`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "own-comments-are-never-fix-work",
+    why: "Invariant 382. A thread the developer started, or answered last, is never something for their agent to fix: their own review comments are theirs, and a reply hands a thread back to its reviewer.",
+    check(w) {
+      for (const p of w.prs) {
+        const s = p.snapshot; if (!s) continue;
+        const own = fixThreads(s).find(t => t.own || t.answered);
+        if (own) return `${p.key}'s thread ${own.id} is the developer's${own.own ? "" : " answer"} but counts as fix work`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "an-answered-change-request-waits-on-the-reviewer",
+    why: "Invariant 383. 2026-12-10, a developer's report: their PR marked Changes requested by someone else read as something to update while they were waiting on that reviewer. Once the developer answered it (a push after the review, a re-request, replies on that reviewer's threads) and no thread is left to fix, nothing asks their agent to fix the review and the PR row doesn't say Changes requested.",
+    check(w) {
+      for (const p of w.prs) {
+        const s = p.snapshot;
+        if (!s?.complete || s.state !== "OPEN" || s.reviewDecision !== "CHANGES_REQUESTED" || !changeRequestAnswer(s) || fixThreads(s).length) continue;
+        if (reviewAsksOf(s)) return `${p.key}'s answered change request still asks for a fix`;
+        if (prPresentation(p).label === "Changes requested") return `${p.key}'s answered change request still reads "Changes requested"`;
       }
       return null;
     },

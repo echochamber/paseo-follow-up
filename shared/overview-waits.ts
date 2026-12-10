@@ -7,6 +7,7 @@ import { finishedPr, finishedTask } from "./finished";
 import { lowerLead } from "./now";
 import { HELD_REASON, sendingOf } from "./sending";
 import { reviewAsks } from "./send-decision";
+import { someoneElses, waitingOnWords, waitsOnReviewer } from "./pr-ownership";
 import { refIn } from "./forge";
 
 /**
@@ -20,7 +21,7 @@ import { refIn } from "./forge";
  */
 export const GROUP_MIN = 3;
 
-type Why = { code: "agent" | "queued" | "task" | "maintainers-checks" | "maintainers" | "running" | "fix" | "threads" | "draft" | "reviewers" | "not-started"; words: string };
+type Why = { code: "agent" | "queued" | "task" | "maintainers-checks" | "maintainers" | "running" | "fix" | "threads" | "draft" | "reviewers" | "not-started" | "author"; words: string };
 export type PrWait = { key: string; number: number; repo: string; title: string; state: string; why: Why; words: string; tone: PrTone };
 export type WaitRow = ({ kind: "pr" } & PrWait) | { kind: "group"; key: string; repo: string; words: string; tone: PrTone; prs: PrWait[] };
 
@@ -56,9 +57,14 @@ function why(p: Pr, w: Workspace, now: number, hold: string | null): Why {
     ? { code: "maintainers-checks", words: `waiting for ${p.repo}'s maintainers to start its checks` }
     : { code: "maintainers", words: `waiting for ${p.repo}'s maintainers to merge it` };
   if (checks === "running") return { code: "running", words: "checks running" };
+  // Someone else's PR (invariant 381): its fixes are its author's, never "needs a fix" from this workspace's agent.
+  if (someoneElses(s)) return { code: "author", words: "waiting for its author" };
   if (s.conflict || s.failedChecks?.length) return { code: "fix", words: "needs a fix" };
   if (reviewAsks(s) || s.otherFailedChecks?.length) return { code: "threads", words: "waits on the agent's reply" };
   if (s.draft) return { code: "draft", words: "its agent marks it ready" };
+  // Answered review waits on its reviewer (invariant 383).
+  const reviewer = waitsOnReviewer(s);
+  if (reviewer !== null) return { code: "reviewers", words: lowerLead(waitingOnWords(reviewer)) };
   if (checks === "not-started") return { code: "not-started", words: "checks not started" };
   return { code: "reviewers", words: "waiting for reviewers" };
 }
@@ -96,7 +102,7 @@ const GROUP_WORDS: Partial<Record<Why["code"], string>> = {
   "maintainers-checks": "waiting for its maintainers to start their checks",
   maintainers: "waiting for its maintainers to merge them",
 };
-const RANK: Record<Why["code"], number> = { fix: 0, threads: 1, queued: 2, agent: 3, running: 4, draft: 5, task: 6, reviewers: 7, "not-started": 8, maintainers: 9, "maintainers-checks": 10 };
+const RANK: Record<Why["code"], number> = { fix: 0, threads: 1, queued: 2, agent: 3, running: 4, draft: 5, task: 6, reviewers: 7, "not-started": 8, maintainers: 9, "maintainers-checks": 10, author: 11 };
 
 /**
  * The Overview's PR tile (invariant 343, a count lists what it counts): every open PR (prTally's open, finishedPr) as a

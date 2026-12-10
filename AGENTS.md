@@ -83,7 +83,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Subsystem | Files | Doc |
 | --- | --- | --- |
 | Worker entry, RPC wiring, session attach, teardown | `index.server.ts`, `shared/contracts.ts`, `server/feeds.ts`, `server/rpc-timing.ts`, `server/teardown.ts`, `server/daemon.ts`, `server/shared-file.ts`, `server/directory.ts`, `server/request-trace.ts`, `server/store.ts`, `server/cow.ts`, `server/json-file-store.ts`, `server/write-behind.ts`, `server/list-cache.ts`, `shared/list.ts`, `server/etag.ts` | [architecture](docs/architecture.md) |
-| Discovery, ownership, main agent | `server/discovery.ts`, `server/turn-events.ts`, `server/workspace-agent.ts`, `server/background-agents.ts`, `server/submissions.ts`, `server/pr-owner.ts`, `server/exclusions.ts`, `server/history-cache.ts`, `server/recovery-handoff.ts`, `server/recovery-config.ts`, `shared/settings.ts`, `shared/reopen.ts` | [workspaces](docs/workspaces.md) |
+| Discovery, ownership, main agent | `server/discovery.ts`, `server/turn-events.ts`, `server/workspace-agent.ts`, `server/background-agents.ts`, `server/submissions.ts`, `server/pr-owner.ts`, `shared/pr-ownership.ts`, `server/exclusions.ts`, `server/history-cache.ts`, `server/recovery-handoff.ts`, `server/recovery-config.ts`, `shared/settings.ts`, `shared/reopen.ts` | [workspaces](docs/workspaces.md) |
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `shared/spin.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
@@ -4522,6 +4522,29 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    worker's host went away right after its claim was written; `stop()` captured the still-null release, so the worker
    exited 1.25 s later holding the lock (about 1 run in 15 under load). Guarded by `tests/worker-lock.test.ts`
    (`SLOW_LOCK_RETURN_MS` holds the window open, so it fails every time without the rule).
+
+381. **Only the developer's PR is repaired** (`only-the-developers-pr-is-repaired`). Follow-up never sends repair work
+   (review threads, conflicts, failed checks, restacks) for a PR someone else opened, and never tells an agent to push
+   to its branch; it may still show the PR. Push rights are not ownership: a branch in the repository itself counts
+   like a fork. One check decides it, `developersPr` in `shared/pr-ownership.ts` (`Snapshot.mine`: GitHub's
+   `viewerDidAuthor`, GitLab's author against the signed-in user, read once an hour per host), and every "this PR needs
+   work from our agent" decision goes through it: `repairable` (tasks and `taskGone`), `reviewAsks`, `needsRepair`, the
+   Needs-you events in `server/inbox.ts` and the Overview's reason ("waiting for its author"). Unknown (a snapshot
+   from before the field) reads as the developer's, as before; the next read says. 2026-12-10, a developer's report:
+   their review on a teammate's same-repository PR was picked up, and the agent pushed to the teammate's branch.
+   Guarded by `tests/pr-ownership.test.ts` and `INVARIANTS`.
+382. **The developer's own comments are never fix work** (`own-comments-are-never-fix-work`). A thread the developer
+   started, or whose newest comment is theirs (a reply hands it back to the reviewer), or whose reviewer they asked to
+   review again, is never something their agent fixes (`threadsToFix`). The review task's fingerprint keeps only each
+   thread's id and time, so thread authors never make an old review new work. Guarded by `tests/pr-ownership.test.ts`.
+383. **An answered change request waits on the reviewer** (`an-answered-change-request-waits-on-the-reviewer`, which
+   widens invariant 305). On the developer's own PR a change request is fix work until they answer it
+   (`changeRequestAnswer`): a push after the review's commit (GitHub), a re-request of that reviewer, or their reply
+   last on each of that reviewer's threads. Then no fix batch goes out, the PR row says "Waiting on <reviewer>"
+   (`waitsOnReviewer`), and the Pull requests page moves it out of Returned to you (`InboxPr.answered`). GitLab's
+   merge request doesn't name the commit a review was on, so there a push alone doesn't answer it; a re-request clears
+   GitLab's own state. 2026-12-10, a developer's report: a PR marked Changes requested by someone else read as
+   something to update while they were waiting on that reviewer. Guarded by `tests/pr-ownership.test.ts` and `INVARIANTS`.
 
 ## Bugs
 

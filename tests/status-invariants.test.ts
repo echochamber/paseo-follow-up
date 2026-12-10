@@ -294,3 +294,19 @@ test("fixture (2026-12-05, harness Move): a-moved-workspace-keeps-its-follow-up-
   const old = workspace({ archived: true, obligations: [{ ...timed, movedTo: { host: "dev-box", at: new Date(clock).toISOString() }, trigger: { ...timed.trigger!, notSent: "the workspace was archived" } }] });
   assert.match(inv.check(old, clock) ?? "", /Didn't go out/);
 });
+
+test("fixture (2026-12-10, report 2): only-the-developers-pr-is-repaired catches a queued repair for a teammate's PR", () => {
+  const theirs = snapshot({ mine: false, conflict: true, threads: [{ id: "T1", updatedAt: "2026-01-01T09:00:00Z", by: "acme-dev", own: true }] });
+  const queued = { id: "b1", state: "pending" as const, createdAt: new Date(clock).toISOString(), tasks: [{ key: "review:example/app#1", kind: "review" as const, target: "example/app#1", title: "Use /fix-pr for example/app#1", fingerprint: "f" }] };
+  const w = workspace({ prs: [pr({ snapshot: theirs })], batches: [queued as any] });
+  assert.ok(violations(w, clock).some(v => v.id === "only-the-developers-pr-is-repaired"));
+  assert.ok(!violations(workspace({ prs: [pr({ snapshot: theirs })] }), clock).some(v => v.id === "only-the-developers-pr-is-repaired"));
+});
+
+test("fixture (2026-12-10, report 1): an answered change request on the developer's PR waits on the reviewer", () => {
+  const answered = snapshot({ mine: true, reviewDecision: "CHANGES_REQUESTED", changesRequested: { at: "2026-01-01T09:00:00Z", commit: "first-head", by: "acme-reviewer" },
+    threads: [{ id: "T1", updatedAt: "2026-01-01T09:30:00Z", by: "acme-reviewer", answered: true }] });
+  const ids = violations(workspace({ prs: [pr({ snapshot: answered })] }), clock).map(v => v.id);
+  assert.ok(!ids.includes("an-answered-change-request-waits-on-the-reviewer"), ids.join(", "));
+  assert.ok(!ids.includes("own-comments-are-never-fix-work"), ids.join(", "));
+});
