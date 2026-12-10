@@ -199,10 +199,10 @@ test("heal: legacy churn settles on the next pass, logged in counts, and a secon
   const w = legacy();
   assert.ok(violations(w, clock + 3_600_000).some(v => v.id === "a-changed-review-updates-never-cancels"), "the invariant catches the live shape");
   const counts = healBatches(w);
-  assert.deepEqual(counts, { restored: 1, relabelled: 2, duplicates: 1 });
+  assert.deepEqual(counts, { restored: 1, relabelled: 2, duplicates: 1, answered: 0 });
   assert.deepEqual(w.batches.map(b => [b.id, b.state, b.movedOn?.why ?? null]), [["a", "cancelled", "changed"], ["b", "cancelled", "changed"], ["c", "blocked", "retried"], ["d", "blocked", "duplicate"], ["e", "blocked", null]]);
   assert.equal(w.batches[2].result, IN_PROGRESS, "the answer Retry overwrote is the agent's again");
-  assert.deepEqual(healBatches(w), { restored: 0, relabelled: 0, duplicates: 0 }, "idempotent");
+  assert.deepEqual(healBatches(w), { restored: 0, relabelled: 0, duplicates: 0, answered: 0 }, "idempotent");
   assert.deepEqual(violations(w, clock + 3_600_000).filter(v => v.id === "a-changed-review-updates-never-cancels"), []);
   // The worker's start-up pass runs it.
   const f = await fixture(t, legacy());
