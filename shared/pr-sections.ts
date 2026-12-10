@@ -107,6 +107,8 @@ export const SECTION_MENU_ACTIONS = ["section_sort", "section_fold", "section_hi
  * A section card's gear menu. Sort lists the four orders (the current one checked); Start folded / Start open and Hide
  * are every section's; Rename…, Edit filter…, Move up, Move down (only where it can move) and Delete are a custom one's.
  */
+/** Under a custom section's Edit filter…: its PRs keep their built-in sections (invariant 379). */
+export const ALSO_ABOVE = "its PRs also show in the sections above";
 export function sectionMenu(section: Pick<Section, "id" | "name" | "sort" | "folded" | "custom">, place: { index: number; of: number } | null): RowMenuItem[] {
   const sorts: RowMenuItem[] = SORT_KEYS.map((k: SortKey) => ({ key: `sort:${k}`, action: "section_sort", label: SORTS[k], icon: "ArrowDownWideNarrow", arg: k, ...(k === section.sort ? { current: true } : {}) }));
   const items: RowMenuItem[] = [
@@ -119,7 +121,8 @@ export function sectionMenu(section: Pick<Section, "id" | "name" | "sort" | "fol
   if (!section.custom) return items;
   items.push(
     { key: "rename", action: "section_rename", label: "Rename…", icon: "Pencil" },
-    { key: "filter", action: "section_filter", label: "Edit filter…", icon: "Filter", hint: section.custom.filter },
+    // The hint says what the filter is and that its PRs stay in their built-in sections too (invariant 379).
+    { key: "filter", action: "section_filter", label: "Edit filter…", icon: "Filter", hint: `${section.custom.filter} · ${ALSO_ABOVE}` },
   );
   if (place && place.index > 0) items.push({ key: "up", action: "section_move", label: "Move up", icon: "ArrowUp", arg: "-1" });
   if (place && place.index < place.of - 1) items.push({ key: "down", action: "section_move", label: "Move down", icon: "ArrowDown", arg: "1" });
