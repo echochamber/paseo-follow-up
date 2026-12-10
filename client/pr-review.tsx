@@ -12,7 +12,7 @@ import { FloatingSurface } from "./floating-surface";
 import { DialogFrame } from "./dialog-frame";
 import { useKept } from "./kept";
 import { MenuItemContent, menuItemRow } from "./menu-item";
-import { PRS_KEY } from "./prs-entry";
+import { BADGE_KEY, PRS_KEY } from "./prs-entry";
 import { pushToast } from "./toast-store";
 import { prReviewActRpc, prReviewRpc } from "../shared/contracts";
 import { forgeOf } from "../shared/forge";
@@ -46,7 +46,8 @@ export function useReview(s: Pick<PrSubject, "key" | "repo" | "headSha">, enable
     queryClient.setQueryData(reviewKey(s.key), out.review);
     // The list's Submit review · N and Approve's refusal follow (invariant 385).
     void queryClient.invalidateQueries({ queryKey: PRS_KEY });
-    if (out.sent) void queryClient.invalidateQueries({ queryKey: ["follow-up", "pr-detail", s.key] });
+    // A sent review takes its PR out of Needs your review at once, and the sidebar's count with it (invariant 384).
+    if (out.sent) { void queryClient.invalidateQueries({ queryKey: ["follow-up", "pr-detail", s.key] }); void queryClient.invalidateQueries({ queryKey: BADGE_KEY }); }
     return out;
   };
   return { on, review: on ? q.data : undefined, act };

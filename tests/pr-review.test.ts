@@ -111,7 +111,7 @@ test("a quote no longer in the description says so and still sends", () => {
 test("one-review-one-notification: Submit sends one review, pinned to the head seen, and clears the comments", async t => {
   const dir = await tempDir(t, "pr-review-");
   const calls: Call[] = []; const sent: string[] = [];
-  const r = reviews(dir, { calls, sent: k => sent.push(k) });
+  const r = reviews(dir, { calls, sent: (k, e) => sent.push(`${k} ${e}`) });
   await r.act({ key: KEY, op: "add", quote: q("every 30 min for a day"), body: "Stop after 6 hours?", head: "abc1234" }, DEVELOPER);
   await r.act({ key: KEY, op: "add", quote: q("Logs each try"), body: "Which log?", head: "abc1234" }, DEVELOPER);
   const out = await r.act({ key: KEY, op: "submit", event: "approve", summary: "Ship it." }, DEVELOPER);
@@ -124,7 +124,7 @@ test("one-review-one-notification: Submit sends one review, pinned to the head s
   assert.deepEqual(out.sent, { event: "approve", comments: 2, url: "https://github.com/example/app/pull/2210#pullrequestreview-1" });
   assert.equal(out.review.comments.length, 0);
   assert.deepEqual(await r.counts(), {});
-  assert.deepEqual(sent, [KEY]);
+  assert.deepEqual(sent, [`${KEY} approve`]);
   assert.equal(sentWords(KEY, "approve", 2), "Approved #2210 with 2 comments");
   assert.equal(sentWords(KEY, "request_changes", 1), "Asked for changes on #2210 with 1 comment");
 });

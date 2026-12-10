@@ -34,7 +34,7 @@ export type PrReviewsDeps = {
   /** The repository's Review comments setting (invariant 245): an agent's review runs only under "reply". */
   reviewComments?: (repo: string) => ReviewCommentsMode;
   /** After a review is sent: the pane's kept read and the list read again. */
-  sent?: (key: string) => void;
+  sent?: (key: string, event: ReviewEvent) => void;
 };
 
 export const reviewQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { id state headRefOid viewerDidAuthor body
@@ -185,7 +185,7 @@ export class PrReviews {
     // A failure keeps everything and says what GitHub said.
     if (!review) throw new Error(`GitHub didn't take the review: ${reply?.errors?.[0]?.message ?? "no answer"}`);
     const next = { ...all }; delete next[a.key]; this.save(next);
-    this.d.sent?.(a.key);
+    this.d.sent?.(a.key, event);
     return { review: await this.view(a.key), sent: { event, comments: draft.comments.length + (pr.pending?.comments ?? 0), url: typeof review.url === "string" ? review.url : null } };
   }
 

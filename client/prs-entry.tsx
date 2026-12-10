@@ -16,7 +16,7 @@ import { useEffect } from "react";
 export const PRS_SCREEN = "prs";
 /** The page's read (follow.pr-inbox); the sidebar's count prefers it while it is fresher than the badge's. */
 export const PRS_KEY = ["follow-up", "prs"];
-const BADGE_KEY = ["follow-up", "prs-badge"];
+export const BADGE_KEY = ["follow-up", "prs-badge"];
 /** The badge reads the worker's copy at most this often (the worker reads GitHub for it only after the page was opened). */
 const BADGE_MS = 10 * 60_000;
 export { PRS_NAME } from "../shared/pr-inbox";

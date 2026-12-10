@@ -1571,6 +1571,7 @@ export default function contribute(server: PluginServerContext) {
   // The Pull requests page (docs/prs.md#the-pull-requests-page). Loaded on its first ask or the worker's first warm
   // read (invariant 398); its switch is asked before every read, and off it never loads.
   let prInboxMade: Promise<import("./server/pr-inbox").PrInbox> | null = null;
+  let avatarsMade: Promise<import("./server/avatars").Avatars> | null = null;
   // The page's read marks and sections land their last write at stop (made only once the page was used).
   const prInboxFile = { flush: async () => { await (await prInboxMade)?.flush(); await (await prReviewsMade)?.flush(); } };
   const prInbox = () => prInboxMade ??= import("./server/pr-inbox").then(({ PrInbox }) => prInboxKept = new PrInbox({
@@ -1626,7 +1627,7 @@ export default function contribute(server: PluginServerContext) {
   const prReviews = () => prReviewsMade ??= import("./server/pr-review").then(async ({ PrReviews }) => {
     const github = githubApi();
     return new PrReviews({ dir: directory, graphql: (repo, query, variables) => github.graphql(repo, query, variables), reviewComments: repo => prWorkflow.reviewComments(repo),
-      kept: key => prInboxKept?.kept(key) ?? null, sent: key => prInboxKept?.reviewSent(key) });
+      kept: key => prInboxKept?.kept(key) ?? null, sent: (key, event) => prInboxKept?.reviewSent(key, event) });
   });
   let prInboxKept: import("./server/pr-inbox").PrInbox | null = null;
   handle(rpc.prInboxRpc, async ({ fresh, wait }) => { await requireReady(); return (await prInbox()).read({ fresh, wait }); });
@@ -1639,6 +1640,15 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.prThreadPlanRpc, async ({ key, thread, action, body }, context) => { await requireReady(); return (await prInbox()).threadPlan(key, thread, action, body, actorOf(context)); });
   handle(rpc.prThreadRpc, async ({ key, thread, action, body }, context) => { await requireReady(); return { thread: await (await prInbox()).threadAct(key, thread, action, body, actorOf(context)) }; });
   handle(rpc.prImageRpc, async ({ url }) => (await prInbox()).image(url));
+  // Faces (invariant 393): the worker reads each person's forge picture once into a bounded memory cache; null keeps initials.
+  handle(rpc.avatarsRpc, async ({ keys }) => ({ avatars: await (avatarsMade ??= import("./server/avatars").then(({ Avatars }) => new Avatars({
+    gitlabAvatarUrl: async (host, login) => {
+      const m = await import("./server/gitlab");
+      const users = await m.glabApi()(host, `users?username=${encodeURIComponent(login)}`);
+      const url = Array.isArray(users) ? (users[0] as { avatar_url?: unknown } | undefined)?.avatar_url : null;
+      return typeof url === "string" ? url : null;
+    },
+  }))).then(a => a.read(keys)) }));
   handle(rpc.prSeenRpc, async ({ key, updatedAt }) => (await prInbox()).markSeen(key, updatedAt));
   handle(rpc.prSectionsRpc, async () => (await prInbox()).sections());
   handle(rpc.setPrSectionsRpc, async input => (await prInbox()).setSections(input));

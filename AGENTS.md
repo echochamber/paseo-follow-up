@@ -102,7 +102,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335); acting on them through glab (invariant 336) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
-| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377), its search (invariant 379), an approved PR leaving Needs your review (invariant 399) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/pr-detail.tsx`, `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts`; reviews written on the description (invariants 384, 385, `pr_review`): `shared/pr-review.ts`, `server/pr-review.ts`, `client/pr-review.tsx` | [prs](docs/prs.md#the-pull-requests-page) |
+| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377), its search (invariant 379), an approved PR leaving Needs your review (invariant 399) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/pr-detail.tsx`, `shared/avatars.ts`, `server/avatars.ts`, `client/face.tsx` (faces, invariant 393), `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts`; reviews written on the description (invariants 384, 385, `pr_review`): `shared/pr-review.ts`, `server/pr-review.ts`, `client/pr-review.tsx` | [prs](docs/prs.md#the-pull-requests-page) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
@@ -123,7 +123,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/tool-name.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
 | Each workspace's sidebar word as Paseo workspace metadata (`follow-up.state`) and the client's presence marker | `shared/workspace-state.ts`, `server/workspace-state.ts`, `client/workspace-state.ts` | [workspace-state](docs/workspace-state.md) |
-| Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `scripts/graphql-vars.mjs`, `scripts/graphql-vars.d.mts`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
+| Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `scripts/graphql-vars.mjs`, `scripts/graphql-vars.d.mts`, `scripts/fixture-face.mjs` (invented faces the fake GitHub serves, invariant 393), `scripts/split-search-stub.mjs`, `scripts/split-search-stub.d.mts`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
 | Report an issue (shared module, Follow-up's adapter, the sheet) | `server/report-issue/index.ts`, `server/report-issue/redact.ts`, `server/report-issue/render.ts`, `server/report-issue/github.ts`, `server/report-issue/diagnostics.ts`, `server/report-issue/session.ts`, `shared/report-issue-sheet/index.ts` (vendored from paseo-plugin-kit), `server/report-issue-adapter.ts`, `server/report-send.ts`, `shared/report-send.ts`, `client/report-issue.tsx`, `scripts/fake-github.d.mts` | [report-issue](docs/report-issue.md) |
 | Moving a workspace's Follow-up state to another host (the bundle, export, import, moved; the two-daemon check) | `shared/workspace-transfer.ts`, `scripts/check-transfer.mjs` | [workspaces](docs/workspaces.md#moving-to-another-host) |
 | Releases | `changes/`, `CHANGELOG.md`, `scripts/release-notes.mjs`, `scripts/publish-npm.mjs`, `scripts/release-body.mjs`, `scripts/backfill-release-notes.mjs`, `scripts/check-release-note.mjs`, `.github/workflows/` | [releasing](docs/releasing.md) |
@@ -4620,9 +4620,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`submitPullRequestReview`), never beside it. Your own PR takes Comment only, in GitHub's words. A failure keeps
    everything. The pane, the workspace PR sheet and `pr_review` run one path (`follow.pr-review-act`); an agent's is
    planned (the plan shows the exact body), audited (`agent:<id>` on its comments), quotes the description as written,
-   and is refused where Review comments is Fix only or Off (invariant 245). 2026-12-10, the developer: "select text in a
-   PR description and comment on it right there … the comments collect as a review, submitted once". Guarded by
-   `tests/pr-review.test.ts`.
+   and is refused where Review comments is Fix only or Off (invariant 245). A sent review is the developer's review at
+   once: the submit records it on the PR's row (`PrInbox.reviewSent`), kept over GitHub's lagging search for
+   `WRITE_KEEP_MS`, so the PR leaves Needs your review (invariant 399) and every count drops before GitHub catches up.
+   2026-12-10, the developer: "select text in a PR description and comment on it right there … the comments collect as
+   a review, submitted once". Guarded by `tests/pr-review.test.ts` and `tests/pr-review-leaves-review.test.ts`.
 385. **Unsent comments never go behind the developer's back** (`unsent-comments-never-go-behind-your-back`). A PR with
    unsent review comments is never approved without them: its row's button reads "Submit review · N" and opens the
    pane's review box, and batch Approve, `A` and `pr_batch approve` skip it with "has N comments not sent"
@@ -4677,6 +4679,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    model of Paseo's paging: superseded, answered on the card and error cards across later turns, and every
    `sealedStep` event after a turn start) and `tests/compaction-turn.test.ts` (a superseded card reads superseded from
    the live brief, with no second row).
+393. **Every person draws one face** (`every-person-draws-one-face`). Every drawing of a person (PR rows' authors and
+   reviewers, the pane's Reviewers, Assignees and thread comments, the workspace PR sheet's facts, Home's pane, the PR
+   stats page) is `Disc` (`client/pr-detail.tsx`), and every Disc names its login and repository. Disc draws the
+   person's forge picture over their initials: the client's one loader (`client/face.tsx`, `AvatarLoader` in
+   `shared/avatars.ts`) asks `follow.avatars` in batches, once per person, and the worker (`server/avatars.ts`) reads
+   each picture from the forge itself (GitHub's avatar host; a GitLab host's own user record, only that host or
+   Gravatar), at most `MAX_AVATAR_BYTES`, image bytes only, inside `AVATAR_TIMEOUT_MS`, kept in memory (`AVATARS_KEPT`,
+   `AVATAR_KEEP_MS`, a miss `AVATAR_MISS_MS`), never on disk. The client never loads a remote image on render. Any
+   failure (the network, a non-image, too big, a timeout, a picture that won't draw) keeps the initials; a team keeps
+   its glyph. 2026-12-10, the developer: "I noticed the gh users images don't show": no picture was ever read, by
+   the page's first design ("no remote avatar loads"), which this replaces. Guarded by
+   `tests/every-person-draws-one-face.test.ts`.
 394. **Whose PRs never depend on the active gh account** (`whose-prs-never-depend-on-the-active-gh-account`). No
    GitHub read or write follows whichever account `gh auth switch` last made active. The Pull requests page (and the
    review requests that share its search) searches as every signed-in account; an account whose search fails keeps
@@ -4726,6 +4740,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    keep GitHub at required, so it stays. It then waits on its author: Waiting for author, "Approved by Dana", no Approve
    at rest. 2026-12-10, the developer on 2.8.0-beta.1: Needs your review listed PRs someone else had already approved,
    because the section read only the request and never the decision. Guarded by `tests/pr-approved-leaves-review.test.ts`.
+400. **A heavy account's page search never times out** (`a-heavy-account-never-times-out`). The Pull requests page
+   reads each account in two steps (`PrInbox.readAccount`): a search that asks ids only (1 point), then each PR's own
+   fields (checks, threads, reviews) by id, `nodes(ids:)` in chunks of at most `DETAIL_CHUNK` (20), in parallel, each
+   retried once (`detailsQuery`). A chunk that still fails keeps its PRs' rows from the account's last read, and the
+   page's error line says in one line that they are partly from the last read; no row vanishes. Before any chunk, the
+   search's own `rateLimit` decides: under the reserve (invariant 60's 20 %, less a point per chunk) no chunk is read,
+   every row stays as last read and the page waits until GitHub's reset, so the page never drains an account the
+   developer's own `gh` needs. A read costs what it reads, about a point per PR: one search asked first:100 and first:30
+   whatever came back (138 points). 2026-12-10 (2.8.0-beta.1 live QA): the larger account's one search ran into
+   GitHub's 10 s GraphQL timeout (HTTP 502/504 at about 11 s) about every other read and its rows dropped; the ids-only
+   search took about 1.3 s. Measured on the smaller account: 63 points a read (138 before), 4.5-6.9 s, slowest chunk
+   4.9 s, 0 of 9 chunks failed. Test stubs that answer the search with whole PRs get their `nodes(ids:)` reads from it
+   (`scripts/split-search-stub.mjs`, through `checkedApi`). A list saved before the split (invariant 398) has no node
+   ids, so a PR's last node is found by its key too. Guarded by `tests/pr-search-split.test.ts`.
 
 ## Bugs
 

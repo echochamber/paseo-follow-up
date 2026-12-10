@@ -20,7 +20,7 @@ import type { InboxAction } from "./pr-actions";
 import { PR_ISSUES_MAX, prIssueLinks, type LinkedFile, type PrIssueLink } from "../shared/linked";
 import { changeRequestAnswer } from "../shared/pr-ownership";
 import { pendingOf } from "./pr-review";
-import type { PendingReview } from "../shared/pr-review";
+import { REVIEW_STATE, type PendingReview, type ReviewEvent } from "../shared/pr-review";
 
 /**
  * The Pull requests page's reads (docs/prs.md#the-pull-requests-page). One GraphQL request per gh account holds every
@@ -70,6 +70,18 @@ const PR_FIELDS = `
   labels(first: 10) { nodes { name } }`;
 
 const KEY_FIELDS = "nodes { ... on PullRequest { number repository { nameWithOwner } } }";
+const ID_FIELDS = "nodes { ... on PullRequest { id number repository { nameWithOwner } } }";
+
+/**
+ * Invariant 400 `a-heavy-account-never-times-out`: the search asks ids only, and each PR's own fields come by id in
+ * requests of at most DETAIL_CHUNK PRs. One search carrying ~100 PRs' checks, threads and reviews ran into GitHub's
+ * 10 s GraphQL timeout about every other read on a heavy account; a chunk of 20 reads in about 2 s.
+ */
+export const DETAIL_CHUNK = 20;
+export const detailsQuery = `query($ids: [ID!]!) {
+  rateLimit { cost remaining limit resetAt }
+  nodes(ids: $ids) { ... on PullRequest { id ${PR_FIELDS} } }
+}`;
 
 /**
  * A PR's description, its rendered HTML (signed image links), the first page of review threads (invariant 329) and
@@ -111,15 +123,15 @@ export function factsOf(pr: Node): Pick<PrDetail, "assignees" | "checks" | "chec
   return { assignees, closing, checks, checksTotal: Number(rollup?.totalCount) || checks.length };
 }
 
-/** The one request: open PRs, merged ones since `since`, the review-requested keys and each custom section's keys. */
+/** The search: open PRs and merged ones since `since` (ids only, invariant 400), the review-requested keys and each custom section's keys. */
 export function searchQuery(customs: readonly { id: string; filter: string }[]): string {
   const custom = customs.map((c, i) => `c${i}: search(type: ISSUE_ADVANCED, query: $c${i}, first: 100) { ${KEY_FIELDS} }`).join("\n  ");
   const vars = customs.map((_, i) => `, $c${i}: String!`).join("");
   return `query($open: String!, $merged: String!, $requested: String!${vars}) {
   viewer { login }
   rateLimit { cost remaining limit resetAt }
-  open: search(type: ISSUE_ADVANCED, query: $open, first: 100) { nodes { ... on PullRequest { ${PR_FIELDS} } } }
-  merged: search(type: ISSUE_ADVANCED, query: $merged, first: 30) { nodes { ... on PullRequest { ${PR_FIELDS} } } }
+  open: search(type: ISSUE_ADVANCED, query: $open, first: 100) { ${ID_FIELDS} }
+  merged: search(type: ISSUE_ADVANCED, query: $merged, first: 30) { ${ID_FIELDS} }
   requested: search(type: ISSUE_ADVANCED, query: $requested, first: 100) { ${KEY_FIELDS} }
   ${custom}
 }`;
@@ -273,6 +285,11 @@ export class PrInbox {
    * read, so a row never jumps section under the developer (its outcome word says what happened).
    */
   private writes = new Map<string, { key: string; action: BatchKind; reviewers: string[]; at: number }>();
+  /**
+   * Reviews the developer sent from the pane (invariant 384), by row: kept on the row for WRITE_KEEP_MS, since GitHub's
+   * search lags them, so a PR just reviewed leaves Needs your review at once (invariant 399) and its counts drop.
+   */
+  private reviewed = new Map<string, NonNullable<InboxPr["yourReview"]>>();
   /** The pane's reads, kept per head and per the list's update time (a new comment moves it), and updated by a write. */
   /** GitLab descriptions from the last list (the pane's read for a merge request: no request of its own). */
   private bodies = new Map<string, string>();
@@ -426,7 +443,7 @@ export class PrInbox {
       // GitHub's reserve: its rows stay as they were until the reset; GitLab still reads.
       : waiting ? { prs: prev.prs.filter(p => isGithubRepo(p.repo)), logins: prev.logins.filter(l => !gh.has(l)), customKeys: prev.customKeys, customErrors: prev.customErrors ?? {}, error: prev.error, waitUntil: prev.waitUntil, githubFailure: prev.githubFailure }
       : await this.githubSearch(prev, since);
-    const prs = [...github.prs, ...gitlab];
+    const prs = this.withReviewed([...github.prs, ...gitlab], [...github.logins, ...gitlabLogins]);
     for (const p of gitlab) await this.owner(p);
     const logins = [...new Set([...github.logins, ...gitlabLogins])];
     this.cache = { prs, logins, gitlabLogins: [...new Set(gitlabLogins)], customKeys: github.customKeys, customErrors: github.customErrors ?? {}, at: this.now(), error: github.error ?? gitlabErrors[0] ?? null, waitUntil: github.waitUntil,
@@ -454,17 +471,22 @@ export class PrInbox {
       // active; an empty list comes only with an explicit token, the one search [null] makes (invariant 394).
       const accounts = await this.d.api.accounts();
       const customs = (await this.sections()).custom;
-      const replies: Node[] = []; const failures: unknown[] = []; let kept = 0;
+      const replies: Node[] = []; const failures: unknown[] = []; let kept = 0; let partly = 0;
       const asked = accounts.length ? accounts : [null];
       this.searched = asked;
-      // Every account's search at once (invariant 398): a read costs the slowest account, not their sum. Order kept.
+      // Every account's read at once (invariant 398): a read costs the slowest account, not their sum. Order kept.
+      // Each account's read is its ids search, then its PRs in chunks (invariant 400).
       const answers = await Promise.all(asked.map(account => {
         this.stats.searches++;
-        return this.d.api.graphqlAs!(account, searchQuery(customs), searchVariables(customs, since)).then(reply => ({ reply }), error => ({ error }));
+        return this.readAccount(account, customs, since).then(read => ({ read }), error => ({ error }));
       }));
       asked.forEach((account, i) => {
         const a = answers[i]!;
-        if ("reply" in a) { replies.push(a.reply); this.lastReplies.set(account ?? "", a.reply); return; }
+        if ("read" in a) {
+          replies.push(a.read.reply); this.lastReplies.set(account ?? "", a.read.reply);
+          if (a.read.failure) { failures.push(a.read.failure); partly++; }
+          return;
+        }
         failures.push(a.error);
         const last = this.lastReplies.get(account ?? "");
         if (last) { replies.push(last); kept++; }
@@ -493,7 +515,8 @@ export class PrInbox {
         if (refused) { customErrors[c.id] = String(refused?.message ?? "GitHub refused this filter."); delete customKeys[c.id]; }
       });
       const errors = replies.flatMap(r => r?.errors ?? []).filter((e: Node) => !aliasOf(e)).map((e: Node) => String(e?.message ?? "")).filter(Boolean);
-      const partial = kept ? `${(failures[0] as { message?: string })?.message ?? "a search failed"}; ${kept === 1 ? "one account's pull requests are" : `${kept} accounts' pull requests are`} from the last read` : null;
+      const stale = kept + partly;
+      const partial = stale ? `${(failures[0] as { message?: string })?.message ?? "a search failed"}; ${stale === 1 ? "one account's pull requests are" : `${stale} accounts' pull requests are`} ${kept ? "" : "partly "}from the last read` : null;
       return { prs, logins, customKeys, customErrors, error: !prs.length && errors.length ? errors[0]! : partial, waitUntil: low ? Date.parse(low.resetAt) || this.now() + 3_600_000 : null };
     } catch (error) {
       const e = error as { rateLimited?: boolean; resetAt?: number; message?: string };
@@ -501,6 +524,47 @@ export class PrInbox {
       const gh = new Set(prev?.gitlabLogins ?? []);
       return { prs: (prev?.prs ?? []).filter(p => isGithubRepo(p.repo)), logins: (prev?.logins ?? []).filter(l => !gh.has(l)), customKeys: prev?.customKeys ?? {}, customErrors: prev?.customErrors ?? {}, error: message, waitUntil: e?.rateLimited ? e.resetAt ?? this.now() + 600_000 : null, githubFailure: error ?? new Error(message) };
     }
+  }
+  /**
+   * One account's read (invariant 400): the ids-only search, then each PR's fields by id in chunks of DETAIL_CHUNK, in
+   * parallel, each retried once. A chunk that still fails keeps its PRs' nodes from the account's last read and comes
+   * back as `failure` (the page's one-line reason); under the reserve no chunk is read and every PR keeps its last
+   * node, so the read costs the search's one point and the rateLimit it carries sets `waitUntil`. The reply keeps the
+   * old one-request shape, so everything after it parses as before.
+   */
+  private async readAccount(account: string | null, customs: readonly { id: string; filter: string }[], since: number): Promise<{ reply: Node; failure: unknown }> {
+    const api = this.d.api;
+    const search = await api.graphqlAs!(account, searchQuery(customs), searchVariables(customs, since));
+    const lastById = new Map<string, Node>();
+    const last = this.lastReplies.get(account ?? "");
+    // By id, and by key: a list saved before the split (pr-inbox-cache.json, invariant 398) has no node ids.
+    for (const n of [...last?.data?.open?.nodes ?? [], ...last?.data?.merged?.nodes ?? []]) {
+      if (typeof n?.id === "string") lastById.set(n.id, n);
+      const key = keyOf(n); if (key) lastById.set(key, n);
+    }
+    const ids = [...new Set([...search?.data?.open?.nodes ?? [], ...search?.data?.merged?.nodes ?? []].map((n: Node) => n?.id).filter((id: unknown): id is string => typeof id === "string"))];
+    const rl = search?.data?.rateLimit;
+    const low = rl && typeof rl.remaining === "number" && typeof rl.limit === "number" && rl.remaining - Math.ceil(ids.length / DETAIL_CHUNK) < rl.limit * RESERVE;
+    const byId = new Map<string, Node>(); let failure: unknown = null; let cost = typeof rl?.cost === "number" ? rl.cost : 0;
+    if (!low) {
+      const chunks: string[][] = [];
+      for (let i = 0; i < ids.length; i += DETAIL_CHUNK) chunks.push(ids.slice(i, i + DETAIL_CHUNK));
+      await Promise.all(chunks.map(async chunk => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const r = await api.graphqlAs!(account, detailsQuery, { ids: chunk });
+            if (!Array.isArray(r?.data?.nodes)) throw new Error(firstError(r) ?? "GitHub didn't return the pull requests");
+            if (typeof r.data.rateLimit?.cost === "number") cost += r.data.rateLimit.cost;
+            for (const n of r.data.nodes) if (typeof n?.id === "string") byId.set(n.id, n);
+            return;
+          } catch (error) { if (attempt === 1) failure ??= error; }
+        }
+      }));
+    }
+    const full = (nodes: Node[] | undefined) => (nodes ?? []).map((n: Node) => byId.get(n?.id) ?? lastById.get(n?.id) ?? lastById.get(keyOf(n) ?? "")).filter(Boolean);
+    const reply = { ...search, data: { ...search?.data, rateLimit: rl ? { ...rl, cost } : rl,
+      open: { nodes: full(search?.data?.open?.nodes) }, merged: { nodes: full(search?.data?.merged?.nodes) } } };
+    return { reply, failure };
   }
   private async prune(prs: InboxPr[]) {
     const seen = await this.seen(); const keys = new Set(prs.map(p => prKeyOf(p.repo, p.number)));
@@ -525,6 +589,19 @@ export class PrInbox {
     for (const [k, o] of this.outcomes) if (cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
     return { prs: c?.prs ?? [], logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, customErrors: c?.customErrors ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes), reading: !!this.inflight };
+  }
+
+  /** A row as the developer's sent review left it, until GitHub's search shows a review as new (or WRITE_KEEP_MS). */
+  private withReviewed(prs: InboxPr[], logins: readonly string[]): InboxPr[] {
+    for (const [k, r] of this.reviewed) if (cacheAge(this.now(), r.at) > WRITE_KEEP_MS) this.reviewed.delete(k);
+    if (!this.reviewed.size) return prs;
+    const me = (login: string) => logins.some(l => l.toLowerCase() === login.replace(/^@/, "").toLowerCase());
+    return prs.map(p => {
+      const r = this.reviewed.get(prKeyOf(p.repo, p.number));
+      if (!r || (p.yourReview && p.yourReview.at >= r.at)) return p;
+      // The pane's review line reads the reviewers: the developer is no longer waiting there either.
+      return { ...p, yourReview: r, reviewers: p.reviewers.map(x => !x.team && me(x.login) ? { ...x, state: r.state } : x) };
+    });
   }
 
   private withWrites(prs: InboxPr[]): InboxPr[] {
@@ -652,9 +729,10 @@ export class PrInbox {
     return k ? { body: k.value.body, pending: k.pending } : null;
   }
   /** After a review is sent: the pane reads again (the review is in the conversation) and so does the list. */
-  reviewSent(key: string) {
+  reviewSent(key: string, event?: ReviewEvent) {
     this.details.delete(key);
-    if (this.cache) this.cache = { ...this.cache, stale: true };
+    if (event) this.reviewed.set(key, { state: REVIEW_STATE[event], at: this.now() });
+    if (this.cache) this.cache = { ...this.cache, stale: true, prs: this.withReviewed(this.cache.prs, this.cache.logins) };
   }
   /** The next page of a PR's review threads, on ask only (the pane's "Show more", pr_detail's threads_after). */
   async threadsPage(key: string, after: string): Promise<Pick<PrDetail, "threads" | "threadsTotal" | "threadsCursor">> {

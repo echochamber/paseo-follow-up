@@ -16,6 +16,8 @@ import { forgeOf, refOf, parsePrKey } from "./forge";
 export const REVIEW_EVENTS = ["comment", "approve", "request_changes"] as const;
 export type ReviewEvent = typeof REVIEW_EVENTS[number];
 export const GITHUB_EVENT: Record<ReviewEvent, "COMMENT" | "APPROVE" | "REQUEST_CHANGES"> = { comment: "COMMENT", approve: "APPROVE", request_changes: "REQUEST_CHANGES" };
+/** The row's `yourReview.state` a sent review leaves (the pane's submit, before GitHub's search shows it). */
+export const REVIEW_STATE: Record<ReviewEvent, "approved" | "changes" | "commented"> = { comment: "commented", approve: "approved", request_changes: "changes" };
 export const EVENT_LABEL: Record<ReviewEvent, string> = { comment: "Comment", approve: "Approve", request_changes: "Request changes" };
 
 /** Characters of context kept on each side of a quote (a text-quote selector), so it finds its place again. */

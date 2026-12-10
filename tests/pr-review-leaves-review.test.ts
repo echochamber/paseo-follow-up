@@ -1,0 +1,63 @@
+// Invariant 384 with 399: a review the developer just sent from the pane takes its PR out of Needs your review at
+// once, before GitHub's search shows the review (it lags by seconds to minutes). The submit records the developer's
+// review on the row (`PrInbox.reviewSent`), and every search in the next WRITE_KEEP_MS keeps it. Invented data only.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { checkedApi } from "./support/checked-graphql";
+import { buildInbox, needsYourReview, reviewCount, reviewWords, sectionOf } from "../shared/pr-inbox";
+import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
+import { WRITE_KEEP_MS } from "../shared/pr-undo";
+
+const NOW = Date.parse("2026-03-10T12:00:00Z");
+const node = (number: number) => ({
+  number, title: `Change ${number}`, url: `https://github.com/example/app/pull/${number}`, state: "OPEN", isDraft: false,
+  updatedAt: "2026-03-10T09:00:00Z", additions: 4, deletions: 1, changedFiles: 1, baseRefName: "main", headRefName: `b-${number}`, headRefOid: `sha${number}`,
+  author: { login: "nia-v", name: "Nia Vale" }, repository: { nameWithOwner: "example/app", viewerPermission: "WRITE" },
+  reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED", mergeable: "MERGEABLE", isInMergeQueue: false, autoMergeRequest: null,
+  commits: { nodes: [{ commit: { committedDate: "2026-03-10T07:00:00Z", statusCheckRollup: { contexts: { nodes: [] } } } }] },
+  reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: "kai-dev", name: "Kai Doe" } }] },
+  latestReviews: { nodes: [] }, reviewThreads: { totalCount: 0, nodes: [] }, labels: { nodes: [] },
+});
+
+test("a review sent from the pane leaves Needs your review before GitHub's search shows it", async t => {
+  const dir = await tempDir(t, "pr-review-leaves-");
+  let now = NOW;
+  // GitHub's search still shows no review from the developer on every read.
+  const reply = { data: {
+    viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" },
+    open: { nodes: [node(6301), node(6302)] }, merged: { nodes: [] },
+    requested: { nodes: [6301, 6302].map(number => ({ number, repository: { nameWithOwner: "example/app" } })) },
+  } };
+  const d = {
+    dir, now: () => now, on: () => true, workspaceOf: async () => null,
+    repoApi: checkedApi({ graphql: async () => ({ data: {} }) }),
+    api: checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async () => reply }),
+    act: async () => ({ state: "submitted", result: "ok" }),
+  } as PrInboxDeps;
+  const box = trackPersistence(dir, new PrInbox(d));
+  const before = await box.read({ fresh: true, wait: true });
+  assert.equal(reviewCount(buildInbox({ prs: before.prs, logins: before.logins, now }), now).count, 2);
+
+  now += 1000;
+  box.reviewSent("example/app#6301", "approve");
+  const after = await box.read({ wait: true });
+  const row = after.prs.find(p => p.number === 6301)!;
+  assert.deepEqual(row.yourReview, { state: "approved", at: now });
+  assert.equal(needsYourReview(row, after.logins), false);
+  assert.equal(sectionOf(row, after.logins, now), "author");
+  assert.notEqual(reviewWords(row, after.logins), "Needs your review", "the pane's review line agrees");
+  assert.equal(row.reviewers.find(r => r.login === "kai-dev")!.state, "approved");
+  assert.equal(reviewCount(buildInbox({ prs: after.prs, logins: after.logins, now }), now).count, 1, "the count drops");
+  assert.deepEqual((await box.reviewRequests()).map(p => p.number), [6302], "the ranker's read agrees");
+
+  // A fresh search that still lags keeps it out.
+  now += 5000;
+  const lagged = await box.read({ fresh: true, wait: true });
+  assert.equal(sectionOf(lagged.prs.find(p => p.number === 6301)!, lagged.logins, now), "author");
+
+  // Past the keep window GitHub's own read decides again.
+  now += WRITE_KEEP_MS + 1000;
+  const later = await box.read({ fresh: true, wait: true });
+  assert.equal(later.prs.find(p => p.number === 6301)!.yourReview, null);
+});

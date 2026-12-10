@@ -609,6 +609,10 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   saved list is shown only for the accounts and custom filters it was read with. Every account is searched at once.
   The sidebar row's count reads the worker's copy (`follow.pr-inbox-badge`). Off, nothing is read or saved. Under
   GitHub's reserve it waits and says until when.
+- **Ids first, then the PRs** (invariant 400): each account's read is an ids-only search, then the PRs' fields by id in
+  chunks of 20 (`nodes(ids:)`, in parallel, each retried once), so no request runs into GitHub's 10 s timeout. A chunk
+  that fails keeps its PRs' rows from the last read and the error line says so; under the reserve no chunk is read and
+  the rows stay until GitHub's reset. About a point per PR (63 for 59 PRs; the one search cost 138).
 - **One review-requested search** (invariant 373): the ranker, the daily message and Settings → Sources' Retry read
   the page's search (`PrInbox.reviewRequests`), never one of their own: its copy while under 10 minutes old
   (`BADGE_MS`), else that same search once, joined with one in flight; Retry reads fresh. With the feature off, that
@@ -618,6 +622,16 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   (invariant 394). Measured with
   a fake GitHub over an hour, two accounts: page open 124 calls before, 120 after; page closed 16 before, 12 after;
   feature off 4 before, 4 after (the ranker's two reads, now through the same search).
+
+### Faces
+
+Every person the page draws (a row's author and reviewers, the pane's Reviewers, Assignees and threads, the stats page)
+is one face, `Disc` (invariant 393): the person's GitHub or GitLab picture over their initials. The worker reads each
+picture once from the forge itself (`server/avatars.ts`: GitHub's avatar host by login; for GitLab, the host's user
+record names the picture, fetched only from that host or Gravatar), checks it is an image under 256 KB, and keeps it in
+memory for hours; the client asks for the faces on screen in batches (`follow.avatars`, `client/face.tsx`) and draws the
+`data:` URL, so it never loads a remote image itself. The initials show while a picture loads and whenever there is none
+or it fails; a team request keeps the team glyph.
 
 ## Reviewers
 

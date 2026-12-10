@@ -45,6 +45,7 @@ const ONBOARDING_STEPS = JSON.parse((await fs.readFile(new URL("../shared/onboar
 import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp } from "./ui-home.mjs";
 import { seedOrder, seedClock } from "./seed-order.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
+import { isNodesRead, isPageSearch, nodesReply, rememberSearch } from "./split-search-stub.mjs";
 
 const exec = promisify(execFile);
 const argv = process.argv.slice(2);
@@ -12491,7 +12492,7 @@ function prsSearchReply(variables = {}) {
     updatedAt: iso(hours), mergedAt: merged ? iso(merged) : null, additions: add, deletions: del, changedFiles: files, baseRefName: base, headRefName: head, headRefOid: `7d1e${n}a`,
     author: { login: author[0], name: author[1] }, repository: { nameWithOwner: repo, viewerPermission: permission },
     reviewDecision: decision, mergeStateStatus: merge, mergeable: merge === "DIRTY" ? "CONFLICTING" : "MERGEABLE", isInMergeQueue: false, autoMergeRequest: auto ? { enabledAt: iso(1) } : null,
-    commits: { nodes: [{ commit: { committedDate: iso(pushed), statusCheckRollup: { contexts: { nodes: checks } } } }] },
+    commits: { nodes: [{ commit: { committedDate: PRS_PUSHED[n] ? new Date(PRS_PUSHED[n]).toISOString() : iso(pushed), statusCheckRollup: { contexts: { nodes: checks } } } }] },
     reviewRequests: { nodes: asked.map(r => ({ requestedReviewer: r })) },
     latestReviews: { nodes: reviews.map(([who, state, h]) => ({ state, submittedAt: iso(h), author: who })) },
     reviewThreads: { totalCount: threads.length, nodes: threads.map(([resolved, login]) => ({ isResolved: resolved, comments: { nodes: [{ author: { login } }] } })) },
@@ -12588,6 +12589,8 @@ function prsBody(number) {
 }
 /** prs-review (invariant 384): the reviews the fake GitHub took, so a shot can check the one body it got. */
 const PRS_REVIEWS_SENT = [];
+/** Pushes made after the fixture's own time, by PR number (ms): a review sent in one theme's pass is older than it. */
+const PRS_PUSHED = {};
 function prsReviewWrite(query, variables) {
   if (/addPullRequestReview\(/.test(query)) {
     PRS_REVIEWS_SENT.push({ ...variables, commit: /commitOID: "([0-9a-f]+)"/.exec(query)?.[1], event: /event: (\w+)/.exec(query)?.[1] });
@@ -12750,6 +12753,7 @@ async function prsInstantShots({ shoot, call, cli, out }) {
 function prsDetailOnly({ path, body }) {
   return path === "graphql" && typeof body?.query === "string" && /\bbodyHTML\b/.test(body.query) ? prsHandle({ path, body }) : undefined;
 }
+const PRS_KNOWN = new Map();
 /** The fake GitHub's handle for prs: the page's search and its descriptions; everything else falls through to the fixture gh. */
 function prsHandle({ path, body }) {
   // A file's patch: the REST files page (invariant 331).
@@ -12757,7 +12761,9 @@ function prsHandle({ path, body }) {
   if (files) return { status: 200, body: (PRS_FILES.get(Number(files[1])) ?? []).map(([filename, , additions, deletions]) => ({
     filename, additions, deletions, ...(filename.endsWith(".png") || filename.endsWith("README.md") ? {} : { patch: PRS_PATCHES[filename] ?? `@@ -1,3 +1,3 @@\n context\n-${filename} before\n+${filename} after` }) })) };
   if (path !== "graphql" || typeof body?.query !== "string") return undefined;
-  if (/\bopen: search\(/.test(body.query)) return { status: 200, body: prsSearchReply(body.variables) };
+  // Invariant 400: the search asks ids only and the PRs come by id; the fixture answers both from its whole nodes.
+  if (isPageSearch(body.query)) return { status: 200, body: rememberSearch(prsSearchReply(body.variables), PRS_KNOWN) };
+  if (isNodesRead(body.query)) return { status: 200, body: nodesReply(body.variables?.ids, PRS_KNOWN) };
   if (/\bbodyHTML\b/.test(body.query)) return { status: 200, body: prsDetailReply(Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1])) };
   if (/\bmutation\b/.test(body.query) && /ReviewThread/.test(body.query)) return { status: 200, body: prsThreadWrite(body.query, body.variables) };
   // prs-review: Submit's read of the PR (no bodyHTML) and its one addPullRequestReview.
@@ -13192,7 +13198,21 @@ async function prsReviewShots({ shoot, call }) {
   const visible = l => l.filter({ visible: true }).first();
   const view = await call("follow.pr-inbox", { fresh: true, wait: true });
   for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
-  const reset = async () => { if (!before) await call("follow.pr-review-act", { key, op: "discard" }).catch(() => {}); };
+  const reset = async () => {
+    if (before) return;
+    await call("follow.pr-review-act", { key, op: "discard" }).catch(() => {});
+    // The last pass approved #2210, which took it out of Needs your review (invariant 384): a new push asks again.
+    // The worker runs on the harness's clock, so the push is dated just after that review, as the worker saw it.
+    if (PRS_REVIEWS_SENT.length) {
+      const seen = await call("follow.pr-inbox", { wait: true }).catch(() => null);
+      const at = seen?.prs?.find(p => p.number === 2210)?.yourReview?.at;
+      PRS_PUSHED[2210] = (at ?? BASE + VIEW) + 1000;
+      // The harness clock all but stands still (rate 0.001): step it past the push, so this pass's review is newer.
+      const c = JSON.parse(await fs.readFile(clockFile, "utf8"));
+      await setDaemonClock(Math.max(Math.round(c.fake + (Date.now() - c.real) * c.rate), PRS_PUSHED[2210]) + 2000);
+      await call("follow.pr-inbox", { fresh: true, wait: true }).catch(() => {});
+    }
+  };
   const open = async (page, vp, phone) => {
     await page.setViewportSize(vp); await openHome(page);
     if (phone) await page.goto(url({ item: key }));
@@ -13285,11 +13305,14 @@ async function prsReviewShots({ shoot, call }) {
       const sent = PRS_REVIEWS_SENT.length;
       await visible(page.getByRole("button", { name: /Submit review · 2/ })).click(); await page.waitForTimeout(400);
       await visible(page.getByRole("button", { name: /^Submit(?! review)/ }).last()).click();
-      await visible(page.getByText(/Approved #2210 with 2 comments/)).waitFor({ timeout: 30_000 }); await page.waitForTimeout(300);
+      await visible(page.getByText(/Approved #2210 with 2 comments/)).waitFor({ timeout: 30_000 });
+      // The PR just reviewed leaves Needs your review at once, before the fake's search shows the review (invariant 384).
+      await page.waitForFunction(() => /Needs your review\s*2\b/.test(document.body.innerText), null, { timeout: 15_000 }).catch(() => undefined);
+      await page.waitForTimeout(300);
       const s = await state(page); const got = PRS_REVIEWS_SENT[sent];
       const body = String(got?.body ?? "");
       results.push({ shot: `prs-review-sent-1440-${theme}`, overflow: s.overflow, event: got?.event, body, ok: !s.overflow && PRS_REVIEWS_SENT.length === sent + 1 && got?.event === "APPROVE" && got?.commit === "7d1e2210a"
-        && body.startsWith("Looks right overall") && body.includes("> every 30 min for a day") && body.indexOf("every 30 min") < body.indexOf("each attempt") && !s.text.includes("Submit review · 2") });
+        && body.startsWith("Looks right overall") && body.includes("> every 30 min for a day") && body.indexOf("every 30 min") < body.indexOf("each attempt") && !s.text.includes("Submit review · 2") && /Needs your review\s*2\b/.test(s.text) });
     }, { noWide: true });
     // Phone: long-press a paragraph, Comment on this, the docked composer, then the review sheet from the dock.
     await reset();
