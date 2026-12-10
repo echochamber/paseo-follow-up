@@ -192,7 +192,7 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
   const Body = NeedsYouBody as SidebarSection["Body"];
   return Object.assign(function NeedsYouSidebar(view: SidebarViewProps) {
     // one-list-covers-every-host (invariant 356): with two hosts or more, one list over every copy; one host, today's.
-    const hosts = (sdk as unknown as RefSdk).useHosts?.() ?? [];
+    const hosts = withVanished((sdk as unknown as RefSdk).useHosts?.() ?? []);
     return hosts.length > 1 ? <FleetList view={view} hosts={hosts} own={own} Body={NeedsYouBody} /> : <NeedsYouBody view={view} hostId={null} />;
   }, { Body });
 }
@@ -244,6 +244,15 @@ const lastOnline = new Map<string, number>();
  * refs (so it can't be placed) and may lose its rows, yet its rows stay, muted, under the offline foot line. */
 const lastRows = new Map<string, PaseoWorkspaceLite[]>();
 const lastPlaced = new Map<string, string>();
+/** Every host seen this app session. Paseo drops a stopped host from its list altogether, so one that leaves while it
+ * still had rows stays here, offline, with its last-seen rows; one that had none leaves no trace (one host: today's). */
+const seenHosts = new Map<string, SidebarHost>();
+export function withVanished(hosts: readonly SidebarHost[]): readonly SidebarHost[] {
+  for (const h of hosts) seenHosts.set(h.serverId, h);
+  const here = new Set(hosts.map(h => h.serverId));
+  const gone = [...seenHosts.values()].filter(h => !here.has(h.serverId) && (lastRows.get(h.serverId)?.length ?? 0) > 0);
+  return gone.length ? [...hosts, ...gone.map(h => ({ ...h, status: "offline" }))] : hosts;
+}
 type BodyType = ComponentType<{ view: SidebarViewProps; hostId: string | null; src?: { sources: HomeSources; openView(id: string): void; dockSide(id: string): void }; foot?: ReactNode }>;
 
 /** Two hosts or more: every host's rows in one list, drawn by the mounted copy over the merged sources. */

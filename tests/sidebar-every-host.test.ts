@@ -44,7 +44,7 @@ test("one host: one section, today's view", () => {
 register("./support/native/hooks.mjs", import.meta.url);
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: { type: unknown; props: Record<string, any> }) => boolean): { props: Record<string, any> }[] }; unmount(): void; update(el: unknown): void }; act: (f: () => Promise<void> | void) => Promise<void> };
 const stand = await import("./support/native/plugin-client.mjs" as string) as { refHost: { set(v: { hosts: unknown[]; workspaces: unknown[]; titles: Record<string, string> }): void } };
-const { FleetList, registerSidebarSection } = await import("../client/sidebar-view");
+const { FleetList, registerSidebarSection, withVanished } = await import("../client/sidebar-view");
 const { FLEET_CONTRACT } = await import("../shared/sidebar-hosts");
 const { Text } = await import("react-native");
 
@@ -154,8 +154,12 @@ test("a host that stops keeps its rows as last seen, muted, under one line; noth
   try {
     await act(() => { r = create(createElement(FleetList, { view, hosts: two, own, Body: Probe })); });
     assert.deepEqual(drawn.at(-1)!.rows.map(x => x.name).sort(), ["acme checkout", "acme payments", "acme search"]);
+    withVanished(two);
     bUp = false;
-    const down = [two[0]!, { ...two[1]!, status: "offline" }];
+    // Paseo drops a stopped host from its list altogether: one seen this session with rows stays, offline.
+    const down = [...withVanished([two[0]!])];
+    assert.deepEqual(down.map(h => [h.serverId, h.status]), [["srv-alpha", "online"], ["srv-beta", "offline"]]);
+    assert.equal(withVanished([hosts[0]!, { serverId: "srv-new", label: "new-box", status: "online" }]).length, 3, "a vanished host without rows leaves no trace; srv-beta had rows");
     stand.refHost.set({ hosts: down, workspaces: refsOf(false), titles: {} });
     await act(() => { r!.update(createElement(FleetList, { view, hosts: down, own, Body: Probe })); });
     const last = drawn.at(-1)!;
