@@ -117,7 +117,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Follow-up's usage page: its own model use by feature, the one cheaper setting per heavy line, Home's meter link, `usage_stats` | `shared/usage-stats.ts`, `client/usage-stats.tsx` | [usage](docs/usage.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-board.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/agent-live.tsx`, `client/reply-box.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `shared/composer-text.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `client/display-split.tsx`, `shared/split.ts`, `client/layout-notice.tsx`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/anywhere-actions.ts`, `client/key-badge.tsx`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts`, `client/current-row.tsx`, `shared/current-row.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
+| UI | `index.client.tsx`, `client/`, `client/fleet.ts` (one list over every host, invariant 356), `shared/own-version.ts` (this copy's version, for the handoff), `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `client/display-split.tsx`, `shared/split.ts`, `client/layout-notice.tsx`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/anywhere-actions.ts`, `client/key-badge.tsx`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts`, `client/current-row.tsx`, `shared/current-row.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
@@ -4348,18 +4348,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    hidden by a folded Quiet or the Active filter, and nothing pointed at it once scrolled off. Guarded by
    `tests/current-row.test.ts` and `scripts/screenshots.mjs --only sidebar-locate` (review only; writes
    `sidebar-locate-<before|after>.json`).
-356. **An app-wide surface covers every host** (`app-wide-surfaces-cover-every-host`). Each host runs its own copy of
-   Follow-up (its own bundle, sources and RPCs), but Paseo mounts an app-wide surface, the sidebar view, from one copy,
-   and its props name no host. Such a surface never draws only the copy Paseo mounted: with two hosts or more it draws
-   one section per host in the app's order (`useHosts`), each named and foldable, an offline host marked. Every copy
-   registers its own section on `globalThis` (`registerSidebarSection`, `client/sidebar-view.tsx`), and one pure rule
-   (`assignHostSections`, `shared/sidebar-hosts.ts`) says which copy draws which host, from the workspaces each copy's
-   host lists, then the host a surface gave it, so the answer is the same whichever copy is mounted and a host is
-   never drawn twice. A copy's section is its own list, bound to its own model, actions and host's refs, in its own
-   error boundary; a host with no copy here (no Follow-up, or a version before this rule) draws its workspaces as plain
-   rows that open on that host. Hosts are never merged into one list. One host draws as before. 2026-12-08 (the
-   multi-host audit): with two hosts, Needs you showed one arbitrary host's workspaces, hid every other host's, and
-   flipped host as hosts went offline and back. Guarded by `tests/sidebar-every-host.test.ts`.
+356. **One list covers every host** (`one-list-covers-every-host`, was `app-wide-surfaces-cover-every-host`). Each host
+   runs its own copy of Follow-up (its own bundle, sources and RPCs), but Paseo mounts an app-wide surface, the sidebar
+   view, from one copy, and its props name no host. With two hosts or more that view draws **one list**: every host's
+   rows in the same groups and sort as one host's view, counts summed, no host headers. Every copy registers its fleet
+   entry on `globalThis` (`registerSidebarSection` with `contract: FLEET_CONTRACT` and its stores and host-bound actions,
+   `client/sidebar-view.tsx`); `assignHostSections` (`shared/sidebar-hosts.ts`) still says which copy is which host,
+   the same whichever copy is mounted; and `createFleetSources` (`client/fleet.ts`) merges every compatible copy into
+   one `HomeSources` the unchanged list code reads. A host with no copy here (no Follow-up) adds its workspaces as plain
+   Quiet rows that open on that host; one whose copy registered without the contract (2.8.0-beta.0) does the same, with
+   one foot line saying it runs an older Follow-up. An offline host's rows stay as last seen, muted, with one foot line
+   "Can't reach <label>. Showing what it had at <time>." One host draws exactly as before: `fleetSourcesFor` returns the
+   copy's own sources object. 2026-12-08 (the multi-host audit): with two hosts, Needs you showed one arbitrary host's
+   workspaces; 2026-12-10, #627's fix drew one section per host, each half the sidebar whatever it held. Guarded by
+   `tests/sidebar-every-host.test.ts` and `tests/fleet-sidebar.test.ts`.
 357. **Modules import each other without a cycle** (`no-import-cycles`). In `client/` and `shared/` no module reaches
    itself through value imports. A cycle makes evaluation order depend on which module loads first, so a value read
    at one module's top level can still be in its temporal dead zone when the other side loads first. Type-only
@@ -4411,6 +4413,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    continues a turn after its reply, and the reply Follow-up records is never the bookkeeping one (`finishedReply`).
    2026-12-10, an outside contributor: commands in agents' replies had to be selected by hand. Guarded by
    `tests/copyable-commands.test.ts`, `tests/markdown.test.ts` and `tests/follow-up-text.test.ts`.
+363. **The merged list acts through the owner** (`fleet-sources-route-to-the-owner`). In the merged sidebar list every
+   action on a row reaches the host that owns it: the merged stores route anything about one workspace or agent to the
+   copy that lists it (sign-off, Later, dismiss, undo, the workspace view, the side panel), and every RPC a surface of
+   the mounted copy makes with a `workspaceId` or `agentId` another copy owns (the row menu, the chips, a question's
+   answer, a peek's read) goes through that copy's own client (`useRoutedRpc`, `ownerRpcFor`), and archive and pin
+   through that host's Paseo API (`ownerPaseoFor`). Ids are random per host, so the owner is never ambiguous; with no
+   merged list nothing is rerouted. **The newest copy draws the view** (version handoff): each copy registers its
+   `version` and whole `View`, and the mounted view draws the newest registered copy's (`newestCopy`, semver precedence;
+   missing or unparsable never wins, ties stay with the mounted copy), the next newest once its host leaves the page, and
+   itself inside a boundary when that view throws (`SidebarHandoff`). Guarded by `tests/fleet-sidebar.test.ts` and
+   `tests/sidebar-every-host.test.ts`.
+364. **A host label names only the others** (`a-host-label-names-only-the-others`). With two hosts or more a row's
+   secondary line carries its host's label (Paseo's own) unless it lives on the host holding most of the developer's
+   tracked workspaces (`labeledHosts`, `shared/sidebar-hosts.ts`), never decided by the route, so a row reads the same
+   wherever the developer is. One host: no label. Guarded by `tests/fleet-sidebar.test.ts`.
 365. **One Linear key matcher for free text** (`one-linear-key-matcher`). Every place that reads Linear keys out of
    prose, a title, a card, a meeting, a plan or the developer's message goes through `linearKeyMatches` /
    `linearKeysIn` (`shared/about.ts`), and branch names through `keysFromBranch`; nothing scans text with its own

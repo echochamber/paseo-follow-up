@@ -109,7 +109,7 @@ export type ArrangedHome = {
   byGroup: HomeGroup[];
 };
 
-type Facts = Pick<PaseoWorkspaceLite, "pinnedAt" | "labels" | "background" | "branch">;
+type Facts = Pick<PaseoWorkspaceLite, "pinnedAt" | "labels" | "background" | "branch" | "host" | "offline">;
 
 /**
  * Arranges Home's model for drawing: drops what the filters and Show background hide, lifts rows of pinned workspaces
@@ -178,7 +178,8 @@ export const rowTitle = (s: Workstream, view: HomeView, workspaces: (id: string)
  * keep the PR chip on their rail and draw the rest on the detail line. Under Grouping › Project the section head
  * already names the project, so no row repeats it.
  */
-export type RowDetail = { title: string; branch: string | null; project: string | null; pr: boolean; labels: string[]; time: boolean; meta: boolean; sig: string };
+/** `host`: another host's label in the merged sidebar list (a-host-label-names-only-the-others); `offline`: its host is unreachable. */
+export type RowDetail = { title: string; branch: string | null; project: string | null; pr: boolean; labels: string[]; time: boolean; meta: boolean; sig: string; host: string | null; offline: boolean };
 export function rowDetail(s: Workstream, view: HomeView, facts: ((id: string) => Facts | undefined) | undefined, narrow: boolean): RowDetail {
   const f = s.workspaceId ? facts?.(s.workspaceId) : undefined;
   const title = rowTitle(s, view, id => facts?.(id));
@@ -186,8 +187,10 @@ export function rowDetail(s: Workstream, view: HomeView, facts: ((id: string) =>
   const project = view.show.project && view.grouping !== "project" ? s.project : null;
   const labels = view.show.labels ? f?.labels ?? [] : [];
   const pr = view.show.pr;
-  const meta = !!branch || !!project || labels.length > 0 || (narrow && pr && !!s.pr);
-  return { title, branch, project, pr, labels, time: view.show.time, meta, sig: [title, branch, project, pr, labels.join(","), view.show.time, narrow].join("|") };
+  // The host's label shows whatever Show says: with two hosts it says where the row lives (never set with one host).
+  const host = f?.host ?? null, offline = !!f?.offline;
+  const meta = !!branch || !!project || labels.length > 0 || (narrow && pr && !!s.pr) || !!host;
+  return { title, branch, project, pr, labels, time: view.show.time, meta, host, offline, sig: [title, branch, project, pr, labels.join(","), view.show.time, narrow, host, offline].join("|") };
 }
 
 /**
