@@ -322,3 +322,39 @@ test("360: one file chip: agent cards draw RichText's FileRun, with no second co
   assert.match(cards, /if \(r\.file\) return <FileRun [^>]*file=\{r\.file\}/, "a card's file run is the one chip");
   assert.doesNotMatch(cards, /Copy path/, "no second chip with its own copy and label");
 });
+
+test("a fenced code block has one Copy that copies the whole block, a clamped one too", async () => {
+  const { copied } = await import("./support/native/plugin-ui.mjs" as string) as { copied: string[] };
+  const md = "Run this first:\n\n```sh\nnpm run migrate:staging\nnpm run seed\n```\n\nThen tell me.";
+  const whole = "npm run migrate:staging\nnpm run seed";
+  const copyButtons = (r: Awaited<ReturnType<typeof render>>["r"]) => r.root.findAll(n => typeof n.type === "string" && n.props.accessibilityLabel === "Copy code" && typeof n.props.onPress === "function");
+  let normal: Awaited<ReturnType<typeof render>> | undefined;
+  let clamped: Awaited<ReturnType<typeof render>> | undefined;
+  let plain: Awaited<ReturnType<typeof render>> | undefined;
+  try {
+    normal = await render(md);
+    const buttons = copyButtons(normal.r);
+    assert.equal(buttons.length, 1, "one Copy per block");
+    copied.length = 0;
+    await act(async () => { (buttons[0]!.props.onPress as () => void)(); });
+    assert.deepEqual(copied, [whole]);
+    // Two lines: the paragraph takes one, so the block shows its first line and "…".
+    clamped = await render(md, { numberOfLines: 2 });
+    const code = clamped.r.root.findAll(n => typeof n.type === "string" && typeof n.props.children === "string" && n.props.children.startsWith("npm run migrate:staging"));
+    assert.equal(code.length, 1, "the block draws once");
+    assert.equal(code[0]!.props.children, "npm run migrate:staging\n…", "the block is really clamped");
+    const cut = copyButtons(clamped.r);
+    assert.equal(cut.length, 1, "a clamped block keeps its one Copy");
+    copied.length = 0;
+    await act(async () => { (cut[0]!.props.onPress as () => void)(); });
+    assert.deepEqual(copied, [whole], "a clamped block copies all of it, not what's shown");
+    plain = await render(md, { markdown: undefined, plain: true, numberOfLines: 1 });
+    assert.equal(plain.r.root.findAll(n => n.props.accessibilityLabel === "Copy code").length, 0, "a plain line has no buttons");
+  } finally {
+    await act(async () => {
+      normal?.r.unmount();
+      clamped?.r.unmount();
+      plain?.r.unmount();
+    });
+  }
+});
