@@ -428,6 +428,7 @@ export default function contribute(server: PluginServerContext) {
       ? withDaemon(async client => (await client.fetchAgent(id))?.agent ?? null)
       : Promise.resolve(null),
     current: id => inbox.brief(id),
+    sealed: (id, briefId) => inbox.sealed(id, briefId),
     append: async (agentId, brief) => {
       if (!api) throw new Error("The plugin session isn't ready");
       await api.agents.ref(agentId).timeline.append({ type: "plugin", id: brief.id, kind: BRIEF_KIND, version: BRIEF_VERSION, data: brief });
