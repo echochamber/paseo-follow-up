@@ -10,6 +10,7 @@ import { checkSections, filtersChanged } from "../shared/pr-sections";
 import {
   BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, mineOf, prKey, prSectionsSchema, threadRefusal, threadWhere,
   type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type PrFile, type PrPatch, type PrCheck, type ReviewThread, type ThreadAction, type ThreadPlan,
+  needsYourReview,
 } from "../shared/pr-inbox";
 import type { ReviewComments } from "../shared/pr-workflow";
 import type { Actor } from "../shared/actor";
@@ -320,7 +321,8 @@ export class PrInbox {
     const c = this.cache;
     const got = c && !o.fresh && !c.githubFailure && cacheAge(this.now(), c.at) < BADGE_MS ? c : await this.search({ gitlab: this.opened && await this.d.on() });
     if (got.githubFailure) throw got.githubFailure;
-    return got.prs.filter(p => isGithubRepo(p.repo) && p.state === "OPEN" && !!p.requested);
+    // The page's own rule (invariant 399): an approved PR, a draft, one reviewed since its push isn't asking.
+    return got.prs.filter(p => isGithubRepo(p.repo) && needsYourReview(p, got.logins));
   }
   /** The last read, without reading (the ranker and the Overseer). */
   last(): PrInboxView | null { return this.cache ? this.viewSync(this.cache, {}, EMPTY_SECTIONS) : null; }
