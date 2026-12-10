@@ -145,7 +145,7 @@ import { hostAtLeast, hostFeature, ROW_BADGES_SINCE, type ServerInfo } from "./s
 import { WorkspaceStatePublisher } from "./server/workspace-state";
 import { workspaceStates as statesOf, WORKSPACE_STATE_KEY } from "./shared/workspace-state";
 import { CHANGED_INSTRUCTIONS_HEADER, CODEX_PROMPT_MIN, atLeast, changedInstructions, codexVersion, promptRecordPath, withSystemPrompt, type BridgeTexts, type PromptDeps, type PromptRecord } from "./server/session-prompt";
-import { isAcp } from "./shared/provider-support";
+import { baseProvider, isAcp, providerKinds, setProviderKinds } from "./shared/provider-support";
 import { ReportWorkspaces, reportPlace } from "./server/report-send";
 type ServerInfoClient = { getLastServerInfoMessage?: () => ServerInfo };
 import { inboxAnswer } from "./server/etag";
@@ -650,7 +650,7 @@ export default function contribute(server: PluginServerContext) {
       return file ? turnPrint(file, gateway.workspaceCwds.get(w!.id)?.[0] ?? null) : null;
     },
     runLine: (agentId, say) => runLineFor(agentId, say),
-    hooksRun: provider => provider === "codex" ? codexHooks.hooksRun(codexHomeNow) : null,
+    hooksRun: provider => baseProvider(provider) === "codex" ? codexHooks.hooksRun(codexHomeNow) : null,
   });
   /**
    * Stores a field's pasted images, runs the action with their refs, and removes any the action didn't queue (a
@@ -894,8 +894,18 @@ export default function contribute(server: PluginServerContext) {
   // otherwise the stdio bridge for this launch only. FOLLOW_UP_TOOLS tells the hooks which names the agent has.
   let configCache: { mtimeMs: number; value: unknown } | null = null;
   const paseoConfig = async () => {
-    try { const path = join(paseoHome, "config.json"); const { mtimeMs } = await stat(path); if (configCache?.mtimeMs !== mtimeMs) configCache = { mtimeMs, value: JSON.parse(await readFile(path, "utf8")) }; return configCache.value as Parameters<typeof nativeToolsAvailable>[1]; } catch { return null; }
+    try {
+      const path = join(paseoHome, "config.json"); const { mtimeMs } = await stat(path);
+      if (configCache?.mtimeMs !== mtimeMs) {
+        configCache = { mtimeMs, value: JSON.parse(await readFile(path, "utf8")) };
+        // provider-kind-from-extends: a custom provider is the built-in one its `extends` chain reaches, for every check.
+        setProviderKinds(providerKinds(configCache.value as Parameters<typeof providerKinds>[0], process.env));
+      }
+      return configCache.value as Parameters<typeof nativeToolsAvailable>[1];
+    } catch { return null; }
   };
+  // Read once at start, so the turn-end checks and jobs know custom providers before any session opens.
+  void paseoConfig();
   // Wait for background jobs (folded in from paseo-wait): native tools for interactive Claude sessions.
   // Paseo 0.16 runs background jobs itself (features.agentBackgroundWork): Wait retires there (docs/wait.md).
   const hostBackgroundWork = hostFeature("agentBackgroundWork", () => withDaemon(async client => (client as ServerInfoClient).getLastServerInfoMessage?.()));
@@ -926,11 +936,11 @@ export default function contribute(server: PluginServerContext) {
     if (process.env.FOLLOW_UP_FORCE_STDIO !== "1" && nativeToolsAvailable(request, await paseoConfig())) {
       toolTransport = "native (Paseo's agent MCP)";
       const flags = { recovery, brief: !!brief && !recovery, root: root && !recovery, overseer: overseer && !recovery, off: agentText.featuresOff(await inboxSettings()) };
-      const env = { ...request.env, FOLLOW_UP_TOOLS: "native", FOLLOW_UP_PROVIDER: request.provider, ...(flags.root ? { FOLLOW_UP_ROOT: "1" } : {}), ...(flags.overseer ? { FOLLOW_UP_OVERSEER: "1" } : {}) };
+      const env = { ...request.env, FOLLOW_UP_TOOLS: "native", FOLLOW_UP_PROVIDER: baseProvider(request.provider), ...(flags.root ? { FOLLOW_UP_ROOT: "1" } : {}), ...(flags.overseer ? { FOLLOW_UP_OVERSEER: "1" } : {}) };
       if (/^[\w-]+$/.test(request.agentId)) await writeFile(join(directory, "hook-state", `native-${request.agentId}.json`), JSON.stringify({ instance: toolsInstance }), { mode: 0o600 }).catch(() => undefined);
       return { ...request, env, tools: [...request.tools, ...nativeTools(flags, live, invoke, workflowSummary([...knownRepos(await store.snapshot())].map(r => prWorkflow.agentMode(r))), agentId => changedLead?.(agentId) ?? Promise.resolve(null))] };
     }
-    return withSessionMcp({ ...request, env: { ...request.env, FOLLOW_UP_TOOLS: "stdio", FOLLOW_UP_PROVIDER: request.provider } }, directory, clientEntry(), paseoHome, recovery, process.env, brief, root, overseer, providers) as R;
+    return withSessionMcp({ ...request, env: { ...request.env, FOLLOW_UP_TOOLS: "stdio", FOLLOW_UP_PROVIDER: baseProvider(request.provider) } }, directory, clientEntry(), paseoHome, recovery, process.env, brief, root, overseer, providers) as R;
   };
   let compacted = false; let memoryWatch: { stop(): void } | null = null;
   const loop = async () => {
@@ -1848,7 +1858,7 @@ export default function contribute(server: PluginServerContext) {
     const [{ invalid }, roles] = await Promise.all([agentSettings.load(), agentSettings.all()]);
     // Which providers are ACP comes from Paseo's config (a generic ACP agent has the developer's own id): Settings' line.
     const config = cat ? await paseoConfig() as Parameters<typeof isAcp>[1] : null;
-    const shown = cat ? { ...cat, providers: cat.providers.map(p => ({ ...p, acp: isAcp(p.id, config) })) } : null;
+    const shown = cat ? { ...cat, providers: cat.providers.map(p => ({ ...p, acp: isAcp(p.id, config), base: baseProvider(p.id) })) } : null;
     return { roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait(), outsideRuns: await outsideRuns.status() };
   };
   // What's new and Settings → General. Follow-up's own install comes from Paseo's plugin list, read once per worker.
@@ -3018,11 +3028,11 @@ export default function contribute(server: PluginServerContext) {
   const promptDeps: PromptDeps = {
     // A Codex session: Follow-up's hooks in the home it uses, and whether Codex runs them, asked before the session
     // opens (at most CODEX_OPEN_WAIT_MS; unknown keeps the hook, as before).
-    hooksRun: async request => request.provider === "codex" ? codexHooks.hooksRun(await askCodex()) : null,
+    hooksRun: async request => baseProvider(request.provider) === "codex" ? codexHooks.hooksRun(await askCodex()) : null,
     pending: (agentId, text) => turnEnd.pending(agentId, text),
     acp: async provider => isAcp(provider, await paseoConfig() as Parameters<typeof isAcp>[1]),
     hostSupports: hostPrompt,
-    providerSupports: async provider => provider === "claude" || provider === "codex" && await (codexPrompt ??= codexVersion().then(v => atLeast(v, CODEX_PROMPT_MIN))),
+    providerSupports: async provider => baseProvider(provider) === "claude" || baseProvider(provider) === "codex" && await (codexPrompt ??= codexVersion().then(v => atLeast(v, CODEX_PROMPT_MIN))),
     bridge: async () => agentText as BridgeTexts,
     // A provider without Follow-up's hook gets the tracked workspace's instructions in its system prompt: the text the
     // hook adds (shared/agent-text.mjs workspaceText), for this agent's role in the store as it is now.
@@ -3058,7 +3068,7 @@ export default function contribute(server: PluginServerContext) {
     // The shared directory learns from events instead of polling Paseo (see DaemonDirectory). Registered first so the
     // handlers below read the patched rows.
     server.on("agent.turn_started", async event => gateway.directory.turnStarted(event.agent, event.turnId)),
-    server.on("agent.turn_started", async event => { turnEnd.turnStarted(event.agent.id, event.agent.provider); if (event.agent.provider === "codex") void codexHomeFor().then(home => codexHooks.refresh(home, codexUserHome)).catch(() => undefined); }),
+    server.on("agent.turn_started", async event => { turnEnd.turnStarted(event.agent.id, event.agent.provider); if (baseProvider(event.agent.provider) === "codex") void codexHomeFor().then(home => codexHooks.refresh(home, codexUserHome)).catch(() => undefined); }),
     server.on("agent.turn_ended", async event => gateway.directory.turnEnded(event.agent, event.outcome)),
     // A report workspace whose report ended is archived once its agent's turn ends (server/report-send.ts).
     // The sweep (in memory) also catches one a worker start couldn't archive before Paseo's handle was known.
