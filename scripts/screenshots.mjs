@@ -14681,13 +14681,13 @@ async function dialogFitShots({ shoot, billing }) {
   const openPanel = async page => {
     await openChat(page, "Billing retries", billing.prompt);
     await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-    await page.getByRole("button", { name: /^Pull request 142: / }).first().waitFor();
+    await page.getByRole("button", { name: /^Pull request #?142: / }).first().waitFor();
   };
   const settle = async (page, vp) => { await page.setViewportSize(vp); await page.waitForTimeout(700); };
   const dialogs = [
     ["pr-sheet", /^Open .* (in Graphite|on GitHub)$/, async page => {
       await openPanel(page);
-      await page.getByRole("button", { name: /^Pull request 142: / }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: /^Pull request #?142: / }).filter({ visible: true }).first().click();
       await page.getByText(/check.*failed.*test/i).filter({ visible: true }).first().waitFor();
     }],
     ["report", /^(Send to agent|Start agent and send|Start workspace and send|Open on GitHub)$/, async page => {
