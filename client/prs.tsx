@@ -721,9 +721,9 @@ function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: boolean }
 }
 
 
-function subLine(row: Row, oneRepo: boolean) {
+function subLine(row: Row, oneRepo: boolean, via?: string) {
   const p = row.pr;
-  return `${p.author.name} · ${oneRepo ? "" : `${p.repo} `}${refOf(p.repo, p.number)}`;
+  return `${via ? `${via} · ` : ""}${p.author.name} · ${oneRepo ? "" : `${p.repo} `}${refOf(p.repo, p.number)}`;
 }
 
 /** The row's word: its outcome while an action runs or after it, else the section's word. */
@@ -824,7 +824,7 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction, section }: { ctx:
           {row.stack && <MetaPart theme={theme} lead={!!word.text}><Icon name="Layers" size={12} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{`${row.stack.at}/${row.stack.of}`}</Text></MetaPart>}
           {p.threads.total > 0 && <MetaPart theme={theme} lead={!!word.text || !!row.stack} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{`${p.threads.resolved}/${p.threads.total}`}</Text></MetaPart>}
           {(!!word.text || !!row.stack || p.threads.total > 0) && <MetaDot theme={theme} />}
-          <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{subLine(row, inbox.oneRepo)}</Text>
+          <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{subLine(row, inbox.oneRepo, inbox.matchedBy?.get(row.key))}</Text>
         </View>
         {failed && <FailLine ctx={ctx} row={row} />}
       </View>
@@ -849,6 +849,7 @@ function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   const num = { fontSize: fs, lineHeight: lh, fontVariant: ["tabular-nums"] as ("tabular-nums")[] };
   const parts: ReactNode[] = [
     <Text style={[num, { color: c.foregroundMuted }]}>{`${refOf(p.repo, p.number)}`}</Text>,
+    !!ctx.inbox.matchedBy?.get(row.key) && <Text numberOfLines={1} style={{ maxWidth: compact ? 190 : 180, color: c.foregroundMuted, fontSize: fs, lineHeight: lh }}>{ctx.inbox.matchedBy.get(row.key)}</Text>,
     !!word.text && (o || narrowWord(row, false)) && <Text numberOfLines={1} style={{ maxWidth: compact ? (!o && word.tone === "muted" ? 190 : 150) : 180, color: toneInk(c, word.tone), fontSize: fs, lineHeight: lh, fontWeight: o ? "600" : "400" }}>{word.text}</Text>,
     row.stack && <><Icon name="Layers" size={ic} color={c.foregroundMuted} /><Text style={[num, { color: c.foregroundMuted }]}>{`${row.stack.at}/${row.stack.of}`}</Text></>,
     p.threads.total > 0 && <><Icon name="MessageSquare" size={ic} color={toneInk(c, threadsTone(p))} /><Text style={[num, { color: toneInk(c, threadsTone(p)) }]}>{`${p.threads.resolved}/${p.threads.total}`}</Text></>,

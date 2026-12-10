@@ -555,7 +555,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **Search** (invariant 379; `searchInbox` in `shared/pr-inbox.ts`): "/" or the header's search icon opens one field
   under the header. It matches a PR's title, number (`#4101` or `4101`), author (name or login), repository and the
   name of the tracked workspace it belongs to, with Home's matcher (`filterItems`), and filters the sections in place:
-  each keeps its matches, the counts follow, sections with none hide, and the field says how many it found. Esc clears
+  each keeps its matches, the counts follow, sections with none hide, a row found by its workspace's name says
+  "Workspace · <name>" on its second line, and the field says how many it found. Esc clears
   and closes it. `pr_inbox` takes the same `query`. A custom section's PRs also stay in their built-in sections; the
   gear's Edit filter… says so under the filter.
 - **Send to an agent** (the menu and the pane's actions row, where a tracked PR shows Open workspace instead): opens

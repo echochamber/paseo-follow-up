@@ -73,6 +73,9 @@ test("it matches the name of the Paseo workspace connected to the PR, and nothin
   const found = (q: string) => searchInbox(inbox, q).sections.find(s => s.id === "all")!.rows.map(r => r.pr.number).sort();
   assert.deepEqual(found("cleanup"), [5103], "only the workspace's name says cleanup");
   assert.deepEqual(found("ledger"), [5103, 5104], "the workspace's name and another repository");
+  // A row found by a field it doesn't show says which, as Home's search does (invariant 15).
+  assert.equal(searchInbox(inbox, "cleanup").matchedBy?.get("example/app#5103"), "Workspace · Ledger cleanup");
+  assert.equal(searchInbox(inbox, "invoice").matchedBy?.get("example/app#5101"), undefined, "a title match needs no line");
 });
 
 test("a custom section's PR stays in its built-in section, and the gear says so under Edit filter…", () => {

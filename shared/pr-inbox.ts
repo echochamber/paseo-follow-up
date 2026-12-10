@@ -400,7 +400,9 @@ export type InboxInput = {
   /** A custom section's refused filter, in GitHub's words. */
   customErrors?: Record<string, string>;
 };
-export type Inbox = { sections: Section[]; rows: Map<string, Row>; stacks: Map<string, Stack>; repos: string[]; oneRepo: boolean; all: Row[]; noun: PageNoun };
+export type Inbox = { sections: Section[]; rows: Map<string, Row>; stacks: Map<string, Stack>; repos: string[]; oneRepo: boolean; all: Row[]; noun: PageNoun;
+  /** While searching: a row the search found by a field the row doesn't show says it ("Workspace · Billing retries"). */
+  matchedBy?: Map<string, string> };
 
 /** Every section with its rows. A stack sits whole in the section of its lowest open PR, base first. */
 export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections: prefs = EMPTY_SECTIONS, customKeys = {}, customErrors = {} }: InboxInput): Inbox {
@@ -783,8 +785,10 @@ export function prSearchFields(r: Row) {
  */
 export function searchInbox(inbox: Inbox, query: string): Inbox {
   if (!query.trim()) return inbox;
-  const hits = new Set((filterItems([...inbox.rows.values()], prSearchFields, query) ?? []).map(h => h.item.key));
-  return { ...inbox, sections: inbox.sections.map(s => {
+  const found = filterItems([...inbox.rows.values()], prSearchFields, query) ?? [];
+  const hits = new Set(found.map(h => h.item.key));
+  const matchedBy = new Map(found.flatMap(h => h.hit.via ? [[h.item.key, `${h.hit.via.label} · ${h.hit.via.text}`] as const] : []));
+  return { ...inbox, matchedBy, sections: inbox.sections.map(s => {
     const rows = s.rows.filter(r => hits.has(r.key));
     return { ...s, rows, count: rows.length };
   }) };
