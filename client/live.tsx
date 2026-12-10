@@ -11,7 +11,7 @@ import type { Workspace } from "../shared/model";
 import { activeNeeds, needsYou } from "../shared/attention";
 import { useSidebarViewActive } from "./inbox";
 import { useHomeCounts, type HomeSources } from "./home-data";
-import { CountBadge, useDisplayNow } from "./sidebar-rows";
+import { CountBadge, SidebarGear, useDisplayNow } from "./sidebar-rows";
 import { catchUpRowOn, followUpRowActive } from "../shared/sidebar-rows";
 import { onVisible, whileVisible } from "./visibility";
 import { FOLLOW_UP_ICON, NEED_DOT, needDotBox } from "./follow-up-icon";
@@ -218,6 +218,9 @@ export function sidebarItem(sources: HomeSources, screenId: string, links: { ope
     const shown = count > 0 && !inSidebarView && !catchUpRowOn(display);
     // What's new and setup's popup mount here too (the sidebar is always there), so they show even if you live in agent chats.
     return <><ViewSync /><WhatsNewGate surface="sidebar" theme={theme} compact={layout.compact} /><SetupGate surface="sidebar" theme={theme} compact={layout.compact} deps={{ openSettings: links.openSettings, openHome: () => openScreen({ screenId }) }} /><ToastHost theme={theme} compact={layout.compact} /><SidebarRow icon={FOLLOW_UP_ICON} active={followUpRowActive(currentScreen, screenId, catchUpRowOn(display))} onPress={() => openScreen({ screenId, params: { section: "needs" } })}
-      trailing={shown ? <CountBadge theme={theme} count={count} label={`${count} need${count === 1 ? "s" : ""} you`} /> : undefined} /></>;
+      trailing={<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        {shown && <CountBadge theme={theme} count={count} label={`${count} need${count === 1 ? "s" : ""} you`} />}
+        {links.openSettings && <SidebarGear theme={theme} compact={layout.compact} onPress={() => links.openSettings?.()} />}
+      </View>} /></>;
   };
 }
