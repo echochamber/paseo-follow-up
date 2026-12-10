@@ -26,7 +26,7 @@ test("a desktop double-click opens once; controls, menus and touch keep their be
 
 test("Home's regular rows and search results reuse Enter's opener, with touch and menu guards", async () => {
   const list = await readFile(new URL("../client/home-list.tsx", import.meta.url), "utf8");
-  for (const section of [list.slice(list.indexOf('case "result":'), list.indexOf('case "ask":')), list.slice(list.indexOf('case "row":'), list.indexOf('const listRef'))]) {
+  for (const section of [list.slice(list.indexOf('case "result":'), list.indexOf('case "ask":')), list.slice(list.indexOf('case "row":'), list.indexOf('function GroupHeader'))]) {
     assert.match(section, /onOpen=\{onOpen\}/);
   }
   assert.match(list, /const onOpen = useRowOpen\(keys\?\.onOpen\)/);

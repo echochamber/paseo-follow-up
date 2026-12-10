@@ -3,6 +3,7 @@ import { useLineHover } from "./line-hover";
 import { NEW_NAME } from "../shared/new-name";
 import { Platform, View, type FlatList as NativeFlatList } from "react-native";
 import { Pressable, Text } from "./text";
+import { OVERSEER_TITLE } from "../shared/overseer";
 import { Icon, FlatList } from "@getpaseo/plugin/client/ui";
 import {type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, boxesWithin, hiddenChips, lineBasis, LINE_SHOWS, lineFloor, lineFloorCss, markFloorCss, titleMaxCss, titleRoom, lineWidth, rowReserve, titleFloor, prChipSpoken, prLabelText, holdsCss, metaChips, railChips, railHolds, railKeeps, runningMark, type RailChip, IMPORTANT_STAR} from "../shared/home";
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
@@ -29,6 +30,8 @@ import { usePeekLine } from "./turn-view";
 import { linePress, questionPeekId } from "../shared/peek";
 import { DEFAULT_HOME_VIEW, rowTitle, type ArrangedHome, type HomeView } from "../shared/home-arrange";
 import type { PaseoWorkspaceLite } from "../shared/home";
+import { CurrentMark, CurrentWaypoint, useCurrentRow } from "./current-row";
+import { currentIndex } from "../shared/current-row";
 
 /**
  * The one list: Home's left side and (on hosts that have it) the sidebar
@@ -137,9 +140,10 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
   const toggle = useCallback((key: string) => { if (key === "needs") setNeedsClosed(v => !v); else writeHomeGroupOpen(key, !homeGroupOpen(key)); }, []);
   const toggleProject = useCallback((p: string) => setOpenProjects(s => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n; }), []);
 
-  const entries = useMemo(() => listEntries({ model, closed, openProjects, pages, results, hits, filter, overseer: !!overseer, touch, afterNeeds: !!afterNeeds, suggested: !!suggested, arranged, overseerInResults }),
+  // the-current-row-is-always-drawn: folds, pages and Display's filters never hide the selected (open) row.
+  const entries = useMemo(() => listEntries({ model, closed, openProjects, pages, results, hits, filter, overseer: !!overseer, touch, afterNeeds: !!afterNeeds, suggested: !!suggested, arranged, overseerInResults, current: selectedKey }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [model, closed, openProjects, pages, results, hits, filter, !!overseer, touch, !!afterNeeds, !!suggested, arranged, overseerInResults]);
+    [model, closed, openProjects, pages, results, hits, filter, !!overseer, touch, !!afterNeeds, !!suggested, arranged, overseerInResults, selectedKey]);
   // a-clicked-row-holds-its-place (#397): a row whose chip just sent stays where it was, showing "Sent", until its
   // line clears, even when the send takes it out of Needs you; rows nobody touched come and go as usual.
   const heldV = useHeldVersion();
@@ -158,6 +162,10 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entries, heldV, !!onChip, !!results]);
   drawn.current = data;
+  const listRef = useRef<NativeFlatList<Entry>>(null);
+  const rootRef = useRef<View>(null);
+  // Where am I: the edge marker and the reveal on a switch (client/current-row.tsx). Not while a search lists results.
+  const here = useCurrentRow({ data, currentKey: selectedKey, off: !!results, listRef, rootRef });
   // A result picks through onResult; Row only knows its key.
   // Read through a ref, so a key that brings new results (and Home's new onResult) never hands every row a new onSelect
   // (typing-never-redraws-unchanged-rows).
@@ -192,9 +200,10 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
         return <Row s={item.s} sig={item.s.sig} hit={item.hit} theme={theme} dense={dense} touch={touch} selected={open || (!(touch && selectedBg) && item.index === activeResult)} menuOpen={menuKey === item.s.key}
         onSelect={pickResult} onOpen={onOpen} onMenu={item.archived ? noMenu : onMenu} selectedBg={open ? selectedBg : activeBg} detail={detail} detailSig={detail?.sig} onChip={onChip} />; }
       case "ask": return <AskRow ask={item.ask} theme={theme} active={item.index === activeResult} dense={dense} touch={touch} sending={!!asking} onPress={() => onResult?.({ provider: "overseer", key: ASK_KEY, ask: item.ask })} />;
-      case "overseer": return overseer ? <OverseerRow theme={theme} o={overseer} pinned={!!item.pinned} selected={selectedKey === OVERSEER_KEY || (overseerActive && !touch)} touch={touch} stacked={stackOverseer} onSelect={onSelect} selectedBg={selectedKey === OVERSEER_KEY ? selectedBg : activeBg} /> : null;
+      case "overseer": return overseer ? <View><OverseerRow theme={theme} o={overseer} pinned={!!item.pinned} selected={selectedKey === OVERSEER_KEY || (overseerActive && !touch)} touch={touch} stacked={stackOverseer} onSelect={onSelect} selectedBg={selectedKey === OVERSEER_KEY ? selectedBg : activeBg} />
+        {selectedKey === OVERSEER_KEY && <CurrentMark c={c} store={here.store} inset={touch ? 8 : 4} />}</View> : null;
       case "header": {
-        const head = <GroupHeader theme={theme} title={item.title} count={item.count} open={item.open} tone={item.group === "needs" && item.count ? c.statusWarning : undefined} dense={dense} touch={touch} folds={item.group === "older" || item.group === "quiet"} onPress={() => toggle(item.group)} />;
+        const head = <GroupHeader theme={theme} title={item.title} count={item.holds ? null : item.count} open={item.open} tone={item.group === "needs" && item.count ? c.statusWarning : undefined} dense={dense} touch={touch} folds={item.group === "older" || item.group === "quiet"} onPress={() => toggle(item.group)} />;
         const news = item.group === "updates" && onChip ? readAllChips(item.rows ?? []) : [];
         if (news.length < 2) return head;
         // invariant 281: one Read all clears the day's news (each row's own Read, held and undoable).
@@ -233,15 +242,17 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
         const selected = selectedKey === item.key;
         const detail = rowDetail(item.s, view, facts, dense || touch);
         return <View>
-          <Row s={item.s} theme={theme} dense={dense} touch={touch} selected={selected} onSelect={onSelect} onOpen={onOpen} sig={item.s.sig} onMenu={onMenu} menuOpen={menuKey === item.key} hit={item.hit} onSendNow={onSendNow} selectedBg={selectedBg} detail={detail} detailSig={detail.sig} onChip={onChip} />
+          {/* A row Display's filters hide shows quietly where it would sit (the-current-row-is-always-drawn). */}
+          <View style={item.here === "filtered" ? { opacity: 0.65 } : undefined}>
+            <Row s={item.s} theme={theme} dense={dense} touch={touch} selected={selected} onSelect={onSelect} onOpen={onOpen} sig={item.s.sig} onMenu={onMenu} menuOpen={menuKey === item.key} hit={item.hit} onSendNow={onSendNow} selectedBg={selectedBg} detail={detail} detailSig={detail.sig} onChip={onChip} />
+          </View>
+          {selected && <CurrentMark c={c} store={here.store} inset={touch ? 8 : 4} />}
           {selected && renderExpanded ? renderExpanded(item.s) : null}
         </View>;
       }
     }
-  }, [theme, c, dense, touch, selectedKey, onSelect, renderExpanded, toggle, toggleProject, activeResult, onResult, pickResult, model, overseer?.state, overseer?.line, overseer?.dot, overseer?.ranges, stackOverseer, asking, afterNeeds, raised, suggested, emptyAction, onMenu, menuKey, onSendNow, selectedBg, onOpen, view, facts, overseerActive, activeBg, onChip]);
+  }, [here.store, theme, c, dense, touch, selectedKey, onSelect, renderExpanded, toggle, toggleProject, activeResult, onResult, pickResult, model, overseer?.state, overseer?.line, overseer?.dot, overseer?.ranges, stackOverseer, asking, afterNeeds, raised, suggested, emptyAction, onMenu, menuKey, onSendNow, selectedBg, onOpen, view, facts, overseerActive, activeBg, onChip]);
 
-  const listRef = useRef<NativeFlatList<Entry>>(null);
-  const rootRef = useRef<View>(null);
   // The keyboard walk: the rows as drawn, the Overseer first (they're rows too). A search walks its
   // results through the omnibox instead.
   const order = useMemo(() => results ? [] : walkOrder(data), [data, results]);
@@ -260,13 +271,17 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
     const at = data.findIndex(e => (e.type === "result" || e.type === "ask") && e.index === activeResult);
     if (at >= 0) listRef.current?.scrollToIndex({ index: at, viewPosition: 0.5, animated: false });
   }, [activeResult, results, data]);
-  const list = <FlatList ref={listRef} data={data} keyExtractor={e => e.key} renderItem={render} extraData={`${selectedKey}:${activeResult}:${asking}:${menuKey}`} onScrollToIndexFailed={() => undefined}
+  const list = <FlatList ref={listRef} data={data} keyExtractor={e => e.key} renderItem={render} extraData={`${selectedKey}:${activeResult}:${asking}:${menuKey}`} {...here.listProps}
     initialNumToRender={30} maxToRenderPerBatch={30} windowSize={9} removeClippedSubviews={false}
     ListHeaderComponent={header ? <>{header}</> : null} ListFooterComponent={footer ? <>{footer}</> : <View style={{ height: 32 }} />}
     style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled" />;
   const overlay = openMenu ? <RowMenu key={`${openMenu.s.key}:${openMenu.anchor?.x ?? "sheet"}:${openMenu.anchor?.y ?? ""}`} menu={openMenu} theme={theme} onClose={() => setOpenMenu(null)} onPick={item => menu.pick(openMenu.s, item)} /> : null;
   // The wrapper is always there, so opening the menu never remounts the list (and its scroll).
-  return <View ref={rootRef} style={{ flex: 1, minHeight: 0 }}>{top}{list}{overlay}</View>;
+  const at = currentIndex(data, selectedKey);
+  const hereEntry = at >= 0 ? data[at] : null;
+  const hereTitle = !hereEntry ? null : hereEntry.type === "overseer" ? OVERSEER_TITLE : "s" in hereEntry ? rowTitle(hereEntry.s, view, facts ?? (() => undefined)) + (hereEntry.s.agent ? ` › ${hereEntry.s.agent}` : "") : null;
+  const waypoint = <CurrentWaypoint theme={theme} store={here.store} title={hereTitle} touch={touch} dense={dense} onPress={() => here.reveal(true)} />;
+  return <View ref={rootRef} onTouchStart={here.onTouchStart} onLayout={here.onLayout} style={{ flex: 1, minHeight: 0 }}>{top}<View style={{ flex: 1, minHeight: 0 }}>{list}{waypoint}</View>{overlay}</View>;
 }
 
 function GroupHeader({ theme, title, count, open, tone, dense, touch, folds = false, onPress }: { theme: Theme; title: string; count: number | null; open: boolean; tone?: string; dense: boolean; touch: boolean; folds?: boolean; onPress: () => void }) {

@@ -52,7 +52,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-sections", "header-button", "prs-facts", "pr-sheet-detail", "important"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-sections", "header-button", "prs-facts", "pr-sheet-detail", "important", "sidebar-locate", "group-alike"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -151,7 +151,7 @@ const needs016 = [
   "sidebar", "own-sort", "sidebar-setup", "restart", "notes-after-update", "cards", "instant-remove",
   "feature-switches", "switches", "side-panel", "header-button", "agent-card", "view-r", "question-answers", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs",
   "working-filter", "phone-sidebar", "subagents-idle", "config-options", "needs-you-rows", "updates", "tasks-waiting", "question-number", "question-layout", "phone-answer",
-  "sidebar-search", "sidebar-filter-key", "question-hover", "attention", "approvals", "done-check", "stale-rows", "activity-filter"
+  "sidebar-search", "sidebar-filter-key", "question-hover", "attention", "approvals", "done-check", "stale-rows", "activity-filter", "sidebar-locate"
 ];
 const needs017 = ["badges", "spinner-phase", "one-row", "read-pill"];
 const minimumMinor = only.some(n => needs017.includes(n)) ? 17
@@ -223,6 +223,8 @@ function pulls() {
     250: { title: "Add the export filter model", state: "OPEN", author: "dana", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
     251: { title: "Filter exports by date range", state: "OPEN", author: "dana", base: "branch-250", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
     252: { title: "Show export filters in the admin page", state: "OPEN", author: "dana", base: "branch-251", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
+    // group-alike only: seven and four open PRs without reviewers; #4306 conflicts.
+    ...GROUP_ALIKE_PRS,
     // reviewers-click only: five open PRs per workspace, none with reviewers yet.
     ...Object.fromEntries(REVIEWERS_CLICK_STATES.flatMap(w => w.prs.map(([n, title]) => [n, { title, state: "OPEN", author: "dana", checks: [ok("test"), ok("lint")] }]))),
     // who-merges: an approved PR in a registry repository the developer can only read (its maintainers merge), and one in example/app.
@@ -732,6 +734,16 @@ const TASK_ASK_STATES = [
   { key: "ta-staging", title: "Staging sign-in", minute: -3000, prompt: "APP-219: move the staging dashboard behind the new sign-in.", flag: false,
     steps: [rpc("follow.enroll", { goal: "APP-219 Staging sign-in" }), msg("The staging dashboard is behind the new sign-in now.")] },
 ];
+/**
+ * group-alike only (alike-asks-are-one-row): six PRs nobody reviews yet plus one that conflicts, all for alice and bob,
+ * and a second workspace of four for the one click.
+ */
+const GROUP_ALIKE_STATES = [
+  { key: "ga-view", title: "Report builder", minute: 166, prompt: "APP-231: build saved reports from the analytics page, in small PRs.", flag: false, numbers: [4300, 4301, 4302, 4303, 4304, 4305, 4306] },
+  { key: "ga-click", title: "Audit export", minute: 167, prompt: "APP-232: export the audit log, in four small PRs.", flag: false, numbers: [4310, 4311, 4312, 4313] },
+].map(w => ({ ...w, steps: [rpc("follow.enroll", { goal: w.prompt.split(":")[0] + " " + w.title }), ...w.numbers.map(n => rpc("follow.register-pr", { repo: "example/app", number: n, stack: `${w.title} ${n}` })),
+  msg(`Opened example/app#${w.numbers[0]} through #${w.numbers.at(-1)}; each is ready for review.`)] }));
+const GROUP_ALIKE_PRS = Object.fromEntries(GROUP_ALIKE_STATES.flatMap(w => w.numbers.map((n, i) => [n, { title: `${w.title}: part ${i + 1}`, state: "OPEN", author: "dana", checks: [ok("test"), ok("lint")], ...(n === 4306 ? { conflict: true } : {}) }])));
 const PERSON_PART_STATES = [
   { key: "pp-ledger", title: "Ledger migrations", minute: 164, prompt: "APP-211: move the ledger to its own tables and backfill them.", flag: false,
     steps: [rpc("follow.enroll", { goal: "APP-211 Ledger tables" }), rpc("follow.register-pr", { repo: "example/app", number: 280, stack: "Ledger migrations" }),
@@ -988,8 +1000,9 @@ const AF_PINNED = ["acme-payments-runbook", "ops", 25];
 /** The shot's now, in minutes after BASE: 41 days on from VIEW, so the oldest workspace is seeded forward of the clock's start. */
 const AF_NOW_MIN = Math.round(VIEW / 60_000) + 41 * 1440;
 const afGoal = t => t.replace(/^acme-/, "").replace(/-/g, " ").replace(/^./, c => c.toUpperCase());
-const AF_STATES = [
+const afStates = (extra = []) => [
   ...AF_OLD.map(([title, project, days]) => ({ title, project, hours: days * 24, kind: "quiet" })),
+  ...extra.map(([title, project, days]) => ({ title, project, hours: days * 24, kind: "quiet" })),
   ...AF_ASK.map(([title, project, days, q, opts]) => ({ title, project, hours: days * 24, kind: "ask", q, opts })),
   { title: AF_PINNED[0], project: AF_PINNED[1], hours: AF_PINNED[2] * 24, kind: "pinned" },
   ...AF_RECENT.map(([title, project, hours, run]) => ({ title, project, hours, kind: run ? "run" : "quiet" })),
@@ -1001,6 +1014,16 @@ const AF_STATES = [
   if (w.kind === "run") return { ...base, waitFor: "running", flag: false, steps: [rpc("follow.enroll", { goal }), think(`${goal}: reproduce first.`), bash("pnpm test", "pass 42"), { hold: true }] };
   return { ...base, after: "signoff", steps: [rpc("follow.enroll", { goal }), msg(`${goal} is done for now.`)] };
 });
+const AF_STATES = afStates();
+/**
+ * sidebar-locate only (where am I, the-current-row-is-always-drawn): activity-filter's 30 workspaces plus 10 more quiet
+ * ones, 40 in all across app, web and ops. Every name and number is invented.
+ */
+const SL_EXTRA = [
+  ["acme-label-printer", "ops", 2.5], ["acme-gift-wrap", "web", 3], ["acme-sku-import", "app", 3.5], ["acme-rate-limits", "ops", 4.5], ["acme-email-digest", "web", 5],
+  ["acme-order-notes", "app", 5.5], ["acme-pager-rota", "ops", 6.5], ["acme-size-guide", "web", 8], ["acme-bulk-refunds", "app", 23], ["acme-cdn-purge", "ops", 33],
+];
+const SL_STATES = afStates(SL_EXTRA);
 
 /**
  * attention only (invariant 262, another-plugin-s-ask-is-one-needs-you-row): two tracked workspaces; three invented
@@ -2509,7 +2532,7 @@ async function seed({ call, home }) {
   // Two projects, so the sidebar and Quiet's folds don't read as one repo.
   const repos = {};
   // New (`--only new`) starts worktrees, so its projects are Git repositories on main, in folders of their own.
-  for (const name of ["app", "web", ...(only.includes("needs-you-rows") || only.includes("activity-filter") ? ["ops"] : []), ...(only.includes("updates") ? ["lab", "ops", "docs"] : [])]) {
+  for (const name of ["app", "web", ...(only.includes("needs-you-rows") || only.includes("activity-filter") || only.includes("sidebar-locate") ? ["ops"] : []), ...(only.includes("updates") ? ["lab", "ops", "docs"] : [])]) {
     repos[name] = join(tmpdir(), only.includes("pr-now") ? "follow-up-shots-fixture-pr-now" : only.includes("new") ? "follow-up-shots-fixture-new" : "follow-up-shots-fixture", name); await fs.mkdir(repos[name], { recursive: true });
     if ((only.includes("new") || only.includes("pr-now")) && !existsSync(join(repos[name], ".git"))) {
       const git = (...a) => exec("git", ["-C", repos[name], ...a], { timeout: 30000 });
@@ -2527,8 +2550,9 @@ async function seed({ call, home }) {
   // review-mode: someone reviews example/app, so its PR without reviewers asks for them.
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
+  if (only.includes("group-alike")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "alice", name: "alice" }, { login: "bob", name: "bob" }] });
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("not-needed") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("chip-clip") ? CC_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("split-scroll") ? SPLIT_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? GL_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("overview-v4") ? [...V4_STATES, R_STATES[0]] : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("subagents-idle") ? SI_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("approvals") ? APPROVAL_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("not-needed") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("chip-clip") ? CC_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("split-scroll") ? SPLIT_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? GL_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("overview-v4") ? [...V4_STATES, R_STATES[0]] : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("subagents-idle") ? SI_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("group-alike") ? GROUP_ALIKE_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("approvals") ? APPROVAL_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
   // running-needs draws its five rows alone.
   if ((only.includes("running-needs") || only.includes("working-filter"))) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   if (only.includes("one-row")) specs.splice(0, specs.length, ...specs.filter(w => ONE_ROW_STATES.includes(w)));
@@ -2543,6 +2567,7 @@ async function seed({ call, home }) {
   if (only.includes("prs-gitlab") && PRS_GL === "only") specs.splice(0, specs.length, ...specs.filter(w => GL_STATES.includes(w)));
   // activity-filter: its own aged workspaces only, oldest first.
   if (only.includes("activity-filter")) specs.splice(0, specs.length, ...AF_STATES);
+  if (only.includes("sidebar-locate")) specs.splice(0, specs.length, ...SL_STATES);
   if (only.includes("stale-rows")) specs.splice(0, specs.length, ...specs.filter(w => STALE_ROWS_STATES.includes(w)));
   if (only.includes("question-layout")) specs.splice(0, specs.length, ...QL_LAYOUT_STATES);
   if (only.includes("phone-answer")) specs.splice(0, specs.length, ...PA_STATES);
@@ -4939,6 +4964,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("attention")) await attentionShots({ shoot, call, seeded });
   if (only.includes("approvals")) await approvalShots({ shoot, call, seeded });
   if (only.includes("activity-filter")) await activityFilterShots({ shoot, call, seeded });
+  if (only.includes("sidebar-locate")) await sidebarLocateShots({ shoot, call, seeded });
   if (only.includes("stale-rows")) await staleRowsShots({ shoot, call, seeded });
   if (only.includes("tasks-waiting")) await tasksWaitingShots({ shoot, call, seeded });
   if (only.includes("updates")) await updatesShots({ shoot, call, seeded, home, cli });
@@ -4981,6 +5007,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("advanced")) await advancedShots({ shoot });
   if (only.includes("batch-churn")) await batchChurnShots({ shoot, seeded, call, home, cli });
   if (only.includes("person-part")) await personPartShots({ shoot, seeded, call, home });
+  if (only.includes("group-alike")) await groupAlikeShots({ shoot, seeded, call });
   if (only.includes("task-ask")) await taskAskShots({ shoot, seeded, call, home, whileDown: async edit => {
     // A daemon restart closes every agent (Paseo reads them unloaded), so a workspace past its active window rests.
     daemon.kill("SIGTERM");
@@ -8199,6 +8226,54 @@ async function taskAskShots({ shoot, seeded, call, home, whileDown }) {
     await seen(page);
   });
 }
+/**
+ * group-alike (alike-asks-are-one-row): seven "add alice and bob" asks and one conflict only a person can move. After:
+ * one row "Add alice and bob as reviewers on 7 PRs", its expand, and the quiet "1 waiting on others" line; then one
+ * click asks on all four PRs of a second workspace. Before (main): the same seed draws a row per PR. The panel on
+ * desktop and Home's detail pane on a phone, light and dark.
+ */
+async function groupAlikeShots({ shoot, seeded, call }) {
+  const [view, clicked] = GROUP_ALIKE_STATES;
+  const w = seeded.workspaces.find(x => x.key === view.key);
+  const ws = async () => (await call("follow.list", {})).workspaces.find(x => x.id === w.workspaceId);
+  // The conflict's repair goes out, and the agent says only a person can move it: a person item, waiting on others.
+  let batch = null;
+  await until("Report builder queued batch", async () => { await call("follow.refresh", {}); batch = (await ws())?.batches.find(b => b.state === "pending" && b.tasks.some(t => t.kind === "conflict")); return !!batch; }, { tries: 240, every: 500 });
+  await call("follow.send", { workspaceId: w.workspaceId, batchId: batch.id });
+  await until("Report builder sent", async () => ["sent", "sending"].includes((await ws())?.batches.find(b => b.id === batch.id)?.state), { tries: 120, every: 500 });
+  await call("follow.acknowledge", { agentId: w.agentId, batchId: batch.id, outcome: "blocked", humanOnly: true, result: "Only the schema owner can pick which migration wins on #4306." });
+  const TALL = { width: DESKTOP.width, height: 1100 };
+  const open = { panel: async (page, s) => { await page.setViewportSize(TALL); await openChat(page, s.title, s.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); },
+    phone: async (page, s) => { await openHome(page); await page.setViewportSize(PHONE); await openHomeRow(page, s.title); } };
+  const ready = async page => { await page.getByText(/alice and bob/).filter({ visible: true }).first().waitFor({ timeout: 90_000 }); await page.waitForTimeout(1500); };
+  const press = async (page, name) => { const b = page.getByRole("button", { name }).filter({ visible: true }).first(); if (!await b.count()) return false; await b.scrollIntoViewIfNeeded(); await b.click(); await page.waitForTimeout(600); return true; };
+  for (const size of ["panel", "phone"]) for (const theme of ["light", "dark"]) {
+    await shoot(`ga-${size}-${theme}`, size === "panel" ? TALL : PHONE, theme, async page => {
+      await open[size](page, view);
+      await ready(page);
+      if (size === "phone" && await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("group-alike scrolls sideways at 390");
+      await shoot.now(`ga-row-${size}-${theme}`, page, theme);
+      if (await press(page, /^Show the \d+ PRs$/)) await shoot.now(`ga-open-${size}-${theme}`, page, theme);
+      await press(page, /^Hide the PRs$/);
+      if (await press(page, /^\d+ waiting on others$/)) await shoot.now(`ga-waiting-${size}-${theme}`, page, theme);
+    });
+  }
+  // One click asks alice and bob on all four PRs (main has no such button; its shot is the rows as they are).
+  await shoot("ga-click-panel-light", TALL, "light", async page => {
+    await open.panel(page, clicked);
+    // The click is one-shot: the wide re-take finds the PRs already asked, with no "alice and bob" left to wait for.
+    await ready(page).catch(() => {});
+    const group = page.getByRole("button", { name: `Add alice and bob as reviewers on ${clicked.numbers.length} PRs`, exact: true }).filter({ visible: true }).first();
+    if (!await group.count()) return;
+    await group.click();
+    // Mid-request (the fake gh answers in 3.5 s): the one button says it's asking, each PR its own request.
+    await page.waitForTimeout(500);
+    await shoot.now("ga-asking-panel-light", page, "light");
+    for (const n of clicked.numbers) await page.getByRole("button", { name: `Requested alice and bob on pull request #${n}`, exact: true }).first().waitFor({ state: "attached", timeout: 60_000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+  });
+}
+
 async function personPartShots({ shoot, seeded, call, home }) {
   const w = seeded.workspaces.find(x => x.key === "pp-ledger");
   const spec = PERSON_PART_STATES[0];
@@ -9559,6 +9634,100 @@ async function activityFilterShots({ shoot: shootAny, call, seeded }) {
       });
     }
   }
+}
+
+/**
+ * Where am I (`--only sidebar-locate`, the-current-row-is-always-drawn, the-current-row-is-always-findable), review
+ * only, Paseo 0.16+: 40 invented workspaces with Follow-up as the sidebar view; the open workspace's row on screen,
+ * scrolled off below and above (the edge marker, then pressed), inside a folded Quiet, filtered out by Display's
+ * Active filter, after a switch from outside the list (a deep link), on Home at 1440 with its selected row scrolled
+ * off, and in a phone's drawer. Light and dark. `--before` names every shot `before-` (run it on main's client with
+ * this script copied in). Writes sidebar-locate-<before|after>.json: per shot, whether the current row is drawn, on
+ * screen, and the marker's side.
+ */
+async function sidebarLocateShots({ shoot: shootAny, call, seeded }) {
+  const tag = argv.includes("--before") ? "before" : "after";
+  const shoot = (name, vp, theme, drive) => shootAny(`sl-${tag}-${name}-${theme}`, vp, theme, async page => { await page.clock.setFixedTime(BASE + AF_NOW_MIN * 60_000); return drive(page); },
+    { scale: 2, noWide: true, init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  await setDaemonClock(BASE + AF_NOW_MIN * 60_000);
+  const caller = seeded.workspaces[0].agentId;
+  await actPlanned(call, caller, "set_display", { values: { home_active: "any", sidebar_active: "any" } });
+  await new Promise(r => setTimeout(r, 2000));
+  const report = {};
+  const size = { width: 1440, height: 900 };
+  const bar = page => page.getByTestId("plugin-sidebar-view").filter({ visible: true }).first();
+  const useSidebarView = async page => {
+    await actPlanned(call, caller, "set_display", { values: { sidebar_active: "any" } });
+    await page.goto(`${ORIGIN}/settings/sidebar`);
+    await page.getByText(/^(Follow-up: Needs you|Default view)$/).first().click();
+    await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+    await page.waitForTimeout(300);
+    await openHome(page);
+    await bar(page).locator('[id^="follow-up-row-"]').first().waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(600);
+  };
+  // Quiet and its project folds open (the sidebar folds Quiet per project), then the list back to its top.
+  const unfold = async (page, root) => {
+    for (const b of await root.getByRole("button", { name: /^Quiet, \d+\. Expand$/i }).all()) { await b.click().catch(() => {}); await page.waitForTimeout(300); }
+    for (let i = 0; i < 6; i++) { const b = root.getByRole("button", { name: /^(app|web|ops), \d+\. Expand$/ }).first(); if (!await b.count()) break; await b.click().catch(() => {}); await page.waitForTimeout(300); }
+  };
+  const scroll = (root, to) => root.evaluate((el, to) => { for (const n of el.querySelectorAll("*")) if (n.scrollHeight > n.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(n).overflowY)) n.scrollTop = to === "top" ? 0 : n.scrollHeight; }, to);
+  const pick = async (page, root, title) => { const row = root.getByText(title, { exact: true }).first(); await row.scrollIntoViewIfNeeded(); await row.click(); await page.waitForTimeout(1500); };
+  const state = (page, root, title) => root.evaluate((el, title) => {
+    const box = el.getBoundingClientRect();
+    const row = [...el.querySelectorAll('[id^="follow-up-row-"]')].find(r => r.textContent?.includes(title));
+    const r = row?.getBoundingClientRect();
+    const marker = el.querySelector('[data-testid^="follow-up-current-waypoint-"]');
+    return { drawn: !!row, onScreen: !!r && r.top >= box.top && r.bottom <= box.bottom, marked: !!row?.parentElement?.parentElement?.querySelector('[data-testid="follow-up-current-mark"]'),
+      marker: marker?.dataset.testid?.replace("follow-up-current-waypoint-", "") ?? null, overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+  }, title);
+  const clip = async page => { const b = await bar(page).boundingBox(); return { x: Math.max(0, b.x), y: 0, width: Math.min(b.width + 8, size.width), height: size.height }; };
+  const note = async (name, page, root, title) => { report[name] = await state(page, root, title); log(`sidebar-locate ${name}: ${JSON.stringify(report[name])}`); };
+  const top = AF_RECENT[2][0], deep = "acme-legacy-carts", old = "acme-invoice-numbers";
+  for (const theme of ["light", "dark"]) {
+    await shoot("onscreen", size, theme, async page => { await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, top); await scroll(r, "top"); await page.waitForTimeout(600); await note(`onscreen-${theme}`, page, r, top); return clip(page); });
+    await shoot("below", size, theme, async page => { await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, top); await scroll(r, "bottom"); await page.waitForTimeout(900); await note(`below-${theme}`, page, r, top); return clip(page); });
+    await shoot("above", size, theme, async page => { await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, deep); await scroll(r, "top"); await page.waitForTimeout(900); await note(`above-${theme}`, page, r, deep); return clip(page); });
+    if (tag === "after") await shoot("pressed", size, theme, async page => {
+      await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, deep); await scroll(r, "top"); await page.waitForTimeout(900);
+      await r.locator('[data-testid^="follow-up-current-waypoint-"]').first().click(); await page.waitForTimeout(1200); await note(`pressed-${theme}`, page, r, deep); return clip(page);
+    });
+    await shoot("folded", size, theme, async page => {
+      await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, deep);
+      await r.getByRole("button", { name: /^Quiet, \d+\. Collapse$/i }).first().click(); await page.waitForTimeout(400); await scroll(r, "top"); await page.waitForTimeout(900); await note(`folded-${theme}`, page, r, deep); return clip(page);
+    });
+    await shoot("filtered", size, theme, async page => {
+      await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, old);
+      await actPlanned(call, caller, "set_display", { values: { sidebar_active: "7" } }); await page.waitForTimeout(2500); await scroll(r, "top"); await page.waitForTimeout(900);
+      await note(`filtered-${theme}`, page, r, old); return clip(page);
+    });
+    // A switch from outside the list: the deep row's chat by its link, as a notification or another surface opens it.
+    await shoot("switch", size, theme, async page => {
+      await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, deep); const link = page.url(); await pick(page, r, top); await scroll(r, "top");
+      await page.goto(link); await bar(page).locator('[id^="follow-up-row-"]').first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(2500); await note(`switch-${theme}`, page, bar(page), deep); return clip(page);
+    });
+    await shoot("home", size, theme, async page => {
+      await page.setViewportSize(size); await useSidebarView(page);
+      await page.goto(`${ORIGIN}/settings/sidebar`); await page.getByText(/^(Follow-up: Needs you|Default view)$/).first().click(); await page.getByText("Default view", { exact: true }).last().click(); await openHome(page); await page.waitForTimeout(800);
+      const home = page.locator("main, body").first();
+      for (const b of await page.getByRole("button", { name: /^Quiet, \d+\. Expand$/i }).filter({ visible: true }).all()) { await b.click().catch(() => {}); await page.waitForTimeout(300); }
+      for (let i = 0; i < 6; i++) { const b = page.getByRole("button", { name: /^(app|web|ops), \d+\. Expand$/ }).filter({ visible: true }).first(); if (!await b.count()) break; await b.click().catch(() => {}); await page.waitForTimeout(300); }
+      const row = page.locator('[id^="follow-up-row-"]').filter({ hasText: deep }).filter({ visible: true }).first(); await row.scrollIntoViewIfNeeded(); await row.click(); await page.waitForTimeout(1200);
+      await page.evaluate(() => { for (const n of document.querySelectorAll("*")) if (n.scrollTop > 0 && !n.closest('[data-testid="plugin-sidebar-view"]')) n.scrollTop = 0; }); await page.waitForTimeout(900);
+      report[`home-${theme}`] = await home.evaluate((el, title) => { const row = [...el.querySelectorAll('[id^="follow-up-row-"]')].find(r => r.textContent?.includes(title)); const m = el.querySelector('[data-testid^="follow-up-current-waypoint-"]'); return { drawn: !!row, marker: m?.dataset.testid ?? null }; }, deep);
+      log(`sidebar-locate home-${theme}: ${JSON.stringify(report[`home-${theme}`])}`);
+    });
+    await shoot("phone", PHONE, theme, async page => {
+      await page.setViewportSize(size); await useSidebarView(page); const r = bar(page); await unfold(page, r); await pick(page, r, deep);
+      await page.setViewportSize(PHONE); await page.waitForTimeout(600);
+      for (let i = 0; i < 3 && !await bar(page).isVisible().catch(() => false); i++) {
+        const lead = await page.evaluate(() => [...document.querySelectorAll('[role="button"], button')].map(b => ({ r: b.getBoundingClientRect() })).filter(({ r }) => r.width && r.top < 100 && r.left < 120).map(({ r }) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }))[0] ?? null);
+        if (!lead) break; await page.mouse.click(lead.x, lead.y); await page.waitForTimeout(1500);
+      }
+      await page.waitForTimeout(1200); await note(`phone-${theme}`, page, bar(page), deep);
+    });
+  }
+  await fs.writeFile(join(out, `sidebar-locate-${tag}.json`), JSON.stringify(report, null, 2));
 }
 
 async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {

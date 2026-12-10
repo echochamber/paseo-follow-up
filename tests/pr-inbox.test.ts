@@ -64,6 +64,19 @@ test("a stack sits whole in its lowest open PR's section, base first, and each r
   assert.equal(ready.rows[1]!.primary?.label, "Merge 2", "Merge names its scope");
 });
 
+test("a stacked PR's word is its own state: Ready · after #N only when it is approved, never green over a review it still needs", () => {
+  const base = pr({ number: 2220, decision: "approved", headRef: "a" });
+  const asked = pr({ number: 2221, decision: "required", baseRef: "a", headRef: "b", reviewers: [{ login: "dana-l", state: "waiting" }] });
+  const changes = pr({ number: 2222, decision: "changes", baseRef: "b", headRef: "c" });
+  const failing = pr({ number: 2223, decision: "approved", baseRef: "c", headRef: "d", checks: { state: "failed", passed: 1, failed: 1, running: 0, failedNames: ["unit"] } });
+  const inbox = buildInbox({ prs: [base, asked, changes, failing], logins: ME, now: NOW });
+  const word = (n: number) => inbox.rows.get(`example/app#${n}`)!.word;
+  assert.equal(inbox.rows.get("example/app#2221")!.section, "ready", "the stack sits whole in its base's section");
+  assert.deepEqual(word(2221), { text: "Needs review · after #2220", tone: "muted" });
+  assert.equal(inbox.rows.get("example/app#2222")!.section, "returned", "changes requested leaves for Returned to you");
+  assert.deepEqual(word(2223), { text: "Checks failed · after #2222", tone: "danger" });
+});
+
 test("a stacked PR that still needs review offers no Merge and says its own blocker (never Merge 2 beside Blocked)", () => {
   const base = pr({ number: 2220, decision: "approved", headRef: "a" });
   const top = pr({ number: 2221, decision: "required", mergeable: "blocked", blockedBy: "Needs review", baseRef: "a", headRef: "b", reviewers: [{ login: "rin-q", state: "waiting" }] });

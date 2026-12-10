@@ -397,12 +397,12 @@ Focus is Display's Project and Labels filter, named and carried to every count (
 setting: Display → Focus (Off, the projects, then the labels; picks combine), the row menu's "Focus on <project>"
 (`ROW_ACTIONS.focus`, hidden when that already is the focus) and `set_display` all write those two lists.
 
-- **One test** (`focus-is-one-test`, invariant 314): `focusKeeps(view, { project, labels })`. `arrangeHome` keeps a row
+- **One test** (`focus-is-one-test`, invariant 354): `focusKeeps(view, { project, labels })`. `arrangeHome` keeps a row
   by it, the server's `catch_up_deck`, `inbox_list` and `daily_brief` ask it, and Follow-up's own Needs-you
   notifications, when they come, call it with the row's workspace and the saved `home_view` and send only when it
   says yes. Outside the focus nothing pings; the row still enters Needs you and counts in "elsewhere", and End sends
   nothing late.
-- **Nothing hidden silently** (`focus-hides-nothing-silently`, invariant 313): `ArrangedHome.outsideFocus` counts the
+- **Nothing hidden silently** (`focus-hides-nothing-silently`, invariant 353): `ArrangedHome.outsideFocus` counts the
   Needs-you lines the focus hid (Show background's rows aren't the focus's). Kept Needs you plus elsewhere is every
   Needs-you row Display shows. The focus line above Home's and the sidebar view's lists (`FilterLine`, from
   `narrowParts`) says "Focus: app · 2 need you elsewhere · End".
@@ -619,6 +619,24 @@ chat's card, Home, the panel, the sidebar, the badge, Catch up, `inbox_list`) un
 - **Put in chat** (`put-in-chat-never-rewrites-a-draft`, `shared/put-in-chat.ts`): focus the composer at the end of
   the draft, then insert the answer, after a blank line when there's a draft. It never calls `setPrompt`, inserts
   nothing when the exact answer is already there, and falls back to Copy when the composer can't come on screen.
+
+## Alike asks are one row
+
+`alike-asks-are-one-row` (AGENTS.md invariant 320): Needs you counts and lists what the developer has to act on.
+
+- **Alike items fold.** Items of one kind with the same action and target become one row where the first of them
+  stood: "Add alice and bob as reviewers on 18 PRs", with **Add to 18 PRs** (each PR's own request, as its row's button
+  sends) and **Show the 18 PRs**, which lists each PR as its own row with its own button and x. The rule is one table,
+  `GROUPS` in `shared/needs-group.ts`; only reviewers rows that name the same people group today, and the table says
+  why each other kind doesn't. A group of one is the plain row again; a dismissed member leaves the group.
+- **Waiting on others is one quiet line.** A person item (a review only its reviewer can change, a part only a person
+  can move) isn't the developer's to act on now. It leaves Needs you and every count, and the block ends with "3
+  waiting on others" (`waitingOnOthers`), which opens to those rows with their Ask for re-review, Open #N and Hand back.
+  With nothing else to do, that line stands alone and the workspace isn't in Home's Needs you.
+- **One source.** `needsYou` returns the grouped list, so Home, the sidebar view, Catch up (one card per group), the
+  panel, the new view, the pill and the phone count the same rows. Dismiss works on `allNeeds` (ungrouped): a group's x
+  removes every member, and its Undo brings them all back.
+- **Agents.** The group's one action is `add_reviewers` with the PRs as a list (`list_prs needs_reviewers` finds them).
 
 ## One Needs you block per surface
 

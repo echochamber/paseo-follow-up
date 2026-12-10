@@ -124,7 +124,9 @@ export function needsHeading(asks: number, updates: number): { title: "Needs you
 export const isUpdateRow = (r: { key: string }): boolean => r.key.startsWith("update:");
 type WalkRow = { key: string; section: string; open: { kind: string } };
 /** What the reader walks through Needs you (Previous/Next, the ask that takes a gone one's place): the asks, never the update. */
-export const readerAsks = <R extends WalkRow>(rows: readonly R[]): R[] => rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && r.open.kind !== "questions" && !isUpdateRow(r));
+export const readerAsks = <R extends WalkRow>(rows: readonly R[]): R[] => rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && !quietNeedsRow(r) && !isUpdateRow(r));
+/** Needs you's quiet rows, never an ask or a count: Your questions, and what waits on others (alike-asks-are-one-row). */
+export const quietNeedsRow = (r: { open: { kind: string } }): boolean => r.open.kind === "questions" || r.open.kind === "waiting";
 /**
  * The reader's "Needs you · 2 of 3": the rows of the open row's section, an update counted apart from the asks and
  * named "Updates" (invariant 281), so the header never counts news as a Needs-you item.
