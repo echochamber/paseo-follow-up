@@ -459,7 +459,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   writes for `WRITE_KEEP_MS` (`afterWrite`), since GitHub's search lags a write and a row read as before would refuse
   the Undo ("auto-merge is off"); the rows stay as read, so none jumps section under the developer. The toast shows the
   moment the action is pressed (`undoFlow`), naming every PR the batch asked for, and the forge's answer narrows it to
-  what changed or takes it away; an Undo pressed before the answer runs once it says what to take back. Add reviewers'
+  what changed or takes it away; an Undo pressed before the answer runs once it says what to take back. Its `UNDO_MS`
+  window starts when the answer lands, so a slow write still leaves all of it (`UNDO_WAIT_MS` caps the wait). Add reviewers'
   toast waits for the answer, which says who was asked. While a row's action runs, its word says what it is doing
   ("Turning on…") and its button keeps its own name, spinning (`outcomeButton`); once done, the cell only marks it.
 - **The pane** opens beside the list (a resizable split; on a phone, its own screen): the title, branch and changes, the

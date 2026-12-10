@@ -99,6 +99,24 @@ test("Undo shows the moment the row's action is pressed, before the forge answer
   assert.equal(toasts.length, 0);
 });
 
+test("a slow answer still leaves the whole Undo window: the early toast waits for it, and the window starts once it lands", () => {
+  const log: string[] = [];
+  const effects = {
+    push: (message: string, _u: () => void, waiting: boolean) => { log.push(`push ${waiting ? "waiting" : "window"}: ${message}`); return 1; },
+    update: (_id: number, message: string) => { log.push(`window: ${message}`); },
+    dismiss: () => { log.push("dismiss"); },
+    run: () => undefined,
+  };
+  const keys = ["example/app#61"];
+  const flow = undoFlow("auto_merge", keys, effects);
+  assert.deepEqual(log, ["push waiting: Auto-merge on for #61"], "no clock while the forge hasn't answered");
+  flow.settle([{ key: keys[0]!, state: "submitted", result: "" }]);
+  assert.deepEqual(log.slice(1), ["window: Auto-merge on for #61"], "the same words, and now the Undo window runs");
+  log.length = 0;
+  undoFlow("add_reviewers", keys, effects).settle([{ key: keys[0]!, state: "submitted", result: "", reviewers: ["dana-l"] }]);
+  assert.ok(log.length === 1 && log[0]!.startsWith("push window:"), `an Undo pushed after the answer starts its window: ${log.join(" | ")}`);
+});
+
 test("a section not searched yet says it's searching, never a count of nothing, and a new filter reads again at once", () => {
   assert.equal(sectionTally({ count: 0, reading: true }), "reading");
   assert.equal(sectionTally({ count: 0, filterError: "bad" }), "refused");

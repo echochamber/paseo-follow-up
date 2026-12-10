@@ -84,6 +84,8 @@ for (const compact of [false, true]) test(`the open sheet draws the PR detail: d
     const edit = r.root.findAll(n => n.props.accessibilityLabel === "Edit on GitHub" && n.props.accessibilityRole === "button");
     assert.ok(edit.length > 0, "Description's Edit");
     assert.ok(!all.includes("Edit on GitHub"), "named by its label, not drawn as words");
+    const box = edit.map(n => typeof n.props.style === "function" ? n.props.style({ pressed: false, hovered: false }) : n.props.style).find(st => st && typeof st.width === "number");
+    assert.equal(box?.width, compact ? 44 : 28, "the same box as the pane's other header actions: a phone tap target on a phone");
     assert.ok(r.root.findAll(n => n.props.testID === "follow-up-pr-detail").length > 0, "drawn by the one detail component");
     assert.deepEqual(detailReads().map(c => c.input), [{ key: KEY, head: "abc123" }], "one read, the page's own, for the head the workspace knows");
   } finally { r.unmount(); }

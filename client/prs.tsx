@@ -26,7 +26,7 @@ import { Modal } from "@getpaseo/plugin/client/ui";
 import { DialogFrame } from "./dialog-frame";
 import { dismissToast, pushToast, runAction, updateToast } from "./toast-store";
 import { ToastHost } from "./toasts";
-import { UNDO_MS, undoFlow } from "../shared/pr-undo";
+import { UNDO_MS, UNDO_WAIT_MS, undoFlow } from "../shared/pr-undo";
 import { openNew } from "./new";
 import { reviewerSettingsKey } from "./reviewers";
 import { setReviewerConfig } from "../shared/reviewers";
@@ -152,7 +152,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     // shows at once (undoFlow), and the forge's answer narrows it to what changed. An Undo's own run offers no Undo.
     const undoAction = (onUndo: () => void) => [{ label: "Undo", onPress: onUndo }];
     const undo = undoing ? null : undoFlow(action, keys, {
-      push: (message, onUndo) => pushToast("success", message, undoAction(onUndo), { durationMs: UNDO_MS, keep: true }),
+      push: (message, onUndo, waiting) => pushToast("success", message, undoAction(onUndo), { durationMs: waiting ? UNDO_WAIT_MS : UNDO_MS, keep: true }),
       update: (id, message, onUndo) => { updateToast(id, "success", message, undoAction(onUndo), { durationMs: UNDO_MS, keep: true }); },
       dismiss: dismissToast,
       run: (a, k, who) => act(a, k, who, true),
