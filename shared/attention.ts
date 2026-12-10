@@ -18,7 +18,7 @@ import { followUpObligations, recoveryBatch } from "./follow-up";
 import { orderedStacks, prLink, settledForDisplay, type PrLink } from "./presentation";
 import { downstackScan, forgeName, githubApproved, graphiteReady, forgeMerges, mergeBlockers, prActionBlocks, realPrError } from "./pr-actions";
 import { groupNeeds, waitingItems, waitsOnOthers } from "./needs-group";
-import { configuredReviewers, noReviewers, reviewersAsk, suggestedReviewers } from "./reviewers";
+import { askedFor, askedFrom, noReviewers, reviewerLabel, reviewersAsk } from "./reviewers";
 import { developerMerges, maintainersWait, whoMerges } from "./pr-workflow";
 import { isOpen as questionOpen, questionState, type QuestionState } from "./questions";
 import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
@@ -337,11 +337,11 @@ export function workspaceNeeds(w: Workspace, rows: readonly InboxRow[], now = Da
 /**
  * Whether a PR asks the developer to add reviewers. The one predicate for Needs you's reviewers item and the inbox's
  * "Add reviewers" flag (server/inbox.ts followUpEvents), so the two never disagree: an open, non-draft PR with no
- * reviewers, in a repository someone is set up to review, that the agent doesn't merge itself, with no reviewer
+ * reviewers, in a repository someone is set up to review (a saved list, or people asked there before: invariant 395), that the agent doesn't merge itself, with no reviewer
  * request or merge already in flight. Status invariant reviewers-ask-agrees.
  */
 export function asksForReviewers(pr: Pr, w: Pick<Workspace, "prActions">): boolean {
-  return developerMerges(pr) && noReviewers(pr) && !pr.snapshot!.draft && configuredReviewers(pr.repo).length > 0 && !w.prActions.some(a => prActionBlocks(a, [pr.key]));
+  return developerMerges(pr) && noReviewers(pr) && !pr.snapshot!.draft && askedFor(pr.repo, null).reviewers.length > 0 && !w.prActions.some(a => prActionBlocks(a, [pr.key]));
 }
 
 /**
@@ -518,7 +518,7 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
     if (canMerge(pr) && stackReady(pr)) items.push({ kind: "merge", key: `merge:${pr.key}`, prKey: pr.key, number: pr.number, pr: prLink(pr), title: forgeMerges(pr.snapshot) && pr.snapshot!.reviewDecision !== "APPROVED" ? `${refOf(pr.repo, pr.number)} is ready to merge` : `${refOf(pr.repo, pr.number)} is approved`, detail: pr.snapshot!.title });
     // One ask per PR (one-reviewers-ask-per-pr): it names whom Follow-up suggests, so Follow-up's own reviewers brief
     // folds into it (shared/needs-block.ts) instead of drawing a second ask for the same PR.
-    else if (asksForReviewers(pr, w)) { const suggested = suggestedReviewers(pr.repo, pr.snapshot!.reviewers?.author); items.push({ kind: "reviewers", key: `reviewers:${pr.key}`, prKey: pr.key, number: pr.number, pr: prLink(pr), suggested, title: reviewersAsk(refOf(pr.repo, pr.number), suggested, `${refOf(pr.repo, pr.number)} has no reviewers`), detail: pr.snapshot!.title }); }
+    else if (asksForReviewers(pr, w)) { const pick = askedFor(pr.repo, pr.snapshot!.reviewers?.author); const suggested = pick.reviewers.map(reviewerLabel); items.push({ kind: "reviewers", key: `reviewers:${pr.key}`, prKey: pr.key, number: pr.number, pr: prLink(pr), suggested, title: reviewersAsk(refOf(pr.repo, pr.number), suggested, `${refOf(pr.repo, pr.number)} has no reviewers`, pick.source === "recent" ? askedFrom(pick.source, pick.key) : null), detail: pr.snapshot!.title }); }
   }
   // One Merge per stack: the topmost ready PR's Merge names and merges the PRs under it ("Merge 3 PRs"), so a ready PR
   // under it isn't a second ask for the same decision. Merging only a lower one stays in its PR sheet.

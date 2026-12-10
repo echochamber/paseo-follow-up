@@ -19,8 +19,8 @@ import { afterWrite, writeSlot, WRITE_KEEP_MS } from "../shared/pr-undo";
 import type { InboxAction } from "./pr-actions";
 import { PR_ISSUES_MAX, prIssueLinks, type LinkedFile, type PrIssueLink } from "../shared/linked";
 import { changeRequestAnswer } from "../shared/pr-ownership";
-import { repoKey, reviewerConfig } from "../shared/reviewers";
-import type { LastAsked } from "../shared/reviewer-preset";
+import { lastAsked as askedNow, mergeAsked, repoKey, reviewerConfig } from "../shared/reviewers";
+import { ownAsked, type LastAsked } from "../shared/reviewer-preset";
 
 /**
  * The Pull requests page's reads (docs/prs.md#the-pull-requests-page). One GraphQL request per gh account holds every
@@ -213,6 +213,8 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
     mergeable: n.mergeable === "CONFLICTING" || merge === "DIRTY" ? "conflicts" : merge === "BEHIND" ? "behind" : merge === "CLEAN" || merge === "HAS_HOOKS" || merge === "UNSTABLE" ? "clean" : "blocked",
     ...(blockedBy ? { blockedBy } : {}),
     canMerge: ["WRITE", "MAINTAIN", "ADMIN"].includes(n.repository.viewerPermission),
+    // GitHub lets Triage and up request reviews ("Request pull request reviews" in its repository roles), Read not.
+    canRequest: ["TRIAGE", "WRITE", "MAINTAIN", "ADMIN"].includes(n.repository.viewerPermission),
     autoMerge: !!n.autoMergeRequest, inQueue: !!n.isInMergeQueue,
     labels: (n.labels?.nodes ?? []).map((l: Node) => String(l.name)),
   };
@@ -565,12 +567,16 @@ export class PrInbox {
     for (const [k, at] of Object.entries(seen)) if (!keys.has(k) && cacheAge(this.now(), at) > SEEN_KEEP_MS) { delete seen[k]; changed = true; }
     if (changed) this.seenStore?.set({ ...seen });
   }
-  private async view(c: Cache | null): Promise<PrInboxView> { return { ...this.viewSync(c, await this.seen(), await this.sections()), ...await this.whom() }; }
+  private async view(c: Cache | null): Promise<PrInboxView> {
+    // The page's own PRs with people on them go into the worker's record too, so Home names who the page names.
+    if (c) mergeAsked(ownAsked(c.prs, c.logins));
+    return { ...this.viewSync(c, await this.seen(), await this.sections()), ...await this.whom() };
+  }
   /** Whom Add reviewers asks (invariant 395): the saved lists and the newest record of a request per repository. */
   private async whom(): Promise<Pick<PrInboxView, "reviewers" | "lastAsked">> {
     const kept = await Promise.resolve(this.d.lastAsked?.()).catch(() => undefined) ?? {};
     const lastAsked: LastAsked = { ...kept };
-    for (const [repo, a] of Object.entries(this.asked)) if (!lastAsked[repo] || lastAsked[repo]!.at <= a.at) lastAsked[repo] = a;
+    for (const record of [askedNow(), this.asked]) for (const [repo, a] of Object.entries(record)) if (!lastAsked[repo] || lastAsked[repo]!.at <= a.at) lastAsked[repo] = a;
     return { reviewers: reviewerConfig(), lastAsked };
   }
   private viewSync(c: Cache | null, seen: Record<string, number>, sections: PrSections): PrInboxView {
@@ -637,7 +643,11 @@ export class PrInbox {
       const out: { state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[] } = await this.d.act(action, prs, heads, workspace, ...picked).catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
       // Who was asked: what the write says it asked, else the pick (remove_reviewers takes back exactly its list).
       const who = out.asked ?? logins ?? [];
-      if (action === "add_reviewers" && out.state === "submitted" && who.length) this.asked[repoKey(parsePrKey(run.key)?.repo ?? "")] = { logins: who, at: this.now(), key: run.key };
+      if (action === "add_reviewers" && out.state === "submitted" && who.length) {
+        const record = { logins: who, at: this.now(), key: run.key };
+        this.asked[repoKey(parsePrKey(run.key)?.repo ?? "")] = record;
+        mergeAsked({ [repoKey(parsePrKey(run.key)?.repo ?? "")]: record });
+      }
       for (const r of chain) {
         this.outcomes.set(r.key, { action, state: out.state, result: out.result, at: this.now() });
         results.push({ key: r.key, state: out.state, result: out.result, ...(action === "add_reviewers" && out.state === "submitted" && who.length ? { reviewers: who } : {}) });

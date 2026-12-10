@@ -471,6 +471,16 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   PR about a second each and often empty) and CODEOWNERS (GitHub already asks code owners itself). 2026-12-10, the
   developer: "for PRs with no reviewers assigned, make sure I can add (and bulk add) reviewers in one click"; the
   row's click sent no names and failed on every repository without a saved list ("No reviewers set").
+  **Home asks the same people.** The worker keeps one record of who was last asked per repository (`lastAsked`,
+  `mergeAsked` in `shared/reviewers.ts`): its recorded requests on every state change, the page's own PRs with people
+  on them (`ownAsked`) and every submitted request (`noteAsked`). `askedFor` reads the saved list, the default, then
+  that record, and Needs you's ask (`asksForReviewers`, its title with ", asked on #N" for a recent pick), the brief's
+  names, `reviewersScope`, and `follow.request-reviewers` / `add_reviewers` with no names all read it, so a repository
+  without a saved list asks on Home too, the same people the page names. The client gets the record with the reviewer
+  settings (`follow.reviewer-settings` `lastAsked`). **Who may ask:** GitHub lets Triage and up request reviews, Read
+  not, so the page's Add reviewers follows `canRequest` (`viewerPermission` TRIAGE or higher, `canAsk`), never merge
+  rights: a Triage row keeps its button, a Read row has none and says "Only maintainers can add reviewers here", and
+  `pr_batch` refuses it ("can't request reviews here").
 - **Undo** (invariant 372; `shared/pr-undo.ts`): after Auto-merge, Turn off auto-merge, Ready for review, Mark as draft,
   Add reviewers or Pick reviewers…, one toast for the whole batch ("Auto-merge on for #12", "Reviewers asked on 3 PRs")
   offers Undo for 8 s (`UNDO_MS`, Follow-up's own ToastHost: Paseo's toast carries no button). Undo runs the inverse

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { refOf, parsePrKey, prKeyOf } from "./forge";
-import { MAX_REVIEWERS, reviewerLabel, repoKey, resolveReviewers, sameLogin, withoutAuthor, type ReviewerConfig, type ReviewerEntry } from "./reviewers";
+import { prKeyOf } from "./forge";
+import { MAX_REVIEWERS, RECENT_MAX, askedFrom, reviewerLabel, repoKey, resolveReviewers, sameLogin, withoutAuthor, type ReviewerConfig, type ReviewerEntry } from "./reviewers";
 import type { InboxPr } from "./pr-inbox";
 
 /**
@@ -20,10 +20,24 @@ export type ReviewerPreset = { reviewers: ReviewerEntry[]; from: PresetFrom; /**
 export const lastAskedSchema = z.record(z.string(), z.object({ logins: z.array(z.string()).max(MAX_REVIEWERS), at: z.number(), key: z.string().optional() }));
 export type LastAsked = z.infer<typeof lastAskedSchema>;
 
-/** At most this many people from a recent request: the click asks a review, not a crowd. */
-export const RECENT_MAX = 3;
+export { RECENT_MAX };
 
 const isMine = (login: string, logins: readonly string[]) => logins.some(l => sameLogin(l, login.replace(/^@/, "")));
+
+/**
+ * The developer's own open PRs with people on them, newest per repository, as a record of who was asked there: the
+ * page's own source, which the worker also keeps (mergeAsked) so Home names the same people the page does.
+ */
+export function ownAsked(prs: readonly InboxPr[], logins: readonly string[]): LastAsked {
+  const out: LastAsked = {};
+  for (const p of prs) {
+    if (p.state !== "OPEN" || !isMine(p.author.login, logins)) continue;
+    const people = p.reviewers.filter(r => !r.bot).map(r => r.login.replace(/^@/, ""));
+    const k = repoKey(p.repo);
+    if (people.length && (!out[k] || out[k]!.at < p.updatedAt)) out[k] = { logins: people.slice(0, MAX_REVIEWERS), at: p.updatedAt, key: prKeyOf(p.repo, p.number) };
+  }
+  return out;
+}
 
 export function reviewerPreset({ pr, prs, logins, config, lastAsked = {} }: { pr: InboxPr; prs: readonly InboxPr[]; logins: readonly string[]; config: ReviewerConfig; lastAsked?: LastAsked }): ReviewerPreset | null {
   const keep = (list: readonly ReviewerEntry[]) => withoutAuthor(list, pr.author.login).filter(r => !isMine(r.login, logins));
@@ -45,12 +59,7 @@ const both = (names: readonly string[]) => names.length < 3 ? names.join(" and "
 /** Who, as a person reads them: "Rin Quill and Sol Vance". */
 export const presetNames = (p: ReviewerPreset) => both(p.reviewers.map(reviewerLabel));
 /** Where they came from, in the row's words. */
-export function presetFrom(p: ReviewerPreset): string {
-  if (p.from === "repo") return "saved for this repository";
-  if (p.from === "default") return "your default reviewers";
-  const lab = p.key ? parsePrKey(p.key) : null;
-  return lab ? `asked on ${refOf(lab.repo, lab.number)}` : "asked last time";
-}
+export const presetFrom = (p: ReviewerPreset): string => askedFrom(p.from, p.key) ?? "asked last time";
 /** The row's and the pane's line: "Rin Quill, asked on #3095". */
 export const presetWords = (p: ReviewerPreset) => `${presetNames(p)}, ${presetFrom(p)}`;
 /** A row with nobody to ask says so, and its button opens the picker. */

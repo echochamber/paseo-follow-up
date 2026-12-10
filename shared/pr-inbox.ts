@@ -54,6 +54,11 @@ export const inboxPrSchema = z.object({
   blockedBy: z.string().optional(),
   /** The developer can merge it (whoMerges is the developer). */
   canMerge: z.boolean(),
+  /**
+   * The developer can request reviews here: GitHub gives it to Triage and up, so below Write too (invariant 395). An
+   * older read without it falls back to canMerge (`canAsk`).
+   */
+  canRequest: z.boolean().optional(),
   autoMerge: z.boolean(),
   inQueue: z.boolean(),
   /** A tracked workspace owns it: the pane offers Open workspace instead of Send to an agent. */
@@ -411,6 +416,10 @@ export function mergeCount(p: InboxPr, stacks: Map<string, Stack>): number {
   return open.slice(0, i + 1).every(stackReady) ? i + 1 : 0;
 }
 
+/** Whether the developer may request reviews on it (Triage and up; canMerge on an older read). */
+export const canAsk = (p: Pick<InboxPr, "canMerge" | "canRequest">) => p.canRequest ?? p.canMerge;
+/** A row the developer can't request reviews on says who can, instead of a button GitHub would refuse. */
+export const ONLY_MAINTAINERS_ASK = "Only maintainers can add reviewers here";
 function primaryOf(section: SectionId, p: InboxPr, n: number, asks = true): { action: Action; label: string } | null {
   // An action the forge can't take here is absent (FORGE_ACTIONS): Approve reads Open, Ready for review nothing.
   if (section === "review" && !forgeActs(p.repo, "approve")) return { action: "open", label: "Open" };
@@ -420,7 +429,7 @@ function primaryOf(section: SectionId, p: InboxPr, n: number, asks = true): { ac
     case "returned": return { action: "open", label: "Open" };
     case "ready": return n === 0 ? null : { action: "merge", label: n > 1 ? `Merge ${n}` : "Merge" };
     // Nobody to suggest: the same button opens the picker (invariant 395), never a click that fails.
-    case "noreviewers": return { action: "add_reviewers", label: asks ? "Add reviewers" : "Pick reviewers…" };
+    case "noreviewers": return canAsk(p) ? { action: "add_reviewers", label: asks ? "Add reviewers" : "Pick reviewers…" } : null;
     case "waiting": return p.draft ? null : { action: "auto_merge", label: p.autoMerge ? "Auto-merge on" : "Auto-merge" };
     case "drafts": return { action: "ready", label: "Ready for review" };
     default: return null;
@@ -468,8 +477,8 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     const n = section === "ready" ? mergeCount(p, stacks) : 1;
     const key = prKey(p);
     // Only a PR Add reviewers can take gets whom it would ask (the developer's own, open, ready, with nobody on it).
-    const preset = mineOf(p, logins) && p.state === "OPEN" && !p.draft && !p.reviewers.length ? reviewerPreset({ pr: p, prs, logins, config: reviewers, lastAsked }) : null;
-    const word = section === "noreviewers" && !parent ? { text: preset ? presetWords(preset) : NO_PRESET, tone: "muted" as const } : wordOf(p, section, parent, now, logins);
+    const preset = mineOf(p, logins) && p.state === "OPEN" && !p.draft && !p.reviewers.length && canAsk(p) ? reviewerPreset({ pr: p, prs, logins, config: reviewers, lastAsked }) : null;
+    const word = section === "noreviewers" && !parent ? { text: !canAsk(p) ? ONLY_MAINTAINERS_ASK : preset ? presetWords(preset) : NO_PRESET, tone: "muted" as const } : wordOf(p, section, parent, now, logins);
     rows.set(key, {
       key, pr: p, section, mine: mineOf(p, logins), stack, parent, me: logins, preset,
       word, primary: primaryOf(section, p, n, !!preset), restful: RESTFUL.includes(section),
@@ -699,6 +708,7 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
       return p.draft ? null : "not a draft";
     case "add_reviewers":
       if (!r.mine) return theirs;
+      if (!canAsk(p)) return "can't request reviews here";
       if (p.draft) return "draft";
       // The pane's Add (invariant 376) asks the people picked beside those already there; only a pick of nobody new is refused.
       // GitHub lists a team as @org/team and the picker sends org/team, so both sides drop the @ before comparing.
@@ -1044,7 +1054,7 @@ export function editLink(r: { mine: boolean; pr: Pick<InboxPr, "state" | "url" |
   return { label: `Edit on ${site}`, url: forgeOf(r.pr.repo) === "gitlab" ? `${r.pr.url}/edit` : r.pr.url };
 }
 /** The Reviewers block's Add: the developer's own open, ready PR, on a forge that can ask reviewers. */
-export const canAddReviewers = (r: Pick<Row, "mine" | "pr">) => r.mine && r.pr.state === "OPEN" && !r.pr.draft && forgeActs(r.pr.repo, "add_reviewers");
+export const canAddReviewers = (r: Pick<Row, "mine" | "pr">) => r.mine && r.pr.state === "OPEN" && !r.pr.draft && canAsk(r.pr) && forgeActs(r.pr.repo, "add_reviewers");
 export type FoldedFact = { id: "checks" | "reviewers" | "linked" | "assignees"; label: string; text: string };
 /**
  * The facts column folded into lines under the head (narrow pane and phone): Checks · Reviewers · Linked · Assignees,
