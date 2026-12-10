@@ -95,7 +95,7 @@ test("one panel component: Home's pane, the sidebar's screen and phones all draw
 
 test("the sidebar's Assistant row and the chat card open the panel, never the native chat", async () => {
   const sidebar = await src("client/sidebar-view.tsx");
-  const pick = sidebar.slice(sidebar.indexOf("if (key === OVERSEER_KEY)"), sidebar.indexOf("const s = full.byKey.get(key);"));
+  const pick = sidebar.slice(sidebar.indexOf("if (key === OVERSEER_KEY)"), sidebar.indexOf("const target = rowTarget(key,"));
   assert.doesNotMatch(pick, /openAgent/, "the row opens the panel; Open full is in the panel");
   const client = await src("index.client.tsx");
   assert.match(client, /openOverseer = \(\) => client\.openScreen\(\{ screenId: OVERVIEW, params: \{ view: "overseer"/);

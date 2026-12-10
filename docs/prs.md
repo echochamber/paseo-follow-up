@@ -293,7 +293,9 @@ repositories. GitHub repositories make no Graphite calls.
 resolved once, like the developer's gh wrapper: an explicit `GH_TOKEN`/`GITHUB_TOKEN`, else the account
 `~/.config/gh/account-map` names for the owner (`gh auth token --user`, run on the real gh with a dead
 `DBUS_SESSION_BUS_ADDRESS` so no keyring daemon leaks), and it's resolved again after a 401. Writes (merge, retarget,
-reviewers) still run `gh`. `FOLLOW_UP_GITHUB_API` points the client at a fake for harness runs.
+reviewers) still run `gh`, with the token that repository's reads use (`tokenFor`). With no map line and several
+accounts signed in, an owner is read as them in a fixed order, the login equal to the owner first, and the first
+that can see it is kept for the owner; never gh's active account (invariant 394). `FOLLOW_UP_GITHUB_API` points the client at a fake for harness runs.
 
 Every worker read shares that one client (`githubApi()`): PR polling, the deploy probe's ancestry compare
 (`server/deployments.ts`), Summary's PR read (`server/about.ts`), reviewer suggestions (`server/reviewer-config.ts`)
@@ -576,7 +578,9 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   the page's search (`PrInbox.reviewRequests`), never one of their own: its copy while under 10 minutes old
   (`BADGE_MS`), else that same search once, joined with one in flight; Retry reads fresh. Before the page was opened,
   or with the feature off, that read is GitHub only and never wakes the page or its badge (the copy is marked partial,
-  so the page reads again before it shows it). An account whose search fails leaves the others' rows. Measured with
+  so the page reads again before it shows it). An account whose search fails keeps its rows from its last answer,
+  and the page says so; an account list gh can't give fails the read, never a search as the active account
+  (invariant 394). Measured with
   a fake GitHub over an hour, two accounts: page open 124 calls before, 120 after; page closed 16 before, 12 after;
   feature off 4 before, 4 after (the ranker's two reads, now through the same search).
 

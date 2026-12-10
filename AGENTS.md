@@ -4597,6 +4597,44 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    merge request doesn't name the commit a review was on, so there a push alone doesn't answer it; a re-request clears
    GitLab's own state. 2026-12-10, a developer's report: a PR marked Changes requested by someone else read as
    something to update while they were waiting on that reviewer. Guarded by `tests/pr-ownership.test.ts` and `INVARIANTS`.
+388. **A panel line reads as its row** (`a-panel-line-reads-as-its-row`). A main task's or What's moving's meta in the
+   Assistant panel is its Home row's line, clamped as the row clamps it (`META_LINES`, `shared/daily-message.ts`: one
+   line on a desktop, two on a phone); the whole line is the row's accessibility label. 2026-12-10, live QA of
+   2.8.0-beta.0: one main task's meta was a three-line paragraph about its workspace's agent, where Home's row shows one
+   line. Guarded by `tests/assistant-page-polish.test.ts`.
+389. **A source's error says its source once** (`a-source-error-says-its-source-once`). Every failure the day's message
+   collects (GitHub's review read, the chat read, the asks pick) goes through `sourceErrorLine`: the source named once,
+   the first line only, an HTTP status in plain words ("GitHub didn't answer (HTTP 504)"). Never a hand-built
+   "Label: raw" line. 2026-12-10, live QA of 2.8.0-beta.0: the warning line read "<source>: <source> HTTP 5xx".
+   Guarded by `tests/assistant-page-polish.test.ts`.
+390. **A row click never does nothing** (`a-row-click-never-does-nothing`). A sidebar-view row whose key the model no
+   longer has (it left between the draw and the click) opens what its key names (`rowTarget`, `shared/row-target.ts`:
+   its workspace's view or its agent), else shows "That row isn't on your list anymore." Never a silent return.
+   Guarded by `tests/assistant-page-polish.test.ts`.
+391. **A turn costs its own delta** (`a-turn-costs-its-own-delta`). Paseo's agent snapshot carries
+   `lastUsage.totalCostUsd`, a running total for the agent's query, so a turn Follow-up started costs the change across
+   it: the total read at the turn's start (one snapshot read, only for a turn `turnCause` says Follow-up started) taken
+   from the one at its end (`turnRow`, `server/turn-usage.ts`; the row says `costFrom: "delta"`). No total at either
+   end, a smaller one at the end (a resumed or compacted query restarts it) or no change: uncosted, never $0. An
+   agent-turn row without the mark is from before and reads as uncosted (`parseUsageLine`); its total also held turns
+   Follow-up didn't start, so nothing is back-filled. An uncosted call never reads as $0: every dollar total covers
+   priced calls and says how many it covers ("$1.20 at API prices for 3 of 5 calls", `priceWords`), and the 5-hour
+   share leaves them out and reads "At least N%". 2026-12-10, live QA of 2.8.0-beta.0: the usage page priced agent
+   turns about a thousand times too high. Guarded by `tests/turn-cost-delta.test.ts` and `tests/usage-stats.test.ts`.
+394. **Whose PRs never depend on the active gh account** (`whose-prs-never-depend-on-the-active-gh-account`). No
+   GitHub read or write follows whichever account `gh auth switch` last made active. The Pull requests page (and the
+   review requests that share its search) searches as every signed-in account; an account whose search fails keeps
+   its rows and login from its last answer and the page says part of it is from the last read; a `gh auth status`
+   that lists no account is not an answer (the last list stands, or the read fails keeping its rows), and the one
+   ambient search (`[null]`) happens only with an explicit token. A repository owner the account map doesn't name,
+   with several accounts signed in, is read as them in a fixed order (`ownerOrder`: the login equal to the owner, then
+   by name), the first that can see it kept for that owner; a kept account that is denied heals (the owner is probed again in
+   order, at most once per `PIN_REPROBE_MS`); gh CLI writes carry that same token (`tokenFor`,
+   `ghWriteEnvironment`), and onboarding's GitHub check names every account. 2026-12-10, on 2.8.0-beta.0: the page
+   showed another account's PRs from one read to the next; a failed account's rows vanished and an empty status fell
+   back to the active account. Guarded by `tests/gh-account-independent.test.ts` (the active account flips under each
+   reader). Not covered: `viewerDidAuthor` (a workspace PR's `mine`, a thread's `own`) is relative to the account that
+   read the owner, so a PR by your other account reads as someone else's there.
 
 ## Bugs
 

@@ -103,7 +103,7 @@ import { updateObligation, waiveTask } from "./server/obligations";
 import { Inbox, INBOX_WRITE_MS, type GuardPause } from "./server/inbox";
 import { BriefTimeline } from "./server/brief-timeline";
 import { DailyMessages, DailyMessageStore, DayTimeline, type MessageGround } from "./server/daily-message";
-import { ASK_CANDIDATES_MAX, DAY_CARD_KIND, DAY_CARD_VERSION, askReplySchema, chatLabel, daySignal } from "./shared/daily-message";
+import { ASK_CANDIDATES_MAX, DAY_CARD_KIND, DAY_CARD_VERSION, askReplySchema, chatLabel, daySignal, sourceErrorLine } from "./shared/daily-message";
 import { sinceBlock } from "./shared/brief-since";
 import { zoned } from "./shared/linear-queue";
 import { daemonDirectory, guardPath } from "./server/inbox-directory";
@@ -156,7 +156,7 @@ import { jobAgentRunner, type JobPaseo } from "./server/job-agent";
 import { AiJobs } from "./server/ai-jobs";
 import { USAGE_FILE, readUsage } from "./server/usage-record";
 import { HOUR_MS } from "./shared/usage-record";
-import { turnCause, turnRow } from "./server/turn-usage";
+import { runningCost, turnCause, turnRow } from "./server/turn-usage";
 import { liveRankSources, Ranker, RANKER_ROLE_DEFAULT, SourceOffError } from "./server/ranker";
 import { MorningBrief, MorningBriefStore, mcpproxyChat } from "./server/morning-brief";
 import { matchPlan } from "./shared/morning-brief";
@@ -2323,7 +2323,7 @@ export default function contribute(server: PluginServerContext) {
       }
     }
     // Review requests: Follow-up's in-process GitHub reads (no model), gated like the ranker's.
-    const reviews = await rankSources.github().then(r => { sources.push("GitHub"); return r; }, e => { if (!(e instanceof SourceOffError)) errors.push(`GitHub: ${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 120)}`); return []; });
+    const reviews = await rankSources.github().then(r => { sources.push("GitHub"); return r; }, e => { if (!(e instanceof SourceOffError)) errors.push(sourceErrorLine("GitHub", e)); return []; });
     if (kept) sources.push("Calendar");
     return { linear, merged, reviews, cleared: { line: signed.length ? `${signed.length} cleared on their own` : null, titles: signed.map(r => r.title).filter(Boolean).slice(0, 3) as string[] },
       needs: model.groups.find(g => g.id === "needs")?.items ?? [], others: model.groups.filter(g => g.id === "running" || g.id === "waiting").flatMap(g => g.items), nobody: queue?.needs ?? [], meetings: kept?.events ?? null, sources, readAt: sources.length ? new Date(now).toISOString() : null, errors };
@@ -2980,8 +2980,10 @@ export default function contribute(server: PluginServerContext) {
     gh: async (): Promise<GhResult> => {
       const state = await githubSetup().check();
       if (!state.on) return { error: state.off, message: "" };
-      const user = await githubApi().restAs(null, "user") as { login?: unknown } | null;
-      return { login: typeof user?.login === "string" ? user.login : "" };
+      // Every signed-in account, never only whichever gh has active (invariant 394); null only for an explicit token.
+      const listed = await githubApi().accounts().catch(() => [] as string[]);
+      const user = await githubApi().restAs(listed[0] ?? null, "user") as { login?: unknown } | null;
+      return { login: listed.length ? listed.join(", ") : typeof user?.login === "string" ? user.login : "" };
     },
     catalog: () => providerCatalog.read(),
     use: async () => {
@@ -3052,6 +3054,8 @@ export default function contribute(server: PluginServerContext) {
   };
   /** When each agent's current turn started, for the usage record's Follow-up-started turns (removed at its end). */
   const turnStarts = new Map<string, number>();
+  /** Each Follow-up-started turn's running cost total at its start (invariant 391), removed at its end. */
+  const turnCostAtStart = new Map<string, number>();
   const removers = [
     server.on("agent.permission_requested", async (event, { paseo }) => { trustApi = paseo; await trust.handle(event.agent, event.request as never).catch(() => undefined); }),
     // A switch turned back on from anywhere (Settings, set_display, another device): Dispatch's queued starts go on.
@@ -3066,16 +3070,28 @@ export default function contribute(server: PluginServerContext) {
     server.on("agent.turn_ended", async event => { await reportWorkspaces.turnEnded(event.agent.id).then(() => reportWorkspaces.sweep()).catch(() => undefined); }),
     // The usage record (invariant 203): a turn Follow-up started (an Auto-send repair, the Overseer, recovery) is one row,
     // with the usage Paseo's snapshot carries. One snapshot read, only for such a turn, while its agent is still live.
-    server.on("agent.turn_started", async event => { turnStarts.set(event.agent.id, Date.now()); }),
+    // Invariant 391: the agent's running cost total at the start of a turn Follow-up started, so the row prices the
+    // turn's own change. One snapshot read, only for such a turn (a batch just sent to it, or the Assistant).
+    server.on("agent.turn_started", async (event, { paseo }) => {
+      const now = Date.now(); turnStarts.set(event.agent.id, now); turnCostAtStart.delete(event.agent.id);
+      await ready;
+      if (stopped || loadError || !aiJobs.record) return;
+      const overseerAgentId = overseer ? (await overseer.state().catch(() => null))?.agentId ?? null : null;
+      if (!turnCause(await store.snapshot(), event.agent.id, { overseerAgentId, startedAt: now, now })) return;
+      const snap = await (paseo as unknown as { agents: { ref(id: string): { refresh(): Promise<{ agent?: { lastUsage?: Record<string, number> | null } } | null> } } }).agents.ref(event.agent.id).refresh().catch(() => null);
+      const total = runningCost(snap?.agent?.lastUsage);
+      if (total !== null && turnStarts.get(event.agent.id) === now) turnCostAtStart.set(event.agent.id, total);
+    }),
     server.on("agent.turn_ended", async (event, { paseo }) => {
       const startedAt = turnStarts.get(event.agent.id) ?? null; turnStarts.delete(event.agent.id);
+      const costBefore = turnCostAtStart.get(event.agent.id) ?? null; turnCostAtStart.delete(event.agent.id);
       await ready;
       if (stopped || loadError || !aiJobs.record) return;
       const overseerAgentId = overseer ? (await overseer.state().catch(() => null))?.agentId ?? null : null;
       const cause = turnCause(await store.snapshot(), event.agent.id, { overseerAgentId, startedAt, now: Date.now() });
       if (!cause) return;
       const snap = await (paseo as unknown as { agents: { ref(id: string): { refresh(): Promise<{ agent?: { model?: string | null; lastUsage?: Record<string, number> | null } } | null> } } }).agents.ref(event.agent.id).refresh().catch(() => null);
-      await aiJobs.record.append(turnRow(cause, { provider: event.agent.provider, model: snap?.agent?.model ?? null, lastUsage: snap?.agent?.lastUsage ?? null }, event.outcome, Date.now())).catch(() => undefined);
+      await aiJobs.record.append(turnRow(cause, { provider: event.agent.provider, model: snap?.agent?.model ?? null, lastUsage: snap?.agent?.lastUsage ?? null }, event.outcome, Date.now(), costBefore)).catch(() => undefined);
     }),
     server.on("agent.permission_requested", async event => gateway.directory.permissionRequested(event.agent.id, event.request as { id?: string })),
     server.on("agent.permission_resolved", async event => gateway.directory.permissionResolved(event.agent.id, event.requestId)),

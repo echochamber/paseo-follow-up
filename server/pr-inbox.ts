@@ -239,6 +239,8 @@ export type PrInboxDeps = {
 export class PrInbox {
   private cache: Cache | null = null;
   private inflight: Promise<Cache> | null = null;
+  /** Each account's last search answer: an account that fails a read keeps its rows and login from it (invariant 394). */
+  private lastReplies = new Map<string, Node>();
   /** Whether the page was opened since start-up: only then does the badge read on its own (invariant 328). */
   private opened = false;
   private outcomes = new Map<string, Outcome>();
@@ -378,14 +380,20 @@ export class PrInbox {
   private async githubSearch(prev: Cache | null, since: number): Promise<Pick<Cache, "prs" | "logins" | "customKeys" | "customErrors" | "error" | "waitUntil" | "githubFailure">> {
     try {
       if (!this.d.api.graphqlAs) throw new Error("GitHub search isn't available here.");
-      const accounts = await this.d.api.accounts().catch(e => { if (isGithubOff(e)) throw e; return [] as string[]; });
+      // An account list gh couldn't give fails the read (the rows it had stay), never a search as whichever account is
+      // active; an empty list comes only with an explicit token, the one search [null] makes (invariant 394).
+      const accounts = await this.d.api.accounts();
       const customs = (await this.sections()).custom;
-      const replies: Node[] = []; const failures: unknown[] = [];
+      const replies: Node[] = []; const failures: unknown[] = []; let kept = 0;
       for (const account of accounts.length ? accounts : [null]) {
         this.stats.searches++;
-        try { replies.push(await this.d.api.graphqlAs(account, searchQuery(customs), searchVariables(customs, since))); } catch (error) { failures.push(error); }
+        try { const reply = await this.d.api.graphqlAs(account, searchQuery(customs), searchVariables(customs, since)); replies.push(reply); this.lastReplies.set(account ?? "", reply); } catch (error) {
+          failures.push(error);
+          const last = this.lastReplies.get(account ?? "");
+          if (last) { replies.push(last); kept++; }
+        }
       }
-      if (!replies.length) throw failures[0];
+      if (replies.length === kept) throw failures[0];
       const logins = [...new Set(replies.map(r => r?.data?.viewer?.login).filter((l): l is string => typeof l === "string"))];
       const requested = new Set(replies.flatMap(r => (r?.data?.requested?.nodes ?? []).map(keyOf)).filter((k): k is string => !!k));
       const byKey = new Map<string, InboxPr>();
@@ -409,7 +417,8 @@ export class PrInbox {
         if (refused) { customErrors[c.id] = String(refused?.message ?? "GitHub refused this filter."); delete customKeys[c.id]; }
       });
       const errors = replies.flatMap(r => r?.errors ?? []).filter((e: Node) => !aliasOf(e)).map((e: Node) => String(e?.message ?? "")).filter(Boolean);
-      return { prs, logins, customKeys, customErrors, error: !prs.length && errors.length ? errors[0]! : null, waitUntil: low ? Date.parse(low.resetAt) || this.now() + 3_600_000 : null };
+      const partial = kept ? `${(failures[0] as { message?: string })?.message ?? "a search failed"}; ${kept === 1 ? "one account's pull requests are" : `${kept} accounts' pull requests are`} from the last read` : null;
+      return { prs, logins, customKeys, customErrors, error: !prs.length && errors.length ? errors[0]! : partial, waitUntil: low ? Date.parse(low.resetAt) || this.now() + 3_600_000 : null };
     } catch (error) {
       const e = error as { rateLimited?: boolean; resetAt?: number; message?: string };
       const message = isGithubOff(error) ? "GitHub isn't set up on this host. Sign in with gh auth login to see your pull requests." : e?.rateLimited ? "GitHub limit low" : e?.message ?? String(error);
