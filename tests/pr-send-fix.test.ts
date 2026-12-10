@@ -58,7 +58,7 @@ test("a-tracked-pr-sends-its-fix-from-the-page: a row with a queued repair offer
   assert.deepEqual(plan.runs.map(r => r.key), ["example/app#5101"]);
   assert.deepEqual(plan.refused, [{ key: "example/app#5104", why: "not in a workspace" }]);
   // Agents see it too: pr_inbox lists send_fix among the row's actions, with how many repairs wait.
-  const agent = inboxForAgent({ prs: [returned, failing, sent, loose, theirs], logins: ME, seen: {}, sections: { custom: [], prefs: {} }, customKeys: {}, at: NOW, error: null, waitUntil: null } as never, NOW);
+  const agent = inboxForAgent({ prs: [returned, failing, sent, loose, theirs], logins: ME, seen: {}, sections: { custom: [], prefs: {} }, customKeys: {}, at: NOW, error: null, waitUntil: null, outcomes: {} } as never, NOW);
   const listed = agent.sections.flatMap(s => s.prs).find(p => p.key === "example/app#5101")!;
   assert.ok(listed.actions.includes("send_fix"));
   assert.deepEqual(listed.repair, { tasks: 2 });

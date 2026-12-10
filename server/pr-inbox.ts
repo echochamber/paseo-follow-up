@@ -217,6 +217,13 @@ export type PrInboxDeps = {
   act: (action: InboxAction, chain: Pr[], heads: Record<string, string>, workspace: string | null, reviewers?: string[]) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[] }>;
   fetchImage?: typeof fetch;
   /**
+   * Send fix (invariant 397): how many of a tracked PR's workspace's queued repairs are about it (`repairOf`,
+   * server/pr-send-fix.ts), read from stored state at every view; and the send itself, the workspace's queued message
+   * to its main agent, as Send now does.
+   */
+  repairOf?: (workspace: string, key: string) => { tasks: number } | null | Promise<{ tasks: number } | null>;
+  sendFix?: (workspace: string) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
+  /**
    * What agents do with a repository's review comments (Settings → Following → Shipping PRs, invariant 245): an
    * agent's reply or resolve runs only under "reply" (Fix and reply). The developer's own click always runs.
    */
@@ -422,7 +429,21 @@ export class PrInbox {
     for (const [k, at] of Object.entries(seen)) if (!keys.has(k) && cacheAge(this.now(), at) > SEEN_KEEP_MS) { delete seen[k]; changed = true; }
     if (changed) this.seenStore?.set({ ...seen });
   }
-  private async view(c: Cache | null): Promise<PrInboxView> { return this.viewSync(c, await this.seen(), await this.sections()); }
+  private async view(c: Cache | null): Promise<PrInboxView> {
+    const v = this.viewSync(c, await this.seen(), await this.sections());
+    return { ...v, prs: await this.withRepairs(v.prs) };
+  }
+  /** Each tracked PR's queued repair, read now (a send or a new repair moves it between reads of GitHub). */
+  private async withRepairs(prs: InboxPr[]): Promise<InboxPr[]> {
+    if (!this.d.repairOf) return prs;
+    return Promise.all(prs.map(async p => {
+      if (!p.workspace) return p;
+      const repair = await Promise.resolve(this.d.repairOf!(p.workspace, prKeyOf(p.repo, p.number))).catch(() => null);
+      if (!repair && !p.repair) return p;
+      const { repair: _old, ...rest } = p;
+      return repair ? { ...rest, repair } : rest;
+    }));
+  }
   private viewSync(c: Cache | null, seen: Record<string, number>, sections: PrSections): PrInboxView {
     for (const [k, o] of this.outcomes) if (cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
@@ -473,7 +494,20 @@ export class PrInbox {
     const failedStacks = new Set<string>();
     // A merge acts once per stack, on the top PR it reaches: the chain base→top merges in one githubExecute.
     const targets = action === "merge" ? plan.runs.filter((r, i) => { const next = plan.runs[i + 1]; return !next || inbox.stacks.get(next.key)?.id !== inbox.stacks.get(r.key)?.id; }) : plan.runs;
+    // Send fix sends each workspace's queued message once, however many of its PRs were picked.
+    const sentFix = new Map<string, { state: "submitted" | "failed" | "uncertain"; result: string }>();
     for (const run of targets) {
+      if (action === "send_fix") {
+        const workspace = await this.d.workspaceOf(run.key).catch(() => null);
+        this.outcomes.set(run.key, { action, state: "running", result: "", at: this.now() });
+        const out = !workspace ? { state: "failed" as const, result: "This PR isn't in a tracked workspace." }
+          : sentFix.get(workspace) ?? await (this.d.sendFix ? this.d.sendFix(workspace) : Promise.reject(new Error("Sending a fix isn't available here.")))
+            .catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
+        if (workspace) sentFix.set(workspace, out);
+        this.outcomes.set(run.key, { action, state: out.state, result: out.result, at: this.now() });
+        results.push({ key: run.key, state: out.state, result: out.result });
+        continue;
+      }
       const stack = inbox.stacks.get(run.key)?.id ?? run.key;
       if (failedStacks.has(stack)) { results.push({ key: run.key, state: "failed", result: "Skipped: a PR below it failed." }); continue; }
       const chain = action === "merge" ? plan.runs.filter(r => (inbox.stacks.get(r.key)?.id ?? r.key) === stack) : [run];

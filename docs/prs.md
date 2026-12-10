@@ -451,6 +451,15 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   it on GitHub), the pane's buttons, the stack's Merge stack and the batch bar for selected rows all run
   `follow.pr-batch`, which `pr_batch` runs too. A tracked PR goes through its workspace's PR actions; any other through
   `PrActions.inboxAct`, pinned to the head the row showed.
+- **Send fix** (invariant 397, `a-tracked-pr-sends-its-fix-from-the-page`; `server/pr-send-fix.ts`). A tracked PR whose
+  workspace has a repair queued about it carries `repair` (how many of the queued repairs are about it, read from
+  stored state at every view, so a send or a new repair shows without a GitHub read). Its row's primary is Send fix on
+  Returned to you, and on Waiting on others when its checks failed; the pane adds Send fix to its agent beside Open
+  workspace. The click is `follow.pr-batch` `send_fix`: the workspace's queued message goes to its main agent, the
+  same send as Send now and `send_repairs` (`engine.sendPending`; it leaves once the agent is free, invariant 56). A
+  selection offers Send fix N and sends each workspace's message once however many of its PRs were picked. `pr_batch`
+  `send_fix` is the agent's path, with the dry run and confirm; `pr_inbox` rows show `repair`. Refusals: someone
+  else's PR, "not in a workspace", "no fix queued". No Undo: a sent message can't be taken back.
 - **Undo** (invariant 372; `shared/pr-undo.ts`): after Auto-merge, Turn off auto-merge, Ready for review, Mark as draft,
   Add reviewers or Pick reviewers…, one toast for the whole batch ("Auto-merge on for #12", "Reviewers asked on 3 PRs")
   offers Undo for 8 s (`UNDO_MS`, Follow-up's own ToastHost: Paseo's toast carries no button). Undo runs the inverse
