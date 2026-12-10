@@ -4597,6 +4597,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    merge request doesn't name the commit a review was on, so there a push alone doesn't answer it; a re-request clears
    GitLab's own state. 2026-12-10, a developer's report: a PR marked Changes requested by someone else read as
    something to update while they were waiting on that reviewer. Guarded by `tests/pr-ownership.test.ts` and `INVARIANTS`.
+387. **A panel row tap shows its row** (`a-panel-row-tap-shows-its-row`). Every row of the Assistant panel that names a
+   Home row (Your main tasks, Since yesterday, What's moving, an action item's workspace button) hands its key to
+   `onRow`, and `onRow` always shows that row somewhere on screen (`panelRowOpener`, `client/panel-row.ts`): in Home's
+   detail pane beside the list, on a phone the row's own screen, and on the full-width Assistant page (`view=overseer`,
+   which draws the panel alone) Home with the row selected (`openItem` with `at`). Never a bare select on a page with no
+   detail pane. A key finds its row even after the row changed form (`resolveRow`: the day's message keeps the
+   `ws:<id>` it was built with while the row became `agent:<id>`), never the Assistant panel in its place. 2026-12-10,
+   live QA of 2.8.0-beta.0: on that page every such row did nothing on a desktop; the fix's render then opened Home with
+   the panel still drawn, for a stale key. Guarded by `tests/panel-row-shows-its-row.test.ts`.
 388. **A panel line reads as its row** (`a-panel-line-reads-as-its-row`). A main task's or What's moving's meta in the
    Assistant panel is its Home row's line, clamped as the row clamps it (`META_LINES`, `shared/daily-message.ts`: one
    line on a desktop, two on a phone); the whole line is the row's accessibility label. 2026-12-10, live QA of
@@ -4621,6 +4630,22 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    priced calls and says how many it covers ("$1.20 at API prices for 3 of 5 calls", `priceWords`), and the 5-hour
    share leaves them out and reads "At least N%". 2026-12-10, live QA of 2.8.0-beta.0: the usage page priced agent
    turns about a thousand times too high. Guarded by `tests/turn-cost-delta.test.ts` and `tests/usage-stats.test.ts`.
+392. **A brief row never spans turns** (`a-brief-row-never-spans-turns`). Once a later turn starts (any turn start,
+   or the developer's message), the brief then stored is sealed and its chat row is never re-appended: `sealedStep`
+   (`shared/brief.ts`) drops it from a step's appends and `BriefTimeline` (`server/brief-timeline.ts`) drops a held
+   update for it (`Inbox.sealed`). The seal is an id the Inbox keeps per agent in memory, never a field on the brief,
+   so the stored brief, what the card shows and every guard that compares them are unchanged, and sealing costs no
+   store write or broadcast; after a worker restart the next turn start seals again. Paseo replaces a re-appended timeline id in place but keeps the row's first position, so a
+   row re-written after the next turn started covered that turn; covered turns joined into one span, and every
+   whole-turn page Paseo reads (its agent tab, `<AgentChat>`) widened to the whole history. 2026-12-10, a 0.20.3
+   harness daemon: the chat's opening read (40 items, whole turns) returned 661 of 632 items' rows (248 KB) against
+   45 without whole turns, every brief row from seq 0, so each chat Paseo opened for a tracked agent loaded its whole
+   history. The card shows a sealed brief's later state from the live brief (`shownBrief`, "A card trusts the live
+   brief, not its row", [needs-you](docs/needs-you.md)); a sealed card that never reached the chat stays out of it
+   (Needs you still shows it). Guarded by `tests/brief-row-spans.test.ts` (the real Inbox and BriefTimeline through a
+   model of Paseo's paging: superseded, answered on the card and error cards across later turns, and every
+   `sealedStep` event after a turn start) and `tests/compaction-turn.test.ts` (a superseded card reads superseded from
+   the live brief, with no second row).
 394. **Whose PRs never depend on the active gh account** (`whose-prs-never-depend-on-the-active-gh-account`). No
    GitHub read or write follows whichever account `gh auth switch` last made active. The Pull requests page (and the
    review requests that share its search) searches as every signed-in account; an account whose search fails keeps
@@ -4635,6 +4660,17 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    back to the active account. Guarded by `tests/gh-account-independent.test.ts` (the active account flips under each
    reader). Not covered: `viewerDidAuthor` (a workspace PR's `mine`, a thread's `own`) is relative to the account that
    read the owner, so a PR by your other account reads as someone else's there.
+396. **A custom provider is the provider it extends** (`provider-kind-from-extends`). Every check of what a provider
+   gets (the hook, turn-end checks, instructions, Wait, the read-only job guard, the Codex hook check, the job session
+   lock) reads the built-in provider that provider's `extends` chain in Paseo's config reaches (`baseProvider`,
+   `providerKinds`, `shared/provider-support.ts`), never the id alone: an agent on `{ "extends": "claude" }` is Claude
+   Code. The worker reads it whenever it reads Paseo's config (`setProviderKinds`), and Settings' catalog carries each
+   provider's `base` for the client's rows. Two exceptions follow from the config: one whose env points Claude Code or
+   Codex at another config home has no Follow-up hook there, so its turn-end checks come from the turn-end event; and
+   its jobs run its own `command` and `env` under the same guard (`defaultRunner`, `server/ai-jobs.ts`), so a job uses
+   its account, never the built-in CLI's. 2026-12-10, an outside report (#688): agents on a provider extending
+   `claude` got every turn-end check twice (the Stop hook and a visible chat message), and Compass refused to run on
+   it. Guarded by `tests/provider-extends.test.ts`.
 
 ## Bugs
 

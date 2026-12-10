@@ -1,0 +1,1 @@
+- Fixed: on the Assistant's full page, clicking a main task, a Since yesterday line, What's moving or an action item's workspace now opens that workspace on Home. Before, it did nothing on a desktop.
