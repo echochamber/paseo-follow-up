@@ -185,6 +185,8 @@ type Cache = {
   prs: InboxPr[]; logins: string[]; gitlabLogins?: string[]; customKeys: Record<string, string[]>; customErrors?: Record<string, string>; at: number; error: string | null; waitUntil: number | null;
   /** Read for review requests alone while the page is off: GitHub only, so the page reads again before it shows it. */
   partial?: boolean;
+  /** A sections change gave the search something new to find: due on the next read, keeping its read time on screen. */
+  stale?: boolean;
   /** Why GitHub's part failed (the error itself), so a review-requests reader fails as it did rather than reading "none". */
   githubFailure?: unknown;
 };
@@ -274,7 +276,7 @@ export class PrInbox {
     if (!await this.listable()) return { ...await this.view(null), listable: false };
     this.opened = true;
     const c = this.cache;
-    const due = !c || o.fresh || c.partial || cacheAge(this.now(), c.at) >= OPEN_MS;
+    const due = !c || o.fresh || c.partial || c.stale || cacheAge(this.now(), c.at) >= OPEN_MS;
     if (!due) return this.view(c);
     const search = this.search();
     if (o.wait) return this.view(await search);
@@ -287,7 +289,7 @@ export class PrInbox {
     if (!await this.listable()) return { ...await this.view(null), listable: false };
     const c = this.cache;
     // Never waits: a due search starts and the next badge read takes it.
-    if (this.opened && (!c || c.partial || cacheAge(this.now(), c.at) >= BADGE_MS)) this.search().catch(() => undefined);
+    if (this.opened && (!c || c.partial || c.stale || cacheAge(this.now(), c.at) >= BADGE_MS)) this.search().catch(() => undefined);
     return this.view(c);
   }
   /**
@@ -424,8 +426,9 @@ export class PrInbox {
     const parsed = checkSections(next);
     const before = await this.sections();
     this.sectionsValue = parsed; this.sectionsStore!.set(parsed);
-    // A new or changed filter is one more alias in the next search: read again on the page's next ask.
-    if (filtersChanged(before, parsed) && this.cache) this.cache = { ...this.cache, at: 0 };
+    // A new or changed filter is one more alias in the next search: read again on the page's next ask (the page asks
+    // right after the save), keeping the last read's time on screen rather than "Not read yet".
+    if (filtersChanged(before, parsed) && this.cache) this.cache = { ...this.cache, stale: true };
     return parsed;
   }
 
@@ -469,7 +472,8 @@ export class PrInbox {
       }
       if (out.state !== "submitted") failedStacks.add(stack);
     }
-    if (this.cache) this.cache = { ...this.cache, at: 0 };
+    // Read again on the next ask, keeping the last read's time on screen (never "Not read yet" after an action).
+    if (this.cache) this.cache = { ...this.cache, stale: true };
     return { results, refused: plan.refused };
   }
 
@@ -649,7 +653,8 @@ export class PrInbox {
     }
     const kept = this.details.get(key);
     if (kept) kept.value = { ...kept.value, threads: kept.value.threads.map(x => x.id === id ? next : x) };
-    if (this.cache) this.cache = { ...this.cache, at: 0 };
+    // Read again on the next ask, keeping the last read's time on screen (never "Not read yet" after an action).
+    if (this.cache) this.cache = { ...this.cache, stale: true };
     return next;
   }
 
