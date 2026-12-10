@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tempDir } from "./support/store-temp-dir";
+import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { checkedApi } from "./support/checked-graphql";
 import { httpApi, ghTokens, ghAccountToken, PIN_REPROBE_MS } from "../server/github-api";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 import { ghWriteEnvironment } from "../server/github";
@@ -108,16 +109,16 @@ const pr = (n: number, author: string) => ({
 const reply = (login: string, n: number) => ({ data: { viewer: { login }, rateLimit: { remaining: 4990, limit: 5000, cost: 1, resetAt: "2026-04-02T13:00:00Z" }, open: { nodes: [pr(n, login)] }, merged: { nodes: [] }, requested: { nodes: [] } } });
 
 function inbox(dir: string, api: PrInboxDeps["api"]) {
-  return new PrInbox({ dir, now: () => NOW, on: () => true, workspaceOf: async () => null, repoApi: { graphql: async () => ({}) }, api, act: async () => ({ state: "submitted", result: "ok" }) });
+  return trackPersistence(dir, new PrInbox({ dir, now: () => NOW, on: () => true, workspaceOf: async () => null, repoApi: checkedApi({ graphql: async () => ({}) }), api, act: async () => ({ state: "submitted", result: "ok" }) }));
 }
 
 test("the PR page keeps an account's pull requests when that account's search fails, and says the read is partial", async t => {
   const dir = await tempDir(t, "gh-acct-");
   let oakFails = false;
-  const page = inbox(dir, { accounts: async () => ["ivy-home", "oak-work"], graphqlAs: async account => {
+  const page = inbox(dir, checkedApi({ accounts: async () => ["ivy-home", "oak-work"], graphqlAs: async account => {
     if (account === "oak-work" && oakFails) throw Object.assign(new Error("GitHub HTTP 504"), { status: 504 });
     return account === "ivy-home" ? reply("ivy-home", 11) : reply("oak-work", 22);
-  } });
+  } }));
   const first = await page.read({ wait: true });
   assert.deepEqual(first.prs.map(p => p.number).sort(), [11, 22]);
   oakFails = true;
@@ -131,8 +132,8 @@ test("the PR page never searches as gh's active account when the account list ca
   const dir = await tempDir(t, "gh-acct-");
   const asked: (string | null)[] = [];
   let listed = true;
-  const page = inbox(dir, { accounts: async () => { if (!listed) throw new Error("gh auth status answered nothing"); return ["ivy-home", "oak-work"]; },
-    graphqlAs: async account => { asked.push(account); return account === "oak-work" ? reply("oak-work", 22) : reply(account ?? "whoever-is-active", 11); } });
+  const page = inbox(dir, checkedApi({ accounts: async () => { if (!listed) throw new Error("gh auth status answered nothing"); return ["ivy-home", "oak-work"]; },
+    graphqlAs: async account => { asked.push(account); return account === "oak-work" ? reply("oak-work", 22) : reply(account ?? "whoever-is-active", 11); } }));
   await page.read({ wait: true });
   listed = false; asked.length = 0;
   const second = await page.read({ fresh: true, wait: true });
