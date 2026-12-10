@@ -1,3 +1,4 @@
+import { realPrError } from "./pr-error";
 import { finishedPr, finishedTask } from "./finished";
 import { sendItems } from "./send-words";
 import { GITHUB_OFF } from "./github-setup";
@@ -23,6 +24,7 @@ import { artifactSchema, specSchema } from "./spec";
 import { CARD_LIMITS } from "./cards";
 import { storedMilestoneSchema } from "./now";
 import type { ListPr, ListWorkspace } from "./list";
+import { repoSchema, fullRefOf } from "./forge";
 
 /** Why a main-agent turn ended canceled (shared/status.ts cancelCause). */
 export const CANCEL_CAUSES = ["stop", "replaced", "compaction", "reload", "closed"] as const;
@@ -69,8 +71,11 @@ export const snapshotSchema = z.object({
   mergedAt: z.string().nullable().optional(),
   /** When GitHub says the PR merged or closed (`pr-linked-asks-expire`). Only a GitHub read sets it, unlike `mergedAt`. */
   closedAt: z.string().nullable().optional(),
-  /** 1.4.0-beta.14: which workflow observed this PR. Absent (older snapshots) means Graphite, as before. */
-  prWorkflow: z.enum(["graphite", "github"]).optional(),
+  /**
+   * 1.4.0-beta.14: which workflow observed this PR. Absent (older snapshots) means Graphite, as before. "gitlab": a
+   * GitLab merge request read by server/gitlab.ts (never Graphite, never GitHub's writes).
+   */
+  prWorkflow: z.enum(["graphite", "github", "gitlab"]).optional(),
   /** GitHub's own merge verdict (CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, HAS_HOOKS, DRAFT, UNKNOWN). */
   mergeStateStatus: z.string().optional(),
   inMergeQueue: z.boolean().optional(),
@@ -81,7 +86,7 @@ export const snapshotSchema = z.object({
   maintainersMerge: z.literal(true).optional(),
 });
 export const prObjectSchema = z.object({
-  key: idSchema, repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/), number: z.number().int().positive(),
+  key: idSchema, repo: repoSchema, number: z.number().int().positive(),
   stack: textSchema, parent: idSchema.nullable(), disposition: z.string().nullable(),
   snapshot: snapshotSchema.nullable(), error: z.string().nullable(),
   registeredAgentId: idSchema.optional(),
@@ -145,6 +150,12 @@ export const obligationSchema = z.object({
   blockedAt: z.string().optional(),
   /** When it was done or waived (ISO). Finished tasks are pruned 30 days later (shared/task-due.ts pruneFinished). */
   finishedAt: z.string().optional(),
+  /**
+   * Waived through Not needed (follow.waive-task): who marked it, `actorBy` form ("developer" for a click,
+   * "agent:<id>" for a confirmed waive_task); absent for a main agent's own update_obligation waive. Dropped when the
+   * task reopens. Its reason is the evidence.
+   */
+  waivedBy: z.string().max(200).optional(),
   /** Moved with its workspace to another host (`follow.workspace-moved`): finished here, live there (shared/workspace-transfer.ts). */
   movedTo: z.object({ host: z.string().trim().min(1).max(120), at: z.string() }).optional(),
   /**
@@ -222,7 +233,7 @@ export const batchSchema = z.object({
 export const workspaceSchema = z.object({
   id: idSchema, title: textSchema, goal: textSchema, mainAgentId: idSchema,
   /** Workspace project repository from discovery, independent of its PRs (shared/now.ts). */
-  repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/).nullable().optional(),
+  repo: repoSchema.nullable().optional(),
   contributorAgentIds: z.array(idSchema).optional(),
   /** When discovery first saw the recorded main agent closed, cleared once it reads live again (see successorMainAgent). */
   mainClosedSince: z.string().optional(),
@@ -232,6 +243,8 @@ export const workspaceSchema = z.object({
   mainHistory: z.array(z.object({ from: idSchema, to: idSchema, by: z.string(), reason: z.string().nullable(), at: z.string() })).optional(),
   /** When the main agent last made a main-agent call (sync, tasks, questions, needs_you, Done), hourly at most. */
   mainWorkAt: z.string().optional(),
+  /** The main agent's own use other than the developer's message (server/agent-load.ts markInUse), hourly at most. */
+  mainUseAt: z.string().optional(),
   enable_tracking: z.boolean().default(false), enable_auto_sends: z.boolean().default(false), hold: z.string().nullable(), archived: z.boolean(),
   /**
    * Later on a workspace-only Needs-you row (no inbox flag to snooze): `until` an ISO time or "next-event", over the
@@ -406,7 +419,7 @@ export function completionGate(w: ListWorkspace, now = Date.now()): CompletionGa
   const unconfirmed: string[] = [];
   const add = (owner: BlockerOwner, text: string, contrary?: true) => blockers.push(contrary ? { owner, text, contrary } : { owner, text });
   for (const pr of w.prs) {
-    const ref = `${pr.repo}#${pr.number}`;
+    const ref = fullRefOf(pr.repo, pr.number);
     // Merged or closed is permanent: a later observation failure can't undo it.
     if (pr.snapshot?.complete && settled(pr)) {
       const deploy = deployState(pr, now);
@@ -414,7 +427,7 @@ export function completionGate(w: ListWorkspace, now = Date.now()): CompletionGa
       else if (deploy === "unconfirmed") unconfirmed.push(ref);
       continue;
     }
-    if (pr.error || !pr.snapshot?.complete || !pr.snapshot.observedAt || now - Date.parse(pr.snapshot.observedAt) > OBSERVATION_FRESH_MS) { add("wait", `Refresh status for ${ref}`); continue; }
+    if (realPrError(pr.error) || !pr.snapshot?.complete || !pr.snapshot.observedAt || now - Date.parse(pr.snapshot.observedAt) > OBSERVATION_FRESH_MS) { add("wait", `Refresh status for ${ref}`); continue; }
     add("developer", `Settle ${ref}`);
   }
   for (const o of followUpObligations(w).filter(o => !finishedTask(o))) add(waitsOnDeveloper(o, w.questions ?? []) ? "developer" : "agent", o.title);

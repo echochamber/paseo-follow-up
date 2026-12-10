@@ -22,6 +22,7 @@ import { PEEK_CLOSED, peekStep, peekWait, pointerWhere, questionOfPeek, question
 import { QuestionBody } from "./questions";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
 import { QuestionTitle } from "./question-title";
+import { SetupCardView } from "./source-setup";
 
 /**
  * The agent's current turn, drawn the way its chat draws it (Chat Polish's look; shared/turn.ts says what is copied).
@@ -156,9 +157,9 @@ export function rowKeys(rows: readonly TurnRow[]): [TurnRow, string][] {
   const seen = new Map<string, number>();
   return rows.map((r, i) => {
     if (r.kind === "run") return [r, r.key];
-    const base = "text" in r ? `${r.kind}:${r.text.slice(0, 48)}` : `${r.kind}-${i}`;
+    const base = r.kind === "setup" ? r.key : "text" in r ? `${r.kind}:${r.text.slice(0, 48)}` : `${r.kind}-${i}`;
     const n = seen.get(base) ?? 0; seen.set(base, n + 1);
-    return [r, `${base}#${n}`];
+    return [r, `${base}` + "#" + n];
   });
 }
 
@@ -208,6 +209,8 @@ function RowView({ r, c, compact, full = false }: { r: TurnRow; c: Colors; compa
       <RichText plain style={{ color: c.foregroundMuted, fontSize: 12 }}>{r.text}</RichText>
       <View style={{ flex: 1, height: 1, backgroundColor: withAlpha(c.border, 0.8) }} />
     </View>;
+    // Setup by conversation: the Overseer's setup tool calls as Follow-up's own cards (client/source-setup.tsx).
+    case "setup": return <SetupCardView card={r.card} c={c} compact={compact} />;
     case "error": return <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
       <View style={{ width: size.slot, alignItems: "center", paddingTop: 2 }}><Icon name="CircleAlert" size={size.icon} color={c.statusDanger} /></View>
       <RichText numberOfLines={3} style={{ flex: 1, color: c.statusDanger, fontSize: 13, lineHeight: 18 }}>{r.text}</RichText>

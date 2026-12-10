@@ -1,6 +1,7 @@
+import { writeFileAtomic } from "./atomic-write";
 import { ownRow } from "../shared/legacy";
 import type { ZodType } from "zod";
-import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
+import { readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { compareVersions } from "../shared/version";
 import { parseChangelog, releasesUrl, LEGACY_BASELINE, type InstallKind, type ReleaseNote } from "../shared/changelog";
@@ -57,9 +58,7 @@ export class VersionsStore {
       const out = work(file);
       if (!out) return file;
       await mkdir(this.directory, { recursive: true, mode: 0o700 });
-      const tmp = `${this.file}.${process.pid}.tmp`;
-      await writeFile(tmp, JSON.stringify(out, null, 2), { mode: 0o600 });
-      await rename(tmp, this.file);
+      await writeFileAtomic(this.file, JSON.stringify(out, null, 2));
       this.cache = out;
       return out;
     });

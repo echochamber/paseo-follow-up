@@ -8,7 +8,7 @@ import { Store } from "../server/store";
 import { PrActions } from "../server/pr-actions";
 import { BrowserBridge } from "../server/browser-bridge";
 import { GraphiteWriteError } from "../server/graphite";
-import { downstack } from "../shared/pr-actions";
+import { downstack, readinessChanged } from "../shared/pr-actions";
 import { pr, snapshot, workspace } from "./fixtures";
 
 function scopedExchange(browser: BrowserBridge, client: string, ready: boolean, results: Parameters<BrowserBridge["exchange"]>[2], acceptJobs = true) {
@@ -46,7 +46,21 @@ test("changed heads and failed downstack checks refuse submission", async () => 
     f.observe([f.top, { ...f.bottom, snapshot: { ...f.bottom.snapshot!, failedChecks: ["Required tests"] } }]);
     const blocked = await f.actions.prepare("workspace", f.top.key, "merge"); assert.ok(blocked.prs[0].blockers.includes("Failed required checks"));
     await assert.rejects(f.actions.confirm(blocked.id, "downstack"), /readiness changed/); assert.deepEqual(f.merges, []);
+    // A plan confirmed clean, then a downstack status goes unread: the refusal names it the way the merge sheet does.
+    f.observe([f.top, f.bottom]);
+    const clean = await f.actions.prepare("workspace", f.top.key, "merge");
+    f.observe([f.top, { ...f.bottom, snapshot: { ...f.bottom.snapshot!, complete: false } }]);
+    await assert.rejects(f.actions.confirm(clean.id, "downstack"), (e: unknown) => e instanceof Error && e.message === `Merge readiness changed: #${f.bottom.number}: An unread PR status (refresh it). Refresh the confirmation.`);
+    assert.deepEqual(f.merges, []);
   } finally { await f.close(); }
+});
+test("a readiness refusal names only what changed, PR rows as #n, plan-wide lines after", () => {
+  const row = (number: number, blockers: string[]) => ({ key: `acme/app#${number}`, number, blockers });
+  const before = { blockers: [], prs: [row(42, []), row(43, ["Pending required checks"])] } as any;
+  assert.equal(readinessChanged(before, { blockers: ["Check the previous PR action before sending another."], prs: [row(42, ["Merge conflicts", "Draft status"]), row(43, ["Pending required checks"])] } as any),
+    "Merge readiness changed: #42: Merge conflicts · Draft status; Check the previous PR action before sending another. Refresh the confirmation.");
+  assert.equal(readinessChanged(before, { blockers: [], prs: [row(42, []), row(43, ["Pending required checks"])] } as any),
+    "Merge readiness changed: #43: Pending required checks. Refresh the confirmation.", "nothing new: every blocker");
 });
 test("ownership gaps and changed parentage cannot silently expand merge scope", async () => {
   const f = await fixture(); try {

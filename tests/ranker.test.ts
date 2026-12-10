@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { AiJobs, childEnv, type RunInput } from "../server/ai-jobs";
-import { canonicalArtifactUrl, ghAccounts, inputsHash, liveRankSources, PLAN_ENV, planReplySchema, rankKey, rankIssue, parseReviewRequests, parseSlackSearch, planArgs, Ranker, RANKER_ROLE_DEFAULT, type RankSources } from "../server/ranker";
+import { canonicalArtifactUrl, ghAccounts, inputsHash, liveRankSources, PLAN_ENV, planReplySchema, rankKey, rankIssue, parseSlackSearch, planArgs, Ranker, RANKER_ROLE_DEFAULT, type RankSources } from "../server/ranker";
 import { damped, emptyReasons, healthLine, inRankWindow, paseoReason, rankPrompt, reasonInputs, workspaceInputs, RANK_SYSTEM, rankWorkstream, toPriorities, type RankInputs } from "../shared/ranker";
 import { PriorityStore } from "../server/priorities";
 import { parseIssuePage, salvageArray } from "../shared/linear-issues";
@@ -214,7 +214,6 @@ test("sources: Linear, Slack and GitHub parse tolerantly; the plan reader may on
   assert.equal(parseIssuePage("not json").readable, false);
   const slack = parseSlackSearch(JSON.stringify({ results: "1. DM with Tom, Dana Levi - Dana Levi: can you look at the SCIM PR?… 2026-11-09 18:12:18 IST\n2. DM with Tom, GitHub - GitHub: Review completed. 2026-11-09 18:12:16 IST\n3. #dev, Tom Gringauz - Tom Gringauz: on it 2026-11-09 18:00:00 IST\n" }), "Tom Gringauz");
   assert.deepEqual(slack, [{ where: "DM with Tom", who: "Dana Levi", text: "can you look at the SCIM PR?", at: "2026-11-09 18:12:18 IST" }], "bots and Tom's own messages dropped");
-  assert.deepEqual(parseReviewRequests(JSON.stringify([{ number: 7, title: "Fix", url: "https://github.com/a/b/pull/7", repository: { nameWithOwner: "a/b" }, author: { login: "dana" } }, { title: "no number" }])).map(r => `${r.repo}#${r.number}`), ["a/b#7"]);
   assert.equal(canonicalArtifactUrl("https://claude.ai/artifact/Piy123?share=SECRET#x"), "https://claude.ai/artifact/Piy123", "no share key travels");
   assert.equal(canonicalArtifactUrl("https://evil.example/artifact/x"), null);
   const args = planArgs({ prompt: "", system: "s", provider: "claude", model: "sonnet", thinking: null, timeoutMs: 1, signal: new AbortController().signal });
@@ -360,28 +359,17 @@ test("sources: a Linear reply mcpproxy cut off keeps its whole issues but says i
   await assert.rejects(failing.linear(), /couldn't be read/, "health says failed, not ok with nothing");
 });
 
-test("sources: review requests come from every logged-in gh account, each with its own token", async () => {
+test("sources: review requests come from the one shared reader (invariant 373), failures stay failures", async () => {
   assert.deepEqual(ghAccounts("✓ Logged in to github.com account tomgrin10 (keyring)\n  - Active account: true\n✓ Logged in to github.com account work-account (keyring)"), ["tomgrin10", "work-account"]);
-  const searches: (string | null)[] = [];
-  const github = (limitedAccount?: string) => ({
-    accounts: async () => ["personal", "work"],
-    restAs: async (account: string | null, path: string) => {
-      assert.match(path, /^search\/issues\?q=.*review-requested%3A%40me/);
-      searches.push(account); if (account === limitedAccount) throw new Error("API rate limit already exceeded");
-      return account === "work" ? { items: [{ number: 7, title: "Review me", html_url: "https://github.com/w/r/pull/7", repository_url: "https://api.github.com/repos/w/r", user: { login: "uri" } }] } : { items: [] };
-    },
-  });
   const run = async () => { throw new Error("no process for GitHub reads"); };
-  const reviews = await liveRankSources(new AiJobs(), { run, github: github(), slackUser: null }).github();
-  assert.deepEqual(searches, ["personal", "work"]);
-  assert.deepEqual(reviews.map(r => `${r.repo}#${r.number}`), ["w/r#7"], "the work account's request is found");
-  // The work account is rate-limited: nothing found plus a failed account reads as failed, not as "no requests".
-  await assert.rejects(liveRankSources(new AiJobs(), { run, github: github("work"), slackUser: null }).github(), /couldn't search/);
-});
-
-test("sources: review requests read from REST search (items with html_url and repository_url)", () => {
-  const rest = { total_count: 1, items: [{ number: 1579, title: "Pipeline health", html_url: "https://github.com/o/r/pull/1579", repository_url: "https://api.github.com/repos/o/r", user: { login: "yuval" } }] };
-  assert.deepEqual(parseReviewRequests(JSON.stringify(rest)), [{ repo: "o/r", number: 1579, title: "Pipeline health", url: "https://github.com/o/r/pull/1579", author: "yuval" }]);
+  const asked: { fresh?: boolean }[] = [];
+  const src = liveRankSources(new AiJobs(), { run, slackUser: null, reviews: async o => { asked.push(o); return [{ repo: "w/r", number: 7, title: "Review me", url: "https://github.com/w/r/pull/7", author: "uri" }]; } });
+  assert.deepEqual((await src.github()).map(r => `${r.repo}#${r.number}`), ["w/r#7"]);
+  await src.github({ fresh: true });
+  assert.deepEqual(asked, [{}, { fresh: true }], "Retry asks for a fresh read");
+  await assert.rejects(liveRankSources(new AiJobs(), { run, slackUser: null, reviews: async () => { throw new Error("2 gh account(s) couldn't search"); } }).github(), /couldn't search/);
+  await assert.rejects(liveRankSources(new AiJobs(), { run, slackUser: null }).github(), /off/, "no reader: the source is off, not empty");
+  await assert.rejects(liveRankSources(new AiJobs(), { run, slackUser: null, gate: async () => ({ on: false }), reviews: async () => [] }).github(), /off/);
 });
 
 test("sources: a plan read that comes back empty counts as failed", async () => {

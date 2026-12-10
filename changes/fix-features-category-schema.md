@@ -1,0 +1,1 @@
+- Fixed: the feature switches in Settings show their real state again. Turning one on or off no longer shows an error, and Progress runs and Wait for background jobs no longer read as on while they're off.

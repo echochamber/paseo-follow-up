@@ -1,3 +1,4 @@
+import { realPrError } from "./pr-error";
 import { boundHistory } from "./history";
 import { leadsWithQuestionNumber } from "./question-title";
 import { questionFields } from "./section-search";
@@ -17,7 +18,9 @@ import { endedPrs, finishOutlived, flagFate, inboxRowSchema, newEntry, prEndEven
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
 import { isDismissedNeed, liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
-import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
+import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel, type Workstream } from "./home";
+import { arrangeHome, arrangedCounts, DEFAULT_HOME_VIEW } from "./home-arrange";
+import { focusedModel, focusKeeps } from "./focus";
 import { CHIP_CENTRE_MARGIN, CHIP_HEIGHT, CHIP_SLOP_DOWN, TOUCH_TARGET, chipLineTop } from "./row-chips";
 import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexDefaultFraction, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
 import { sideWidth } from "./split";
@@ -47,7 +50,17 @@ import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
 import { questionText } from "./questions";
 import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout, questionColumns, MEASURE_PX, PANE_PX, WIDE_MIN, WIDE_READERS } from "./question-layout";
+import { refOf, prRef, refsIn } from "./forge";
 export { reopenViolations } from "./reopen";
+
+/** Invariants 313 and 314: two invented projects, app and web, one row labelled billing. */
+const focusRows = [["a1", "needs", "app"], ["w1", "needs", "web"], ["w2", "needs", "web"], ["a2", "running", "app"], ["b1", "waiting", "web"]] as const;
+const focusFacts = (id: string) => ({ id, name: id, project: focusRows.find(r => r[0] === id)?.[2] ?? null, activityAt: null, labels: id === "b1" ? ["billing"] : [] });
+function focusFixture(): HomeModel {
+  const rows = focusRows.map(([id, group, project]) => ({ key: `ws:${id}`, agentId: null, workspaceId: id, title: id, agent: null, project, group, tier: 2, icon: "Circle", tone: "muted", line: "", word: null, badges: [], pr: null, at: null, readyToArchive: false, sig: id }) as unknown as Workstream);
+  const groups = HOME_GROUPS.map(id => ({ id, title: id, items: rows.filter(r => r.group === id) })).filter(g => g.items.length);
+  return { groups, needs: 3, running: 1, byKey: new Map(rows.map(r => [r.key, r])), hold: null, sort: "priority", rankedAt: null } as unknown as HomeModel;
+}
 
 /**
  * Status invariants: what must hold for any workspace, whatever path changed it. Pure, no IO, and never throwing:
@@ -64,6 +77,34 @@ const keptList = z.array(listEntrySchema);
 export const CHANGE_SAMPLE = 3;
 
 export const INVARIANTS: Invariant[] = [
+  {
+    id: "focus-hides-nothing-silently",
+    why: "Focus (2026-12-06, the developer: hide everything outside the project you're on) hides rows from Home, the sidebar view, the badge and Catch up; a hidden ask must still count, in \"N need you elsewhere\", or work outside the focus could wait unseen.",
+    check() {
+      const m = focusFixture();
+      const all = arrangedCounts(m, arrangeHome(m, DEFAULT_HOME_VIEW, focusFacts)).needs;
+      for (const projects of [["app"], ["web"], ["app", "web"]]) {
+        const view = { ...DEFAULT_HOME_VIEW, projects };
+        const a = arrangeHome(m, view, focusFacts);
+        if (arrangedCounts(m, a).needs + a.outsideFocus !== all) return `focus ${projects.join(",")}: kept ${arrangedCounts(m, a).needs} + elsewhere ${a.outsideFocus} ≠ ${all}`;
+        const fm = focusedModel(m, a.byGroup, view);
+        if (fm.groups.some(g => g.items.some(s => !focusKeeps(view, focusFacts(s.workspaceId!))))) return `focus ${projects.join(",")}: the focused model holds a row outside it`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "focus-is-one-test",
+    why: "A notification path, the agent tools and the lists must agree on what is inside the focus; a second copy of the rule would let a ping through for a row the list hides.",
+    check() {
+      const m = focusFixture();
+      for (const view of [{ ...DEFAULT_HOME_VIEW, projects: ["app"] }, { ...DEFAULT_HOME_VIEW, labels: ["billing"] }]) {
+        const kept = new Set(arrangeHome(m, view, focusFacts).byGroup.flatMap(g => g.items.map(s => s.workspaceId)));
+        for (const s of m.byKey.values()) if (kept.has(s.workspaceId) !== focusKeeps(view, focusFacts(s.workspaceId!))) return `${s.workspaceId}: the list and focusKeeps disagree`;
+      }
+      return null;
+    },
+  },
   {
     id: "status-never-waits-on-a-cache-ttl",
     why: "2026-12-05 (#506's running-needs render): follow.inbox-list copied the agent list before another agent's note was sent and kept the copy for LIST_FRESH_MS, so the note's turn starting inside that window never reached the list: the working main agent read idle and Finished after agent.turn_started had already patched the directory to running.",
@@ -90,7 +131,7 @@ export const INVARIANTS: Invariant[] = [
       const open = order.filter(startsOpen);
       if (open.some(s => MACHINERY.includes(s)) || open.length + MACHINERY.length !== order.length) return "the machinery doesn't start folded, or something else does";
       const ctx = { rows: [], needs: [], cards: [], permissions: 0, brief: null };
-      const tiles = dockTiles({ prs: sectionSummary("prs", w as never, now, ctx), tasks: sectionSummary("tasks", w as never, now, ctx), resources: 1, found: 0, agents: 1, cards: 0 }).map(t => t.key as string);
+      const tiles = dockTiles({ prs: sectionSummary("prs", w as never, now, ctx), tasks: sectionSummary("tasks", w as never, now, ctx), resources: 1, found: 0, agents: 1, cards: 1 }).map(t => t.key as string);
       if (tiles.join() !== order.filter(s => s !== "needs" && s !== "goal").join()) return `the dock reads ${tiles.join(", ")}, unlike the index`;
       const dock = (resources: number, found: number) => dockTiles({ prs: sectionSummary("prs", w as never, now, ctx), tasks: sectionSummary("tasks", w as never, now, ctx), resources, found, agents: 1, cards: 0 });
       const onlyFound = dock(0, 2)[0];
@@ -281,10 +322,10 @@ export const INVARIANTS: Invariant[] = [
     id: "checks-say-what-they-are-doing",
     why: "2026-11-27: the panel's agent line read \"Waiting on CI for #9602\", an upstream fork PR whose required checks never start. checksPending (a required check missing or running) is the merge gate; display read it as running. One helper (checksState) says what the checks are doing, and a required check that hasn't reported, with nothing running, is never \"running\".",
     check(w, now) {
-      const open = w.prs.filter(p => p.snapshot?.state === "OPEN" && p.snapshot.complete && !p.error);
+      const open = w.prs.filter(p => p.snapshot?.state === "OPEN" && p.snapshot.complete && !realPrError(p.error));
       for (const p of open) {
         if (checksState(p.snapshot!) !== "not-started") continue;
-        if (/running|checking/i.test(prPresentation(p).label) || /running|checking/i.test(compactPrStatus(p).label)) return `#${p.number}: its required checks never started, but its row says they are running`;
+        if (/running|checking/i.test(prPresentation(p).label) || /running|checking/i.test(compactPrStatus(p).label)) return `${refOf(p.repo, p.number)}: its required checks never started, but its row says they are running`;
       }
       if (open.some(p => checksState(p.snapshot!) === "not-started") && !open.some(p => checksState(p.snapshot!) === "running") && /running/i.test(liveLine(w, now).text)) return "no check runs, but the live line says checks are running";
       return null;
@@ -443,8 +484,9 @@ export const INVARIANTS: Invariant[] = [
     check(w, now) {
       if (POLL_IDLE_MS + TICK_MS >= OBSERVATION_FRESH_MS) return `idle poll ${POLL_IDLE_MS} ms + tick ${TICK_MS} ms reaches the ${OBSERVATION_FRESH_MS} ms freshness gate`;
       if (RUNNING_POLL_MS > POLL_IDLE_MS) return `running checks read every ${RUNNING_POLL_MS} ms, slower than settled PRs`;
-      const backedOff = w.prs.find(p => movingReason(p.snapshot, p.error) && cadence(p.snapshot, p.error, null, now) === "idle");
-      return backedOff ? `${backedOff.key} (${movingReason(backedOff.snapshot, backedOff.error)}) would back off` : null;
+      // The readers back off on realPrError (server/gitlab.ts realError): the pause's line is no failed read here either.
+      const backedOff = w.prs.find(p => movingReason(p.snapshot, realPrError(p.error)) && cadence(p.snapshot, realPrError(p.error), null, now) === "idle");
+      return backedOff ? `${backedOff.key} (${movingReason(backedOff.snapshot, realPrError(backedOff.error))}) would back off` : null;
     },
   },
   {
@@ -506,7 +548,7 @@ export const INVARIANTS: Invariant[] = [
     why: "2026-11-18 (2.2.0): a repair batch the agent acknowledged blocked stayed in Needs you as \"The tasks didn't finish\" two hours after its only PR merged; a stuck batch never re-checked what it asked for, while a queued one did. A stuck batch settles once nothing it asked for still applies (every PR merged or closed, or each condition gone).",
     check(w) {
       if (!w.enable_tracking || w.archived) return null;
-      const ended = (key: string) => { const p = w.prs.find(p => p.key === key); return !!p && !p.error && !!p.snapshot?.complete && (p.snapshot.state === "MERGED" || p.snapshot.state === "CLOSED"); };
+      const ended = (key: string) => { const p = w.prs.find(p => p.key === key); return !!p && !realPrError(p.error) && !!p.snapshot?.complete && (p.snapshot.state === "MERGED" || p.snapshot.state === "CLOSED"); };
       const moot = w.batches.find(b => stuckRepair(b) && b.tasks.every(t => t.kind !== "obligation" && ended(t.target)));
       return moot ? `${moot.id} is ${moot.state} though every PR it was about has merged or closed` : null;
     },
@@ -636,7 +678,7 @@ export const INVARIANTS: Invariant[] = [
     check(w, now) {
       const at = new Date(now).toISOString();
       const flagged = w.prs.filter(agentMerges).filter(p => { const ev = prEndEvent(p); return ev?.merged && reduce(newEntry("agent"), ev, at).needs; });
-      return flagged.length ? flagged.map(p => `#${p.number} merged by its agent flags the developer`).join(", ") : null;
+      return flagged.length ? flagged.map(p => `${refOf(p.repo, p.number)} merged by its agent flags the developer`).join(", ") : null;
     },
   },
   {
@@ -660,7 +702,7 @@ export const INVARIANTS: Invariant[] = [
       const keys = new Set(theirs.map(p => p.key));
       const asked = needsYou(w, now).filter(i => (i.kind === "merge" || i.kind === "reviewers") && keys.has(i.prKey)).map(i => i.title);
       const at = new Date(now).toISOString();
-      const flagged = theirs.filter(p => { const ev = prEndEvent(p); return ev?.merged && reduce(newEntry("agent"), ev, at).needs; }).map(p => `#${p.number} merged by its maintainers flags the developer`);
+      const flagged = theirs.filter(p => { const ev = prEndEvent(p); return ev?.merged && reduce(newEntry("agent"), ev, at).needs; }).map(p => `${refOf(p.repo, p.number)} merged by its maintainers flags the developer`);
       return [...asked, ...flagged].join(", ") || null;
     },
   },
@@ -673,7 +715,7 @@ export const INVARIANTS: Invariant[] = [
         const ev = prEndEvent(p);
         const h = ev && flagHeadline({ needs: reduce(newEntry("agent"), { ...ev, quiet: false }, at).needs, snooze: null, brief: null }, now);
         const want = p.snapshot?.state === "MERGED" ? "pr_merged" : "pr_closed";
-        if (h && h.key !== want) return `#${p.number} is ${p.snapshot!.state} but reads ${h.label}`;
+        if (h && h.key !== want) return `${refOf(p.repo, p.number)} is ${p.snapshot!.state} but reads ${h.label}`;
       }
       return null;
     },
@@ -799,7 +841,7 @@ export const INVARIANTS: Invariant[] = [
       const after = action && briefStep(action, { type: "message", text: "Unrelated: bump the banner copy" }, at).brief;
       if (after?.state !== "open") return `a message turned an Action card into ${after?.state} "${after?.outcome}"`;
       // The row goes with the card: a developer message keeps an open Action card's Needs-you flag (cardHoldsRow).
-      const flagged = { ...newEntry("agent"), brief: after, needs: { reasons: [{ reason: "finished" as const, at, detail: "No ask stated", dedupeKey: "finished" }], since: at } };
+      const flagged = { ...newEntry("agent"), brief: after, needs: { reasons: [{ reason: "finished" as const, at, detail: "Exports stream now", dedupeKey: "finished" }], since: at } };
       if (!reduce(flagged as never, { type: "message", from: "tom" }, at).needs) return "a developer message cleared the Needs-you row of an open Action card";
       const q = { id: "Q9", question: "Which bucket?", options: [{ letter: "A", label: "Cold" }, { letter: "B", label: "Shared" }], answer: null, closed: null };
       const stored: Brief = { ...open, state: "answered", outcome: "You replied", outcomeAt: at };
@@ -818,10 +860,10 @@ export const INVARIANTS: Invariant[] = [
       const ended = endedPrs([w]);
       const ask = { state: "open" as const, source: "agent" as const, kind: "action" as const, questionIds: [],
         links: [{ label: "PR", url: null, path: null, pr: pr.key }], at: "1970-01-02T00:00:00.000Z" };
-      const known = w.enable_tracking && !w.archived && !pr.error && !!pr.snapshot?.complete && (pr.snapshot.state === "MERGED" || pr.snapshot.state === "CLOSED")
+      const known = w.enable_tracking && !w.archived && !realPrError(pr.error) && !!pr.snapshot?.complete && (pr.snapshot.state === "MERGED" || pr.snapshot.state === "CLOSED")
         && Date.parse(pr.snapshot.closedAt ?? "") > Date.parse(ask.at);
-      if (askExpired(ask, ended) !== known) return `#${pr.number}: its linked ask ${known ? "still asks after it ended" : "expired while it may be open"}`;
-      if (askExpired({ ...ask, askedAt: "9999-01-01T00:00:00.000Z" }, ended)) return `#${pr.number}: an ask made after it ended expired`;
+      if (askExpired(ask, ended) !== known) return `${refOf(pr.repo, pr.number)}: its linked ask ${known ? "still asks after it ended" : "expired while it may be open"}`;
+      if (askExpired({ ...ask, askedAt: "9999-01-01T00:00:00.000Z" }, ended)) return `${refOf(pr.repo, pr.number)}: an ask made after it ended expired`;
       if (askExpired({ ...ask, kind: "decision" }, ended)) return "a decision expired with its PR";
       return null;
     },
@@ -852,7 +894,7 @@ export const INVARIANTS: Invariant[] = [
         const h = flagHeadline(row, now);
         const chip = prChip({ ...w, prs: [pr] });
         const said = [h && HEADLINE_WORD[h.key], h?.label, chip && [chip.label, chip.checks?.text].filter(Boolean).join(" ")];
-        if (h && h.line !== HEADLINE_WORD[h.key] && said.includes(h.line)) return `#${pr.number}'s ${h.label} headline repeats "${h.line}"`;
+        if (h && h.line !== HEADLINE_WORD[h.key] && said.includes(h.line)) return `${refOf(pr.repo, pr.number)}'s ${h.label} headline repeats "${h.line}"`;
       }
       // a-headline-says-only-what-is-new: not even part of it. Every headline Follow-up composes, against its own label
       // (the pill) and, as Home shows it, against the word and the PR chip. A question or decision's line is the
@@ -995,7 +1037,7 @@ export const INVARIANTS: Invariant[] = [
           : i.kind === "capped" ? w.heldTasks?.find(h => h.task.key === i.taskKey)?.task.target
           : i.kind === "check" ? (a => a?.prs.length === 1 ? a.prs[0] : undefined)(w.prActions.find(a => a.id === i.actionId)) : undefined;
         const pr = key ? w.prs.find(p => p.key === key) : undefined;
-        if (pr && i.pr?.url !== prLink(pr).url) return `${i.key} is about #${pr.number} but ${i.pr ? `links ${i.pr.url}` : "has no link to it"}`;
+        if (pr && i.pr?.url !== prLink(pr).url) return `${i.key} is about ${refOf(pr.repo, pr.number)} but ${i.pr ? `links ${i.pr.url}` : "has no link to it"}`;
       }
       return null;
     },
@@ -1008,7 +1050,7 @@ export const INVARIANTS: Invariant[] = [
         if (i.kind !== "merge") continue;
         const scope = mergeScope(w, i.prKey);
         if (!scope) return `${i.key}: its stack can't be read, so Merge asks again`;
-        if (scope.prs.at(-1)?.key !== i.prKey) return `${i.key}: its Merge would not merge #${i.number} last`;
+        if (scope.prs.at(-1)?.key !== i.prKey) return `${i.key}: its Merge would not merge ${prRef(i.prKey)} last`;
       }
       return null;
     },
@@ -1273,14 +1315,14 @@ export function factFlagViolations(rows: Pick<InboxRow, "agentId" | "needs">[], 
     // a-pr-flag-fires-once-per-transition (2026-11-13): a merge flag raised long after the merge is an old transition
     // re-fired ("#92 merged" two days later, evicted from a 200-key ring), never news.
     for (const end of row.needs?.reasons.filter(r => r.reason === "pr_merged") ?? []) {
-      const n = Number(/#(\d+)/.exec(end.detail)?.[1]);
+      const n = Number(refsIn(end.detail)[0]?.number);
       const mergedAt = workspaces.flatMap(w => w.prs).find(p => p.number === n && p.snapshot?.state === "MERGED" && p.snapshot.mergedAt)?.snapshot?.mergedAt;
       if (mergedAt && Date.parse(end.at) - Date.parse(mergedAt) > REFIRE_MS) out.push({ id: "a-pr-flag-fires-once-per-transition", detail: `${row.agentId} flags "${end.detail}" at ${end.at}, the PR merged at ${mergedAt}` });
     }
     const flag = row.needs?.reasons.find(r => r.reason === "reviewers");
     if (!flag) continue;
     const prs = workspaces.filter(w => w.enable_tracking && !w.archived).flatMap(w => w.prs.filter(p => (p.registeredAgentId ?? w.mainAgentId) === row.agentId).map(p => ({ p, w })));
-    if (prs.some(({ p }) => p.error || !p.snapshot?.complete)) continue;
+    if (prs.some(({ p }) => realPrError(p.error) || !p.snapshot?.complete)) continue;
     if (!prs.some(({ p, w }) => p.snapshot!.state === "OPEN" && reviewersAskStands(p, w))) out.push({ id: "outside-fact-is-live", detail: `${row.agentId} still flags "Add reviewers ${flag.detail}" but none of its PRs asks for reviewers` });
   }
   return out;
@@ -1427,9 +1469,9 @@ export function reviewersBriefViolations(row: Pick<InboxRow, "agentId" | "needs"
   if (!b || !item) return [];
   const out: { id: string; detail: string }[] = [];
   const block = needsYouBlock(items, { questionIds: b.questionIds ?? [], kind: b.kind, prKey: pr! });
-  if (block.cards.some(c => c.kind === "brief")) out.push({ id, detail: `${row.agentId}'s Needs you draws the reviewers brief beside #${item.number}'s row` });
+  if (block.cards.some(c => c.kind === "brief")) out.push({ id, detail: `${row.agentId}'s Needs you draws the reviewers brief beside ${prRef(item.prKey)}'s row` });
   if (block.count !== needsYouBlock(items, null).count) out.push({ id, detail: `${row.agentId}'s Needs you counts ${block.count} for ${needsYouBlock(items, null).count} asks` });
-  if (item.suggested.length && item.title !== b.ask) out.push({ id, detail: `#${item.number}'s row reads "${item.title}", the brief "${b.ask}"` });
+  if (item.suggested.length && item.title !== b.ask) out.push({ id, detail: `${prRef(item.prKey)}'s row reads "${item.title}", the brief "${b.ask}"` });
   return out;
 }
 

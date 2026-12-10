@@ -111,24 +111,30 @@ export class LinearQueue {
     const issues: Record<string, QueueIssue> = {};
     let complete = true, error: string | null = null, partial: string | null = null;
     try {
-      // Every page of every queue state, PAGE_SIZE at a time; a cut-off page is re-read smaller.
-      outer: for (const state of settings.states) {
+      // Every page of every queue state, PAGE_SIZE at a time; a cut-off page is re-read smaller. The states are read
+      // side by side, so every state's first page is asked at once and the agent reader makes the usual queue one
+      // turn (a-morning-is-one-read); each state then follows its own cursor. Issues merge in the states' order.
+      const found: Record<string, QueueIssue>[] = settings.states.map(() => ({}));
+      let stop = false;
+      await Promise.all(settings.states.map(async (state, n) => {
         let cursor: string | null = null;
         for (;;) {
-          if (pages >= QUEUE.pagesMax) { complete = false; partial = `partial: ${QUEUE.pagesMax * 25}+ issues`; break outer; }
+          if (stop) return;
+          if (pages >= QUEUE.pagesMax) { stop = true; complete = false; partial = `partial: ${QUEUE.pagesMax * 25}+ issues`; return; }
+          pages++;
           let page = await this.d.linear.queuePage(state, cursor); reads++;
           for (const limit of RETRY_LIMITS) {
             if (page.whole) break;
             page = await this.d.linear.queuePage(state, cursor, limit); reads++;
           }
-          if (!page.readable && !page.issues.length) throw new Error("Linear's reply couldn't be read.");
-          pages++;
-          for (const i of page.issues) if (i.stateType !== "completed" && i.stateType !== "canceled") issues[i.key] = toQueueIssue(i);
-          if (!page.whole) { complete = false; partial = "partial: a page came back cut off"; break outer; }
-          if (!page.next) break;
+          if (!page.readable && !page.issues.length) { stop = true; throw new Error("Linear's reply couldn't be read."); }
+          for (const i of page.issues) if (i.stateType !== "completed" && i.stateType !== "canceled") found[n][i.key] = toQueueIssue(i);
+          if (!page.whole) { stop = true; complete = false; partial ??= "partial: a page came back cut off"; return; }
+          if (!page.next) return;
           cursor = page.next;
         }
-      }
+      }));
+      for (const f of found) Object.assign(issues, f);
     } catch (e) {
       error = linearMissing(e) ? "Linear isn't connected." : readError(e);
     }

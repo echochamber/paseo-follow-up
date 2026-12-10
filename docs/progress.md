@@ -11,9 +11,9 @@ Proven against Progress 1.17.1 and 1.19.2.
 | Where | What you see |
 | --- | --- |
 | **Agent line** (the panel's agent card, Home rows, the phone) | The run's ticker or working ticket and its count: "Ticket 03: Coupon field · 2 of 6 done". An idle agent waiting on a Progress question says "Waiting on your answer to Progress Q1"; one whose question you answered in Progress says "Q1 answered in Progress · goes at turn end" (or "sent to the agent", "held there"); a blocked ticket says "Stuck · Ticket 04". A finished run says "Progress run finished · 4 of 4 done" until the agent's next turn. |
-| **Home row** | On a row whose word is already Finished, the run is named once: "Finished · Progress run · 4 of 4 done". A turn that asked through Progress never reads "No ask stated". |
+| **Home row** | On a row whose word is already Finished, the run is named once: "Finished · Progress run · 4 of 4 done". A turn that asked through Progress never reads as stating nothing. |
 | **Needs you** (Home, the panel, Catch up, the phone) | Each open Progress question as a question card titled "Progress Q1", in the same count as Follow-up's own, answered with the same card. A blocked ticket, or one the agent set stuck, as "Stuck · Ticket 04: Payment retries" with "From Progress · <why>" under it and Open chat. Overdue tickets stay on the agent line. |
-| **Brief card in the chat** | "Waiting on your answer to Progress Q1" instead of "No ask stated". |
+| **Brief card in the chat** | "Waiting on your answer to Progress Q1" instead of "It didn't say what it needs from you." |
 | **Follow-up's pill** | While Progress is installed and enabled, Progress's own pill lists its questions in the chat, so Follow-up's pill leaves them out. With Progress disabled, Follow-up's pill lists them, since nothing else in the chat would. |
 | **Activity** | "Progress: Checkout coupons started" and "Progress: Checkout coupons finished", with the run's own outcome. |
 | **Settings → Agents** | Under Questions: "Progress questions follow Progress's own setting: Work around." Under Other plugins: the Show Progress runs switch. |
@@ -29,7 +29,7 @@ yet (they need the workspace view's cards).
 | Run, tickets, stages, estimates, % done, deliverables, history | Progress | Shows the current ticket and count |
 | Progress questions and their mode | Progress | Lists and answers them across workspaces, with Progress's own message |
 | Progress's pill, panel, settings, skill, chat rows | Progress | Nothing |
-| PRs, repairs, tasks, Needs you, Home, Catch up, Overseer, Compass | Follow-up | — |
+| PRs, repairs, tasks, Needs you, Home, Catch up, Assistant, Compass | Follow-up | — |
 | Follow-up's questions and their mode | Follow-up | — |
 
 ## Answering, all four ways

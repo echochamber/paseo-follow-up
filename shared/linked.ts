@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { classifyUrl } from "./about";
+import { githubIssueOfUrl, githubIssueUrl, prKeyOf } from "./forge";
 
 /**
  * Linked items (1.4.0-beta.28): the verified things a workspace's work is about (Linear issues, Slack threads, Claude
@@ -95,8 +96,8 @@ export function classifyLink(raw: string, explicit = false): Classified | null {
   if (known) return { kind: known.kind === "linear" ? "linear" : known.kind as LinkedKind, key: known.key, url: known.url };
   let u: URL;
   try { u = new URL(text.replace(/[.,;:!?*]+$/, "")); } catch { return null; }
-  const issue = u.hostname.toLowerCase() === "github.com" ? /^\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)/.exec(u.pathname) : null;
-  if (issue) return { kind: "issue", key: `${issue[1]}/${issue[2]}#${Number(issue[3])}`, url: `https://github.com/${issue[1]}/${issue[2]}/issues/${Number(issue[3])}` };
+  const issue = githubIssueOfUrl(u);
+  if (issue) return { kind: "issue", key: prKeyOf(issue.repo, issue.number), url: githubIssueUrl(issue.repo, issue.number) };
   if (!explicit) return null;
   u.hash = "";
   return { kind: "link", key: u.toString(), url: u.toString() };

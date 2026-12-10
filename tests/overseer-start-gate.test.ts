@@ -25,7 +25,7 @@ async function fixture(t: { after(fn: () => unknown): void }) {
       ref: () => ({ refresh: async () => ({ archivedAt: null }) }),
     },
     agents: { ref: (id: string) => ({
-      refresh: async () => agents[id] ? { agent: { id, workspaceId: agents[id].workspaceId, status: "idle", archivedAt: null, title: "Overseer", activeTurn: null } } : null,
+      refresh: async () => agents[id] ? { agent: { id, workspaceId: agents[id].workspaceId, status: "idle", archivedAt: null, title: "Assistant", activeTurn: null } } : null,
       send: async () => undefined,
       timeline: { refetch: async () => ({ entries: tail.map((item, i) => ({ seqStart: i, item })) }) },
     }) },
@@ -97,7 +97,7 @@ test("questions and refusals never approve", async t => {
   }
 });
 
-test("a bare yes approves what the Overseer proposed, nothing else", async t => {
+test("a bare yes approves what the Assistant proposed, nothing else", async t => {
   const f = await fixture(t);
   f.typed("yes", "Nobody owns ACME-12 yet. Want me to start a workspace for it?");
   assert.ok((await f.start("ACME-12")).planId);
@@ -117,7 +117,7 @@ test("the refusal says a chat request counts and suggests one plain ask", async 
   assert.equal(await f.gate("ACME-12"), refusal, "dispatch's caller blocker says the same");
 });
 
-test("a typed yes to the Overseer's card approves the keys on that card", async t => {
+test("a typed yes to the Assistant's card approves the keys on that card", async t => {
   const f = await fixture(t);
   f.typedAfterCard("yes, do both", { kind: "decision", ask: "Start workspaces?", decisions: [{ question: "Start a new workspace for ACME-12?" }, { question: "Start a new workspace for ACME-14?" }] });
   assert.ok((await f.start("ACME-12")).planId);
@@ -125,7 +125,7 @@ test("a typed yes to the Overseer's card approves the keys on that card", async 
   assert.equal((await f.start("ACME-99")).planId, null);
 });
 
-test("the Overseer's dispatch carries the developer's own words, never its summary of the issue", async t => {
+test("the Assistant's dispatch carries the developer's own words, never its summary of the issue", async t => {
   const f = await fixture(t);
   const inputs: Record<string, unknown>[] = [];
   f.overseer.dispatcher = {

@@ -1,0 +1,2 @@
+- PR descriptions show their tables, task boxes and collapsible sections; a wide table stacks its rows on a phone.
+- Send to an agent on your own PR asks to fix review comments only when there are some.
