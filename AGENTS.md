@@ -193,9 +193,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      low reading can be told from a settled one.
      **The idle budget follows main** (`idle-budget-follows-main`): CI's `scale-drift` job (every push to main,
      `scripts/scale-readings.mjs --drift`) fails when the median of main's latest `DRIFT_WINDOW` (15) idle readings
-     sits over `DRIFT_LIMIT_MB` (5.7: 3 standard errors of a 15-reading median, 1.25 × `CI_IDLE_ROBUST_SD_MB` / √15) from
-     `CI_IDLE_P50_MB`, either way (`idleDriftVerdict`). Then find what grew, or, for
-     an intended cost, re-derive from readings after the step (`scale-readings.mjs --since <date> --write`).
+     moves past its limit either way, judged per runner image (invariant 404, `idleDriftVerdicts`): each known image
+     against its own median, and the pooled window against `CI_IDLE_P50_MB` at `DRIFT_LIMIT_MB`. Then find what grew,
+     or, for an intended cost or a runner shift, re-derive from readings after the step (`scale-readings.mjs --since
+     <date> --branch all --write`).
      2026-12-10: main crept 231 → 238 with no code step: paired probes read the 12-04 tree the same as main on the same
      day's runners (236 vs 236 in verify's context, 12 each) while the peak followed the code; re-derived from main's
      43 readings since 2026-12-09 10:18 UTC.
@@ -4736,6 +4737,23 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    4.9 s, 0 of 9 chunks failed. Test stubs that answer the search with whole PRs get their `nodes(ids:)` reads from it
    (`scripts/split-search-stub.mjs`, through `checkedApi`). A list saved before the split (invariant 398) has no node
    ids, so a PR's last node is found by its key too. Guarded by `tests/pr-search-split.test.ts`.
+
+404. **Idle is judged per runner image** (`idle-is-judged-per-runner-image`). CI's pool runs more than one runner
+   image, and they read differently at idle: 2026-12-10, v24.22.3 on kernel 7.0.0-1020-azure read 236.5 MB and every
+   other image (v24.23.0 on 7.0.0-1024-azure and -1021-aws, v24.22.3 on 7.0.0-1018-aws) 228, on the same trees (paired
+   probes read every tree alike). A 15-reading median of the mix moves ~7 MB on which image main drew, so
+   `scale-drift` failed at -10 with no code step. Every reading carries its image (`runnerImage`: `runner.node` and
+   `runner.kernel` from `scale-diag`), the idle fixture's second column holds it, and `scale-readings --drift` prints it
+   next to each reading. An image with at least `MIN_READINGS` readings in the fixture has its own entry in
+   `CI_IDLE_IMAGES` and is judged against its own median at `imageDriftLimitMb` (3 standard errors of its 15-reading
+   median). Every image together is judged in the pooled window against `CI_IDLE_P50_MB` at `DRIFT_LIMIT_MB`, the
+   two-image gap plus the mix's window spread (7 + 2.1 = 9.1 MB). An image with fewer readings has no verdict of its
+   own and counts only in the pooled window, and the log says so: a new image rolling out starts quiet instead of red,
+   and gets its entry at the next re-derivation. The per-run idle budget stays one number for every image (248.8 MB):
+   +25 MB fails 89 % of runs on the known image and 88 % on the others, +20 only 42 % on the lower images; smaller steps
+   are the drift check's. Guarded by `tests/scale-budget.test.ts` (no fixture window fires any verdict; a window wholly
+   on either image group or on a new image stays quiet; +6 MB on the known image and ±12 MB on every image fire; the
+   job log names each reading's image and the image that moved).
 
 ## Bugs
 
