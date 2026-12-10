@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode, type RefObject } from "react";
-import { Platform, View, type LayoutChangeEvent } from "react-native";
+import { Image, Platform, View, type LayoutChangeEvent } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,10 +10,11 @@ import { isLight, mergedColor, withAlpha, type Colors } from "./theme";
 import { usePagedList } from "./paged-list";
 import { ReviewerPicker } from "./reviewers";
 import { RichText } from "./rich-text";
-import { changeNoun, forgeOf } from "../shared/forge";
+import { changeNoun, forgeOf, parsePrKey } from "../shared/forge";
 import { prDetailRpc, prImageRpc, prPatchRpc, prThreadRpc } from "../shared/contracts";
 import { Field } from "./field";
 import { useKept } from "./kept";
+import { useAvatar } from "./face";
 import {
   ago, bodyMarkdown, conversation, conversationCount, initials, threadRefusal, threadWhere, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES,
   canAddReviewers, checksInOrder, checksUrl, checksWords, foldedFacts, issueRef, paneFacts,
@@ -339,7 +340,7 @@ function ThreadCard({ ctx, s, thread: t, onAct }: { ctx: DetailCtx; s: PrSubject
     </View>
     <View style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 12 }}>
       {t.comments.map((m, i) => <View key={m.id} style={{ flexDirection: "row", gap: 8 }}>
-        <Disc theme={theme} name={m.name ?? m.author} size={20} />
+        <Disc theme={theme} name={m.name ?? m.author} login={m.author} repo={s.repo} size={20} />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 13, fontWeight: "600" }}>{m.name ?? m.author}<Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` · ${ago(now - m.at)}`}</Text></Text>
           <RichText markdown={c} style={tx.body}>{bodyMarkdown(m.body)}</RichText>
@@ -375,12 +376,19 @@ export function Block({ theme, label, children, action }: { theme: Theme; label:
   </View>;
 }
 
-export function Disc({ theme, name, size, mark, team }: { theme: Theme; name: string; size: number; mark?: Reviewer["state"]; team?: boolean }) {
+/**
+ * A person's face, the one drawing of a person on every surface (invariant 393, `every-person-draws-one-face`): their
+ * forge picture (`useAvatar`, read through the worker) over their initials, which show while it loads and whenever
+ * there is none or it fails to draw. A team draws the team glyph, never a picture. `mark` is a reviewer's state dot.
+ */
+export function Disc({ theme, name, login, repo, size, mark, team }: { theme: Theme; name: string; login: string | null; repo: string | null; size: number; mark?: Reviewer["state"]; team?: boolean }) {
   const c = theme.colors;
+  const face = useAvatar(repo, team ? null : login);
   const markColor = mark === "approved" ? c.statusSuccess : mark === "changes" ? c.statusWarning : mark === "commented" ? c.foregroundMuted : null;
   return <View style={{ width: size, height: size }}>
-    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", backgroundColor: withAlpha(c.foregroundMuted, isLight(c) ? 0.14 : 0.22) }}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: withAlpha(c.foregroundMuted, isLight(c) ? 0.14 : 0.22) }}>
       {team ? <Icon name="Users" size={Math.round(size * 0.55)} color={c.foregroundMuted} /> : <Text style={{ color: c.foreground, fontSize: Math.max(8, Math.round(size * 0.42)), fontWeight: "600", letterSpacing: -0.2 }}>{initials(name)}</Text>}
+      {face.src && <Image source={{ uri: face.src }} onError={face.broken} accessibilityIgnoresInvertColors style={{ position: "absolute", left: 0, top: 0, width: size, height: size, borderRadius: size / 2 }} />}
     </View>
     {mark && <View style={{ position: "absolute", right: -2, bottom: -2, width: 9, height: 9, borderRadius: 5, borderWidth: 2, borderColor: c.surface0, backgroundColor: markColor ?? c.surface0, ...(markColor ? {} : { borderColor: c.foregroundMuted, borderWidth: 1.5 }) }} />}
   </View>;
@@ -403,7 +411,7 @@ export function DetailFacts({ ctx, detail }: { ctx: DetailCtx; detail: PrDetail 
   const { theme, compact } = ctx; const t = text(theme.colors, compact);
   return <>
     {!!detail?.linked.length && <Block theme={theme} label="Linked"><LinkedFacts ctx={ctx} detail={detail} compact={compact} /></Block>}
-    {!!detail?.assignees.length && <Block theme={theme} label="Assignees"><People theme={theme} people={detail.assignees} t={t} /></Block>}
+    {!!detail?.assignees.length && <Block theme={theme} label="Assignees"><People theme={theme} repo={parsePrKey(detail.key)?.repo ?? null} people={detail.assignees} t={t} /></Block>}
   </>;
 }
 
@@ -446,7 +454,7 @@ export function Facts({ ctx, row, state, compact, folded, detail }: { ctx: Facts
     checks: ck.state !== "none" ? <ChecksFacts ctx={ctx} row={row} detail={detail} compact={compact} /> : null,
     reviewers: <ReviewersFacts ctx={ctx} row={row} detail={detail} compact={compact} folded={folded} />,
     linked: <LinkedFacts ctx={ctx} detail={detail} compact={compact} />,
-    assignees: detail?.assignees.length ? <People theme={theme} people={detail.assignees} t={t} /> : null,
+    assignees: detail?.assignees.length ? <People theme={theme} repo={p.repo} people={detail.assignees} t={t} /> : null,
   };
   if (folded) return <View style={{ gap: 6 }}>
     {statusLines}
@@ -481,9 +489,9 @@ export function Facts({ ctx, row, state, compact, folded, detail }: { ctx: Facts
   </View>;
 }
 
-function People({ theme, people, t }: { theme: Theme; people: { login: string; name?: string }[]; t: ReturnType<typeof text> }) {
+function People({ theme, repo, people, t }: { theme: Theme; repo: string | null; people: { login: string; name?: string }[]; t: ReturnType<typeof text> }) {
   return <View style={{ gap: 6 }}>{people.map(a => <View key={a.login} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-    <Disc theme={theme} name={a.name ?? a.login} size={20} />
+    <Disc theme={theme} name={a.name ?? a.login} login={a.login} repo={repo} size={20} />
     <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>{a.name ?? a.login}</Text>
   </View>)}</View>;
 }
@@ -535,7 +543,7 @@ function ReviewersFacts({ ctx, row, detail, compact, folded }: { ctx: FactsCtx; 
   const picking = ctx.picking === row.key;
   return <View style={{ gap: 6 }}>
     {p.reviewers.length ? p.reviewers.map(r => <View key={r.login} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <Disc theme={theme} name={r.name ?? r.login} size={20} mark={r.state} team={r.team} />
+      <Disc theme={theme} name={r.name ?? r.login} login={r.login} repo={p.repo} size={20} mark={r.state} team={r.team} />
       <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>{r.name ?? r.login}{r.bot ? <Text style={{ color: c.foregroundMuted }}> · bot</Text> : null}</Text>
       <Text style={{ color: r.state === "approved" ? c.statusSuccess : r.state === "changes" ? warnInk(c) : c.foregroundMuted, fontSize: 12 }}>{r.state === "approved" ? "Approved" : r.state === "changes" ? "Changes" : r.state === "commented" ? "Commented" : "Requested"}</Text>
     </View>) : <Text style={t.meta}>Nobody asked yet</Text>}
