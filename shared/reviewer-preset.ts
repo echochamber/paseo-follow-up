@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { refOf, parsePrKey } from "./forge";
+import { refOf, parsePrKey, prKeyOf } from "./forge";
 import { MAX_REVIEWERS, reviewerLabel, repoKey, resolveReviewers, sameLogin, withoutAuthor, type ReviewerConfig, type ReviewerEntry } from "./reviewers";
 import type { InboxPr } from "./pr-inbox";
 
@@ -33,7 +33,7 @@ export function reviewerPreset({ pr, prs, logins, config, lastAsked = {} }: { pr
   const own = prs.filter(p => p !== pr && p.repo.toLowerCase() === pr.repo.toLowerCase() && isMine(p.author.login, logins) && p.reviewers.some(r => !r.bot))
     .sort((a, b) => b.updatedAt - a.updatedAt)[0];
   const record = lastAsked[repoKey(pr.repo)];
-  const fromPage = own ? { at: own.updatedAt, key: `${own.repo}#${own.number}`, list: own.reviewers.filter(r => !r.bot).map(r => ({ login: r.login.replace(/^@/, ""), name: r.name ?? null })) } : null;
+  const fromPage = own ? { at: own.updatedAt, key: prKeyOf(own.repo, own.number), list: own.reviewers.filter(r => !r.bot).map(r => ({ login: r.login.replace(/^@/, ""), name: r.name ?? null })) } : null;
   const fromRecord = record ? { at: record.at, key: record.key, list: record.logins.map(login => ({ login, name: null })) } : null;
   const pick = fromPage && fromRecord ? fromPage.at >= fromRecord.at ? fromPage : fromRecord : fromPage ?? fromRecord;
   if (!pick) return null;
