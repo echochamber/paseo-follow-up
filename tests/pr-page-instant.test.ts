@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
+import { until } from "./support/until";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 
 const NOW = Date.parse("2026-05-06T10:00:00Z");
@@ -78,8 +79,23 @@ test("the accounts' searches run side by side, so a search costs the slowest acc
   } });
   const inbox = trackPersistence(dir, new PrInbox({ dir, now: () => NOW, on: () => true, workspaceOf: async () => null, repoApi: checkedApi({ graphql: async () => ({}) }), api, act: async () => ({ state: "submitted", result: "ok" }) }));
   const read = inbox.read({ wait: true });
-  for (let i = 0; i < 20 && started.length < 2; i++) await new Promise(r => setTimeout(r, 5));
+  await until(() => started.length >= 2, "both accounts' searches").catch(() => undefined);
   assert.deepEqual([...started].sort(), ACCOUNTS, "both started before either answered");
   release.forEach(r => r());
   assert.equal((await read).prs.length, 2);
+});
+
+test("gh's slow account list never holds the saved list, and still drops another account's list when it answers", async t => {
+  const dir = await tempDir(t, "prs-instant-");
+  const before = page(dir);
+  await before.read({ wait: true });
+  await before.flush();
+  let answer: (a: string[]) => void = () => undefined;
+  const api: PrInboxDeps["api"] = checkedApi({ accounts: () => new Promise<string[]>(r => { answer = r; }), graphqlAs: () => new Promise(() => undefined) });
+  const after = trackPersistence(dir, new PrInbox({ dir, now: () => NOW + 60_000, on: () => true, workspaceOf: async () => null, repoApi: checkedApi({ graphql: async () => ({}) }), api, act: async () => ({ state: "submitted", result: "ok" }) }));
+  const started = Date.now(); // real-clock: how long the page waited on gh
+  assert.equal((await after.badge()).prs.length, 2, "shown before gh answers");
+  assert.ok(Date.now() - started < 1000);
+  answer(["reed-oss"]);
+  await until(async () => (await after.badge()).prs.length === 0, "the list to leave");
 });
