@@ -14,7 +14,7 @@ import { batchView } from "../shared/status";
 import { sendDecision } from "../shared/send-decision";
 import { sendingOf } from "../shared/sending";
 import { messageStrip, nextMessageInfo, repairRows } from "../shared/task-rows";
-import { needsYou } from "../shared/attention";
+import { needsYou, waitingOnOthers } from "../shared/attention";
 import { violations } from "../shared/status-invariants";
 import { clock, workspace, pr, snapshot } from "./fixtures";
 
@@ -180,7 +180,7 @@ test("a person's task is never sent to a free main agent, and a moot stuck batch
   let w = await f.get();
   assert.equal(f.sends.length, 1, "a person's task isn't sent again, though the main agent is free");
   assert.deepEqual(w.heldTasks?.map(h => h.held), ["person"]);
-  assert.ok(needsYou(w, f.now()).some(i => i.kind === "person"));
+  assert.ok(waitingOnOthers(w, f.now()).some(i => i.kind === "person"), "on the quiet waiting line");
   assert.equal(repairRows(w).open[0]?.text, "Needs you · waits on a person, not the agent");
   assert.deepEqual(violations(w, f.now()).map(v => v.id), []);
 
