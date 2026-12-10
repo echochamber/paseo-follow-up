@@ -44,6 +44,7 @@ import { contributeInboxCommands, markSidebarViewOffered } from "./client/inbox"
 import { setAppLocaleSource } from "./client/i18n";
 import type { BriefDeps } from "./client/brief";
 import { inboxSidebarView, registerSidebarSection, sidebarViewHost } from "./client/sidebar-view";
+import { OWN_VERSION } from "./shared/own-version";
 import { FLEET_CONTRACT } from "./shared/sidebar-hosts";
 import { contributeBrief } from "./client/brief";
 import { contributeDayCard } from "./client/daily-message";
@@ -343,7 +344,9 @@ export default function contribute(host: PluginClientContext) {
     // Its fleet entry (one-list-covers-every-host): its stores and its own host's actions, so the mounted view's one list
     // acts on this host's rows through this copy.
     removers.push(registerSidebarSection({ workspaceIds: () => sources.paseo.all().map(w => w.id), subscribe: sources.paseo.subscribe, knownHost: notedHost, Body: sidebar.Body,
-      contract: FLEET_CONTRACT, fleet: { sources, rpc: client.rpc.bind(client) as typeof client.rpc, paseo: client.paseo, openView: openPanel, dockSide } }));
+      contract: FLEET_CONTRACT, fleet: { sources, rpc: client.rpc.bind(client) as typeof client.rpc, paseo: client.paseo, openView: openPanel, dockSide },
+      // The newest copy on the page draws the whole view (version handoff).
+      version: OWN_VERSION, View: sidebar }));
   }
 
   const offPageHide = onPageHide(() => keepLastKnown());

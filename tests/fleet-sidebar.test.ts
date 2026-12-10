@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createFleetSources, fleetSourcesFor, ownerRpcFor, setFleetRouter, type FleetCopy } from "../client/fleet";
-import { FLEET_CONTRACT, hostOfflineLine, labeledHosts } from "../shared/sidebar-hosts";
+import { FLEET_CONTRACT, hostOfflineLine, labeledHosts, newestCopy } from "../shared/sidebar-hosts";
 import { buildHome, homeCounts } from "../shared/home";
 
 type Lite = { id: string; name: string; project: string | null; activityAt: string | null };
@@ -122,4 +122,16 @@ test("an offline host: its rows stay as last seen, muted, with one foot line", (
   assert.equal(fleet.paseo.all().find(w => w.id === "wks_b1")?.offline, true);
   assert.equal(fleet.paseo.all().find(w => w.id === "wks_a1")?.offline, undefined);
   assert.equal(hostOfflineLine("build-box", Date.parse("2026-12-10T10:42:00")), "Can't reach build-box. Showing what it had at 10:42.");
+});
+
+test("version handoff: the newest copy by semver precedence; missing or unparsable never wins; ties stay with the mounted copy", () => {
+  const c = (key: string, version?: string, eligible = true) => ({ key, version, eligible });
+  assert.equal(newestCopy([c("self", "2.8.0-beta.1"), c("b", "2.8.0-rc.0"), c("c", "2.8.0")], "self"), "c");
+  assert.equal(newestCopy([c("self", "2.8.0-beta.1"), c("b", "2.8.0-rc.0")], "self"), "b");
+  assert.equal(newestCopy([c("self", "2.8.0-beta.2"), c("b", "2.8.0-beta.10")], "self"), "b", "numeric prerelease parts compare as numbers");
+  assert.equal(newestCopy([c("self", "2.8.0"), c("b", "2.8.0-rc.0")], "self"), "self");
+  assert.equal(newestCopy([c("b", "2.8.0"), c("self", "2.8.0")], "self"), "self", "equal versions: the mounted copy");
+  assert.equal(newestCopy([c("self", "2.8.0-beta.1"), c("b"), c("d", "next")], "self"), "self", "missing or unparsable never wins");
+  assert.equal(newestCopy([c("self"), c("b", "not-a-version")], "self"), "self");
+  assert.equal(newestCopy([c("self", "2.8.0-beta.1"), c("b", "3.0.0", false), c("d", "2.8.0")], "self"), "d", "a copy whose host left: the next newest");
 });

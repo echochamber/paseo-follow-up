@@ -177,3 +177,46 @@ test("a host that stops keeps its rows as last seen, muted, under one line; noth
     }
   } finally { await act(() => { r?.unmount(); }); offs.forEach(off => off()); }
 });
+
+test("version handoff: an older mounted copy draws the newest copy's view, and falls back when it leaves or throws", async () => {
+  const { SidebarHandoff } = await import("../client/sidebar-view");
+  const two = [hosts[0]!, { serverId: "srv-beta", label: "build-box", status: "online" }];
+  stand.refHost.set({ hosts: two, workspaces: [...refs.slice(0, 2), { hostId: "srv-beta", id: "wks_b1" }].map(r => ({ ...r, kind: "workspace", key: `${r.hostId}/${r.id}` })), titles: {} });
+  const Self = () => createElement(Text, null, "own view");
+  const Mounted = (v: never) => createElement(SidebarHandoff, { view: v, self: Mounted as never, Self: Self as never });
+  const Newer = () => createElement(Text, null, "newer view");
+  const Broken = (): never => { throw new Error("boom"); };
+  const entry = (ids: string[], version: string | undefined, View: unknown) => ({ workspaceIds: () => ids, subscribe: () => () => undefined, knownHost: () => null,
+    Body: (() => null) as never, contract: FLEET_CONTRACT, version, View: View as never });
+  const view = { theme: { colors: new Proxy({}, { get: () => "#888888" }) } as never, layout: { compact: false } as never, active: { workspace: null, agent: null }, dismiss() {},
+    navigation: { openWorkspace() {}, openAgent() {}, openTerminal() {}, openProject() {} } };
+  const offSelf = registerSidebarSection(entry(["wks_a1", "wks_a2"], "2.8.0-beta.1", Mounted));
+  let offNewer = registerSidebarSection(entry(["wks_b1"], "2.8.0", Newer));
+  let r: ReturnType<typeof create> | undefined;
+  const texts = () => [...new Set(r!.root.findAll(n => n.type === "Text" || n.type === Text).map(n => [n.props.children].flat().join("")))];
+  const warn = console.warn; console.warn = () => undefined;
+  const error = console.error; console.error = () => undefined;
+  try {
+    await act(() => { r = create(createElement(Mounted as never, view)); });
+    assert.deepEqual(texts(), ["newer view"], "the older mounted copy draws the newer copy's view");
+    // The newest copy's host leaves the page: its copy unregisters, and the mounted copy draws itself again.
+    await act(() => { offNewer(); });
+    assert.deepEqual(texts(), ["own view"]);
+    // A copy that registered but whose host isn't on the page (none of its workspaces listed) never draws.
+    offNewer = registerSidebarSection(entry(["wks_z9"], "3.0.0", Newer));
+    await act(() => { r!.update(createElement(Mounted as never, view)); });
+    assert.deepEqual(texts(), ["own view"], "a copy whose host left the page doesn't draw");
+    offNewer();
+    // The newest view throws: the mounted copy draws itself, inside the boundary.
+    offNewer = registerSidebarSection(entry(["wks_b1"], "2.8.0", Broken));
+    await act(() => { r!.update(createElement(Mounted as never, view)); });
+    assert.deepEqual(texts(), ["own view"], "a newest view that throws falls back to the mounted copy");
+    offNewer();
+    // Equal versions: the mounted copy draws itself (no handoff, no loop); a missing or unparsable version never wins.
+    offNewer = registerSidebarSection(entry(["wks_b1"], "2.8.0-beta.1", Newer));
+    const offBad = registerSidebarSection(entry(["wks_b1"], "latest", Newer));
+    await act(() => { r!.update(createElement(Mounted as never, view)); });
+    assert.deepEqual(texts(), ["own view"]);
+    offNewer(); offBad();
+  } finally { console.warn = warn; console.error = error; await act(() => { r?.unmount(); }); offSelf(); }
+});

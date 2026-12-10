@@ -1,3 +1,4 @@
+import { compareVersions, parseVersion } from "./version";
 /**
  * one-list-covers-every-host (AGENTS.md invariant 356). Paseo mounts a plugin's sidebar view once, from one installation,
  * with no host in its props, while every host runs its own copy of Follow-up. The mounted view draws one list over
@@ -61,4 +62,23 @@ export function labeledHosts(hosts: readonly SidebarHost[], tracked: ReadonlyMap
 export function hostOfflineLine(label: string, at: number): string {
   const d = new Date(at);
   return `Can't reach ${label}. Showing what it had at ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}.`;
+}
+
+/**
+ * The newest copy draws the sidebar view (one-list-covers-every-host): of the copies registered with a view, the one
+ * with the highest version by semver precedence (2.8.0-beta.1 < 2.8.0-rc.0 < 2.8.0). A missing or unparsable version
+ * never wins, and a copy that isn't eligible (its host left the page) is skipped, so the next newest draws. The mounted
+ * copy wins ties, so equal versions draw themselves and two copies never hand off to each other. Returns the key to draw.
+ */
+export function newestCopy(copies: readonly { key: string; version?: string; eligible: boolean }[], selfKey: string | null): string | null {
+  let best: { key: string; version: string } | null = null;
+  for (const c of copies) {
+    if (!c.eligible || !c.version || !parseVersion(c.version)) continue;
+    const d = best ? compareVersions(c.version, best.version) : 1;
+    if (d > 0 || (d === 0 && c.key === selfKey)) best = { key: c.key, version: c.version };
+  }
+  const self = copies.find(c => c.key === selfKey);
+  // The mounted copy is never beaten by an equal version, even one registered earlier.
+  if (best && self?.version && best.key !== selfKey && parseVersion(self.version) && compareVersions(best.version, self.version) === 0) return selfKey;
+  return best?.key ?? selfKey;
 }

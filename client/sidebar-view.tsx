@@ -1,8 +1,8 @@
 import { countedAlerts, isInvite } from "../shared/source-setup";
 import * as sdk from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/client";
-import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
-import { assignHostSections, FLEET_CONTRACT, hostOfflineLine, type SidebarHost } from "../shared/sidebar-hosts";
+import { Component, useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { assignHostSections, FLEET_CONTRACT, hostOfflineLine, newestCopy, type SidebarHost } from "../shared/sidebar-hosts";
 import { createFleetSources, setFleetRouter, type FleetCopy, type PlainWorkspace } from "./fleet";
 import { AlertRows } from "./alert-rows";
 import { Platform, View } from "react-native";
@@ -190,11 +190,45 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
     </View>;
   }
   const Body = NeedsYouBody as SidebarSection["Body"];
-  return Object.assign(function NeedsYouSidebar(view: SidebarViewProps) {
+  function OwnSidebar(view: SidebarViewProps) {
     // one-list-covers-every-host (invariant 356): with two hosts or more, one list over every copy; one host, today's.
     const hosts = withVanished((sdk as unknown as RefSdk).useHosts?.() ?? []);
     return hosts.length > 1 ? <FleetList view={view} hosts={hosts} own={own} Body={NeedsYouBody} /> : <NeedsYouBody view={view} hostId={null} />;
-  }, { Body });
+  }
+  // The newest copy on the page draws the whole view; this copy draws itself when it is the newest.
+  const NeedsYouSidebar = (view: SidebarViewProps) => <SidebarHandoff view={view} self={NeedsYouSidebar} Self={OwnSidebar} />;
+  return Object.assign(NeedsYouSidebar, { Body });
+}
+
+/** Draws `Fallback` when what it holds throws; tries again when `resetKey` changes. */
+class HandoffBoundary extends Component<{ resetKey: string; fallback: ReactNode; children: ReactNode }, { failed: string | null }> {
+  state = { failed: null as string | null };
+  static getDerivedStateFromError() { return { failed: "error" }; }
+  componentDidCatch(error: unknown) { console.warn("[follow-up] the newest copy's sidebar view failed; this copy draws itself", error); }
+  componentDidUpdate(prev: { resetKey: string }) { if (prev.resetKey !== this.props.resetKey && this.state.failed) this.setState({ failed: null }); }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
+
+/**
+ * Version handoff (one-list-covers-every-host): Paseo mounts the sidebar view from one copy, maybe an older one. Every
+ * copy registers its whole view with its version, and the mounted view draws the newest registered copy's view with the
+ * same props (`newestCopy`: semver precedence, a missing or unparsable version never wins, ties stay with the mounted
+ * copy, so no loop). A copy whose host left the page isn't eligible, so the next newest draws; a newest view that throws
+ * leaves this copy drawing itself, inside the boundary.
+ */
+export function SidebarHandoff({ view, self, Self }: { view: SidebarViewProps; self: ComponentType<SidebarViewProps>; Self: ComponentType<SidebarViewProps> }) {
+  const refs = sdk as unknown as RefSdk;
+  const hosts = refs.useHosts?.() ?? [];
+  const all = refs.useWorkspaces({});
+  const sections = useSections();
+  const online = hosts.filter(h => h.status === "online");
+  const placed = assignHostSections(online, all, [...sections].map(([key, s]) => ({ key, workspaceIds: s.workspaceIds(), knownHost: s.knownHost() })));
+  const onPage = new Set(placed.flatMap(p => (p.section ? [p.section] : [])));
+  const selfKey = [...sections].find(([, s]) => s.View === self)?.[0] ?? null;
+  const pick = newestCopy([...sections].map(([key, s]) => ({ key, version: s.version, eligible: key === selfKey || onPage.has(key) })), selfKey);
+  const Newest = pick && pick !== selfKey ? sections.get(pick)?.View : undefined;
+  if (!Newest || Newest === self) return <Self {...view} />;
+  return <HandoffBoundary resetKey={pick!} fallback={<Self {...view} />}><Newest {...view} /></HandoffBoundary>;
 }
 
 /**
@@ -214,6 +248,9 @@ export type SidebarSection = {
   /** The fleet contract; absent on copies before it (2.8.0-beta.0), which then draw as plain rows. */
   contract?: number;
   fleet?: Pick<FleetCopy, "sources" | "rpc" | "paseo" | "openView" | "dockSide">;
+  /** This copy's package version and its whole sidebar view: the newest copy on the page draws the view. */
+  version?: string;
+  View?: ComponentType<SidebarViewProps>;
 };
 type SectionRegistry = { sections: Map<string, SidebarSection>; listeners: Set<() => void>; version: number; next: number };
 const sectionRegistry = (): SectionRegistry =>
