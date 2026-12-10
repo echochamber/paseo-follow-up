@@ -12,7 +12,9 @@ import { Platform, useWindowDimensions, View } from "react-native";
 import { ImageAttachmentsRow } from "./image-attach";
 import { dropUnsent, keepUnsent, OVERSEER_ASK_KEY, unsent } from "./unsent-images";
 import { Pressable, Text } from "./text";
-import { useRpc, type PluginScreenProps } from "@getpaseo/plugin/client";
+import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import { fleetNavigation, setFleetRouter, useRoutedRpc as useRpc } from "./fleet";
+import { FleetFoot, WithFleet, type FleetView } from "./fleet-view";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { ScrollView } from "./keyboard";
 import { useQuery } from "@tanstack/react-query";
@@ -133,6 +135,11 @@ export type HomeDeps = {
   searchKey?: SearchKey;
   /** New from anywhere's key, for Home's + New tooltip. */
   newKey?: NewKey;
+  /** With two hosts or more (the-detail-header-names-the-host, invariant 403): the host a row lives on, for the detail
+   * pane's header, every host's included. Absent with one host. */
+  hostLabel?(s: { workspaceId: string | null; agentId: string | null }): string | null;
+  /** The merged list's foot lines (a host down, a host on an older Follow-up). */
+  hostLines?: readonly string[];
 };
 
 /** Home's openers for a row's open steps (invariant 135). */
@@ -154,10 +161,33 @@ export function FollowHome(props: PluginScreenProps & { deps: HomeDeps }) {
   // Opened from "Set up again": read the flow's state afresh.
   const { refetch } = onboarding;
   useEffect(() => { if (props.params?.setup) { reopenSetup(); void refetch(); } }, [props.params?.setup, refetch]);
+  // home-covers-every-host (invariant 401): with two hosts or more, Home, its counts and the Catch up it draws read every
+  // host's copy merged (client/fleet-view.tsx); with one host, this copy's own sources, exactly as before.
   return <>
-    <HomeBody {...props} onboarding={onboarding.data} />
+    <WithFleet own={props.deps.sources} openView={props.deps.openPanel} dockSide={props.deps.dockSide ?? noDock}>{f => <FleetHome {...props} f={f} onboarding={onboarding.data} />}</WithFleet>
     <SetupGate surface="home" theme={props.theme} compact={props.layout.compact} deps={{ openSettings: props.deps.openSettings, openHome: props.deps.openHome }} />
   </>;
+}
+
+const noDock = () => undefined;
+
+/** Home over the fleet: every store, opener and navigation through the copy that owns the row; one host, `deps` as given. */
+function FleetHome({ f, ...props }: PluginScreenProps & { deps: HomeDeps; onboarding: OnboardingView | undefined; f: FleetView }) {
+  const { deps, navigation: nav } = props;
+  const fleet = f.fleet;
+  const fleetDeps = useMemo<HomeDeps>(() => {
+    if (!fleet) return deps;
+    const inbox = f.sources.inbox;
+    return { ...deps, sources: f.sources, openPanel: f.openView, dockSide: f.dockSide, hostLines: f.lines,
+      hostLabel: s => (s.workspaceId ? fleet.hostLabelOf(s.workspaceId) : null) || (s.agentId ? fleet.ownerOfAgent(s.agentId)?.label || null : null),
+      briefDeps: { ...deps.briefDeps, signOff: agentId => void inbox.signOff([agentId]), workspace: id => f.sources.live.get(id), openPanel: f.openView,
+        row: agentId => inbox.rows().find(r => r.agentId === agentId) ?? null, noteDone: (agentId, cancel) => inbox.noteDone(agentId, cancel),
+        endDone: agentId => inbox.endDone(agentId), holdAnswered: agentId => inbox.holdAnswered(agentId) } };
+  }, [f, fleet, deps]);
+  const navigation = useMemo(() => (nav ? fleetNavigation(nav, fleet) : nav), [nav, fleet]);
+  // RPCs a surface makes with a workspace or agent id another host owns go through that host's copy (useRoutedRpc).
+  useEffect(() => (fleet ? setFleetRouter(fleet) : undefined), [fleet]);
+  return <HomeBody {...props} deps={fleetDeps} navigation={navigation} />;
 }
 
 function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: OnboardingView | undefined }) {
@@ -392,6 +422,8 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   };
   openRef.current = openKey;
   // S: Home's keys (desktop web), from the one list (shared/home-keys.ts).
+  // The merged list's foot lines (a host down, a host on an older Follow-up), as under the sidebar view's list.
+  const hostFoot = deps.hostLines?.length ? <FleetFoot lines={deps.hostLines} theme={theme} touch={compact} inset={compact ? undefined : 16} /> : null;
   const list = <HomeList model={model} theme={theme} dense={compact} touch={compact} selectedKey={shownKey} onSelect={onSelect}
     keys={{ mode: "select", onOpen: openKey, onKeys: () => setKeysOpen(v => !v), scope: homeRef, claimBody: true,
       onExtra: e => { if (homeKey(e, false, !!openPrs) !== "prs" || e.repeat) return false; openPrs!(); return true; } }}
@@ -399,10 +431,10 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     // Phones: the host header already says Follow-up, so no "Home" title row; search, sort and settings share one row and
     // the meters move to the end of the list.
     footer={omnibox.results ? undefined : compact
-      ? <View style={{ paddingTop: 16, paddingBottom: 96, gap: 12 }}>{!nothing && <UsageMeters theme={theme} sources={deps.sources} dense hold={!!model.hold} onUsage={deps.openUsage} />}
+      ? <View style={{ paddingTop: 16, paddingBottom: 96, gap: 12 }}>{hostFoot}{!nothing && <UsageMeters theme={theme} sources={deps.sources} dense hold={!!model.hold} onUsage={deps.openUsage} />}
         {/* Phones: the version is a muted caption at the end of the list, never in the strip (Q51: it hid chips). */}
         <View style={{ flexDirection: "row", paddingHorizontal: 6 }}><VersionMark theme={theme} touch openSettings={deps.openSettings} /></View></View>
-      : undefined}
+      : hostFoot ?? undefined}
     // Phones: the setup offer goes after the Needs-you group when there is one, so the first ask stays high.
     // Other plugins' Home-level rows first (a machine or a guard needs a person), then Nobody's on it.
     raised={<><AlertRows theme={theme} compact={compact} alerts={countedAlerts(alerts)} titleOf={titleOf} onDismissed={deps.sources.extras.refreshQueue} openAgent={navigation ? agentId => navigation.openAgent({ agentId }) : undefined} />
@@ -548,6 +580,8 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const c = theme.colors; const t = text(c, compact);
   const toast = useToast();
   const { inbox, live } = deps.sources;
+  // the-detail-header-names-the-host (invariant 403): with two hosts or more the header says which host, every row's.
+  const hostName = deps.hostLabel?.({ workspaceId: s.workspaceId ?? null, agentId: s.agentId ?? null }) ?? null;
   const row = useInbox(inbox, () => s.agentId ? inbox.rows().find(r => r.agentId === s.agentId) ?? null : null);
   // The open row paints from the list form at once; its PR sheet and question sheet draw detail the list leaves out,
   // so they wait for the full workspace, read once (useWorkspace). Until it answers, the list form draws the rest.
@@ -613,6 +647,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   // While typing (DockedPane yields) the phone head keeps only the title, so the form gets the height.
   const header = ({ yields: writing }: DockState) => compact ? <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 2, borderBottomWidth: 1, borderBottomColor: c.border }}>
     <RichText plain accessibilityRole="header" numberOfLines={writing ? 1 : 3} style={t.title}>{s.title}</RichText>
+    {!!hostName && <Text testID="follow-up-detail-host" numberOfLines={1} style={t.meta}>{`On ${hostName}`}</Text>}
     {/* The Summary: what this workspace is for, right under its name. */}
     {!writing && s.workspaceId && w && <View style={{ marginTop: 4 }}><SummaryLine key={s.workspaceId} workspace={w} theme={theme} compact /></View>}
     {!writing && s.workspaceId && w && <View style={{ marginTop: 6 }}><ReferencesLine key={`refs:${s.workspaceId}`} workspace={w} theme={theme} compact /></View>}
@@ -631,7 +666,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       {onBack && <IconButton theme={theme} compact icon="ChevronLeft" label="Back to Home" onPress={onBack} />}
       <Icon name={s.icon} size={16} color={color} />
-      <Text accessibilityRole="header" numberOfLines={2} style={[t.title, { flex: 1, fontSize: 16 }]}><RichText plain>{s.title}</RichText>{s.agent ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` › ${s.agent}`}</Text> : null}</Text>
+      <Text accessibilityRole="header" numberOfLines={2} style={[t.title, { flex: 1, fontSize: 16 }]}><RichText plain>{s.title}</RichText>{s.agent ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` › ${s.agent}`}</Text> : null}{hostName ? <Text testID="follow-up-detail-host" style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` · on ${hostName}`}</Text> : null}</Text>
       <Button theme={theme} compact={compact} icon="PanelRightOpen" title="Open full" keyHint="↵" accessibilityHint="Opens the agent's chat and docks this list beside it (Enter)" onPress={() => openFull(s)} />
     </View>
     {s.workspaceId && w && <SummaryLine key={s.workspaceId} workspace={w} theme={theme} compact={false} />}
@@ -730,7 +765,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
       onSent={() => inbox.refresh()}
       head={{
         lead: !compact && <>{onBack && <IconButton theme={theme} compact icon="ChevronLeft" label="Back to Home" onPress={onBack} />}<View style={{ paddingTop: 3 }}><Icon name={s.icon} size={16} color={color} /></View></>,
-        tail: s.agent && s.agent !== "Main agent" ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` › ${s.agent}`}</Text> : null,
+        tail: (s.agent && s.agent !== "Main agent") || hostName ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{s.agent && s.agent !== "Main agent" ? ` › ${s.agent}` : ""}{hostName ? <Text testID="follow-up-detail-host">{` · on ${hostName}`}</Text> : null}</Text> : null,
         actions: compact ? <IconButton theme={theme} compact icon="PanelRightOpen" label="Open" onPress={open} />
           : <Button theme={theme} compact={compact} icon="PanelRightOpen" title="Open" keyHint={opensView ? undefined : "↵"} accessibilityHint={opensView ? "Opens the workspace view as a tab" : "Opens the agent's chat (Enter)"} onPress={open} />,
       }}

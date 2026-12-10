@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { WithFleet } from "./fleet-view";
 import { ChatAnswersSeen } from "./chat-seen";
 import { View } from "react-native";
 import { Text } from "./text";
@@ -209,9 +210,14 @@ export function headerIcon(store: LiveStore) {
  * way into the full screen.
  */
 export function sidebarItem(sources: HomeSources, screenId: string, links: { openSettings?: (category?: string) => void } = {}) {
-  return function FollowSidebarItem({ currentScreen, openScreen, theme, layout }: PluginSidebarItemProps) {
+  // With two hosts or more the count is every host's (one-needs-you-number-fleet-wide, invariant 402).
+  const noOpen = () => undefined;
+  return function FollowSidebarItem(props: PluginSidebarItemProps) {
+    return <WithFleet own={sources} openView={noOpen} dockSide={noOpen}>{f => <FollowSidebarRow {...props} counted={f.sources} />}</WithFleet>;
+  };
+  function FollowSidebarRow({ currentScreen, openScreen, theme, layout, counted }: PluginSidebarItemProps & { counted: HomeSources }) {
     // The same count as Home's status strip, group header and brief line (useHomeCounts, invariant 249).
-    const count = useHomeCounts(sources).needs;
+    const count = useHomeCounts(counted).needs;
     const inSidebarView = useSidebarViewActive();
     const display = useDisplayNow();
     // The count shows once (invariant 333): on Catch up while its row is on.
@@ -222,5 +228,5 @@ export function sidebarItem(sources: HomeSources, screenId: string, links: { ope
         {shown && <CountBadge theme={theme} count={count} label={`${count} need${count === 1 ? "s" : ""} you`} />}
         {links.openSettings && <SidebarGear theme={theme} compact={layout.compact} onPress={() => links.openSettings?.()} />}
       </View>} /></>;
-  };
+  }
 }

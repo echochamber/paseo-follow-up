@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Platform, View } from "react-native";
 import { Text } from "./text";
 import { usePaseo } from "@getpaseo/plugin/client";
+import { ownerPaseoForAgent } from "./fleet";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { refreshQuietly } from "../shared/agent-load";
 import { Button, text, type Theme } from "./kit";
@@ -15,7 +16,9 @@ export type Permission = { id: string; name: string; title?: string; description
 
 /** The selected agent's live state: pending permissions and status, from its own handle (never the whole list). */
 export function useAgentLive(agentId: string | null) {
-  const paseo = usePaseo();
+  // With two hosts or more, an agent another host owns is read and answered on that host (invariant 363).
+  const mounted = usePaseo();
+  const paseo = (agentId ? ownerPaseoForAgent(agentId) : null) ?? mounted;
   const handle = useMemo(() => agentId ? paseo.agents.ref(agentId) : null, [paseo, agentId]);
   const [, bump] = useState(0);
   useEffect(() => {

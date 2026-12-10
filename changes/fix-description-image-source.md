@@ -1,0 +1,1 @@
+- Images in a pull request's description now show as pictures in the pane. They stayed a grey "Image" chip even after they loaded.

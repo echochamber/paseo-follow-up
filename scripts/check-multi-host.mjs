@@ -176,7 +176,15 @@ try {
   const homeList = async () => {
     const search = page.getByRole("textbox", { name: /Search/ }).first();
     const box = await search.boundingBox({ timeout: 10_000 }).catch(() => null);
-    return { onHome: !!box, home: box ? await listedIn(page, { left: box.x - 40, right: VIEWPORT.width }) : null, paseoSidebar: await listedIn(page, await sidebarRegion()) };
+    // The strip's text carries Home's Needs-you number (invariant 402: one number over every host).
+    const strip = await page.getByRole("toolbar", { name: "Status", exact: true }).first().innerText({ timeout: 3000 }).catch(() => null);
+    return { onHome: !!box, strip: strip?.replace(/\s+/g, " ") ?? null, home: box ? await listedIn(page, { left: box.x - 40, right: VIEWPORT.width }) : null, paseoSidebar: await listedIn(page, await sidebarRegion()) };
+  };
+  // Catch up on a host's route: how many cards its deck deals, and which seeded titles it shows.
+  const catchUp = async serverId => {
+    await page.goto(`${homeUrl(ORIGIN, serverId)}?param.view=catchup&param.n=${Date.now()}`); await closeSheets(); await settle(5000);
+    const text = (await page.locator("body").innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
+    return { deck: text.match(/\b\d+ of \d+\b/)?.[0] ?? null, nothingNeeds: /Nothing needs you/i.test(text), catchUp: await listedIn(page, { left: 0, right: VIEWPORT.width }) };
   };
   const pickSidebarView = async () => {
     await page.goto(`${ORIGIN}/settings/sidebar`); await settle(3000);
@@ -255,6 +263,8 @@ try {
     // 1. Home on A, Home on B's route, Paseo's own sidebar.
     await step("1a-home-host-a", "Follow-up Home on host A's route", async () => { await goHome(hosts.a.serverId); return await homeList(); });
     await step("1b-home-host-b", "Follow-up Home on host B's route (/h/<B>/plugin/follow-up/...)", async () => { await goHome(hosts.b.serverId); return await homeList(); });
+    await step("1d-catch-up-host-a", "Catch up on host A's route", async () => catchUp(hosts.a.serverId));
+    await step("1e-catch-up-host-b", "Catch up on host B's route", async () => catchUp(hosts.b.serverId));
     await step("1c-paseo-sidebar", "Paseo's own workspace sidebar (default view)", async () => { await page.goto(ORIGIN); await closeSheets(); await settle(6000); return { paseoSidebar: await listedIn(page, await sidebarRegion()) }; });
     // 2. The "Follow-up: Needs you" sidebar view.
     await step("2-sidebar-view", "Sidebar view picker → Follow-up: Needs you, on Home (host A)", async () => { const picked = await pickSidebarView(); await goHome(hosts.a.serverId); await openDrawer(); return { ...picked, ...(await viewList()) }; });
@@ -283,6 +293,7 @@ try {
     await stopDaemon(hosts.b);
     await step("5a-home-b-stopped", "Home on host A with host B stopped", async () => { await goHome(hosts.a.serverId); await settle(5000); return await homeList(); });
     // An unreachable host's section says so, never that it has no workspaces (app-wide-surfaces-cover-every-host).
+    await step("5a2-catch-up-b-stopped", "Catch up on host A with host B stopped", async () => catchUp(hosts.a.serverId));
     await step("5b-view-b-stopped", "Sidebar view with host B stopped", async () => {
       const view = page.getByTestId("plugin-sidebar-view").first();
       const said = async re => (await view.locator(`text=${re}`).count().catch(() => 0)) > 0;
@@ -297,6 +308,7 @@ try {
     // 6. Only one host has Follow-up.
     const fu = hosts[withFollowUp[0]];
     await step("6a-home", `Follow-up Home on host ${fu.name}'s route (the only host with Follow-up)`, async () => { await goHome(fu.serverId); return await homeList(); });
+    await step("6a3-catch-up", `Catch up on host ${fu.name}'s route`, async () => catchUp(fu.serverId));
     if (mode === "b") await step("6a2-home-host-a-route", "Follow-up Home on host A's route (A has no Follow-up)", async () => { await goHome(hosts.a.serverId); return await homeList(); });
     await step("6b-sidebar-view", "Sidebar view picker → Follow-up: Needs you", async () => { const picked = await pickSidebarView(); await goHome(fu.serverId); await openDrawer(); return { ...picked, ...(await viewList()) }; });
     await step("6c-host-b-workspace", `Host B's "${bTitle}" workspace`, async () => ({ ...(await openSidebarTitle(bTitle)), onHostB: page.url().includes(hosts.b.serverId) }));
