@@ -9,7 +9,7 @@
  */
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { answerQuestionRpc } from "../shared/contracts";
