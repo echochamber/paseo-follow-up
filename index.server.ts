@@ -71,8 +71,10 @@ import { nextMessageInfo } from "./shared/task-rows";
 import { sendingOf } from "./shared/sending";
 import { Github } from "./server/github";
 import { PrStats } from "./server/pr-stats";
-import { ReviewerConfigStore, ReviewerSuggestions } from "./server/reviewer-config";
-import { repoKey } from "./shared/reviewers";
+import { pendingRepair, repairOf } from "./server/pr-send-fix";
+import { sendItems } from "./shared/send-words";
+import { ReviewerConfigStore, ReviewerSuggestions, lastAskedFromHistory } from "./server/reviewer-config";
+import { lastAsked, mergeAsked, repoKey } from "./shared/reviewers";
 import { Graphite } from "./server/graphite";
 import { BrowserBridge } from "./server/browser-bridge";
 import { PrActions } from "./server/pr-actions";
@@ -292,7 +294,7 @@ export default function contribute(server: PluginServerContext) {
   // (settled), which would wait on this very queue forever (harness 2026-11-11: follow.answer-question timed out).
   // Invariant 280: the developer's free text left a card's questions open; the note for the turn-end check (server/replied-open.ts).
   const repliedOpen = new RepliedOpen(directory);
-  store.onChanged = async state => { await writeScopes(state); void inbox.questionsChanged(state.workspaces).catch(() => undefined); void repliedOpen.prune(state.workspaces).catch(() => undefined); feeds.workspaces(); };
+  store.onChanged = async state => { mergeAsked(lastAskedFromHistory(state)); await writeScopes(state); void inbox.questionsChanged(state.workspaces).catch(() => undefined); void repliedOpen.prune(state.workspaces).catch(() => undefined); feeds.workspaces(); };
   const agentHooks = new AgentHooks(directory, clientEntry());
   // Whether Codex runs Follow-up's hooks (it skips one the developer hasn't reviewed in its /hooks): asked when a Codex
   // agent's turn starts, never at start-up (a-hook-codex-doesnt-run-falls-back).
@@ -1508,7 +1510,8 @@ export default function contribute(server: PluginServerContext) {
     const config = await reviewerStore.read();
     const seen = new Set(Object.keys(config.repos));
     for (const w of (await store.snapshot()).workspaces) for (const p of w.prs) seen.add(repoKey(p.repo));
-    return { config, repos: [...seen].sort(), noReview: noReviewRepos(prWorkflow.current()), review: { ...configReviewRules(prWorkflow.current()), logins: [...reviewRules().logins] } };
+    // Who was last asked per repository (invariant 395), so Home's Add reviewers names who the page names.
+    return { config, lastAsked: lastAsked(), repos: [...seen].sort(), noReview: noReviewRepos(prWorkflow.current()), review: { ...configReviewRules(prWorkflow.current()), logins: [...reviewRules().logins] } };
   };
   const prWorkflowRepos = async () => {
     const repos = new Set((await reviewerSettings()).repos);
@@ -1571,6 +1574,7 @@ export default function contribute(server: PluginServerContext) {
   // The Pull requests page (docs/prs.md#the-pull-requests-page). Loaded on its first ask or the worker's first warm
   // read (invariant 398); its switch is asked before every read, and off it never loads.
   let prInboxMade: Promise<import("./server/pr-inbox").PrInbox> | null = null;
+  let avatarsMade: Promise<import("./server/avatars").Avatars> | null = null;
   // The page's read marks and sections land their last write at stop (made only once the page was used).
   const prInboxFile = { flush: async () => { await (await prInboxMade)?.flush(); } };
   const prInbox = () => prInboxMade ??= import("./server/pr-inbox").then(({ PrInbox }) => new PrInbox({
@@ -1592,8 +1596,22 @@ export default function contribute(server: PluginServerContext) {
       list: async (host, since) => { const m = await import("./server/gitlab"); return m.listMine(m.glabApi(), host, since); },
       description: async key => { const m = await import("./server/gitlab"); return m.mrDescription(m.glabApi(), key); },
     },
+    // Add reviewers' third source (invariant 395): who Follow-up last asked per repository, from the state it holds.
+    lastAsked: () => lastAsked(),
     workspaceOf: async key => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.prs.some(p => p.key === key))?.id ?? null,
     workspaceTitle: async id => (await store.snapshot()).workspaces.find(w => w.id === id)?.title ?? null,
+    // Send fix (invariant 397): the tracked PR's queued repair, and the send Send now and send_repairs make.
+    repairOf: async (workspaceId, key) => { const w = (await store.snapshot()).workspaces.find(x => x.id === workspaceId); return w ? repairOf(w, key) : null; },
+    sendFix: async workspaceId => {
+      await requireReady();
+      const w = findWorkspace(await store.snapshot(), workspaceId);
+      const batchId = pendingRepair(w);
+      if (!batchId) return { state: "failed" as const, result: "No repairs are waiting to send in this workspace." };
+      const after = await engine.sendPending(workspaceId, batchId);
+      const b = after.batches.find(x => x.id === batchId);
+      // Queued for the main agent: it goes once the agent is free (invariant 56), as Send now's does.
+      return { state: "submitted" as const, result: `${b ? sendItems(b.tasks) : "The fix"} on the way to ${after.mainAgentTitle?.trim() || "the main agent"}.` };
+    },
     // Invariant 327: a tracked PR's merge, auto-merge and reviewers go through its workspace, so its panel, Home and
     // Needs you move with it; anything else goes through the page's own inventory, read fresh first.
     act: async (action, chain, heads, workspace, reviewers) => {
@@ -1626,6 +1644,15 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.prThreadPlanRpc, async ({ key, thread, action, body }, context) => { await requireReady(); return (await prInbox()).threadPlan(key, thread, action, body, actorOf(context)); });
   handle(rpc.prThreadRpc, async ({ key, thread, action, body }, context) => { await requireReady(); return { thread: await (await prInbox()).threadAct(key, thread, action, body, actorOf(context)) }; });
   handle(rpc.prImageRpc, async ({ url }) => (await prInbox()).image(url));
+  // Faces (invariant 393): the worker reads each person's forge picture once into a bounded memory cache; null keeps initials.
+  handle(rpc.avatarsRpc, async ({ keys }) => ({ avatars: await (avatarsMade ??= import("./server/avatars").then(({ Avatars }) => new Avatars({
+    gitlabAvatarUrl: async (host, login) => {
+      const m = await import("./server/gitlab");
+      const users = await m.glabApi()(host, `users?username=${encodeURIComponent(login)}`);
+      const url = Array.isArray(users) ? (users[0] as { avatar_url?: unknown } | undefined)?.avatar_url : null;
+      return typeof url === "string" ? url : null;
+    },
+  }))).then(a => a.read(keys)) }));
   handle(rpc.prSeenRpc, async ({ key, updatedAt }) => (await prInbox()).markSeen(key, updatedAt));
   handle(rpc.prSectionsRpc, async () => (await prInbox()).sections());
   handle(rpc.setPrSectionsRpc, async input => (await prInbox()).setSections(input));

@@ -102,7 +102,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335); acting on them through glab (invariant 336) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
-| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377), its search (invariant 379) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/pr-detail.tsx`, `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts` | [prs](docs/prs.md#the-pull-requests-page) |
+| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), Add reviewers in one click and in bulk (invariant 395), Send fix for a tracked PR (invariant 397), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377), its search (invariant 379), an approved PR leaving Needs your review (invariant 399) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/pr-detail.tsx`, `shared/avatars.ts`, `server/avatars.ts`, `client/face.tsx` (faces, invariant 393), `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts`, `shared/reviewer-preset.ts`, `server/pr-send-fix.ts` | [prs](docs/prs.md#the-pull-requests-page) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
@@ -123,7 +123,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/tool-name.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
 | Each workspace's sidebar word as Paseo workspace metadata (`follow-up.state`) and the client's presence marker | `shared/workspace-state.ts`, `server/workspace-state.ts`, `client/workspace-state.ts` | [workspace-state](docs/workspace-state.md) |
-| Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `scripts/graphql-vars.mjs`, `scripts/graphql-vars.d.mts`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
+| Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `scripts/graphql-vars.mjs`, `scripts/graphql-vars.d.mts`, `scripts/fixture-face.mjs` (invented faces the fake GitHub serves, invariant 393), `scripts/split-search-stub.mjs`, `scripts/split-search-stub.d.mts`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
 | Report an issue (shared module, Follow-up's adapter, the sheet) | `server/report-issue/index.ts`, `server/report-issue/redact.ts`, `server/report-issue/render.ts`, `server/report-issue/github.ts`, `server/report-issue/diagnostics.ts`, `server/report-issue/session.ts`, `shared/report-issue-sheet/index.ts` (vendored from paseo-plugin-kit), `server/report-issue-adapter.ts`, `server/report-send.ts`, `shared/report-send.ts`, `client/report-issue.tsx`, `scripts/fake-github.d.mts` | [report-issue](docs/report-issue.md) |
 | Moving a workspace's Follow-up state to another host (the bundle, export, import, moved; the two-daemon check) | `shared/workspace-transfer.ts`, `scripts/check-transfer.mjs` | [workspaces](docs/workspaces.md#moving-to-another-host) |
 | Releases | `changes/`, `CHANGELOG.md`, `scripts/release-notes.mjs`, `scripts/publish-npm.mjs`, `scripts/release-body.mjs`, `scripts/backfill-release-notes.mjs`, `scripts/check-release-note.mjs`, `.github/workflows/` | [releasing](docs/releasing.md) |
@@ -193,9 +193,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      low reading can be told from a settled one.
      **The idle budget follows main** (`idle-budget-follows-main`): CI's `scale-drift` job (every push to main,
      `scripts/scale-readings.mjs --drift`) fails when the median of main's latest `DRIFT_WINDOW` (15) idle readings
-     sits over `DRIFT_LIMIT_MB` (5.7: 3 standard errors of a 15-reading median, 1.25 × `CI_IDLE_ROBUST_SD_MB` / √15) from
-     `CI_IDLE_P50_MB`, either way (`idleDriftVerdict`). Then find what grew, or, for
-     an intended cost, re-derive from readings after the step (`scale-readings.mjs --since <date> --write`).
+     moves past its limit either way, judged per runner image (invariant 404, `idleDriftVerdicts`): each known image
+     against its own median, and the pooled window against `CI_IDLE_P50_MB` at `DRIFT_LIMIT_MB`. Then find what grew,
+     or, for an intended cost or a runner shift, re-derive from readings after the step (`scale-readings.mjs --since
+     <date> --branch all --write`).
      2026-12-10: main crept 231 → 238 with no code step: paired probes read the 12-04 tree the same as main on the same
      day's runners (236 vs 236 in verify's context, 12 each) while the peak followed the code; re-derived from main's
      43 readings since 2026-12-09 10:18 UTC.
@@ -4661,6 +4662,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    model of Paseo's paging: superseded, answered on the card and error cards across later turns, and every
    `sealedStep` event after a turn start) and `tests/compaction-turn.test.ts` (a superseded card reads superseded from
    the live brief, with no second row).
+393. **Every person draws one face** (`every-person-draws-one-face`). Every drawing of a person (PR rows' authors and
+   reviewers, the pane's Reviewers, Assignees and thread comments, the workspace PR sheet's facts, Home's pane, the PR
+   stats page) is `Disc` (`client/pr-detail.tsx`), and every Disc names its login and repository. Disc draws the
+   person's forge picture over their initials: the client's one loader (`client/face.tsx`, `AvatarLoader` in
+   `shared/avatars.ts`) asks `follow.avatars` in batches, once per person, and the worker (`server/avatars.ts`) reads
+   each picture from the forge itself (GitHub's avatar host; a GitLab host's own user record, only that host or
+   Gravatar), at most `MAX_AVATAR_BYTES`, image bytes only, inside `AVATAR_TIMEOUT_MS`, kept in memory (`AVATARS_KEPT`,
+   `AVATAR_KEPT_BYTES` in all, `AVATAR_KEEP_MS`, a miss `AVATAR_MISS_MS`), never on disk. The client never loads a remote image on render. Any
+   failure (the network, a non-image, too big, a timeout, a picture that won't draw) keeps the initials; a team keeps
+   its glyph. 2026-12-10, the developer: "I noticed the gh users images don't show": no picture was ever read, by
+   the page's first design ("no remote avatar loads"), which this replaces. Guarded by
+   `tests/every-person-draws-one-face.test.ts`.
 394. **Whose PRs never depend on the active gh account** (`whose-prs-never-depend-on-the-active-gh-account`). No
    GitHub read or write follows whichever account `gh auth switch` last made active. The Pull requests page (and the
    review requests that share its search) searches as every signed-in account; an account whose search fails keeps
@@ -4675,6 +4688,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    back to the active account. Guarded by `tests/gh-account-independent.test.ts` (the active account flips under each
    reader). Not covered: `viewerDidAuthor` (a workspace PR's `mine`, a thread's `own`) is relative to the account that
    read the owner, so a PR by your other account reads as someone else's there.
+395. **Add reviewers is one click everywhere on the Pull requests page** (`add-reviewers-is-one-click-everywhere`).
+   A row that can take Add reviewers knows whom its click asks before it is pressed (`reviewerPreset`,
+   `shared/reviewer-preset.ts`: the repository's saved list, the default list, then whoever was last asked on that
+   repository, from the page's own PRs or Follow-up's record of a request) and says it with where they came from; with
+   nobody to suggest the button is Pick reviewers… and opens the picker, never a click that fails. A selection (the
+   batch bar's Add reviewers N) and the whole No reviewers yet card (Add reviewers to all N) ask each PR its own people
+   in one click, with one Undo; `pr_batch` add_reviewers without reviewers asks the same people and `pr_inbox` shows
+   them (`addReviewers`). The worker's read carries the lists it asks from, so the words and the click never differ.
+   Home asks the same people: one record of who was last asked per repository (`askedFor`, `mergeAsked` in
+   `shared/reviewers.ts`) feeds Needs you's ask, the brief, `reviewersScope` and `follow.request-reviewers`, and the
+   page's Add reviewers follows who may request reviews (`canRequest`: Triage and up), never merge rights.
+   2026-12-10, the developer: "for PRs with no reviewers assigned, make sure I can add (and bulk add) reviewers in one
+   click"; the row's click sent no names and failed on every repository without a saved list. Guarded by
+   `tests/reviewer-preset.test.ts`, `tests/reviewers-home-preset.test.ts` and `tests/pr-inbox-server.test.ts`.
 396. **A custom provider is the provider it extends** (`provider-kind-from-extends`). Every check of what a provider
    gets (the hook, turn-end checks, instructions, Wait, the read-only job guard, the Codex hook check, the job session
    lock) reads the built-in provider that provider's `extends` chain in Paseo's config reaches (`baseProvider`,
@@ -4686,6 +4713,17 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    its account, never the built-in CLI's. 2026-12-10, an outside report (#688): agents on a provider extending
    `claude` got every turn-end check twice (the Stop hook and a visible chat message), and Compass refused to run on
    it. Guarded by `tests/provider-extends.test.ts`.
+397. **A tracked PR sends its fix from the page** (`a-tracked-pr-sends-its-fix-from-the-page`). A PR on the Pull
+   requests page whose workspace has a repair queued about it (`repair`, `repairOf` in `server/pr-send-fix.ts`: the
+   pending repair batch's tasks that target it, read from stored state at every view) offers Send fix: the row's
+   primary on Returned to you and on Waiting on others with failed checks, and Send fix to its agent in the pane beside
+   Open workspace. One click sends the workspace's queued message to its main agent, the same send as Send now and
+   `send_repairs` (`engine.sendPending`); a selection's Send fix N sends each workspace's message once. Agents do it
+   through `pr_batch` `send_fix` with its dry run and confirm, and `pr_inbox` lists it with `repair`. Someone else's PR,
+   an untracked one or one with nothing queued is refused with why ("not in a workspace", "no fix queued"), never a
+   button. 2026-12-10, the developer: "make sure the pull requests is integrated to follow-up where it can"; the page
+   offered only Open workspace, so a queued fix meant leaving the page for Home or the panel. Guarded by
+   `tests/pr-send-fix.test.ts`.
 398. **The Pull requests page opens on its last list** (`the-pr-page-opens-on-its-last-list`). With the feature on,
    opening the page draws the last list at once, with when it was read ("Updated 5m ago"), and reads again in place,
    even right after the worker started (an install, a reload, an idle unload). The last full search is saved behind the
@@ -4701,6 +4739,46 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    read before the page opened. The other pages that draw GitHub data read stored copies already (PR statistics from
    their records, invariant 68; Home's PR facts from the workspaces' snapshots). Guarded by
    `tests/pr-page-instant.test.ts` and `tests/pr-inbox-server.test.ts`.
+399. **An approved PR leaves Needs your review** (`an-approved-pr-leaves-needs-your-review`). Someone else's PR asks
+   the developer's review only while its review requirement isn't met: one rule, `needsYourReview` (`shared/pr-inbox.ts`,
+   with `reviewMet`), read by the page's Needs your review (`sectionOf`), the sidebar's and Home's count (`reviewCount`),
+   `pr_inbox` and the review requests the ranker and the daily message read (`PrInbox.reviewRequests`, invariant 373).
+   It leaves once GitHub says the requirement is met (decision approved), or, on a repository with no requirement
+   (decision none), once someone else approved and no change request is open; two approvals or a code owner still owed
+   keep GitHub at required, so it stays. It then waits on its author: Waiting for author, "Approved by Dana", no Approve
+   at rest. 2026-12-10, the developer on 2.8.0-beta.1: Needs your review listed PRs someone else had already approved,
+   because the section read only the request and never the decision. Guarded by `tests/pr-approved-leaves-review.test.ts`.
+400. **A heavy account's page search never times out** (`a-heavy-account-never-times-out`). The Pull requests page
+   reads each account in two steps (`PrInbox.readAccount`): a search that asks ids only (1 point), then each PR's own
+   fields (checks, threads, reviews) by id, `nodes(ids:)` in chunks of at most `DETAIL_CHUNK` (20), in parallel, each
+   retried once (`detailsQuery`). A chunk that still fails keeps its PRs' rows from the account's last read, and the
+   page's error line says in one line that they are partly from the last read; no row vanishes. Before any chunk, the
+   search's own `rateLimit` decides: under the reserve (invariant 60's 20 %, less a point per chunk) no chunk is read,
+   every row stays as last read and the page waits until GitHub's reset, so the page never drains an account the
+   developer's own `gh` needs. A read costs what it reads, about a point per PR: one search asked first:100 and first:30
+   whatever came back (138 points). 2026-12-10 (2.8.0-beta.1 live QA): the larger account's one search ran into
+   GitHub's 10 s GraphQL timeout (HTTP 502/504 at about 11 s) about every other read and its rows dropped; the ids-only
+   search took about 1.3 s. Measured on the smaller account: 63 points a read (138 before), 4.5-6.9 s, slowest chunk
+   4.9 s, 0 of 9 chunks failed. Test stubs that answer the search with whole PRs get their `nodes(ids:)` reads from it
+   (`scripts/split-search-stub.mjs`, through `checkedApi`). A list saved before the split (invariant 398) has no node
+   ids, so a PR's last node is found by its key too. Guarded by `tests/pr-search-split.test.ts`.
+
+404. **Idle is judged per runner image** (`idle-is-judged-per-runner-image`). CI's pool runs more than one runner
+   image, and they read differently at idle: 2026-12-10, v24.22.3 on kernel 7.0.0-1020-azure read 236.5 MB and every
+   other image (v24.23.0 on 7.0.0-1024-azure and -1021-aws, v24.22.3 on 7.0.0-1018-aws) 228, on the same trees (paired
+   probes read every tree alike). A 15-reading median of the mix moves ~7 MB on which image main drew, so
+   `scale-drift` failed at -10 with no code step. Every reading carries its image (`runnerImage`: `runner.node` and
+   `runner.kernel` from `scale-diag`), the idle fixture's second column holds it, and `scale-readings --drift` prints it
+   next to each reading. An image with at least `MIN_READINGS` readings in the fixture has its own entry in
+   `CI_IDLE_IMAGES` and is judged against its own median at `imageDriftLimitMb` (3 standard errors of its 15-reading
+   median). Every image together is judged in the pooled window against `CI_IDLE_P50_MB` at `DRIFT_LIMIT_MB`, the
+   two-image gap plus the mix's window spread (7 + 2.1 = 9.1 MB). An image with fewer readings has no verdict of its
+   own and counts only in the pooled window, and the log says so: a new image rolling out starts quiet instead of red,
+   and gets its entry at the next re-derivation. The per-run idle budget stays one number for every image (248.8 MB):
+   +25 MB fails 89 % of runs on the known image and 88 % on the others, +20 only 42 % on the lower images; smaller steps
+   are the drift check's. Guarded by `tests/scale-budget.test.ts` (no fixture window fires any verdict; a window wholly
+   on either image group or on a new image stays quiet; +6 MB on the known image and ±12 MB on every image fire; the
+   job log names each reading's image and the image that moved).
 
 401. **Home covers every host** (`home-covers-every-host`). With two hosts or more Home (its list, detail pane, strip,
    brief line), the Catch up it draws and the sidebar rows' badges read one merged set of sources over every host, on

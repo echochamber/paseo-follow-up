@@ -1,3 +1,4 @@
+import { checkedApi } from "./support/checked-graphql";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
@@ -49,7 +50,7 @@ function deps(o: Partial<PrInboxDeps> & { searches?: number[] } = {}): PrInboxDe
       const wrong = variableErrors(query, variables); if (wrong.length) return variableErrorReply(wrong);
       return { data: { repository: { pullRequest: { body: "Backs off **exponentially**.", bodyHTML: "<p>Backs off <strong>exponentially</strong>.</p>", headRefOid: "abc1234" } } } };
     } },
-    api: { accounts: async () => ["kai-dev"], graphqlAs: async () => { o.searches?.push(1); return { data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [node(), node({ number: 2141, author: { login: "kai-dev", name: "Kai Doe" }, reviewDecision: "APPROVED", mergeStateStatus: "CLEAN", reviewRequests: { nodes: [] }, reviewThreads: { totalCount: 0, nodes: [] }, commits: { nodes: [] } })] }, merged: { nodes: [] }, requested: { nodes: [] } } }; } },
+    api: checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async () => { o.searches?.push(1); return { data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [node(), node({ number: 2141, author: { login: "kai-dev", name: "Kai Doe" }, reviewDecision: "APPROVED", mergeStateStatus: "CLEAN", reviewRequests: { nodes: [] }, reviewThreads: { totalCount: 0, nodes: [] }, commits: { nodes: [] } })] }, merged: { nodes: [] }, requested: { nodes: [] } } }; } }),
     act: async (...args) => { acts.push(args); return { state: "submitted", result: "ok" }; },
     acts, ...o,
   };
@@ -173,5 +174,28 @@ test("prs-row-menu: Pick reviewers… asks the picked logins (saved names kept),
   const dir = await tempDir(t, "pr-inbox-");
   const inbox = trackPersistence(dir, new PrInbox(deps({ dir })));
   await assert.rejects(inbox.batch("merge", ["example/app#2141"], ["rin-q"]), /only with add_reviewers/);
+  await inbox.close();
+});
+
+test("add-reviewers-is-one-click-everywhere: the worker's batch asks each PR its preset, and the read carries whom", async t => {
+  const dir = await tempDir(t, "pr-inbox-");
+  const mine = { author: { login: "kai-dev", name: "Kai Doe" }, reviewThreads: { totalCount: 0, nodes: [] }, latestReviews: { nodes: [] } };
+  const open = [
+    node({ ...mine, number: 2150, url: "https://github.com/example/app/pull/2150", reviewRequests: { nodes: [] }, updatedAt: "2026-03-10T07:00:00Z" }),
+    node({ ...mine, number: 2151, url: "https://github.com/example/app/pull/2151", reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: "sol-v", name: "Sol Vance" } }] }, updatedAt: "2026-03-10T10:00:00Z" }),
+    node({ ...mine, number: 9, url: "https://github.com/example/site/pull/9", repository: { nameWithOwner: "example/site", viewerPermission: "WRITE" }, reviewRequests: { nodes: [] } }),
+  ];
+  const d = deps({ dir, api: checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async () => ({ data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: open }, merged: { nodes: [] }, requested: { nodes: [] } } }) }),
+    lastAsked: () => ({ "example/site": { logins: ["ada-l"], at: NOW - 86_400_000, key: "example/site#4" } }) });
+  const inbox = trackPersistence(dir, new PrInbox(d));
+  const v = await inbox.read({ wait: true });
+  assert.deepEqual(v.lastAsked?.["example/site"]?.logins, ["ada-l"], "the read carries Follow-up's record");
+  assert.ok(v.reviewers, "and the saved lists the worker asks from");
+  const plan = await inbox.plan("add_reviewers", ["example/app#2150", "example/site#9"]);
+  assert.deepEqual(plan.runs.map(r => r.reviewers), [["sol-v"], ["ada-l"]]);
+  const out = await inbox.batch("add_reviewers", ["example/app#2150", "example/site#9"]);
+  assert.deepEqual(out.refused, []);
+  assert.deepEqual(d.acts.map(a => a[4]), [["sol-v"], ["ada-l"]], "each PR asks its own people, never one list for all");
+  assert.deepEqual((await inbox.read()).lastAsked?.["example/app"], { logins: ["sol-v"], at: NOW, key: "example/app#2150" }, "the page's own request is the newest record");
   await inbox.close();
 });

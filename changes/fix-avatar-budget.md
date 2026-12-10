@@ -1,0 +1,1 @@
+- Fixed: people's pictures now use at most 8 MB of the worker's memory in all, and a single picture at most 64 KB, so a GitLab host that sends full-size pictures can't grow it.

@@ -8,8 +8,9 @@ import { changeNoun, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../
 import type { Pr } from "../shared/model";
 import { checkSections, filtersChanged } from "../shared/pr-sections";
 import {
-  BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, mineOf, prKey, prSectionsSchema, threadRefusal, threadWhere,
+  BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, inboxInputOf, mineOf, prKey, prSectionsSchema, threadRefusal, threadWhere,
   type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type PrFile, type PrPatch, type PrCheck, type ReviewThread, type ThreadAction, type ThreadPlan,
+  needsYourReview,
 } from "../shared/pr-inbox";
 import type { ReviewComments } from "../shared/pr-workflow";
 import type { Actor } from "../shared/actor";
@@ -18,6 +19,8 @@ import { afterWrite, writeSlot, WRITE_KEEP_MS } from "../shared/pr-undo";
 import type { InboxAction } from "./pr-actions";
 import { PR_ISSUES_MAX, prIssueLinks, type LinkedFile, type PrIssueLink } from "../shared/linked";
 import { changeRequestAnswer } from "../shared/pr-ownership";
+import { lastAsked as askedNow, mergeAsked, repoKey, reviewerConfig } from "../shared/reviewers";
+import { ownAsked, type LastAsked } from "../shared/reviewer-preset";
 
 /**
  * The Pull requests page's reads (docs/prs.md#the-pull-requests-page). One GraphQL request per gh account holds every
@@ -67,6 +70,18 @@ const PR_FIELDS = `
   labels(first: 10) { nodes { name } }`;
 
 const KEY_FIELDS = "nodes { ... on PullRequest { number repository { nameWithOwner } } }";
+const ID_FIELDS = "nodes { ... on PullRequest { id number repository { nameWithOwner } } }";
+
+/**
+ * Invariant 400 `a-heavy-account-never-times-out`: the search asks ids only, and each PR's own fields come by id in
+ * requests of at most DETAIL_CHUNK PRs. One search carrying ~100 PRs' checks, threads and reviews ran into GitHub's
+ * 10 s GraphQL timeout about every other read on a heavy account; a chunk of 20 reads in about 2 s.
+ */
+export const DETAIL_CHUNK = 20;
+export const detailsQuery = `query($ids: [ID!]!) {
+  rateLimit { cost remaining limit resetAt }
+  nodes(ids: $ids) { ... on PullRequest { id ${PR_FIELDS} } }
+}`;
 
 /**
  * A PR's description, its rendered HTML (signed image links), the first page of review threads (invariant 329) and
@@ -107,15 +122,15 @@ export function factsOf(pr: Node): Pick<PrDetail, "assignees" | "checks" | "chec
   return { assignees, closing, checks, checksTotal: Number(rollup?.totalCount) || checks.length };
 }
 
-/** The one request: open PRs, merged ones since `since`, the review-requested keys and each custom section's keys. */
+/** The search: open PRs and merged ones since `since` (ids only, invariant 400), the review-requested keys and each custom section's keys. */
 export function searchQuery(customs: readonly { id: string; filter: string }[]): string {
   const custom = customs.map((c, i) => `c${i}: search(type: ISSUE_ADVANCED, query: $c${i}, first: 100) { ${KEY_FIELDS} }`).join("\n  ");
   const vars = customs.map((_, i) => `, $c${i}: String!`).join("");
   return `query($open: String!, $merged: String!, $requested: String!${vars}) {
   viewer { login }
   rateLimit { cost remaining limit resetAt }
-  open: search(type: ISSUE_ADVANCED, query: $open, first: 100) { nodes { ... on PullRequest { ${PR_FIELDS} } } }
-  merged: search(type: ISSUE_ADVANCED, query: $merged, first: 30) { nodes { ... on PullRequest { ${PR_FIELDS} } } }
+  open: search(type: ISSUE_ADVANCED, query: $open, first: 100) { ${ID_FIELDS} }
+  merged: search(type: ISSUE_ADVANCED, query: $merged, first: 30) { ${ID_FIELDS} }
   requested: search(type: ISSUE_ADVANCED, query: $requested, first: 100) { ${KEY_FIELDS} }
   ${custom}
 }`;
@@ -198,6 +213,8 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
     mergeable: n.mergeable === "CONFLICTING" || merge === "DIRTY" ? "conflicts" : merge === "BEHIND" ? "behind" : merge === "CLEAN" || merge === "HAS_HOOKS" || merge === "UNSTABLE" ? "clean" : "blocked",
     ...(blockedBy ? { blockedBy } : {}),
     canMerge: ["WRITE", "MAINTAIN", "ADMIN"].includes(n.repository.viewerPermission),
+    // GitHub lets Triage and up request reviews ("Request pull request reviews" in its repository roles), Read not.
+    canRequest: ["TRIAGE", "WRITE", "MAINTAIN", "ADMIN"].includes(n.repository.viewerPermission),
     autoMerge: !!n.autoMergeRequest, inQueue: !!n.isInMergeQueue,
     labels: (n.labels?.nodes ?? []).map((l: Node) => String(l.name)),
   };
@@ -229,6 +246,13 @@ export type PrInboxDeps = {
   act: (action: InboxAction, chain: Pr[], heads: Record<string, string>, workspace: string | null, reviewers?: string[]) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[] }>;
   fetchImage?: typeof fetch;
   /**
+   * Send fix (invariant 397): how many of a tracked PR's workspace's queued repairs are about it (`repairOf`,
+   * server/pr-send-fix.ts), read from stored state at every view; and the send itself, the workspace's queued message
+   * to its main agent, as Send now does.
+   */
+  repairOf?: (workspace: string, key: string) => { tasks: number } | null | Promise<{ tasks: number } | null>;
+  sendFix?: (workspace: string) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
+  /**
    * What agents do with a repository's review comments (Settings → Following → Shipping PRs, invariant 245): an
    * agent's reply or resolve runs only under "reply" (Fix and reply). The developer's own click always runs.
    */
@@ -241,6 +265,8 @@ export type PrInboxDeps = {
    */
   /** linked.json (shared/linked.ts), for the pane's Linked (invariant 376): read only, never written here. */
   linkedFile?: () => Promise<LinkedFile>;
+  /** Follow-up's record of who it last asked per repository (invariant 395): Add reviewers' third source. */
+  lastAsked?: () => LastAsked | Promise<LastAsked>;
   gitlab?: { hosts(): readonly string[] | Promise<readonly string[]>; list(host: string, since: number): Promise<{ login: string | null; prs: InboxPr[]; bodies: Record<string, string> }>;
     /** One merge request's description, for a tracked one the list never read (invariant 377). */
     description?(key: string): Promise<string> };
@@ -264,6 +290,8 @@ export class PrInbox {
    * read, so a row never jumps section under the developer (its outcome word says what happened).
    */
   private writes = new Map<string, { key: string; action: BatchKind; reviewers: string[]; at: number }>();
+  /** Requests this page made since start-up, per repository: newer than the workspaces' record until it catches up. */
+  private asked: LastAsked = {};
   /** The pane's reads, kept per head and per the list's update time (a new comment moves it), and updated by a write. */
   /** GitLab descriptions from the last list (the pane's read for a merge request: no request of its own). */
   private bodies = new Map<string, string>();
@@ -381,7 +409,8 @@ export class PrInbox {
     const c = this.cache;
     const got = c && !o.fresh && !c.githubFailure && cacheAge(this.now(), c.at) < BADGE_MS ? c : await this.search({ gitlab: on });
     if (got.githubFailure) throw got.githubFailure;
-    return got.prs.filter(p => isGithubRepo(p.repo) && p.state === "OPEN" && !!p.requested);
+    // The page's own rule (invariant 399): an approved PR, a draft, one reviewed since its push isn't asking.
+    return got.prs.filter(p => isGithubRepo(p.repo) && needsYourReview(p, got.logins));
   }
   /** The last read, without reading (the ranker and the Overseer). */
   last(): PrInboxView | null { return this.cache ? this.viewSync(this.cache, {}, EMPTY_SECTIONS) : null; }
@@ -444,17 +473,22 @@ export class PrInbox {
       // active; an empty list comes only with an explicit token, the one search [null] makes (invariant 394).
       const accounts = await this.d.api.accounts();
       const customs = (await this.sections()).custom;
-      const replies: Node[] = []; const failures: unknown[] = []; let kept = 0;
+      const replies: Node[] = []; const failures: unknown[] = []; let kept = 0; let partly = 0;
       const asked = accounts.length ? accounts : [null];
       this.searched = asked;
-      // Every account's search at once (invariant 398): a read costs the slowest account, not their sum. Order kept.
+      // Every account's read at once (invariant 398): a read costs the slowest account, not their sum. Order kept.
+      // Each account's read is its ids search, then its PRs in chunks (invariant 400).
       const answers = await Promise.all(asked.map(account => {
         this.stats.searches++;
-        return this.d.api.graphqlAs!(account, searchQuery(customs), searchVariables(customs, since)).then(reply => ({ reply }), error => ({ error }));
+        return this.readAccount(account, customs, since).then(read => ({ read }), error => ({ error }));
       }));
       asked.forEach((account, i) => {
         const a = answers[i]!;
-        if ("reply" in a) { replies.push(a.reply); this.lastReplies.set(account ?? "", a.reply); return; }
+        if ("read" in a) {
+          replies.push(a.read.reply); this.lastReplies.set(account ?? "", a.read.reply);
+          if (a.read.failure) { failures.push(a.read.failure); partly++; }
+          return;
+        }
         failures.push(a.error);
         const last = this.lastReplies.get(account ?? "");
         if (last) { replies.push(last); kept++; }
@@ -483,7 +517,8 @@ export class PrInbox {
         if (refused) { customErrors[c.id] = String(refused?.message ?? "GitHub refused this filter."); delete customKeys[c.id]; }
       });
       const errors = replies.flatMap(r => r?.errors ?? []).filter((e: Node) => !aliasOf(e)).map((e: Node) => String(e?.message ?? "")).filter(Boolean);
-      const partial = kept ? `${(failures[0] as { message?: string })?.message ?? "a search failed"}; ${kept === 1 ? "one account's pull requests are" : `${kept} accounts' pull requests are`} from the last read` : null;
+      const stale = kept + partly;
+      const partial = stale ? `${(failures[0] as { message?: string })?.message ?? "a search failed"}; ${stale === 1 ? "one account's pull requests are" : `${stale} accounts' pull requests are`} ${kept ? "" : "partly "}from the last read` : null;
       return { prs, logins, customKeys, customErrors, error: !prs.length && errors.length ? errors[0]! : partial, waitUntil: low ? Date.parse(low.resetAt) || this.now() + 3_600_000 : null };
     } catch (error) {
       const e = error as { rateLimited?: boolean; resetAt?: number; message?: string };
@@ -492,13 +527,77 @@ export class PrInbox {
       return { prs: (prev?.prs ?? []).filter(p => isGithubRepo(p.repo)), logins: (prev?.logins ?? []).filter(l => !gh.has(l)), customKeys: prev?.customKeys ?? {}, customErrors: prev?.customErrors ?? {}, error: message, waitUntil: e?.rateLimited ? e.resetAt ?? this.now() + 600_000 : null, githubFailure: error ?? new Error(message) };
     }
   }
+  /**
+   * One account's read (invariant 400): the ids-only search, then each PR's fields by id in chunks of DETAIL_CHUNK, in
+   * parallel, each retried once. A chunk that still fails keeps its PRs' nodes from the account's last read and comes
+   * back as `failure` (the page's one-line reason); under the reserve no chunk is read and every PR keeps its last
+   * node, so the read costs the search's one point and the rateLimit it carries sets `waitUntil`. The reply keeps the
+   * old one-request shape, so everything after it parses as before.
+   */
+  private async readAccount(account: string | null, customs: readonly { id: string; filter: string }[], since: number): Promise<{ reply: Node; failure: unknown }> {
+    const api = this.d.api;
+    const search = await api.graphqlAs!(account, searchQuery(customs), searchVariables(customs, since));
+    const lastById = new Map<string, Node>();
+    const last = this.lastReplies.get(account ?? "");
+    // By id, and by key: a list saved before the split (pr-inbox-cache.json, invariant 398) has no node ids.
+    for (const n of [...last?.data?.open?.nodes ?? [], ...last?.data?.merged?.nodes ?? []]) {
+      if (typeof n?.id === "string") lastById.set(n.id, n);
+      const key = keyOf(n); if (key) lastById.set(key, n);
+    }
+    const ids = [...new Set([...search?.data?.open?.nodes ?? [], ...search?.data?.merged?.nodes ?? []].map((n: Node) => n?.id).filter((id: unknown): id is string => typeof id === "string"))];
+    const rl = search?.data?.rateLimit;
+    const low = rl && typeof rl.remaining === "number" && typeof rl.limit === "number" && rl.remaining - Math.ceil(ids.length / DETAIL_CHUNK) < rl.limit * RESERVE;
+    const byId = new Map<string, Node>(); let failure: unknown = null; let cost = typeof rl?.cost === "number" ? rl.cost : 0;
+    if (!low) {
+      const chunks: string[][] = [];
+      for (let i = 0; i < ids.length; i += DETAIL_CHUNK) chunks.push(ids.slice(i, i + DETAIL_CHUNK));
+      await Promise.all(chunks.map(async chunk => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const r = await api.graphqlAs!(account, detailsQuery, { ids: chunk });
+            if (!Array.isArray(r?.data?.nodes)) throw new Error(firstError(r) ?? "GitHub didn't return the pull requests");
+            if (typeof r.data.rateLimit?.cost === "number") cost += r.data.rateLimit.cost;
+            for (const n of r.data.nodes) if (typeof n?.id === "string") byId.set(n.id, n);
+            return;
+          } catch (error) { if (attempt === 1) failure ??= error; }
+        }
+      }));
+    }
+    const full = (nodes: Node[] | undefined) => (nodes ?? []).map((n: Node) => byId.get(n?.id) ?? lastById.get(n?.id) ?? lastById.get(keyOf(n) ?? "")).filter(Boolean);
+    const reply = { ...search, data: { ...search?.data, rateLimit: rl ? { ...rl, cost } : rl,
+      open: { nodes: full(search?.data?.open?.nodes) }, merged: { nodes: full(search?.data?.merged?.nodes) } } };
+    return { reply, failure };
+  }
   private async prune(prs: InboxPr[]) {
     const seen = await this.seen(); const keys = new Set(prs.map(p => prKeyOf(p.repo, p.number)));
     let changed = false;
     for (const [k, at] of Object.entries(seen)) if (!keys.has(k) && cacheAge(this.now(), at) > SEEN_KEEP_MS) { delete seen[k]; changed = true; }
     if (changed) this.seenStore?.set({ ...seen });
   }
-  private async view(c: Cache | null): Promise<PrInboxView> { return this.viewSync(c, await this.seen(), await this.sections()); }
+  private async view(c: Cache | null): Promise<PrInboxView> {
+    // The page's own PRs with people on them go into the worker's record too, so Home names who the page names.
+    if (c) mergeAsked(ownAsked(c.prs, c.logins));
+    const v = this.viewSync(c, await this.seen(), await this.sections());
+    return { ...v, prs: await this.withRepairs(v.prs), ...await this.whom() };
+  }
+  /** Each tracked PR's queued repair, read now (a send or a new repair moves it between reads of GitHub). */
+  private async withRepairs(prs: InboxPr[]): Promise<InboxPr[]> {
+    if (!this.d.repairOf) return prs;
+    return Promise.all(prs.map(async p => {
+      if (!p.workspace) return p;
+      const repair = await Promise.resolve(this.d.repairOf!(p.workspace, prKeyOf(p.repo, p.number))).catch(() => null);
+      if (!repair && !p.repair) return p;
+      const { repair: _old, ...rest } = p;
+      return repair ? { ...rest, repair } : rest;
+    }));
+  }
+  /** Whom Add reviewers asks (invariant 395): the saved lists and the newest record of a request per repository. */
+  private async whom(): Promise<Pick<PrInboxView, "reviewers" | "lastAsked">> {
+    const kept = await Promise.resolve(this.d.lastAsked?.()).catch(() => undefined) ?? {};
+    const lastAsked: LastAsked = { ...kept };
+    for (const record of [askedNow(), this.asked]) for (const [repo, a] of Object.entries(record)) if (!lastAsked[repo] || lastAsked[repo]!.at <= a.at) lastAsked[repo] = a;
+    return { reviewers: reviewerConfig(), lastAsked };
+  }
   private viewSync(c: Cache | null, seen: Record<string, number>, sections: PrSections): PrInboxView {
     for (const [k, o] of this.outcomes) if (cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
@@ -532,7 +631,7 @@ export class PrInbox {
   /** What one batch action would do with these keys, from the last read. */
   async plan(action: BatchKind, keys: readonly string[], reviewers?: readonly string[]): Promise<BatchPlan> {
     const v = await this.read({ wait: true });
-    return batchPlan(action, keys, buildInbox({ prs: this.withWrites(v.prs), logins: v.logins, now: this.now() }), reviewers);
+    return batchPlan(action, keys, buildInbox({ ...inboxInputOf(v, this.now()), prs: this.withWrites(v.prs) }), reviewers);
   }
   /**
    * Runs a batch: each run in order (a merge's stack base first), one stack after another; a failure stops only its
@@ -543,13 +642,26 @@ export class PrInbox {
     if (reviewers?.length && action !== "add_reviewers" && action !== "remove_reviewers") throw new Error("Reviewers go only with add_reviewers or remove_reviewers.");
     if (action === "remove_reviewers" && !reviewers?.length) throw new Error("remove_reviewers takes reviewers: the logins whose review request to take back.");
     const v = await this.read({ wait: true });
-    const inbox = buildInbox({ prs: this.withWrites(v.prs), logins: v.logins, now: this.now() });
+    const inbox = buildInbox({ ...inboxInputOf(v, this.now()), prs: this.withWrites(v.prs) });
     const plan = batchPlan(action, keys, inbox, reviewers);
     const results: { key: string; state: string; result: string; reviewers?: string[] }[] = [];
     const failedStacks = new Set<string>();
     // A merge acts once per stack, on the top PR it reaches: the chain base→top merges in one githubExecute.
     const targets = action === "merge" ? plan.runs.filter((r, i) => { const next = plan.runs[i + 1]; return !next || inbox.stacks.get(next.key)?.id !== inbox.stacks.get(r.key)?.id; }) : plan.runs;
+    // Send fix sends each workspace's queued message once, however many of its PRs were picked.
+    const sentFix = new Map<string, { state: "submitted" | "failed" | "uncertain"; result: string }>();
     for (const run of targets) {
+      if (action === "send_fix") {
+        const workspace = await this.d.workspaceOf(run.key).catch(() => null);
+        this.outcomes.set(run.key, { action, state: "running", result: "", at: this.now() });
+        const out = !workspace ? { state: "failed" as const, result: "This PR isn't in a tracked workspace." }
+          : sentFix.get(workspace) ?? await (this.d.sendFix ? this.d.sendFix(workspace) : Promise.reject(new Error("Sending a fix isn't available here.")))
+            .catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
+        if (workspace) sentFix.set(workspace, out);
+        this.outcomes.set(run.key, { action, state: out.state, result: out.result, at: this.now() });
+        results.push({ key: run.key, state: out.state, result: out.result });
+        continue;
+      }
       const stack = inbox.stacks.get(run.key)?.id ?? run.key;
       if (failedStacks.has(stack)) { results.push({ key: run.key, state: "failed", result: "Skipped: a PR below it failed." }); continue; }
       const chain = action === "merge" ? plan.runs.filter(r => (inbox.stacks.get(r.key)?.id ?? r.key) === stack) : [run];
@@ -557,10 +669,17 @@ export class PrInbox {
       const heads = Object.fromEntries(chain.map(r => [r.key, r.head]));
       for (const r of chain) this.outcomes.set(r.key, { action, state: "running", result: "", at: this.now() });
       const workspace = await this.d.workspaceOf(run.key).catch(() => null);
-      const picked = (action === "add_reviewers" || action === "remove_reviewers") && reviewers?.length ? [reviewers] as const : [] as const;
+      // Add reviewers asks the run's own people: the pick, else this PR's preset (invariant 395), never one list for all.
+      const logins = action === "add_reviewers" ? run.reviewers : action === "remove_reviewers" ? reviewers : undefined;
+      const picked = logins?.length ? [logins] as const : [] as const;
       const out: { state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[] } = await this.d.act(action, prs, heads, workspace, ...picked).catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
       // Who was asked: what the write says it asked, else the pick (remove_reviewers takes back exactly its list).
-      const who = out.asked ?? (action === "remove_reviewers" ? reviewers ?? [] : []);
+      const who = out.asked ?? logins ?? [];
+      if (action === "add_reviewers" && out.state === "submitted" && who.length) {
+        const record = { logins: who, at: this.now(), key: run.key };
+        this.asked[repoKey(parsePrKey(run.key)?.repo ?? "")] = record;
+        mergeAsked({ [repoKey(parsePrKey(run.key)?.repo ?? "")]: record });
+      }
       for (const r of chain) {
         this.outcomes.set(r.key, { action, state: out.state, result: out.result, at: this.now() });
         results.push({ key: r.key, state: out.state, result: out.result, ...(action === "add_reviewers" && out.state === "submitted" && who.length ? { reviewers: who } : {}) });

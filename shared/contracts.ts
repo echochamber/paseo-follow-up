@@ -12,6 +12,7 @@ import { noteActionSchema } from "./compass";
 import { projectSchema } from "./settings";
 import { renameResultSchema, renameStatusSchema } from "./rename";
 import { MAX_REVIEWERS, REPO, reviewerConfigSchema, reviewerEntrySchema, reviewerListSchema, reviewerLoginSchema } from "./reviewers";
+import { lastAskedSchema } from "./reviewer-preset";
 import { prioritySchema } from "./priorities";
 import { sendingSchema } from "./sending";
 import { usageSchema } from "./usage";
@@ -49,6 +50,7 @@ import { actionPlanSchema, actionResultSchema, browserCommandSchema, browserExch
 import { agentCommandSchema, COMMAND_SOURCES } from "./agent-commands";
 import { alertSchema, attentionSetInput, attentionSetOutput } from "./alerts";
 import { GITHUB_REPO, prKeySchema, repoSchema } from "./forge";
+import { AVATARS_PER_READ, avatarKeySchema } from "./avatars";
 /** Each workspace's first live Compass note as one line (shared/compass.ts noteLines). */
 const compassLinesSchema = z.record(z.string(), z.string().max(200));
 
@@ -144,7 +146,9 @@ export const requestReviewersRpc = defineRpc({ name: "follow.request-reviewers",
  * a repository's review mode (the default's Review, the developer's GitHub logins, each repository's pick), so the
  * client's Needs you agrees with the server's (`reviewOf`, shared/pr-workflow.ts).
  */
-const reviewerSettingsSchema = z.object({ config: reviewerConfigSchema, repos: z.array(z.string()), noReview: z.array(z.string()).default([]),
+const reviewerSettingsSchema = z.object({ config: reviewerConfigSchema,
+  /** Who was last asked per repository (invariant 395): Add reviewers' third source after the saved lists. */
+  lastAsked: lastAskedSchema.optional(), repos: z.array(z.string()), noReview: z.array(z.string()).default([]),
   review: z.object({ own: reviewModeSchema, other: reviewModeSchema, logins: z.array(z.string()), repos: z.record(z.string(), reviewModeSchema),
     /** Each repository's picked workflow id (Undo puts this back). */
     assigned: z.record(z.string(), z.string()).default({}) }).optional() });
@@ -455,13 +459,15 @@ export const prPatchRpc = defineRpc({ name: "follow.pr-patch", input: z.object({
 const threadInput = { key: prKeyInput, thread: z.string().trim().min(1).max(200), action: z.enum(THREAD_ACTIONS), body: z.string().max(REPLY_MAX).optional() };
 export const prThreadPlanRpc = defineRpc({ name: "follow.pr-thread-plan", input: z.object(threadInput), output: threadPlanSchema });
 export const prThreadRpc = defineRpc({ name: "follow.pr-thread", input: z.object(threadInput), output: z.object({ thread: reviewThreadSchema }) });
+/** Faces (invariant 393): each person's forge picture as a data: URL, or null to keep the initials. */
+export const avatarsRpc = defineRpc({ name: "follow.avatars", input: z.object({ keys: z.array(avatarKeySchema).max(AVATARS_PER_READ) }), output: z.object({ avatars: z.record(z.string(), z.string().nullable()) }) });
 export const prImageRpc = defineRpc({ name: "follow.pr-image", input: z.object({ url: z.string().url().max(4000) }), output: z.object({ dataUrl: z.string() }) });
 export const prSeenRpc = defineRpc({ name: "follow.pr-seen", input: z.object({ key: prKeyInput, updatedAt: z.number() }), output: z.object({ ok: z.boolean() }) });
 export const prSectionsRpc = defineRpc({ name: "follow.pr-sections", input: z.object({}), output: prSectionsSchema });
 export const setPrSectionsRpc = defineRpc({ name: "follow.set-pr-sections", input: prSectionsSchema, output: prSectionsSchema });
 /** Pick reviewers… (invariant 371): add_reviewers asks these logins (or org/team) instead of the saved list. */
 const batchReviewers = z.array(reviewerLoginSchema).min(1).max(MAX_REVIEWERS).optional();
-export const prBatchPlanRpc = defineRpc({ name: "follow.pr-batch-plan", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX), reviewers: batchReviewers }), output: z.object({ action: batchKindSchema, runs: z.array(z.object({ key: z.string(), head: z.string() })), refused: z.array(refusalSchema), first: z.array(z.string()) }) });
+export const prBatchPlanRpc = defineRpc({ name: "follow.pr-batch-plan", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX), reviewers: batchReviewers }), output: z.object({ action: batchKindSchema, runs: z.array(z.object({ key: z.string(), head: z.string(), reviewers: z.array(z.string()).optional() })), refused: z.array(refusalSchema), first: z.array(z.string()) }) });
 export const prBatchRpc = defineRpc({ name: "follow.pr-batch", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX), reviewers: batchReviewers }), output: z.object({ results: z.array(z.object({ key: z.string(), state: z.string(), result: z.string(), reviewers: z.array(z.string()).optional() })), refused: z.array(refusalSchema) }) });
 
 // PR statistics (docs/pr-stats.md): the model the page and pr_stats read, Settings → PR statistics, and its writes.

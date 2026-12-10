@@ -62,6 +62,7 @@ test("a harness daemon never reads the real GitHub: every script that fakes gh f
   // plugin asked api.github.com for example/app and the v2.0.0-rc.3 publish failed in test:install.
   assert.equal(harnessEnv("/tmp/follow-x", { base: { PATH: "/bin", FOLLOW_UP_GITHUB_API: "https://api.github.com" } }).FOLLOW_UP_GITHUB_API, "http://127.0.0.1:9");
   assert.equal(harnessEnv("/tmp/follow-x", { base: {}, set: { FOLLOW_UP_GITHUB_API: "http://127.0.0.1:5" } }).FOLLOW_UP_GITHUB_API, "http://127.0.0.1:5");
+  assert.equal(harnessEnv("/tmp/follow-x", { base: {} }).FOLLOW_UP_AVATAR_BASE, "http://127.0.0.1:9/avatars", "a harness daemon never asks the real avatar host (invariant 393)");
   const offenders: string[] = [];
   for (const name of (await readdir("scripts")).filter(n => n.endsWith(".mjs"))) {
     const text = await readFile(join("scripts", name), "utf8");

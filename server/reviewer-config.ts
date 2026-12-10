@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { WriteBehind } from "./write-behind";
 import type { State } from "../shared/model";
 import { githubApi, type GithubApi } from "./github-api";
-import { cleanList, emptyReviewerConfig, isTeam, repoKey, reviewerConfigSchema, setReviewerConfig, type ReviewerConfig, type ReviewerEntry } from "../shared/reviewers";
+import { MAX_REVIEWERS, cleanList, emptyReviewerConfig, isTeam, repoKey, reviewerConfigSchema, setReviewerConfig, type ReviewerConfig, type ReviewerEntry } from "../shared/reviewers";
 import { repoOfKey } from "../shared/forge";
+import type { LastAsked } from "../shared/reviewer-preset";
 
 /**
  * The developer's reviewer lists, in their own small file next to state.json (`reviewers.json`). Mutations are
@@ -85,6 +86,24 @@ export function seedFromHistory(state: State): Record<string, ReviewerEntry[]> {
     }
   }
   return Object.fromEntries([...latest].map(([repo, { logins }]) => [repo, cleanList(logins.map(login => ({ login, name: null })))]));
+}
+
+/**
+ * Who Follow-up last asked on each repository (invariant 395): the newest submitted request among the workspaces'
+ * recorded PR actions, with when and on which PR. The Pull requests page's Add reviewers asks them again on a
+ * repository with no saved list. Logins only, read from state the worker already holds (no GitHub read).
+ */
+export function lastAskedFromHistory(state: State): LastAsked {
+  const out: LastAsked = {};
+  for (const w of state.workspaces) for (const a of w.prActions) {
+    if (a.kind !== "request_reviewers" || a.state !== "submitted" || !a.reviewers?.length) continue;
+    const at = Date.parse(a.createdAt) || 0;
+    for (const key of a.prs) {
+      const repo = repoKey(repoOfKey(key));
+      if (!out[repo] || at > out[repo]!.at) out[repo] = { logins: a.reviewers.slice(0, MAX_REVIEWERS), at, key };
+    }
+  }
+  return out;
 }
 
 export type Suggestion = { login: string; name: string | null; kind: "user" | "team" };

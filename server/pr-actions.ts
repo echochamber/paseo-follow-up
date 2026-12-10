@@ -10,7 +10,7 @@ import { Store } from "./store";
 import type { Github } from "./github";
 import { GraphiteWriteError, type Graphite } from "./graphite";
 import { BrowserBridge } from "./browser-bridge";
-import { allAssigned, alreadyAsked, configuredReviewers, noReviewers, reviewerLabel, sameLogin, withoutAuthor, type ReviewerEntry } from "../shared/reviewers";
+import { allAssigned, alreadyAsked, askedFor, noteAsked, noReviewers, reviewerLabel, sameLogin, withoutAuthor, type ReviewerEntry } from "../shared/reviewers";
 import { chooseMethod, GithubWriteError, ReviewRequestError } from "./github";
 import { errorText, plainError } from "../shared/errors";
 import { forgeOf, repoOfKey, refOf } from "../shared/forge";
@@ -36,7 +36,7 @@ export class PrActions {
   settle = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
   /** Re-derives a workspace's queued tasks inside the write that records a merge (Engine.settleTasks). */
   settleTasks: (w: Workspace) => void = () => undefined;
-  constructor(private store: Store, private github: Pick<Github, "observe"> & Partial<Pick<Github, "requestReviewers" | "merge" | "autoMerge" | "retarget" | "offNow" | "writeOffNow" | "approve" | "ready" | "removeReviewers">>, private graphite: Pick<Graphite, "merge" | "invalidate">, readonly browser: BrowserBridge, private now = Date.now, private reviewersFor: (repo: string) => ReviewerEntry[] = configuredReviewers) {}
+  constructor(private store: Store, private github: Pick<Github, "observe"> & Partial<Pick<Github, "requestReviewers" | "merge" | "autoMerge" | "retarget" | "offNow" | "writeOffNow" | "approve" | "ready" | "removeReviewers">>, private graphite: Pick<Graphite, "merge" | "invalidate">, readonly browser: BrowserBridge, private now = Date.now, private reviewersFor: (repo: string) => ReviewerEntry[] = repo => askedFor(repo, null).reviewers) {}
 
   private async fresh(workspaceId: string): Promise<Workspace> {
     const saved = findWorkspace(await this.store.snapshot(), workspaceId); active(saved);
@@ -129,7 +129,7 @@ export class PrActions {
     void work.finally(() => this.running.delete(work)).catch(() => undefined);
     return work;
   }
-  /** The Add reviewers button: the repository's defaults. An agent may name logins instead (agent parity). */
+  /** The Add reviewers button: the saved list, else who was last asked on the repository (invariant 395). An agent may name logins instead (agent parity). */
   requestReviewers(workspaceId: string, key: string, logins?: string[]) {
     const requestKey = JSON.stringify([workspaceId, key, logins ?? null]);
     const pending = this.reviewerRequests.get(requestKey);
@@ -184,6 +184,8 @@ export class PrActions {
       result = error instanceof Error ? error.message : `${forgeName(pr.snapshot)} could not confirm the review request. Check state before retrying.`;
     }
     await this.store.mutate(saved => { const action = findWorkspace(saved, workspaceId).prActions.find(a => a.id === id)!; action.state = state; action.result = result; });
+    // Add reviewers' recent source (invariant 395): the next PR in this repository with nobody set asks them again.
+    if (state === "submitted") noteAsked(pr.repo, reviewers.map(r => r.login), this.now(), key);
     // Who was asked, so the page's Undo takes back exactly them (invariant 372).
     return { state, result, ...(state === "submitted" ? { asked: reviewers.map(r => r.login) } : {}) };
   }
