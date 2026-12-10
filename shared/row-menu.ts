@@ -38,6 +38,8 @@ export const ROW_ACTIONS = {
   copy_branch: { exempt: "Copies text to the clipboard and changes nothing." },
   rewrite_summary: { tool: "workspace_about" },
   rename_ai: { tool: "ai_rename" },
+  important: { tool: "mark_important", note: "important=true." },
+  not_important: { tool: "mark_important", note: "important=false." },
   pin: { tool: "pin_workspace", note: "pinned=true." },
   unpin: { tool: "pin_workspace", note: "pinned=false." },
   focus: { tool: "set_display", note: "values.home_view = { projects: [<the row's project>], labels: [] } (Focus, shared/focus.ts)." },
@@ -165,7 +167,7 @@ export type RowMenuInput = {
   /** The clock, for the Later choices (default now). */
   now?: Date;
   /** The tracked workspace, when Follow-up follows it. */
-  w?: Pick<Workspace, "id" | "mainAgentId" | "enable_tracking" | "prs"> & Partial<Pick<Workspace, "doneCheckResult" | "completion" | "declaration" | "archived" | "runtimeBusy" | "hold">> | null;
+  w?: Pick<Workspace, "id" | "mainAgentId" | "enable_tracking" | "prs"> & Partial<Pick<Workspace, "doneCheckResult" | "completion" | "declaration" | "archived" | "runtimeBusy" | "hold" | "important">> | null;
   /** needsYou(w): what Answer, Send, Retry and Resume read. */
   needs?: readonly NeedItem[];
   /** Paseo's current branch for the workspace. */
@@ -226,6 +228,11 @@ export function rowMenu(input: RowMenuInput): RowMenuSection[] {
       children: laterChoices(now, t).map(([id, label]) => ({ key: `later_ws:${id}`, action: "later_ws" as const, label, icon: "Clock", arg: id })) },
     !!workspaceLater.snoozedUntil && { key: "bring_back_ws", action: "bring_back_ws", label: "Bring back now", icon: "BellRing" },
   ] : [];
+  // Important (invariant 319), beside Pin in "go": its Needs-you rows lead Needs you. Any workspace Follow-up
+  // has a record of, followed or not; an archived one has no Needs you to lead.
+  const important: RowMenuItem | null = w && !w.archived ? (w.important
+    ? { key: "not_important", action: "not_important", label: "Not important", icon: "StarOff" }
+    : { key: "important", action: "important", label: "Mark important", icon: "Star" }) : null;
   add("triage", [archiveFirst && archiveItem, ...triage]);
 
   // 2. Answer the open questions, stopped ones first (needsYou's order).
@@ -252,6 +259,7 @@ export function rowMenu(input: RowMenuInput): RowMenuSection[] {
     !!(s.agentId || s.workspaceId) && { key: "open_chat", action: "open_chat", label: s.agentId ? "Open chat" : "Open workspace", icon: "PanelRightOpen" },
     canAsk && { key: "ask_overseer", action: "ask_overseer", label: "Ask the Assistant", icon: "MessagesSquare" },
     // Paseo's own words and pin: it shows in Paseo's sidebar and in Follow-up's Pinned alike.
+    important,
     !!s.workspaceId && pinnedAt !== undefined && (pinnedAt ? { key: "unpin", action: "unpin", label: "Unpin", icon: "PinOff" } : { key: "pin", action: "pin", label: "Pin to top", icon: "Pin" }),
     // Focus: one move from a row to its project's focus (Display → Focus does the rest). Hidden when it already is.
     !!s.project && !!focus && !(focus.projects.length === 1 && focus.projects[0] === s.project && !focus.labels.length) && { key: "focus", action: "focus", label: `Focus on ${s.project}`, icon: "Crosshair", arg: s.project },

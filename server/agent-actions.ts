@@ -74,14 +74,14 @@ export function rowPrs(state: State, r: InboxRow, now: number): PrLink[] {
   return [...out.values()];
 }
 
-export const AGENT_TOOLS = ["make_main_agent", "list_prs", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "send_repairs", "set_auto_send", "clear_hold", "retry_batch", "add_repair", "track", "inbox_list", "read", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "workspace_about", "agent_settings", "brief_settings", "set_brief_settings", "brief_plan", "set_brief_plan", "brief_chat_search", "brief_sources", "set_brief_sources", "compass", "compass_find", "set_compass", "read_compass", "compass_note", "why_suggested", "follow_settings", "set_follow_settings", "project_settings", "set_project_tracking", "pr_workflow", "set_pr_workflow", "pr_inbox", "pr_detail", "pr_patch", "pr_batch", "pr_reply", "pr_resolve", "set_pr_sections", "pr_stats", "pr_stats_settings", "set_pr_stats", "reviewer_settings", "reviewer_suggestions", "save_reviewers", "set_agent_setting", "set_wait_for_jobs", "set_outside_runs", "features", "set_feature", "onboarding_status", "onboarding_checks", "set_onboarding", "priorities", "rank_status", "rerank_priorities", "usage", "overseer_status", "overseer_start", "overseer_restart", "overseer_ask", "inbox_brief", "brief_action", "queue_list", "queue_action", "inbox_act", "answer_question", "dismiss_question", "dismiss_item", "run_recovery", "refresh", "set_workspace_spec", "set_task_trigger", "waive_task", "pr_controls", "browser_status", "send_to_paseo_status", "set_up_send_to_paseo", "alert_action", "trust_bypass_status", "release_notes", "link_items", "set_linked_items", "updates_status", "check_updates", "set_updates", "install_update", "display_settings", "set_display", "retry_move", "report_issue", "report_send", "ai_rename", "pin_workspace", "catch_up_deck", "daily_brief", "daily_message", "regenerate_day", "sources_scan", "source_test", "source_connect", "source_sign_in", "context_requests", "ask_context", "question_action", "dispatch", "linear_queue", "sweep_queue", "dispatch_sources", "dispatch_records", "dispatch_undo", "dispatch_actions", "set_dispatch_actions", "dispatch_settings", "set_dispatch_settings", "workspace_cards", "card_action", "usage_stats", "pr_send_to_agent"] as const;
+export const AGENT_TOOLS = ["make_main_agent", "list_prs", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "send_repairs", "set_auto_send", "clear_hold", "retry_batch", "add_repair", "track", "inbox_list", "read", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "workspace_about", "agent_settings", "brief_settings", "set_brief_settings", "brief_plan", "set_brief_plan", "brief_chat_search", "brief_sources", "set_brief_sources", "compass", "compass_find", "set_compass", "read_compass", "compass_note", "why_suggested", "follow_settings", "set_follow_settings", "project_settings", "set_project_tracking", "pr_workflow", "set_pr_workflow", "pr_inbox", "pr_detail", "pr_patch", "pr_batch", "pr_reply", "pr_resolve", "set_pr_sections", "pr_stats", "pr_stats_settings", "set_pr_stats", "reviewer_settings", "reviewer_suggestions", "save_reviewers", "set_agent_setting", "set_wait_for_jobs", "set_outside_runs", "features", "set_feature", "onboarding_status", "onboarding_checks", "set_onboarding", "priorities", "rank_status", "rerank_priorities", "usage", "overseer_status", "overseer_start", "overseer_restart", "overseer_ask", "inbox_brief", "brief_action", "queue_list", "queue_action", "inbox_act", "answer_question", "dismiss_question", "dismiss_item", "run_recovery", "refresh", "set_workspace_spec", "set_task_trigger", "waive_task", "pr_controls", "browser_status", "send_to_paseo_status", "set_up_send_to_paseo", "alert_action", "trust_bypass_status", "release_notes", "link_items", "set_linked_items", "updates_status", "check_updates", "set_updates", "install_update", "display_settings", "set_display", "retry_move", "report_issue", "report_send", "ai_rename", "pin_workspace", "catch_up_deck", "daily_brief", "daily_message", "regenerate_day", "sources_scan", "source_test", "source_connect", "source_sign_in", "context_requests", "ask_context", "question_action", "dispatch", "linear_queue", "sweep_queue", "dispatch_sources", "dispatch_records", "dispatch_undo", "dispatch_actions", "set_dispatch_actions", "dispatch_settings", "set_dispatch_settings", "workspace_cards", "card_action", "usage_stats", "pr_send_to_agent", "mark_important"] as const;
 export type AgentTool = typeof AGENT_TOOLS[number];
 /** Tools that only read. */
 export const READ_ONLY_TOOLS: readonly AgentTool[] = ["list_prs", "inbox_list", "workspace_about", "agent_settings", "display_settings", ...RPC_TOOLS.filter(t => t.kind === "read").map(t => t.name as AgentTool)];
 /** Tools that can't be undone from Follow-up. */
 export const DESTRUCTIVE_TOOLS: readonly AgentTool[] = ["merge"];
 /** Tools that plan first and run only with `confirm: true` and the plan's id. */
-export const PLANNED_TOOLS: readonly AgentTool[] = ["make_main_agent", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "read", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "set_display", "ai_rename", "pin_workspace", "dispatch", "pr_send_to_agent", ...RPC_TOOLS.filter(t => t.kind === "planned").map(t => t.name as AgentTool)];
+export const PLANNED_TOOLS: readonly AgentTool[] = ["make_main_agent", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "read", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "set_display", "ai_rename", "pin_workspace", "dispatch", "pr_send_to_agent", ...RPC_TOOLS.filter(t => t.kind === "planned").map(t => t.name as AgentTool), "mark_important"];
 /** Tools with a dry run and confirm of their own (not AgentActions' plans): report_issue (server/report-issue/). */
 export const SELF_PLANNED_TOOLS: readonly AgentTool[] = ["report_issue"];
 const RPC_TOOL = new Map<string, RpcTool>(RPC_TOOLS.map(t => [t.name, t]));
@@ -89,8 +89,15 @@ void DISPLAY_TOOLS;
 
 /** The developer's control panel switches (Auto-send, Resume, Retry). The button and the agent tool share it. */
 /** `timeZone`: where a snooze's "tonight"/"tomorrow" are (the developer's, from their client; the host's without one). */
-export function controlWorkspace(state: State, input: { workspaceId: string; repairCheck?: { prKey: string; check: string }; enable_auto_sends?: boolean; clearHold?: boolean; retryBatchId?: string; retryTask?: string; taskAuto?: { key: string; auto: boolean }; mainAgentId?: string; snooze?: { until: string } | null }, now = Date.now(), timeZone?: string | null): Workspace {
+export function controlWorkspace(state: State, input: { workspaceId: string; repairCheck?: { prKey: string; check: string }; enable_auto_sends?: boolean; clearHold?: boolean; retryBatchId?: string; retryTask?: string; taskAuto?: { key: string; auto: boolean }; mainAgentId?: string; snooze?: { until: string } | null; important?: boolean }, now = Date.now(), timeZone?: string | null, by = "developer"): Workspace {
   const w = findWorkspace(state, input.workspaceId);
+  // Important (invariant 319) is the developer's mark, so it doesn't need Follow-up to be following the workspace: an
+  // unfollowed workspace's agents still raise Needs-you rows. Only an archived one has nothing left to lead.
+  if (input.important !== undefined) {
+    if (w.archived) throw new Error("This workspace is archived, so it has no Needs you to lead.");
+    if (input.important !== !!w.important) w.important = input.important ? { at: new Date(now).toISOString(), by } : null;
+    if (Object.keys(input).every(k => k === "workspaceId" || k === "important")) return w;
+  }
   if (!w.enable_tracking || w.archived) throw new Error("Activate this workspace before changing follow-up controls.");
   if (input.mainAgentId && input.mainAgentId !== w.mainAgentId) {
     if (!w.contributorAgentIds?.includes(input.mainAgentId)) throw new Error("That agent isn't one of this workspace's root agents. Refresh and pick another.");
@@ -178,11 +185,11 @@ export function controlWorkspace(state: State, input: { workspaceId: string; rep
  * the same click as Ask to finish. The Retry button, the row menu and the retry_batch tool all come here.
  */
 export async function controlAndSend(store: { mutate<T>(fn: (state: State) => T): Promise<T> }, engine: Pick<AgentActionDeps["engine"], "sendPending" | "settleTasks">,
-  input: Parameters<typeof controlWorkspace>[1], now = Date.now(), timeZone?: string | null): Promise<Workspace> {
+  input: Parameters<typeof controlWorkspace>[1], now = Date.now(), timeZone?: string | null, by = "developer"): Promise<Workspace> {
   let askAgain: string | undefined;
   const w = await store.mutate(state => {
     const asked = input.retryBatchId ? findWorkspace(state, input.workspaceId).batches.find(b => b.id === input.retryBatchId) : undefined;
-    const w = controlWorkspace(state, input, now, timeZone);
+    const w = controlWorkspace(state, input, now, timeZone, by);
     // An added check joins the queued message in this write (invariant 222), never on a tick the governor may hold.
     if (input.repairCheck) engine.settleTasks?.(w);
     if (asked?.state === "completed" && completionCheck(asked)) askAgain = w.batches.at(-1)?.id;
@@ -281,6 +288,7 @@ export const TOOL_INPUT = {
   pr_send_to_agent: dispatchInputSchema.omit({ source: true }).partial().extend({ key: prKeySchema("Use owner/repo#number keys from pr_inbox.").optional(), images: imagePaths, ...confirm })
     .refine(a => !!a.key || a.confirm === true, { path: ["key"], message: "give key (owner/repo#number from pr_inbox) for the dry run." }),
   pin_workspace: z.strictObject({ workspaceId: id, pinned: z.boolean(), ...confirm }),
+  mark_important: z.strictObject({ workspace: id.optional(), important: z.boolean().optional(), ...confirm }),
   ai_rename: z.strictObject({ workspaceId: id.optional(), title: z.string().trim().min(1).max(300).optional(), undo: z.boolean().optional(), ...confirm }),
   snooze_workspace: z.strictObject({ workspace: id.optional(), until: z.string().trim().min(1).max(200).optional(), bring_back: z.boolean().optional(), ...confirm }),
   set_finish_flags: z.strictObject({ agentIds: agentIds.optional(), value: z.boolean().optional(), ...confirm }),
@@ -362,6 +370,7 @@ export class AgentActions {
       case "clear_hold": return this.control(caller, tool, { workspaceId: args.workspace, clearHold: true });
       case "ai_rename": return this.planRename(caller, args as { workspaceId?: string; title?: string; undo?: boolean });
       case "pin_workspace": return this.planPin(caller, args as { workspaceId: string; pinned: boolean });
+      case "mark_important": return this.planImportant(caller, args as { workspace?: string; important?: boolean });
       case "dispatch": return this.planDispatch(caller, args as DispatchToolInput);
       case "pr_send_to_agent": return this.planSendPr(caller, args as DispatchToolInput & { key: string });
       case "snooze_workspace": return this.planWorkspaceSnooze(caller, args as { workspace?: string; until?: string; bring_back?: boolean });
@@ -609,6 +618,26 @@ export class AgentActions {
    * Rename title with AI (server/rename.ts): the dry run asks for a suggestion (or takes `title`, or plans Undo) and shows the
    * name now and the name after; confirm runs the dialog's Rename with that exact name.
    */
+  /**
+   * Mark important / Not important, the row menu's item (invariant 319): the same mutator, recorded as `agent:<id>`. A
+   * workspace already in the asked state plans nothing.
+   */
+  private async planImportant(caller: string, args: { workspace?: string; important?: boolean }) {
+    if (!args.workspace || args.important === undefined) throw new Error("mark_important: give workspace (an id from list_prs) and important (true or false).");
+    const { workspace, important } = args as { workspace: string; important: boolean };
+    const state = await this.d.store.snapshot();
+    const before = !!state.workspaces.find(w => w.id === workspace)?.important;
+    // The dry run runs the mutator on a copy, so an unknown or archived workspace fails here.
+    const preview = controlWorkspace(structuredClone(state), { workspaceId: workspace, important: important }, this.now(), null, `agent:${caller}`);
+    const planId = before === important ? null : this.plan(caller, "mark_important", async () => {
+      const w = await controlAndSend(this.d.store, this.d.engine, { workspaceId: workspace, important: important }, this.now(), null, `agent:${caller}`);
+      await this.note(caller, w.mainAgentId, "mark_important");
+      return { workspaceId: w.id, important: !!w.important };
+    });
+    return { dryRun: true, planId, workspaceId: preview.id, title: preview.title, important: { from: before, to: important },
+      next: planId ? `Only when the developer asked for this: call mark_important with confirm=true and planId=${planId}.` : "Nothing changes." };
+  }
+
   /** Pin to top / Unpin, the row menu's item: Paseo's own pin, so it shows in Paseo's sidebar and in Follow-up's lists. */
   private async planPin(caller: string, args: { workspaceId: string; pinned: boolean }) {
     if (!this.d.pins) throw new Error("pin_workspace isn't available in this Follow-up.");

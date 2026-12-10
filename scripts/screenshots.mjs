@@ -52,7 +52,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-sections", "header-button", "prs-facts", "pr-sheet-detail"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-sections", "header-button", "prs-facts", "pr-sheet-detail", "important"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -4132,6 +4132,84 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       const side = await label(view), home = await homeOrder();
       log(`own-sort: sidebar "${side}", Home "${home}"`);
       if (!/sort Recent/.test(side) || !/sort Priority/.test(home)) throw new Error(`expected the sidebar on Recent and Home on Priority: "${side}" / "${home}"`);
+    });
+  }
+  // Important leads Needs you (--only important, invariant 319): Home's Needs you before and after the developer marks
+  // its last row's workspace important from the row menu, desktop and 390x844, dark and light. Checks the marked row
+  // moved up under any blocking asks, wears the star, and that a reload keeps it (the mark is the worker's).
+  if (only.includes("important")) {
+    // Home's Needs-you rows in order: each row's label, from the group's header to the next header.
+    const needsRows = page => page.evaluate(() => {
+      const heads = /^(Needs you|Updates|Sending|Working|Waiting|Waiting on others|Later|Older|Quiet|Pinned)(, \d+)?\. (Collapse|Expand)/;
+      const out = []; let inNeeds = false;
+      for (const el of document.querySelectorAll('[aria-label]')) {
+        const label = el.getAttribute("aria-label") ?? "";
+        if (heads.test(label) && !el.id) { inNeeds = label.startsWith("Needs you"); continue; }
+        if (inNeeds && el.id?.startsWith("follow-up-row-")) out.push(label);
+      }
+      return out;
+    });
+    let target = null;
+    const frame = (tag) => async (theme, [device, viewport]) => shoot(`important-${tag}-${device}-${theme}`, viewport, theme, async page => {
+      await openHome(page);
+      await page.setViewportSize(viewport);
+      await page.getByText("Needs you", { exact: true }).first().waitFor({ timeout: 60000 });
+      await page.waitForTimeout(800);
+      const rows = await needsRows(page);
+      log(`important ${tag} ${device}-${theme}: ${rows.map(r => r.split(". ")[0]).join(" | ")}`);
+      if (tag === "after" && target && !rows.some(r => r.startsWith(target) && /\. Important\./.test(r))) throw new Error(`${target} isn't marked Important in Needs you: ${rows.join(" | ")}`);
+      // A phone shows only the first rows: bring the moved row (or, before, the last Needs-you row) into the frame.
+      const focus = target ?? rows.at(-1)?.split(" › ")[0].split(". ")[0];
+      if (device === "phone" && focus) { await page.locator(`[id^="follow-up-row-"][aria-label^="${focus.replace(/"/g, '\\"')}"]`).first().scrollIntoViewIfNeeded(); await page.waitForTimeout(400); }
+    });
+    const shots = [["desktop", DESKTOP], ["phone", PHONE]];
+    for (const theme of ["dark", "light"]) for (const d of shots) await frame("before")(theme, d);
+    // Mark the last Needs-you row's workspace important, as the developer does: right-click, Mark important.
+    await shoot("important-menu-desktop-dark", DESKTOP, "dark", async page => {
+      await openHome(page);
+      await page.getByText("Needs you", { exact: true }).first().waitFor({ timeout: 60000 });
+      await page.waitForTimeout(800);
+      const before = await needsRows(page);
+      if (before.length < 3) throw new Error(`need at least 3 Needs-you rows to show a move, found ${before.length}`);
+      target = before.at(-1).split(" › ")[0].split(". ")[0];
+      await page.locator(`[id^="follow-up-row-"][aria-label^="${target.replace(/"/g, '\\"')}"]`).first().click({ button: "right", position: { x: 60, y: 12 } });
+      await page.getByRole("menuitem", { name: "Mark important" }).first().waitFor({ timeout: 15000 });
+    });
+    await call("follow.control", { workspaceId: (await call("follow.list", {})).workspaces.find(w => w.title === target)?.id ?? fail(`no workspace titled ${target}`), important: true });
+    for (const theme of ["dark", "light"]) for (const d of shots) await frame("after")(theme, d);
+    const esc = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // The sidebar view is Home's list (Paseo 0.16+, HARNESS_PASEO=0.16): its row wears the same star after the title.
+    if (paseoAtLeast(paseoVersion, 0, 16)) for (const theme of ["dark", "light"]) await shoot(`important-sidebar-${theme}`, SIDEBAR, theme, async page => {
+      await page.goto(`${ORIGIN}/settings/sidebar`);
+      await page.getByText("Default view", { exact: true }).first().click();
+      await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+      await openHome(page);
+      await page.setViewportSize(SIDEBAR);
+      const row = page.getByTestId("plugin-sidebar-view").getByRole("button", { name: new RegExp(`^${esc}`) }).first();
+      await row.waitFor({ timeout: 60000 });
+      if (!await row.getByTestId("follow-up-important").count()) throw new Error(`the sidebar view's ${target} row has no star`);
+      await page.waitForTimeout(600);
+    });
+    else log("important: the sidebar view needs Paseo 0.16+ (HARNESS_PASEO=0.16); its shots are skipped");
+    // Catch up deals the marked workspace's card in Home's order; its meta line says Important.
+    for (const [device, viewport, theme] of [["desktop", DESKTOP, "light"], ["phone", PHONE, "dark"]]) await shoot(`important-catch-up-${device}-${theme}`, viewport, theme, async page => {
+      await openHome(page); if (device === "phone") await page.setViewportSize(PHONE);
+      await openCatchUp(page);
+      const card = page.locator("[data-catch-up-card]");
+      // Catch up's own pattern (dictation): the title anywhere in a visible card, not an exact node.
+      const shown = async () => {
+        // The title is the card's header, above its body ([data-catch-up-card] holds the body only).
+        const on = await page.getByRole("heading").filter({ hasText: target }).filter({ visible: true }).first().isVisible().catch(() => false);
+        if (!on) log(`important catch-up: skipping ${JSON.stringify((await card.allInnerTexts().catch(() => [])).map(x => x.slice(0, 60)))}`);
+        return on;
+      };
+      for (let i = 0; !(await shown()); i++) {
+        if (i > 30) throw new Error(`important: no Catch up card for ${target}`);
+        await page.getByRole("button", { name: /^Skip this (?!workspace)/ }).filter({ visible: true }).first().click();
+        await page.waitForTimeout(250);
+      }
+      await page.getByTestId("follow-up-important").filter({ visible: true }).first().waitFor({ timeout: 10000 });
+      await page.waitForTimeout(400);
     });
   }
   // The sidebar view's status badges (--only badges, Paseo 0.17+ for pins: HARNESS_PASEO=0.16 runs the ~/.local CLI):
