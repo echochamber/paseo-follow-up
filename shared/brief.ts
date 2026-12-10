@@ -106,6 +106,11 @@ export const briefSchema = z.object({
    */
   /** The answer's delivery while the message queue has it (shared/queue.ts deliveryOf); null once sent. */
   delivery: z.object({ state: z.enum(["queued", "sending", "retrying", "failed", "cancelled"]), error: z.string().nullable().default(null), nextAt: z.string().optional() }).nullable().optional(),
+  /**
+   * A later turn has started, so the chat's row is never written again (invariant 392, a-brief-row-never-spans-turns).
+   * The card reads its live state through follow.inbox-brief (`shownBrief`). Absent on briefs before 2.8.0.
+   */
+  sealed: z.boolean().optional(),
 });
 export type Brief = z.infer<typeof briefSchema>;
 /**
@@ -465,8 +470,22 @@ export function matchOption(b: Pick<Brief, "decisions">, text: string | null): {
 /**
  * One lifecycle step. Returns the brief to store and every version to (re-)append, oldest first.
  * A new brief supersedes an open one; the same id re-appended replaces the row in place.
+ *
+ * Invariant 392 (a-brief-row-never-spans-turns): once a later turn starts (`turn_start`, or the developer's `message`)
+ * the brief is sealed and its row is never re-appended. Paseo replaces a re-appended id in place but keeps the row's
+ * first position, so the row would cover the later turn; covered turns join into one span, and every whole-turn page
+ * Paseo reads (its agent tab, `<AgentChat>`) then holds the whole history. The card shows a sealed brief's later state
+ * from the live brief (`shownBrief`), never from its row.
  */
 export function briefStep(prev: Brief | null, event: BriefEvent, now: string): { brief: Brief | null; appends: Brief[] } {
+  const starts = event.type === "turn_start" || event.type === "message";
+  const base = starts && prev && !prev.sealed ? { ...prev, sealed: true } : prev;
+  const result = lifecycleStep(base, event, now);
+  const sealedId = base?.sealed ? base.id : null;
+  return { brief: result.brief, appends: result.appends.filter(b => !b.sealed && b.id !== sealedId) };
+}
+
+function lifecycleStep(prev: Brief | null, event: BriefEvent, now: string): { brief: Brief | null; appends: Brief[] } {
   const keep = { brief: prev, appends: [] as Brief[] };
   const collapse = (b: Brief, state: Brief["state"], outcome: string): Brief => ({ ...b, state, outcome, outcomeAt: now });
   switch (event.type) {

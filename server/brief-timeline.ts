@@ -42,7 +42,11 @@ export class BriefTimeline {
         if (!isLoaded(agent)) { pending.deferred = true; return; }
         // Turned off while it waited: nothing reaches the chat.
         if (!await this.on()) { this.pending.delete(id); return; }
-        await this.o.append(id, replaced ? pending.brief : current!);
+        const row = replaced ? pending.brief : current!;
+        // Invariant 392: a sealed brief (a later turn started) keeps the row it has; rewriting it would make the row
+        // cover that turn in Paseo's paging. The card reads the live brief for its state.
+        if (row.sealed) { if (this.pending.get(id) === pending) this.pending.delete(id); continue; }
+        await this.o.append(id, row);
         if (this.pending.get(id) === pending) this.pending.delete(id);
       } catch {
         pending.deferred = true;

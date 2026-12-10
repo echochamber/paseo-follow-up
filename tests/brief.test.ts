@@ -151,10 +151,10 @@ test("§6 option clicked: answered, the choice recorded, the row replaced in pla
 });
 test("§6 the developer's message from anywhere leaves the card open, a bare letter or a label too (invariant 280)", () => {
   const b = open();
-  assert.equal(briefStep(b, { type: "message", text: "c" }, at(1)).brief, b);
-  assert.equal(briefStep(b, { type: "message", text: "One global bucket." }, at(1)).brief, b);
+  assert.deepEqual(briefStep(b, { type: "message", text: "c" }, at(1)).brief, { ...b, sealed: true }, "open, only sealed (invariant 392)");
+  assert.deepEqual(briefStep(b, { type: "message", text: "One global bucket." }, at(1)).brief, { ...b, sealed: true }, "open, only sealed (invariant 392)");
   assert.equal(matchOption(b, "c")?.letter, "C", "matchOption still reads a letter (for callers that need it)");
-  assert.equal(briefStep(b, { type: "message", text: "Let's talk about this first" }, at(1)).brief, b);
+  assert.deepEqual(briefStep(b, { type: "message", text: "Let's talk about this first" }, at(1)).brief, { ...b, sealed: true }, "open, only sealed (invariant 392)");
   assert.equal(matchOption(b, "Absolutely"), null);
 });
 test("§6 Read (sign off) collapses to 'Read'; undo reopens it", () => {
