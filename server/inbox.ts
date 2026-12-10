@@ -20,7 +20,7 @@ import { BRIEF_ORIGINS_MAX, briefOriginSchema, emptyInbox, entrySchema, expired,
 import type { State as FollowState, Workspace as FollowWorkspace } from "../shared/model";
 import { reviewersAskStands } from "../shared/attention";
 import { followUpObligations } from "../shared/follow-up";
-import { configuredReviewers, reviewerLabel, withoutAuthor } from "../shared/reviewers";
+import { suggestedReviewers } from "../shared/reviewers";
 import { classify, compactionOnly, finishedReply, turnPrompt, type Sources } from "./inbox-classifier";
 import { isCompactCommand } from "../shared/status";
 import { STALE_BRIEF } from "../shared/errors";
@@ -1443,7 +1443,7 @@ export function followUpEvents(follow: FollowState, enablePrClosed: boolean): { 
         // or merge is already in flight for this PR (so a second request isn't asked for while GitHub catches up).
         if (reviewersAskStands(pr, w))
           events.push({ agentId, event: { type: "reviewers", dedupeKey: `${pr.key}:reviewers`, detail: `${refOf(pr.repo, pr.number)}`, prKey: pr.key, url: prLink(pr).url,
-            names: withoutAuthor(configuredReviewers(pr.repo), s.reviewers?.author).map(reviewerLabel) } });
+            names: suggestedReviewers(pr.repo, s.reviewers?.author) } });
       } else if (enablePrClosed) {
         const event = prEndEvent(pr);
         if (event) events.push({ agentId, event });

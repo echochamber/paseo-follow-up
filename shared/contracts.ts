@@ -12,6 +12,7 @@ import { noteActionSchema } from "./compass";
 import { projectSchema } from "./settings";
 import { renameResultSchema, renameStatusSchema } from "./rename";
 import { MAX_REVIEWERS, REPO, reviewerConfigSchema, reviewerEntrySchema, reviewerListSchema, reviewerLoginSchema } from "./reviewers";
+import { lastAskedSchema } from "./reviewer-preset";
 import { prioritySchema } from "./priorities";
 import { sendingSchema } from "./sending";
 import { usageSchema } from "./usage";
@@ -144,7 +145,9 @@ export const requestReviewersRpc = defineRpc({ name: "follow.request-reviewers",
  * a repository's review mode (the default's Review, the developer's GitHub logins, each repository's pick), so the
  * client's Needs you agrees with the server's (`reviewOf`, shared/pr-workflow.ts).
  */
-const reviewerSettingsSchema = z.object({ config: reviewerConfigSchema, repos: z.array(z.string()), noReview: z.array(z.string()).default([]),
+const reviewerSettingsSchema = z.object({ config: reviewerConfigSchema,
+  /** Who was last asked per repository (invariant 395): Add reviewers' third source after the saved lists. */
+  lastAsked: lastAskedSchema.optional(), repos: z.array(z.string()), noReview: z.array(z.string()).default([]),
   review: z.object({ own: reviewModeSchema, other: reviewModeSchema, logins: z.array(z.string()), repos: z.record(z.string(), reviewModeSchema),
     /** Each repository's picked workflow id (Undo puts this back). */
     assigned: z.record(z.string(), z.string()).default({}) }).optional() });

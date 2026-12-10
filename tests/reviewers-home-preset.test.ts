@@ -14,7 +14,7 @@ import { BrowserBridge } from "../server/browser-bridge";
 import { askedFor, emptyReviewerConfig, lastAsked, noteAsked, setLastAsked, setReviewerConfig, splitReviewers, type ReviewerConfig } from "../shared/reviewers";
 import { reviewersScope } from "../shared/reviewers-click";
 import { needsYou } from "../shared/attention";
-import { buildInbox, refuseWhy, type InboxPr } from "../shared/pr-inbox";
+import { buildInbox, canAddReviewers, refuseWhy, type InboxPr } from "../shared/pr-inbox";
 import { snapshot, pr, workspace, clock } from "./fixtures";
 
 const cfg = (patch: Partial<ReviewerConfig> = {}): ReviewerConfig => ({ ...emptyReviewerConfig(), ...patch });
@@ -105,6 +105,8 @@ test("add-reviewers-is-one-click-everywhere: Triage can request reviews without 
   assert.equal(refuseWhy("add_reviewers", t), null);
   assert.notEqual(r.primary?.action, "add_reviewers", "Read: GitHub would refuse it, so no button");
   assert.equal(refuseWhy("add_reviewers", r), "can't request reviews here");
+  assert.deepEqual([canAddReviewers(t), canAddReviewers(r)], [true, false], "the pane's Add follows the same rule");
+  assert.equal(r.word?.text, "Only maintainers can add reviewers here");
   // An older read without canRequest keeps canMerge's answer.
   const old = buildInbox({ prs: [inboxPr({ number: 4103, canMerge: true })], logins: ["kai-dev"], now: NOW, reviewers: config }).rows.get("example/app#4103")!;
   assert.equal(refuseWhy("add_reviewers", old), null);

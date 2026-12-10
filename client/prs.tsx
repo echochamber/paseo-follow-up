@@ -705,7 +705,8 @@ function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: boolean }
   }
   if (!row.primary || !show) return null;
   const primary = row.primary;
-  if (primary.action !== "open" && primary.action !== "approve" && !row.pr.canMerge && primary.action !== "ready") return null;
+  // Add reviewers follows who may request reviews (Triage and up, invariant 395), never merge rights.
+  if (primary.action !== "open" && primary.action !== "approve" && primary.action !== "add_reviewers" && !row.pr.canMerge && primary.action !== "ready") return null;
   return <SmallButton theme={theme} compact={compact} title={primary.label} kind="secondary"
     icon={compact ? undefined : PRIMARY_ICON[primary.action]} onPress={() => runPrimary(ctx, row, primary.action)} />;
 }

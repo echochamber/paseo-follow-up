@@ -4641,9 +4641,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    batch bar's Add reviewers N) and the whole No reviewers yet card (Add reviewers to all N) ask each PR its own people
    in one click, with one Undo; `pr_batch` add_reviewers without reviewers asks the same people and `pr_inbox` shows
    them (`addReviewers`). The worker's read carries the lists it asks from, so the words and the click never differ.
+   Home asks the same people: one record of who was last asked per repository (`askedFor`, `mergeAsked` in
+   `shared/reviewers.ts`) feeds Needs you's ask, the brief, `reviewersScope` and `follow.request-reviewers`, and the
+   page's Add reviewers follows who may request reviews (`canRequest`: Triage and up), never merge rights.
    2026-12-10, the developer: "for PRs with no reviewers assigned, make sure I can add (and bulk add) reviewers in one
    click"; the row's click sent no names and failed on every repository without a saved list. Guarded by
-   `tests/reviewer-preset.test.ts` and `tests/pr-inbox-server.test.ts`.
+   `tests/reviewer-preset.test.ts`, `tests/reviewers-home-preset.test.ts` and `tests/pr-inbox-server.test.ts`.
 396. **A custom provider is the provider it extends** (`provider-kind-from-extends`). Every check of what a provider
    gets (the hook, turn-end checks, instructions, Wait, the read-only job guard, the Codex hook check, the job session
    lock) reads the built-in provider that provider's `extends` chain in Paseo's config reaches (`baseProvider`,

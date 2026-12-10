@@ -1,5 +1,5 @@
 import type { ListPr as Pr } from "./list";
-import { configuredReviewers, reviewerLabel, withoutAuthor } from "./reviewers";
+import { askedFor, askedFrom, reviewerLabel, withoutAuthor, type ReviewerEntry } from "./reviewers";
 import { refOf, changeNoun } from "./forge";
 
 /**
@@ -19,6 +19,8 @@ export type ReviewersScope = {
   logins: string[];
   /** The same people as a person reads them (reviewerLabel), in order: the names the row shows. */
   names: string[];
+  /** Where a recent pick came from ("asked on #3095"), as the Pull requests page says it; null for a saved list. */
+  from: string | null;
   /** A screen reader's name for the button: who it asks, on which PR. */
   a11y: string;
   /** The same once asked: "Requested Ravi and Mina on pull request #240". */
@@ -28,14 +30,18 @@ export type ReviewersScope = {
 const both = (names: readonly string[]) => names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 /**
- * The click's scope from the saved lists, or null when nobody is set for this PR (then the button opens the picker:
- * there's nothing to name). Reads the same lists as the row's title (suggestedReviewers), so the two never differ.
+ * The click's scope: the saved lists, else who was last asked on the repository (invariant 395, the Pull requests
+ * page's preset), or null when there is nobody to name (then the button opens the picker). Reads the same answer as
+ * the row's title (suggestedReviewers, `askedFor`), so the two never differ.
  */
-export function reviewersScope(pr: Pick<Pr, "key" | "number" | "repo" | "snapshot">, saved = configuredReviewers(pr.repo)): ReviewersScope | null {
-  const asked = withoutAuthor(saved, pr.snapshot?.reviewers?.author);
+export function reviewersScope(pr: Pick<Pr, "key" | "number" | "repo" | "snapshot">, saved?: readonly ReviewerEntry[]): ReviewersScope | null {
+  const author = pr.snapshot?.reviewers?.author;
+  const pick = saved ? { reviewers: withoutAuthor(saved, author), source: "repo" as const, key: undefined } : askedFor(pr.repo, author);
+  const asked = pick.reviewers;
   if (!asked.length) return null;
+  const from = pick.source === "recent" ? askedFrom(pick.source, pick.key) : null;
   const names = asked.map(reviewerLabel);
-  return { prKey: pr.key, number: pr.number, logins: asked.map(r => r.login), names, a11y: `Ask ${both(names)} to review ${changeNoun([pr.repo]).one} ${refOf(pr.repo, pr.number)}`, doneA11y: `Requested ${both(names)} on ${changeNoun([pr.repo]).one} ${refOf(pr.repo, pr.number)}` };
+  return { prKey: pr.key, number: pr.number, logins: asked.map(r => r.login), names, from, a11y: `Ask ${both(names)} to review ${changeNoun([pr.repo]).one} ${refOf(pr.repo, pr.number)}`, doneA11y: `Requested ${both(names)} on ${changeNoun([pr.repo]).one} ${refOf(pr.repo, pr.number)}` };
 }
 
 /** What came of one click: the request RPC's reply, or the error it threw. */
