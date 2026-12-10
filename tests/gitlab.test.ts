@@ -58,7 +58,7 @@ test("a settled merge request is read alone; only a change reads approvals, disc
   const lab = new Gitlab(fake({ FAKE_GLAB_LOG: log }), () => now);
   await lab.observe([mr(18)]);
   const first = lab.stats.calls;
-  assert.equal(first, 5, "MR, project, approvals, discussions, jobs");
+  assert.equal(first, 6, "MR, project, approvals, discussions, jobs, and who is signed in (once an hour per host)");
   now += 5 * 60_000; // inside FULL_READ_MS
   const again = await lab.observe([mr(18)], { background: true });
   assert.equal(lab.stats.calls - first, 3, "the MR, its approvals, and its discussions (it has an unresolved thread)");

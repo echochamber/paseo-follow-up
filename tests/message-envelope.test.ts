@@ -54,3 +54,10 @@ test("every reader still sees each part: the answer card, the batch card, the se
   assert.equal(answerLine(text), "Answered: B · Fixed delay");
   assert.ok(text.includes("Follow-up answer Q3 ("), "the answer marker the turn-end check reads survives");
 });
+
+test("answerLine: a one-decision card's answer previews on one line, its decision line not swallowed into the label", () => {
+  const one = "Follow-up answer D3 (Pick a cache): 1. A — Redis\nD3 (Which cache?): A — Redis";
+  assert.equal(answerLine(one), "Answered: 1. A · Redis");
+  assert.equal(answerLine("Follow-up answer Q7 (Ship it?): B — Wait for review"), "Answered: B · Wait for review");
+  assert.equal(answerLine("Follow-up answer Q8 (Which (old) path?): Something else — \"Keep both\"\nNone of your options: the developer's own answer is in the quotes."), "Answered: Something else · \"Keep both\"");
+});

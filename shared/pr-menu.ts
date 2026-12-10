@@ -1,5 +1,5 @@
 import { changeNoun, refOf } from "./forge";
-import { forgeActs, refuseWhy, type InboxPr, type Row } from "./pr-inbox";
+import { changesAsk, forgeActs, refuseWhy, type InboxPr, type Row } from "./pr-inbox";
 import type { RowMenuItem } from "./row-menu";
 
 /**
@@ -29,7 +29,7 @@ export function sendWords(row: Row): string {
   const short = changeNoun([row.pr.repo]).short;
   if (!row.mine) return `Review this ${short}`;
   const p = row.pr;
-  return p.decision === "changes" || p.threads.total > p.threads.resolved ? "Fix review comments" : `Work on this ${short}`;
+  return changesAsk(p) || p.threads.fromOthers && p.threads.total > p.threads.resolved ? "Fix review comments" : `Work on this ${short}`;
 }
 
 /** Copy stack: one `#N title` line per PR, head first as the rail draws it (refOf's sigil: GitLab reads `!N`). */

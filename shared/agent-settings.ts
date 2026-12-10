@@ -233,3 +233,64 @@ export function labelsFor(c: RoleConfig, catalog: Catalog | null | undefined): {
   const t = c.thinking ? m?.thinking.find(x => x.id === c.thinking) : null;
   return { provider: p.label, ...(m ? { model: m.label } : {}), ...(t ? { thinking: t.label } : {}) };
 }
+
+/** A one-off agent pick (Dispatch's Agent chip, an action's agent, start_workspace's provider/model/thinking). */
+export type AgentPick = { provider?: string; model?: string; mode?: string; thinking?: string };
+const loose = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const named = <T extends { id: string; label: string }>(list: readonly T[], want: string): T | undefined =>
+  list.find(x => x.id === want) ?? list.find(x => loose(x.id) === loose(want) || loose(x.label) === loose(want));
+const some = (list: readonly { id: string; label: string }[]) => list.slice(0, 8).map(x => x.label && x.label !== x.id ? `${x.label} (${x.id})` : x.id).join(", ");
+
+/**
+ * The one check of an agent pick against Paseo's catalog (invariant 369): the provider, model and thinking level each
+ * by its id or its label in any spelling ("Opus 5.5", "extra high"), handed back as ids, or the reason it can't run
+ * here, naming what can. "provider/model" in `model` names both. `base`: the agent the pick overrides (the action's
+ * own, else New's default), so a partial pick keeps the configured rest: thinking alone keeps the provider and model,
+ * a model of the same provider keeps its mode and thinking (dropping a thinking level the new model lacks), and only a
+ * change of provider (named, or a model only another provider has) starts from what the pick says. Without a base a
+ * model alone finds its one provider. Unknown is not off: no catalog (not read, or a read that failed) still lays the
+ * pick over the base and passes it through, and Paseo decides when the agent starts.
+ */
+export function resolveAgentPick(pick: AgentPick, catalog: Catalog | null | undefined, base?: AgentPick | null): { pick: AgentPick; refusal: string | null } {
+  let out: AgentPick = { ...pick };
+  if (out.model?.includes("/") && !out.provider) { const [p, ...m] = out.model.split("/"); out.provider = p; out.model = m.join("/"); }
+  const providers = catalog && !catalog.error ? catalog.providers : [];
+  const inherited = new Set<keyof AgentPick>();
+  if (base?.provider && (out.provider || out.model || out.thinking || out.mode)) {
+    const baseProvider = named(providers, base.provider);
+    const sameProvider = out.provider ? (named(providers, out.provider)?.id ?? out.provider) === (baseProvider?.id ?? base.provider)
+      : !out.model || !providers.length || !baseProvider || !!named(baseProvider.models, out.model) || !providers.some(p => named(p.models, out.model!));
+    if (sameProvider) {
+      const laid: AgentPick = { provider: base.provider };
+      for (const k of ["model", "mode", "thinking"] as const) {
+        if (out[k]) laid[k] = out[k];
+        // A new model keeps the configured mode; its thinking only if that model offers it (checked below).
+        else if (base[k] && (k !== "model" || !out.model)) { laid[k] = base[k]; inherited.add(k); }
+      }
+      out = laid;
+    }
+  }
+  if (!providers.length || (!out.provider && !out.model && !out.thinking)) return { pick: out, refusal: null };
+  let provider = out.provider ? named(providers, out.provider) : undefined;
+  if (out.provider && !provider) return { pick: out, refusal: `No agent provider "${out.provider}" here. Providers: ${some(providers)}.` };
+  if (!provider && out.model) {
+    const has = providers.filter(p => named(p.models, out.model!));
+    if (has.length !== 1) return { pick: out, refusal: has.length ? `"${out.model}" is a model of ${has.map(p => p.label).join(" and ")}; give provider too.` : `No model "${out.model}" here. Give provider and model (agent_settings lists them).` };
+    provider = has[0];
+  }
+  if (!provider) return { pick: out, refusal: "Give provider with thinking (agent_settings lists them)." };
+  out.provider = provider.id;
+  if (!provider.available && !providerSettling(provider)) return { pick: out, refusal: `${provider.label} isn't available here${provider.reason ? `: ${provider.reason}` : ""}.` };
+  let model = out.model ? named(provider.models, out.model) : provider.models.find(m => m.isDefault) ?? provider.models[0];
+  // A configured model the catalog no longer lists isn't the pick's fault: the provider's default stands in.
+  if (out.model && !model && inherited.has("model")) { delete out.model; model = provider.models.find(m => m.isDefault) ?? provider.models[0]; }
+  if (out.model && !model) return { pick: out, refusal: provider.models.length ? `${provider.label} has no model "${out.model}". Models: ${some(provider.models)}.` : null };
+  if (out.model && model) out.model = model.id;
+  if (out.thinking) {
+    const level = model ? named(model.thinking, out.thinking) : undefined;
+    if (level) out.thinking = level.id;
+    else if (inherited.has("thinking")) delete out.thinking;
+    else return { pick: out, refusal: model?.thinking.length ? `${model.label} has no thinking level "${out.thinking}". Levels: ${some(model.thinking)}.` : `${model?.label ?? provider.label} has no thinking levels.` };
+  }
+  return { pick: out, refusal: null };
+}

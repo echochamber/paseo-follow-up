@@ -1,6 +1,7 @@
 import type { ListPr as Pr } from "./list";
 import { deployed } from "./follow-up";
 import { refOf, fullRefOf } from "./forge";
+import { waitingOnWords, waitsOnReviewer } from "./pr-ownership";
 
 /**
  * What a PR's checks are doing, the one reading every surface uses (checks-say-what-they-are-doing): failed (a required
@@ -28,6 +29,9 @@ export function prPresentation(pr: Pr): { label: string; tone: "merged" | "appro
   if (s.state === "MERGED") return { label: "Merged", tone: "merged" };
   if (s.state === "CLOSED") return { label: "Closed", tone: "neutral" };
   if (s.conflict) return { label: "Conflicts", tone: "warning" };
+  // The developer answered every thread and the change request: it waits on the reviewer (invariant 383).
+  const reviewer = !s.failedChecks?.length && !s.draft ? waitsOnReviewer(s) : null;
+  if (reviewer !== null) return { label: waitingOnWords(reviewer), tone: "neutral" };
   if (s.threads?.length) return { label: `${s.threads?.length} review thread${s.threads?.length === 1 ? "" : "s"}`, tone: "warning" };
   if (s.failedChecks?.length) return { label: "Checks failed", tone: "warning" };
   if (s.otherFailedChecks?.length) return { label: s.otherFailedChecks.length === 1 ? "Optional check failed" : "Optional checks failed", tone: "warning" };

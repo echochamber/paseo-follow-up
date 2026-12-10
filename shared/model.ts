@@ -49,10 +49,20 @@ export const snapshotSchema = z.object({
    * A head past that commit, or an acknowledged repair carrying it, answers it until a newer one arrives (invariant 305,
    * `reviewAsks`). Absent on older snapshots and when GitHub didn't say.
    */
-  changesRequested: z.object({ at: z.string(), commit: z.string().nullable() }).nullable().optional(),
+  changesRequested: z.object({ at: z.string(), commit: z.string().nullable(),
+    /** Who asked for the changes (their login), when the forge said (invariant 383). */
+    by: z.string().nullable().optional() }).nullable().optional(),
+  /**
+   * The signed-in developer opened this PR (invariant 381): GitHub's `viewerDidAuthor`, GitLab's author against the
+   * signed-in user. Push rights are not ownership. Absent: not read yet (shared/pr-ownership.ts reads it as the
+   * developer's, as every PR was before).
+   */
+  mine: z.boolean().optional(),
   reviewers: z.object({ author: z.string().nullable(), requested: z.array(z.string()), teams: z.array(z.string()), reviewed: z.array(z.string()), complete: z.boolean() }).optional(),
   mergeWhenReady: z.enum(["on", "off", "unknown"]).default("unknown"),
-  threads: z.array(z.object({ id: z.string(), updatedAt: z.string() })),
+  threads: z.array(z.object({ id: z.string(), updatedAt: z.string(),
+    /** Who started the thread (login), `own`: the developer did, `answered`: its newest comment is the developer's (invariant 382). */
+    by: z.string().optional(), own: z.boolean().optional(), answered: z.boolean().optional() })),
   failedChecks: z.array(z.string()), otherFailedChecks: z.array(z.string()).optional(), checksPending: z.boolean(),
   /** Any check still running, required or not (a non-required one can still fail). Drives polling cadence (shared/poll.ts). */
   checksRunning: z.boolean().optional(),
