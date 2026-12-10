@@ -38,3 +38,20 @@ test("Home hands the panel the opener, never its bare select, and the alone flag
   const index = readFileSync(new URL("../index.client.tsx", import.meta.url), "utf8");
   assert.match(index, /const openItem = [^\n]*extra\.at \? \{ at: extra\.at \}/, "openItem passes `at` through to Home");
 });
+
+// 2026-12-10, render of the fix: the day's message keeps the row keys it was built with (`ws:<id>`), and by the click the
+// workspace's Home row was its agent's (`agent:<id>`), so Home got the key and drew nothing for it (the Assistant panel).
+test("a row key that changed form since the message was built still finds its row", async () => {
+  const { resolveRow } = await import("../client/panel-row");
+  const row = { key: "agent:ag-7", agentId: "ag-7", workspaceId: "wk-3" };
+  const byKey = new Map([[row.key, row]]);
+  assert.equal(resolveRow(byKey, "ws:wk-3"), row, "a workspace key finds the workspace's row under its agent's key");
+  assert.equal(resolveRow(byKey, "agent:ag-7"), row);
+  assert.equal(resolveRow(byKey, "ws:wk-9"), null, "a workspace no row is about: nothing");
+  assert.equal(resolveRow(byKey, null), null);
+});
+
+test("Home resolves its selection through resolveRow", () => {
+  const home = readFileSync(new URL("../client/home.tsx", import.meta.url), "utf8");
+  assert.match(home, /const resolve = \(key: string \| null\) => resolveRow\(model\.byKey, key\)/);
+});
