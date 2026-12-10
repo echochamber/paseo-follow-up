@@ -38,6 +38,8 @@ import type { Workstream } from "../shared/home";
 import { useKept } from "./kept";
 import { ANCHOR_H, AnchorLine, Disc, Facts, GLYPH_ICON, MONO, PrDetailBody, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
 import { subjectOfInbox } from "../shared/pr-subject";
+import { ReviewButton, useQuoting } from "./pr-review";
+import { startEvent, type ReviewEvent } from "../shared/pr-review";
 /** Kept here too for tests that import it from the page (tests/pr-copy-line.test.ts). */
 export { CodeText } from "./pr-detail";
 import {
@@ -139,6 +141,9 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   // The worker's read carries whom Add reviewers asks (invariant 395), so the row names who the click asks.
   const read = useMemo(() => buildInbox(v ? { ...inboxInputOf(v, now), repo } : { prs: [], logins: [], now, repo }), [v, now, repo]);
   const inbox = useMemo(() => searchInbox(read, search), [read, search]);
+  /** The review box open on a PR, with its first verdict (invariant 384; the row's Submit review · N opens it too). */
+  const [reviewing, setReviewing] = useState<{ key: string; event: ReviewEvent } | null>(null);
+  const quoting = useQuoting();
   useEffect(() => { if (v) notePrsNoun(inbox.noun); }, [v === undefined, inbox.noun.Many]);
   const outcomes = useMemo(() => {
     const out: Record<string, Outcome> = {};
@@ -233,6 +238,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     openLink, openWorkspace: deps.openWorkspace, cursor, extendTo,
     retry: (row, action) => action === "add_reviewers" ? act("add_reviewers", [row.key], retryReviewers(action, pickedLogins.current[row.key])) : runPrimary(ctx, row, action),
     dispatchOn, menuKey: menu?.key ?? null,
+    reviewing, openReview: (key, event) => { setReviewing(event ? { key, event } : null); if (event && open !== key) openRow(key); },
     openMenu: (key, anchor, returnTo, keyboard) => setMenu({ key, anchor: compact ? null : anchor, returnTo, keyboard }),
     picking, setPicking,
     refresh: () => { refresh(); void cache.invalidateQueries({ queryKey: ["follow-up", "pr-detail"] }); }, refreshing: refreshing || !!v?.reading,
@@ -320,7 +326,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   });
   const sheet = keysOpen && listOn ? <KeysSheet theme={theme} label={`${inbox.noun.Many} keys`} keyWidth={84} onClose={() => setKeysOpen(false)} sections={prsKeysSheet({
     rows: drawn().length || [...inbox.rows.values()].length, sections: new Set(drawn().map(r => r.section)).size, pane: !!open, selected: selected.length,
-    merge: keyMerge, approve: keyApprove, cursor,
+    merge: keyMerge, approve: keyApprove, cursor, quote: quoting,
   })} /> : null;
 
   // The phone's PR screen (params.item): the host's ← returns to the list.
@@ -414,6 +420,8 @@ type RowCtx = {
   /** Opens a row's menu (invariant 371): the ⋯, right-click, the menu key, a long-press. */
   openMenu: (key: string, anchor: MenuAnchor, returnTo: DomNode | null, keyboard?: boolean) => void;
   /** The PR whose pane shows the reviewer picker (Pick reviewers…). */ picking: string | null; setPicking: (key: string | null) => void;
+  /** The review box (invariant 384): which PR's is open and its first verdict; null closes it. */
+  reviewing: { key: string; event: ReviewEvent } | null; openReview: (key: string, event: ReviewEvent | null) => void;
   pickReviewers: (key: string, reviewers: { login: string; name: string | null }[], remember: boolean) => void;
   /** A failed outcome's Retry: the same action, and for Add reviewers the logins Pick reviewers… asked. */
   retry: (row: Row, action: Action) => void;
@@ -708,6 +716,8 @@ const PRIMARY_ICON: Partial<Record<Action, string>> = { merge: "GitMerge", appro
 /** Runs a row's primary: Open opens the PR on its forge, every other one goes through follow.pr-batch. */
 function runPrimary(ctx: RowCtx, row: Row, action: Action) {
   if (action === "open") { ctx.openLink(row.pr.url); return; }
+  // Written comments are sent with the review, never dropped by a plain Approve (invariant 385).
+  if (action === "approve" && row.reviewing) { ctx.openReview(row.key, startEvent({ mine: row.mine, review: row.section === "review" })); return; }
   // Nobody to suggest (invariant 395): the button reads Pick reviewers… and opens the picker in this PR's pane.
   if (action === "add_reviewers" && !row.preset) { ctx.setPicking(row.key); ctx.openRow(row.key); return; }
   if (action === "auto_merge" && row.pr.autoMerge) { ctx.act("auto_merge_off", [row.key]); return; }
@@ -733,7 +743,7 @@ function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: boolean }
   // (Triage and up, invariant 395): neither needs merge rights.
   if (primary.action !== "open" && primary.action !== "approve" && primary.action !== "send_fix" && primary.action !== "add_reviewers" && !row.pr.canMerge && primary.action !== "ready") return null;
   return <SmallButton theme={theme} compact={compact} title={primary.label} kind="secondary"
-    icon={compact ? undefined : PRIMARY_ICON[primary.action]} onPress={() => runPrimary(ctx, row, primary.action)} />;
+    icon={compact ? undefined : row.reviewing && primary.action === "approve" ? "Send" : PRIMARY_ICON[primary.action]} onPress={() => runPrimary(ctx, row, primary.action)} />;
 }
 
 
@@ -1101,7 +1111,8 @@ function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
   const b: PaneButton[] = [];
   const add = (action: BatchKind, x: PaneButton) => { if (forgeActs(p.repo, action)) b.push(x); };
   if (p.state !== "OPEN") return b;
-  if (row.section === "review") add("approve", { title: "Approve", icon: "Check", primary: true, run: () => ctx.act("approve", [row.key]) });
+  // Approve is the review button's (ReviewButton) on GitHub, split with its other verdicts (invariant 384).
+  if (row.section === "review" && forgeOf(p.repo) !== "github") add("approve", { title: "Approve", icon: "Check", primary: true, run: () => ctx.act("approve", [row.key]) });
   // Auto-merge is the Status block's "Merge when ready" switch, never a second button here.
   if (row.section === "ready" && row.primary?.action === "merge") add("merge", { title: row.primary.label, icon: "GitMerge", primary: true, run: () => ctx.act("merge", [row.key]) });
   if (row.section === "noreviewers" && row.primary?.action === "add_reviewers") {
@@ -1128,14 +1139,22 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
     <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: toneInk(c, state.tone) }} />
     <Text style={{ color: toneInk(c, state.tone), fontSize: compact ? 13 : 12, fontWeight: "600" }}>{state.text}</Text>
   </View>;
+  // The review button (invariant 384): Approve split with Request changes… and Comment…, Submit review · N once written.
+  const reviewTarget = { key: row.key, repo: p.repo, headSha: p.headSha, url: p.url, mine: row.mine, review: row.section === "review", open: p.state === "OPEN" };
+  const reviewOn = forgeOf(p.repo) === "github" && p.state === "OPEN" && (row.section === "review" || !!row.reviewing);
+  const review = reviewOn ? <ReviewButton ctx={{ theme, compact: dock || compact, openLink: ctx.openLink }} pr={reviewTarget} dock={dock} busy={busy}
+    approve={row.section === "review" && !row.mine ? () => ctx.act("approve", [row.key]) : null}
+    open={ctx.reviewing?.key === row.key ? ctx.reviewing.event : null} setOpen={e => ctx.openReview(row.key, e)} /> : null;
   if (dock) return <View style={{ gap: 8 }}>
     {stateWord}
-    {(buttons.length > 0 || workspace) && <View style={{ flexDirection: "row", gap: 8 }}>
+    {(buttons.length > 0 || workspace || review) && <View style={{ flexDirection: "row", gap: 8 }}>
+      {review}
       {buttons.slice(0, 2).map(b => <View key={b.title} style={{ flex: 1 }}><Button theme={theme} compact kind={b.primary ? "primary" : "secondary"} icon={b.icon} title={b.title} grow disabled={busy} onPress={b.run} /></View>)}
-      {workspace && <View style={{ flex: buttons.length ? undefined : 1 }}><Button theme={theme} compact kind="secondary" icon={workspace.icon} title={buttons.length ? (p.workspace ? "Workspace" : "Agent") : workspace.title} accessibilityLabel={workspace.title} grow={!buttons.length} onPress={workspace.run} /></View>}
+      {workspace && <View style={{ flex: buttons.length || review ? undefined : 1 }}><Button theme={theme} compact kind="secondary" icon={workspace.icon} title={buttons.length || review ? (p.workspace ? "Workspace" : "Agent") : workspace.title} accessibilityLabel={workspace.title} grow={!buttons.length && !review} onPress={workspace.run} /></View>}
     </View>}
   </View>;
   return <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, paddingTop: 2 }}>
+    {review}
     {buttons.map(b => <Button key={b.title} theme={theme} kind={b.primary ? "primary" : "secondary"} icon={b.icon} title={b.title} disabled={busy} onPress={b.run} />)}
     {stateWord}
     <View style={{ flex: 1 }} />

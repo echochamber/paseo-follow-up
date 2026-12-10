@@ -20,6 +20,10 @@ const AGENT_BOUND: Record<string, string> = {
   "home-chrome.tsx|{fullPlaceholder(placeholder)}": "QueryField: Home's search asks the Assistant (SearchField wraps it); the sidebar filter reuses it",
 };
 const NOT_AGENT_BOUND: Record<string, string> = {
+  "pr-review.tsx|\"The quoted text\"": "a review comment's quote: sent to GitHub in the developer's review, never to an agent",
+  "pr-review.tsx|\"Your comment\"": "a review comment on the PR's description: sent to GitHub as the developer's review, never to an agent",
+  "pr-review.tsx|\"Edit your comment\"": "editing a pending review comment: sent to GitHub, never to an agent",
+  "pr-review.tsx|\"Summary\"": "the review's summary: the body of the developer's GitHub review, never to an agent",
   "source-setup.tsx|\"The address the sign-in ended on\"": "setup's paste-back: a localhost sign-in address for the login, never words to an agent",
   "shipping.tsx|{`Name for ${w.name}`}": "a workflow's name (a setting)",
   "tasks.tsx|{`Why ${o.title} isn't needed`}": "Not needed's reason: kept as the waived task's evidence in Activity; no agent gets a message",

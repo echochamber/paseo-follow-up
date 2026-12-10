@@ -135,6 +135,8 @@ export const prInboxViewSchema = z.object({
    * offered (no sidebar row, no ⌘K item) and its route draws a plain empty state. Absent reads as listable (invariant 7).
    */
   listable: z.boolean().optional(),
+  /** Unsent review comments per PR key (invariant 385): the row's Submit review · N and Approve's refusal. */
+  reviews: z.record(z.string(), z.number()).optional(),
   /**
    * Whom Add reviewers asks (invariant 395): the saved lists as the worker holds them and Follow-up's record of the last
    * request per repository, so the page names the same people the worker's batch asks. Absent: the client's own lists.
@@ -216,6 +218,10 @@ export type ThreadPlan = z.infer<typeof threadPlanSchema>;
 /** What an action on a row is doing or did (drawn on the row; rows keep their place: keepInPlace). */
 export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string };
 
+/** The row's and the pane's button once review comments are written (invariant 385): "Submit review · 2". */
+export const submitLabel = (n: number) => `Submit review · ${n}`;
+/** A batch's refusal for a PR with unsent review comments (invariant 385). */
+export const unsentWhy = (n: number) => `has ${n} ${n === 1 ? "comment" : "comments"} not sent`;
 export const prKey = (p: Pick<InboxPr, "repo" | "number">) => prKeyOf(p.repo, p.number);
 export const mineOf = (p: InboxPr, logins: readonly string[]) => logins.some(l => l.toLowerCase() === p.author.login.toLowerCase());
 /**
@@ -335,6 +341,8 @@ export type Row = {
   unread: boolean;
   /** The developer's logins, so the review words say "you" for them (`reviewWords`). */
   me?: readonly string[];
+  /** Review comments written on it and not sent yet (invariant 385): its Approve is "Submit review · N". */
+  reviewing?: number;
 };
 
 export type Section = { id: AnySection; name: string; nav: string; rows: Row[]; count: number; folded: boolean; hidden: boolean; sort: SortKey; custom?: CustomSection;
@@ -454,6 +462,8 @@ export type InboxInput = {
   customKeys?: Record<string, readonly string[]>;
   /** A custom section's refused filter, in GitHub's words. */
   customErrors?: Record<string, string>;
+  /** Unsent review comments per PR key (`pr-review-drafts.json`, invariant 385). */
+  reviews?: Record<string, number>;
   /** The saved reviewer lists (default: this process's) and the last request per repository (invariant 395). */
   reviewers?: ReviewerConfig;
   lastAsked?: LastAsked;
@@ -463,7 +473,7 @@ export type Inbox = { sections: Section[]; rows: Map<string, Row>; stacks: Map<s
   matchedBy?: Map<string, string> };
 
 /** Every section with its rows. A stack sits whole in the section of its lowest open PR, base first. */
-export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections: prefs = EMPTY_SECTIONS, customKeys = {}, customErrors = {}, reviewers = reviewerConfig(), lastAsked = {} }: InboxInput): Inbox {
+export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections: prefs = EMPTY_SECTIONS, customKeys = {}, customErrors = {}, reviewers = reviewerConfig(), lastAsked = {}, reviews = {} }: InboxInput): Inbox {
   const repos = [...new Set(prs.map(p => p.repo))].sort();
   const shown = repo ? prs.filter(p => p.repo === repo) : prs;
   const stacks = stacksOf(shown);
@@ -486,9 +496,12 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     // Only a PR Add reviewers can take gets whom it would ask (the developer's own, open, ready, with nobody on it).
     const preset = mineOf(p, logins) && p.state === "OPEN" && !p.draft && !p.reviewers.length && canAsk(p) ? reviewerPreset({ pr: p, prs, logins, config: reviewers, lastAsked }) : null;
     const word = section === "noreviewers" && !parent ? { text: !canAsk(p) ? ONLY_MAINTAINERS_ASK : preset ? presetWords(preset) : NO_PRESET, tone: "muted" as const } : wordOf(p, section, parent, now, logins);
-    const primary = primaryOf(section, p, n, !!preset);
+    const reviewing = p.state === "OPEN" ? reviews[key] ?? 0 : 0;
+    const first = primaryOf(section, p, n, !!preset);
+    // Written comments go with the review (invariant 385): the row's Approve reads Submit review · N.
+    const primary = first?.action === "approve" && reviewing ? { action: "approve" as const, label: submitLabel(reviewing) } : first;
     rows.set(key, {
-      key, pr: p, section, mine: mineOf(p, logins), stack, parent, me: logins, preset,
+      key, pr: p, section, mine: mineOf(p, logins), stack, parent, me: logins, preset, ...(reviewing ? { reviewing } : {}),
       word, primary, restful: RESTFUL.includes(section) || primary?.action === "send_fix",
       unread: p.state === "OPEN" && (seen[key] ?? 0) < p.updatedAt,
     });
@@ -708,6 +721,8 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
       return p.draft ? "draft" : p.checks.state === "failed" ? "checks failed" : p.mergeable === "conflicts" ? "conflicts" : p.checks.state === "running" ? "checks running" : !p.canMerge ? "waits on maintainers" : p.decision === "changes" ? "changes requested" : p.decision === "required" ? "needs review" : "not ready";
     case "approve":
       if (r.mine) return `your own ${abbrOf(p.repo)}`;
+      // Nothing written is sent or dropped behind the developer's back (invariant 385): Submit review sends it.
+      if (r.reviewing) return unsentWhy(r.reviewing);
       return r.section === "review" ? null : "already reviewed";
     case "auto_merge":
       if (!r.mine) return theirs;
@@ -888,7 +903,7 @@ export const AGENT_ROWS = 25;
 /** pr_inbox's answer: each section with each PR's key, url, word, status words and the pr_batch actions it takes. */
 /** buildInbox's input from a read of the page, with the reviewer lists the read carries (invariant 395). */
 export const inboxInputOf = (v: PrInboxView, now: number): InboxInput => ({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys, customErrors: v.customErrors,
-  ...(v.reviewers ? { reviewers: v.reviewers } : {}), ...(v.lastAsked ? { lastAsked: v.lastAsked } : {}) });
+  ...(v.reviewers ? { reviewers: v.reviewers } : {}), ...(v.lastAsked ? { lastAsked: v.lastAsked } : {}), ...(v.reviews ? { reviews: v.reviews } : {}) });
 
 export function inboxForAgent(v: PrInboxView, now: number, query?: string) {
   const q = query?.trim() ? query.trim() : undefined;
@@ -907,6 +922,7 @@ export function inboxForAgent(v: PrInboxView, now: number, query?: string) {
         ...(r.pr.threads.total ? { threads: threadsWords(r.pr) } : {}),
         ...(r.pr.workspace ? { workspace: r.pr.workspace } : {}),
         ...(r.pr.workspaceTitle ? { workspaceTitle: r.pr.workspaceTitle } : {}),
+        ...(r.reviewing ? { unsentReviewComments: r.reviewing } : {}),
         actions: BATCH_ACTIONS.filter(a => !refuseWhy(a, r)),
         ...(r.pr.repair ? { repair: r.pr.repair } : {}),
         // Whom add_reviewers without reviewers asks here (invariant 395); nobody: pass reviewers, as Pick reviewers… does.
@@ -1057,6 +1073,8 @@ export function checksWords(ck: InboxPr["checks"]): string {
   if (ck.state === "none") return "No checks";
   return [ck.passed && `${ck.passed} passed`, ck.failed && `${ck.failed} failed${ck.failedNames.length ? `: ${ck.failedNames.join(", ")}` : ""}`, ck.running && `${ck.running} running`].filter(Boolean).join(" · ");
 }
+/** A reviewer as the page names them: the developer is "You", never their own name (docs/prs.md). */
+export const reviewerName = (r: Pick<InboxPr["reviewers"][number], "login" | "name" | "team">, me: readonly string[]) => !r.team && isMe(r.login, me) ? "You" : r.name ?? r.login;
 export const reviewerWord = (s: ReviewState) => s === "approved" ? "approved" : s === "changes" ? "asked for changes" : s === "commented" ? "commented" : "requested";
 /**
  * Edit on the developer's own open PR's description: the forge's editor, as a link (DESIGN.md phase 2a; editing in
@@ -1076,10 +1094,10 @@ export type FoldedFact = { id: "checks" | "reviewers" | "linked" | "assignees"; 
  * each one line that opens its block in place. A line that would say nothing (no checks, nothing linked, nobody
  * assigned) is left out; Reviewers always shows, since Add lives there.
  */
-export function foldedFacts(p: InboxPr, d: (Pick<PrDetail, "linked"> & Partial<Pick<PrDetail, "assignees">>) | undefined): FoldedFact[] {
+export function foldedFacts(p: InboxPr, d: (Pick<PrDetail, "linked"> & Partial<Pick<PrDetail, "assignees">>) | undefined, me: readonly string[] = []): FoldedFact[] {
   const out: FoldedFact[] = [];
   if (p.checks.state !== "none") out.push({ id: "checks", label: "Checks", text: checksWords(p.checks) });
-  const who = p.reviewers.map(r => `${(r.name ?? r.login).split(" ")[0]} ${reviewerWord(r.state)}`);
+  const who = p.reviewers.map(r => `${reviewerName(r, me).split(" ")[0]} ${reviewerWord(r.state)}`);
   out.push({ id: "reviewers", label: "Reviewers", text: who.join(" · ") || "Nobody asked yet" });
   const linked = d?.linked ?? [];
   const first = linked[0];

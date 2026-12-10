@@ -19,6 +19,8 @@ import { afterWrite, writeSlot, WRITE_KEEP_MS } from "../shared/pr-undo";
 import type { InboxAction } from "./pr-actions";
 import { PR_ISSUES_MAX, prIssueLinks, type LinkedFile, type PrIssueLink } from "../shared/linked";
 import { changeRequestAnswer } from "../shared/pr-ownership";
+import { pendingOf } from "./pr-review";
+import { REVIEW_STATE, type PendingReview, type ReviewEvent } from "../shared/pr-review";
 import { lastAsked as askedNow, mergeAsked, repoKey, reviewerConfig } from "../shared/reviewers";
 import { ownAsked, type LastAsked } from "../shared/reviewer-preset";
 
@@ -90,6 +92,7 @@ export const detailsQuery = `query($ids: [ID!]!) {
  * same values), and GitHub refuses "631" for an `Int!`.
  */
 export const detailQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { body bodyHTML headRefOid headRefName viewerDidAuthor
+  reviews(states: [PENDING], first: 5) { nodes { id body viewerDidAuthor comments { totalCount } } }
   reviewThreads(first: ${THREADS_PAGE}) { ${THREAD_FIELDS} }
   files(first: ${FILES_PAGE}) { ${FILE_FIELDS} }
   ${FACT_FIELDS} } } }`;
@@ -263,6 +266,11 @@ export type PrInboxDeps = {
    * GitLab's merge requests (invariant 347): the GitLab hosts the developer works on, and one host's list. The worker
    * loads the reader (server/gitlab.ts) on the first `list`, so a host with no GitLab never loads it (invariant 335).
    */
+  /**
+   * Unsent review comments per PR key (server/pr-review.ts, invariant 385): the rows' Submit review · N and Approve's
+   * refusal; `prune` drops the reviews of PRs the list read merged.
+   */
+  reviews?: { counts(): Promise<Record<string, number>>; prune(closed: string[]): Promise<void> };
   /** linked.json (shared/linked.ts), for the pane's Linked (invariant 376): read only, never written here. */
   linkedFile?: () => Promise<LinkedFile>;
   /** Follow-up's record of who it last asked per repository (invariant 395): Add reviewers' third source. */
@@ -290,12 +298,17 @@ export class PrInbox {
    * read, so a row never jumps section under the developer (its outcome word says what happened).
    */
   private writes = new Map<string, { key: string; action: BatchKind; reviewers: string[]; at: number }>();
+  /**
+   * Reviews the developer sent from the pane (invariant 384), by row: kept on the row for WRITE_KEEP_MS, since GitHub's
+   * search lags them, so a PR just reviewed leaves Needs your review at once (invariant 399) and its counts drop.
+   */
+  private reviewed = new Map<string, NonNullable<InboxPr["yourReview"]>>();
   /** Requests this page made since start-up, per repository: newer than the workspaces' record until it catches up. */
   private asked: LastAsked = {};
   /** The pane's reads, kept per head and per the list's update time (a new comment moves it), and updated by a write. */
   /** GitLab descriptions from the last list (the pane's read for a merge request: no request of its own). */
   private bodies = new Map<string, string>();
-  private details = new Map<string, { head: string; updatedAt: number; at: number; value: PrDetail; branch: string; closing: PrIssueLink[] }>();
+  private details = new Map<string, { head: string; updatedAt: number; at: number; value: PrDetail; branch: string; closing: PrIssueLink[]; pending: PendingReview | null }>();
   /** Patches read when a file opens, by REST page, kept for the head they were read at (invariant 331). */
   private patches = new Map<string, { head: string; pages: Map<number, Map<string, string | null>> }>();
   private seenStore: WriteBehind<Record<string, number>> | null = null;
@@ -445,7 +458,7 @@ export class PrInbox {
       // GitHub's reserve: its rows stay as they were until the reset; GitLab still reads.
       : waiting ? { prs: prev.prs.filter(p => isGithubRepo(p.repo)), logins: prev.logins.filter(l => !gh.has(l)), customKeys: prev.customKeys, customErrors: prev.customErrors ?? {}, error: prev.error, waitUntil: prev.waitUntil, githubFailure: prev.githubFailure }
       : await this.githubSearch(prev, since);
-    const prs = [...github.prs, ...gitlab];
+    const prs = this.withReviewed([...github.prs, ...gitlab], [...github.logins, ...gitlabLogins]);
     for (const p of gitlab) await this.owner(p);
     const logins = [...new Set([...github.logins, ...gitlabLogins])];
     this.cache = { prs, logins, gitlabLogins: [...new Set(gitlabLogins)], customKeys: github.customKeys, customErrors: github.customErrors ?? {}, at: this.now(), error: github.error ?? gitlabErrors[0] ?? null, waitUntil: github.waitUntil,
@@ -578,7 +591,16 @@ export class PrInbox {
     // The page's own PRs with people on them go into the worker's record too, so Home names who the page names.
     if (c) mergeAsked(ownAsked(c.prs, c.logins));
     const v = this.viewSync(c, await this.seen(), await this.sections());
-    return { ...v, prs: await this.withRepairs(v.prs), ...await this.whom() };
+    const reviews = await this.reviewCounts();
+    return { ...v, prs: await this.withRepairs(v.prs), ...await this.whom(), ...Object.keys(reviews).length ? { reviews } : {} };
+  }
+  private async reviewCounts(): Promise<Record<string, number>> {
+    if (!this.d.reviews) return {};
+    const counts: Record<string, number> = await this.d.reviews.counts().catch(() => ({}));
+    // A review of a PR the list read merged has nothing left to go to.
+    const merged = (this.cache?.prs ?? []).filter(p => p.state !== "OPEN").map(p => prKeyOf(p.repo, p.number)).filter(k => counts[k]);
+    if (merged.length) { await this.d.reviews.prune(merged).catch(() => undefined); for (const k of merged) delete counts[k]; }
+    return counts;
   }
   /** Each tracked PR's queued repair, read now (a send or a new repair moves it between reads of GitHub). */
   private async withRepairs(prs: InboxPr[]): Promise<InboxPr[]> {
@@ -602,6 +624,19 @@ export class PrInbox {
     for (const [k, o] of this.outcomes) if (cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
     return { prs: c?.prs ?? [], logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, customErrors: c?.customErrors ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes), reading: !!this.inflight };
+  }
+
+  /** A row as the developer's sent review left it, until GitHub's search shows a review as new (or WRITE_KEEP_MS). */
+  private withReviewed(prs: InboxPr[], logins: readonly string[]): InboxPr[] {
+    for (const [k, r] of this.reviewed) if (cacheAge(this.now(), r.at) > WRITE_KEEP_MS) this.reviewed.delete(k);
+    if (!this.reviewed.size) return prs;
+    const me = (login: string) => logins.some(l => l.toLowerCase() === login.replace(/^@/, "").toLowerCase());
+    return prs.map(p => {
+      const r = this.reviewed.get(prKeyOf(p.repo, p.number));
+      if (!r || (p.yourReview && p.yourReview.at >= r.at)) return p;
+      // The pane's review line reads the reviewers: the developer is no longer waiting there either.
+      return { ...p, yourReview: r, reviewers: p.reviewers.map(x => !x.team && me(x.login) ? { ...x, state: r.state } : x) };
+    });
   }
 
   private withWrites(prs: InboxPr[]): InboxPr[] {
@@ -727,7 +762,7 @@ export class PrInbox {
     const branch = String(pr.headRefName ?? known?.headRef ?? "");
     const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...threads, ...filesOf(pr.files), ...facts, linked: await this.linkedOf(key, branch, closing),
       ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}) };
-    this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value, branch, closing });
+    this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value, branch, closing, pending: pendingOf(pr) });
     if (this.details.size > 50) this.details.delete(this.details.keys().next().value!);
     return value;
   }
@@ -739,6 +774,20 @@ export class PrInbox {
     const file = await this.d.linkedFile?.().catch(() => null) ?? null;
     const workspace = await this.d.workspaceOf(key).catch(() => null);
     return prIssueLinks({ file, workspace, branch, closing });
+  }
+  /**
+   * The description and the developer's pending github.com review the pane last read (no request), for the review
+   * box (server/pr-review.ts); null when nothing is kept.
+   */
+  kept(key: string): { body: string; pending: PendingReview | null } | null {
+    const k = this.details.get(key);
+    return k ? { body: k.value.body, pending: k.pending } : null;
+  }
+  /** After a review is sent: the pane reads again (the review is in the conversation) and so does the list. */
+  reviewSent(key: string, event?: ReviewEvent) {
+    this.details.delete(key);
+    if (event) this.reviewed.set(key, { state: REVIEW_STATE[event], at: this.now() });
+    if (this.cache) this.cache = { ...this.cache, stale: true, prs: this.withReviewed(this.cache.prs, this.cache.logins) };
   }
   /** The next page of a PR's review threads, on ask only (the pane's "Show more", pr_detail's threads_after). */
   async threadsPage(key: string, after: string): Promise<Pick<PrDetail, "threads" | "threadsTotal" | "threadsCursor">> {

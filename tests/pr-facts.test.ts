@@ -12,7 +12,7 @@ import { testStore } from "./support/store-temp-dir";
 import { clock, pr as fixturePr, snapshot as fixtureSnapshot, workspace as fixtureWorkspace } from "./fixtures";
 import type { Pr } from "../shared/model";
 import {
-  batchPlan, buildInbox, canAddReviewers, checksInOrder, checksUrl, checksWords, editLink, factsForAgent, foldedFacts, prDetailSchema, refuseWhy,
+  batchPlan, buildInbox, canAddReviewers, checksInOrder, checksUrl, checksWords, editLink, factsForAgent, foldedFacts, reviewerName, prDetailSchema, refuseWhy,
   type InboxPr, type PrDetail, type Row,
 } from "../shared/pr-inbox";
 import { emptyLinkedFile, prIssueLinks, PR_ISSUES_MAX, type LinkedFile, type LinkedItem } from "../shared/linked";
@@ -189,6 +189,11 @@ test("the folded lines: Checks · Reviewers · Linked · Assignees, each left ou
   assert.equal(people.at(-1)!.text, "Kai Doe, mo-ops");
   const bare = pr({ number: 12, checks: { state: "none", passed: 0, failed: 0, running: 0, failedNames: [] } });
   assert.deepEqual(foldedFacts(bare, undefined).map(f => [f.id, f.text]), [["reviewers", "Nobody asked yet"]]);
+  // The developer is "You", never their own name (docs/prs.md), asked or after their review; a team is never "You".
+  const asked = pr({ number: 13, reviewers: [{ login: "kai-dev", name: "Kai Doe", state: "waiting" }, { login: "rin-q", name: "Rin Quill", state: "approved" }] });
+  assert.equal(foldedFacts(asked, undefined, ["kai-dev"]).find(f => f.id === "reviewers")!.text, "You requested · Rin approved");
+  assert.equal(reviewerName({ login: "kai-dev", name: "Kai Doe" }, ["Kai-Dev"]), "You");
+  assert.equal(reviewerName({ login: "kai-dev", name: "Kai Doe", team: true }, ["kai-dev"]), "Kai Doe");
 });
 
 test("Add in Reviewers asks the people picked beside those already there; a pick of nobody new is refused", () => {
