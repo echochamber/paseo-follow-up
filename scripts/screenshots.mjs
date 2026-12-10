@@ -12512,6 +12512,8 @@ function prsSearchReply(variables = {}) {
     node({ n: 2210, title: "Retry failed webhook deliveries with backoff", author: ["dana-l", "Dana Lee"], hours: 2, asked: [kai], add: 214, del: 41, files: 9, labels: ["billing"] }),
     node({ n: 2215, title: "Show the plan limit on the usage page", author: ["omar-s", "Omar Saleh"], hours: 27, asked: [kai, rin], add: 58, del: 12, files: 3 }),
     node({ repo: "example/web", n: 318, title: "Keyboard focus ring on the settings tabs", author: ["rin-q", "Rin Quill"], hours: 5, asked: [{ __typename: "Team", combinedSlug: "example/web" }], add: 33, del: 9, files: 2 }),
+    // Asked of kai-dev but already approved by Dana (invariant 399): it waits on its author, never in Needs your review.
+    node({ n: 2217, title: "Trim the webhook payload in the delivery log", author: ["omar-s", "Omar Saleh"], hours: 3, pushed: 4, asked: [kai], decision: "APPROVED", merge: "BLOCKED", reviews: [[dana, "APPROVED", 3]], add: 41, del: 18, files: 3 }),
     // Waiting on the author: kai-dev reviewed after the last push.
     node({ n: 2198, title: "Split the invoice export into pages", author: ["omar-s", "Omar Saleh"], hours: 20, pushed: 22, reviews: [[kai, "CHANGES_REQUESTED", 21]], threads: [[false, "kai-dev"], [true, "omar-s"]], decision: "CHANGES_REQUESTED" }),
     // Returned to you: changes requested on kai-dev's own PR.
