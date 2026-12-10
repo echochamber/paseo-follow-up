@@ -3,7 +3,7 @@
 // empty, and a branch word that only looks like a Linear key never shown as one.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildInbox, inboxForAgent, mergeState, outcomeButton, outcomeWord, paneFacts, rowLabel, type InboxPr, type Outcome, type PrInboxView } from "../shared/pr-inbox";
+import { buildInbox, inboxForAgent, mergeState, narrowWord, outcomeButton, outcomeWord, paneFacts, rowLabel, type InboxPr, type Outcome, type PrInboxView } from "../shared/pr-inbox";
 import { undoFlow, type BatchResult } from "../shared/pr-undo";
 import { filtersChanged, sectionTally } from "../shared/pr-sections";
 import { emptyLinkedFile, prIssueLinks, type LinkedFile, type LinkedItem } from "../shared/linked";
@@ -118,4 +118,18 @@ test("a branch word is a Linear key only when its team's prefix is on a real Lin
   assert.deepEqual(prIssueLinks({ file, workspace: null, branch: "kai/change-2210" }), [], "CHANGE is no team anyone has an issue in");
   assert.deepEqual(prIssueLinks({ file: null, workspace: null, branch: "kai/acme-5-x" }), [], "with no Linear item at all, nothing is a key");
   assert.deepEqual(prIssueLinks({ file, workspace: null, branch: "kai/acme-77-retry" }).map(i => [i.key, i.url]), [["ACME-77", "https://linear.app/acme/issue/ACME-77"]], "a known team's key still links");
+});
+
+test("a narrow row (pane open, phone) still says which PR a stacked one waits for; other muted words stay left out", () => {
+  const base = pr({ number: 2220, decision: "approved", headRef: "a" });
+  const asked = pr({ number: 2221, decision: "required", baseRef: "a", headRef: "b", reviewers: [{ login: "dana-l", state: "waiting" }] });
+  const onAuto = pr({ number: 2230, decision: "approved", autoMerge: true });
+  const inbox = buildInbox({ prs: [base, asked, onAuto], logins: ME, now: NOW });
+  const row = (n: number) => inbox.rows.get(`example/app#${n}`)!;
+  assert.equal(row(2221).word.tone, "muted");
+  assert.equal(narrowWord(row(2221), false)?.text, "Needs review · after #2220", "the section says Ready to merge; only the word says it isn't");
+  assert.equal(narrowWord(row(2220), false)?.text, "Approved");
+  assert.equal(row(2230).section, "merging");
+  assert.equal(narrowWord(row(2230), false), null, "Auto-merge on repeats its section");
+  assert.equal(narrowWord(row(2230), true)?.text, "Auto-merge on", "a running action's word always shows");
 });

@@ -719,6 +719,17 @@ export function mergeState(r: Row): { text: string; tone: Tone } {
 }
 
 /** A stack rail row's pill, in plain words. */
+/**
+ * The word a narrow row (pane open, phone) shows: muted words repeat their section there and are left out, except one
+ * that names the open PR below it (`… after #N`, `Waits on #N`): the section doesn't say the order. A running action's word always shows.
+ */
+export function narrowWord(row: Pick<Row, "word" | "parent">, running: boolean): Row["word"] | null {
+  const w = row.word;
+  if (!w.text) return null;
+  if (running || w.tone !== "muted") return w;
+  return row.parent && w.text.includes(refOf(row.parent.repo, row.parent.number)) ? w : null;
+}
+
 export function railPill(p: InboxPr, parent: InboxPr | null): { text: string; tone: Tone } {
   if (p.state === "MERGED") return { text: "Merged", tone: "merged" };
   if (p.draft) return { text: "Draft", tone: "muted" };
