@@ -293,7 +293,9 @@ repositories. GitHub repositories make no Graphite calls.
 resolved once, like the developer's gh wrapper: an explicit `GH_TOKEN`/`GITHUB_TOKEN`, else the account
 `~/.config/gh/account-map` names for the owner (`gh auth token --user`, run on the real gh with a dead
 `DBUS_SESSION_BUS_ADDRESS` so no keyring daemon leaks), and it's resolved again after a 401. Writes (merge, retarget,
-reviewers) still run `gh`. `FOLLOW_UP_GITHUB_API` points the client at a fake for harness runs.
+reviewers) still run `gh`, with the token that repository's reads use (`tokenFor`). With no map line and several
+accounts signed in, an owner is read as them in a fixed order, the login equal to the owner first, and the first
+that can see it is kept for the owner; never gh's active account (invariant 394). `FOLLOW_UP_GITHUB_API` points the client at a fake for harness runs.
 
 Every worker read shares that one client (`githubApi()`): PR polling, the deploy probe's ancestry compare
 (`server/deployments.ts`), Summary's PR read (`server/about.ts`), reviewer suggestions (`server/reviewer-config.ts`)
@@ -436,6 +438,11 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   Waiting on others, Waiting on the author, Drafts, Merging and recently merged (folded), then All and up to 6 custom
   sections (`set_pr_sections`). Each section keeps its sort, fold and hide per host (`pr-sections.json`). The sections
   column names each by its short name (`SECTION_NAV`), which wraps instead of being cut; a press shows only that section.
+  Needs your review holds someone else's PR only while it asks the developer's review (`needsYourReview`, invariant
+  399): asked, not a draft, not reviewed since its last push, and its review requirement not met. Once GitHub says
+  approved (or, with no requirement, someone else approved and no change request is open) it moves to Waiting on the
+  author with "Approved by Dana" and no Approve at rest; the sidebar's count, `pr_inbox` and the review requests read
+  the same rule.
   A stack sits whole in its lowest open PR's section, and each stacked row says its own state then the PR below it
   (`stackedWord`): "Ready · after #2220" in green only when it is approved, else "Needs review · after #2220" or
   "Checks failed · after #2220". A narrow row (pane open, phone) leaves out muted words that repeat its section, but
@@ -525,7 +532,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   what the row's button or the batch bar would (`keyBatch` over `batchOf`, the same `follow.pr-batch` path and
   `pr_batch` plan), and do nothing where no row offers it. The walk is Home's (`useListKeys`, invariant 27); the page
   adds its keys through the hook's `onExtra`, so they share its guards: never while typing, never under a menu or
-  dialog, only while focus is on the page. S (or the header's keyboard icon) shows the keys sheet, which lists only
+  dialog, only while focus is on the page. / opens the search (below). S (or the header's keyboard icon) shows the keys sheet, which lists only
   the keys that work right now, from `PRS_KEYS`. Every key is plain; none is a combo Paseo binds (`PASEO_BOUND`) and
   none means something else on Home. On Home, P opens this page while it is on (`homeKey`, `HOME_KEYS`).
 - **Row menu** (invariant 371; `shared/pr-menu.ts`): a row's ⋯ (beside its action on desktop, drawn while the pointer
@@ -552,6 +559,13 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   section's `filterError`. A new or changed filter is read at once (`filtersChanged`: the page reads again after the
   save, the worker searches on that read), and until its search lands the card and the sections column show a spinner
   where the count goes (`sectionTally`), never an empty count; `pr_inbox` marks it `reading`.
+- **Search** (invariant 379; `searchInbox` in `shared/pr-inbox.ts`): "/" or the header's search icon opens one field
+  under the header. It matches a PR's title, number (`#4101` or `4101`), author (name or login), repository and the
+  name of the tracked workspace it belongs to, with Home's matcher (`filterItems`), and filters the sections in place:
+  each keeps its matches, the counts follow, sections with none hide, All stays in the sections column so each hit shows once, a row found by its workspace's name says
+  "Workspace · <name>" on its second line, and the field says how many it found. Esc clears
+  and closes it. `pr_inbox` takes the same `query`. A custom section's PRs also stay in their built-in sections; the
+  gear's Edit filter… says so under the filter.
 - **Send to an agent** (the menu and the pane's actions row, where a tracked PR shows Open workspace instead): opens
   Dispatch's form with the PR's link as the source and "Fix review comments" (the developer's own with unresolved
   threads or changes requested), "Work on this PR" (the developer's own with nothing to fix) or "Review this PR"
@@ -562,14 +576,23 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   it (`stackLines`, `refOf`, so GitLab reads `!N`). It only copies text; agents read the stack from `pr_inbox`.
 - **Stats** is the page's header switch: PR statistics ([pr-stats.md](pr-stats.md)) under the same header
   (`?view=stats`). Every way to PR stats opens it there while the page is on, including Home's older `?view=stats`.
-- **Reads** (invariant 328): nothing before the page is first opened, every 60 s while it is on screen, never while it
-  is hidden or off. The sidebar row's count reads the worker's copy every 10 minutes (`follow.pr-inbox-badge`). Under
+- **Reads** (invariants 328, 398): every 60 s while it is on screen, never while it is hidden. With the feature on, the
+  worker also reads every 10 minutes in the background (from a minute after start-up) and saves the last search to
+  `pr-inbox-cache.json`, so the page opens on its last list at once, even after a restart, and reads again in place. A
+  saved list is shown only for the accounts and custom filters it was read with. Every account is searched at once.
+  The sidebar row's count reads the worker's copy (`follow.pr-inbox-badge`). Off, nothing is read or saved. Under
   GitHub's reserve it waits and says until when.
+- **Ids first, then the PRs** (invariant 400): each account's read is an ids-only search, then the PRs' fields by id in
+  chunks of 20 (`nodes(ids:)`, in parallel, each retried once), so no request runs into GitHub's 10 s timeout. A chunk
+  that fails keeps its PRs' rows from the last read and the error line says so; under the reserve no chunk is read and
+  the rows stay until GitHub's reset. About a point per PR (63 for 59 PRs; the one search cost 138).
 - **One review-requested search** (invariant 373): the ranker, the daily message and Settings → Sources' Retry read
   the page's search (`PrInbox.reviewRequests`), never one of their own: its copy while under 10 minutes old
-  (`BADGE_MS`), else that same search once, joined with one in flight; Retry reads fresh. Before the page was opened,
-  or with the feature off, that read is GitHub only and never wakes the page or its badge (the copy is marked partial,
-  so the page reads again before it shows it). An account whose search fails leaves the others' rows. Measured with
+  (`BADGE_MS`), else that same search once, joined with one in flight; Retry reads fresh. With the feature off, that
+  read is GitHub only and never wakes the page or its badge (the copy is marked partial,
+  so the page reads again before it shows it). An account whose search fails keeps its rows from its last answer,
+  and the page says so; an account list gh can't give fails the read, never a search as the active account
+  (invariant 394). Measured with
   a fake GitHub over an hour, two accounts: page open 124 calls before, 120 after; page closed 16 before, 12 after;
   feature off 4 before, 4 after (the ranker's two reads, now through the same search).
 

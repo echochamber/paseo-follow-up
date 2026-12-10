@@ -211,6 +211,10 @@ conversation in a column on the right (`panelLayout`); narrower panes and phones
 reply box ("Ask, or give a task") is pinned under the scroll (`DockedPane`). With the Assistant off the panel is the
 message and What's moving only. Section headers are Home's small caps.
 
+A row that names a Home row (a main task, a Since-yesterday line, What's moving, an action item's workspace button)
+shows that row (invariant 387, `panelRowOpener`): in Home's detail pane beside the list, on a phone its own screen, and
+from the full-width page Home with the row selected.
+
 **What's moving** (`whatsMoving`, `shared/overseer-panel.ts`; folded on phones): workspaces running now with what each
 is on (the now-line, else the row's line), at most 5 then "+N more working", then workspaces finished since the start
 of today, newest first, at most 3. A tap opens the workspace. **The panel says each thing once**

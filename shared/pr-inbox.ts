@@ -11,6 +11,7 @@ import { z } from "zod";
 import { PAGE } from "./paged";
 import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
 import { waitingOnWords } from "./pr-ownership";
+import { filterItems } from "./search";
 
 /** The page's name before any read, and in Settings (the feature's own name; the settings index reads static labels). */
 export const PRS_NAME = "Pull requests";
@@ -55,6 +56,8 @@ export const inboxPrSchema = z.object({
   inQueue: z.boolean(),
   /** A tracked workspace owns it: the pane offers Open workspace instead of Send to an agent. */
   workspace: z.string().optional(),
+  /** That workspace's name, so the page's search finds a PR by it (invariant 379). */
+  workspaceTitle: z.string().max(200).optional(),
   labels: z.array(z.string()).optional(),
   assignees: z.array(z.string()).optional(),
 });
@@ -259,12 +262,37 @@ export function stacksOf(prs: readonly InboxPr[]): Map<string, Stack> {
 export const changesAsk = (p: Pick<InboxPr, "decision" | "answered">) => p.decision === "changes" && !p.answered;
 
 /** The section a lone PR takes (a stack then takes its lowest open PR's, buildInbox). Null: nothing asks the developer. */
+const isLogin = (logins: readonly string[], login: string) => logins.some(l => l.toLowerCase() === login.toLowerCase());
+/** Someone other than the developer approved it (their latest review), named as the review words name them. */
+const othersApproved = (p: InboxPr, logins: readonly string[]) => p.reviewers.filter(r => r.state === "approved" && !isLogin(logins, r.login));
+
+/**
+ * Its review requirement is met without the developer (invariant 399): GitHub says approved, or the repository asks for
+ * no review and someone else approved with no change request open. Two approvals or a code owner still owed keep
+ * GitHub's decision at required, so it stays.
+ */
+export function reviewMet(p: InboxPr, logins: readonly string[]): boolean {
+  if (p.decision === "approved") return true;
+  return p.decision === "none" && othersApproved(p, logins).length > 0 && !p.reviewers.some(r => r.state === "changes");
+}
+
+/**
+ * Someone else's open PR asks the developer's review now (invariant 399, one rule for every reader: the page's Needs
+ * your review, the sidebar's and Home's count, pr_inbox, and the review requests of invariant 373): they are asked,
+ * it isn't a draft, they haven't reviewed since its last push, and its review requirement isn't met yet.
+ */
+export function needsYourReview(p: InboxPr, logins: readonly string[]): boolean {
+  if (p.state !== "OPEN" || !p.requested || p.draft) return false;
+  if (p.yourReview && p.yourReview.at >= p.pushedAt) return false;
+  return !reviewMet(p, logins);
+}
+
 export function sectionOf(p: InboxPr, logins: readonly string[], now: number): SectionId | null {
   if (p.state === "MERGED") return p.mergedAt && now - p.mergedAt <= RECENT_MS && mineOf(p, logins) ? "merging" : null;
   if (!mineOf(p, logins)) {
-    const reviewedSincePush = !!p.yourReview && p.yourReview.at >= p.pushedAt;
-    if (p.requested && !p.draft && !reviewedSincePush) return "review";
-    if (p.yourReview) return "author";
+    if (needsYourReview(p, logins)) return "review";
+    // Reviewed, or its requirement met without the developer: it waits on its author.
+    if (p.yourReview || p.requested && !p.draft && reviewMet(p, logins)) return "author";
     return null;
   }
   if (changesAsk(p) || p.threads.fromOthers && p.threads.total > p.threads.resolved) return "returned";
@@ -321,7 +349,7 @@ function stackedWord(p: InboxPr, parent: InboxPr): { text: string; tone: Tone } 
 }
 
 /** The row's word, in its tone; empty when the section's name already says it (red to fix, amber needs you, green approved, purple merged). */
-export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, now: number): { text: string; tone: Tone } {
+export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, now: number, logins: readonly string[] = []): { text: string; tone: Tone } {
   if (p.state === "MERGED") return { text: `Merged ${ago(now - (p.mergedAt ?? now))} ago`, tone: "merged" };
   if (section === "merging") return { text: p.inQueue ? "In merge queue" : "Auto-merge on", tone: "muted" };
   if (section === "review") return p.checks.state === "failed" ? { text: "Checks failed", tone: "danger" } : { text: p.requested && p.requested !== "you" ? `via ${p.requested}` : "", tone: "warning" };
@@ -334,6 +362,9 @@ export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, n
   if (section === "noreviewers") return parent ? { text: `No reviewers · after ${refOf(parent.repo, parent.number)}`, tone: "muted" } : { text: "", tone: "muted" };
   if (section === "author") {
     const r = p.yourReview;
+    // Its requirement met by others since the developer last looked (invariant 399): who approved.
+    const by = othersApproved(p, logins).map(firstName);
+    if (by.length && (!r || r.at < p.pushedAt)) return { text: `Approved by ${by.slice(0, 2).join(", ")}${by.length > 2 ? ` and ${by.length - 2} more` : ""}`, tone: "approved" };
     return { text: `${r?.state === "changes" ? "You asked for changes" : r?.state === "approved" ? "You approved" : "You commented"} · ${ago(now - (r?.at ?? now))}`, tone: "muted" };
   }
   if (section === "drafts") return { text: "", tone: "muted" };
@@ -397,7 +428,9 @@ export type InboxInput = {
   /** A custom section's refused filter, in GitHub's words. */
   customErrors?: Record<string, string>;
 };
-export type Inbox = { sections: Section[]; rows: Map<string, Row>; stacks: Map<string, Stack>; repos: string[]; oneRepo: boolean; all: Row[]; noun: PageNoun };
+export type Inbox = { sections: Section[]; rows: Map<string, Row>; stacks: Map<string, Stack>; repos: string[]; oneRepo: boolean; all: Row[]; noun: PageNoun;
+  /** While searching: a row the search found by a field the row doesn't show says it ("Workspace · Billing retries"). */
+  matchedBy?: Map<string, string> };
 
 /** Every section with its rows. A stack sits whole in the section of its lowest open PR, base first. */
 export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections: prefs = EMPTY_SECTIONS, customKeys = {}, customErrors = {} }: InboxInput): Inbox {
@@ -422,7 +455,7 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     const key = prKey(p);
     rows.set(key, {
       key, pr: p, section, mine: mineOf(p, logins), stack, parent, me: logins,
-      word: wordOf(p, section, parent, now), primary: primaryOf(section, p, n), restful: RESTFUL.includes(section),
+      word: wordOf(p, section, parent, now, logins), primary: primaryOf(section, p, n), restful: RESTFUL.includes(section),
       unread: p.state === "OPEN" && (seen[key] ?? 0) < p.updatedAt,
     });
   }
@@ -760,15 +793,56 @@ export function reviewCount(inbox: Pick<Inbox, "sections">, now: number): { coun
   return { count: rows.length, overDay: rows.some(r => now - r.pr.pushedAt > RECENT_MS) };
 }
 
+// ---------- search (invariant 379) ----------
+
+/** What the page's search reads on a row: its title, number, author, repository and connected workspace's name. */
+export function prSearchFields(r: Row) {
+  const p = r.pr;
+  return [
+    { label: "Title", text: p.title, shown: true },
+    { label: "Number", text: `${refOf(p.repo, p.number)} ${p.number}`, shown: true },
+    { label: "Author", text: `${p.author.name} ${p.author.login}`, shown: true },
+    { label: "Repository", text: p.repo, shown: true },
+    { label: "Workspace", text: p.workspaceTitle ?? "", shown: false },
+  ];
+}
+
+/**
+ * The page's "/" search and pr_inbox's `query` (invariant 379): every section keeps the rows that match, in its own
+ * order, and counts them. One matcher, Home's (`filterItems`, `tokenMatch`). No query: the inbox as it was.
+ */
+export function searchInbox(inbox: Inbox, query: string): Inbox {
+  if (!query.trim()) return inbox;
+  const found = filterItems([...inbox.rows.values()], prSearchFields, query) ?? [];
+  const hits = new Set(found.map(h => h.item.key));
+  const matchedBy = new Map(found.flatMap(h => h.hit.via ? [[h.item.key, `${h.hit.via.label} · ${h.hit.via.text}`] as const] : []));
+  return { ...inbox, matchedBy, sections: inbox.sections.map(s => {
+    const rows = s.rows.filter(r => hits.has(r.key));
+    return { ...s, rows, count: rows.length };
+  }) };
+}
+
+/**
+ * The section cards the page draws: the focused one alone; else every built-in section with PRs and every custom one
+ * (even empty: its card says why), unless hidden. All is the sections column's, never a card unless focused, so a
+ * search draws each hit once (invariant 379); while searching, a section with no match isn't drawn.
+ */
+export function drawnSections(inbox: Pick<Inbox, "sections">, focus: string | null, query: string): Section[] {
+  if (focus) return inbox.sections.filter(s => s.id === focus);
+  const typed = !!query.trim();
+  return inbox.sections.filter(s => !s.hidden && s.id !== "all" && (typed ? s.count > 0 : !s.custom ? s.count > 0 : true));
+}
+
 // ---------- pr_inbox: what an agent reads ----------
 
 /** Rows per section in pr_inbox's answer; the rest is a count (every-tool-reply-is-bounded). */
 export const AGENT_ROWS = 25;
 /** pr_inbox's answer: each section with each PR's key, url, word, status words and the pr_batch actions it takes. */
-export function inboxForAgent(v: PrInboxView, now: number) {
-  const inbox = buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys, customErrors: v.customErrors });
+export function inboxForAgent(v: PrInboxView, now: number, query?: string) {
+  const q = query?.trim() ? query.trim() : undefined;
+  const inbox = searchInbox(buildInbox({ prs: v.prs, logins: v.logins, now, seen: v.seen, sections: v.sections, customKeys: v.customKeys, customErrors: v.customErrors }), q ?? "");
   return {
-    noun: inbox.noun.Many, logins: v.logins, readAt: v.at ? new Date(v.at).toISOString() : null, error: v.error,
+    noun: inbox.noun.Many, ...(q ? { query: q } : {}), logins: v.logins, readAt: v.at ? new Date(v.at).toISOString() : null, error: v.error,
     ...(v.waitUntil ? { githubWait: `GitHub limit low · updates again at ${new Date(v.waitUntil).toISOString()}` } : {}),
     // A custom section shows even when empty, with its filter and GitHub's refusal (invariant 375).
     sections: inbox.sections.filter(s => (s.count || s.custom) && s.id !== "all").map(s => ({
@@ -780,6 +854,7 @@ export function inboxForAgent(v: PrInboxView, now: number) {
         ...(r.stack ? { stack: `${r.stack.at} of ${r.stack.of}` } : {}),
         ...(r.pr.threads.total ? { threads: threadsWords(r.pr) } : {}),
         ...(r.pr.workspace ? { workspace: r.pr.workspace } : {}),
+        ...(r.pr.workspaceTitle ? { workspaceTitle: r.pr.workspaceTitle } : {}),
         actions: BATCH_ACTIONS.filter(a => !refuseWhy(a, r)),
         ...(v.outcomes[r.key] ? { outcome: v.outcomes[r.key]!.result || v.outcomes[r.key]!.state } : {}),
       })),

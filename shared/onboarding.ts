@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ROLE_INFO, guardedProvider, needsGuard, providerName, providerSettling as unsettled, type AgentRole } from "./agent-settings";
+import { ROLE_INFO, guardedProvider as isGuarded, needsGuard, providerName, providerSettling as unsettled, type AgentRole } from "./agent-settings";
 import { GITHUB_ADDS, GITHUB_CLI_URL, GITHUB_LOGIN_COMMAND } from "./github-setup";
 
 /**
@@ -211,7 +211,7 @@ export function ghCheck(r: GhResult): Check {
   return { id: "gh", label, state: "warn", detail: `Couldn't reach GitHub${r.message ? `: ${r.message}` : "."}`, fix: fix("Check that computer's network, then check again.") };
 }
 
-export type ProviderInfo = { id: string; label: string; available: boolean; reason: string | null };
+export type ProviderInfo = { id: string; label: string; available: boolean; reason: string | null; base?: string };
 /** Which providers the helper roles use right now, e.g. { claude: ["Overseer", "Summaries"] }. */
 export type ProviderUse = Record<string, string[]>;
 const PROVIDER_FIX: Record<string, { text: string; command: string | null }> = {
@@ -238,6 +238,8 @@ const nameOf = (catalog: { providers: ProviderInfo[] }, id: string) => providerN
 export function providerChecks(catalog: { providers: ProviderInfo[]; error: string | null } | null, use: ProviderUse): Check[] {
   if (!catalog || (catalog.error && !catalog.providers.length)) return [{ id: "providers", label: "Helper agents", state: "warn", detail: catalog?.error ?? "Couldn't read Paseo's providers.", fix: fix("Check again in a moment.") }];
   const ready = catalog.providers.filter(p => p.available).map(p => p.id).sort((x, y) => rank(x) - rank(y));
+  // A custom provider is guarded as the provider it extends (provider-kind-from-extends).
+  const guardedProvider = (id: string) => isGuarded(catalog.providers.find(p => p.id === id)?.base ?? id);
   // A provider Paseo is still checking keeps its row: it may be the one the developer has.
   const checking = catalog.providers.filter(p => !p.available && (p.reason === "Still loading" || unsettled(p))).map(p => p.id);
   const ids = [...new Set([...ready, ...checking, ...Object.keys(use).filter(id => use[id]?.length).sort((x, y) => rank(x) - rank(y))])];

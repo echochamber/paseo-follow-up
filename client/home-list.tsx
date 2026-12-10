@@ -565,6 +565,8 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
     style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: dense || chips ? "flex-start" : "center", gap: touch ? 10 : dense ? 8 : 10, minHeight: touch ? 56 : dense ? 36 : 38, paddingLeft: touch ? 14 : dense ? 8 : 16, paddingRight: touch ? 16 : dense ? 8 : 16, paddingVertical: touch ? 12 : dense ? 6 : 0,
       ...(touch ? { borderBottomWidth: 1, borderBottomColor: withAlpha(c.border, 0.6) } : {}),
       borderLeftWidth: 2, borderLeftColor: "transparent",
+      // A row from a host the app can't reach: as last seen, muted (one-list-covers-every-host).
+      ...(detail?.offline ? { opacity: 0.55 } : {}),
       backgroundColor: selected ? selectedBg ?? c.surface2 : menuOpen || state.pressed && touch ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     {blocking && <BlockingBar color={withAlpha(color, 0.9)} inset={touch ? 8 : 6} />}
     <View style={{ width: touch ? 18 : 16, alignItems: "center", paddingTop: touch ? 2 : dense ? 1 : chips ? 7 : 0 }}>
@@ -669,8 +671,9 @@ function RunningMark({ s, c, size, lineHeight, tight = false, reserve = 0 }: { s
  */
 function MetaLine({ d: given, chips, c, touch, dim }: { d: RowDetail | undefined; chips: readonly RailChip[]; c: Colors; touch: boolean; dim: boolean }) {
   const size = touch ? 12 : 11, glyph = touch ? 12 : 11;
-  const d = given ?? { branch: null, project: null, labels: [] };
+  const d = given ?? { branch: null, project: null, labels: [], host: null };
   const parts: ReactNode[] = [];
+  if (d.host) parts.push(<View key="h" style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1, minWidth: 0 }}><Icon name="Server" size={glyph} color={c.foregroundMuted} /><Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: size }}>{d.host}</Text></View>);
   if (d.branch) parts.push(<View key="b" style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1, minWidth: 0 }}><Icon name="GitBranch" size={glyph} color={c.foregroundMuted} /><Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: size }}>{d.branch}</Text></View>);
   if (d.project) parts.push(<View key="p" style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1, minWidth: 0 }}><Icon name="Folder" size={glyph} color={c.foregroundMuted} /><Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: size }}>{d.project}</Text></View>);
   for (const ch of chips) {

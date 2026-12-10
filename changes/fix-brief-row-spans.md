@@ -1,0 +1,1 @@
+- Opening an agent's chat in Paseo no longer loads its whole history: Follow-up's cards stopped stretching across later turns.

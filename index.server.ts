@@ -145,7 +145,7 @@ import { hostAtLeast, hostFeature, ROW_BADGES_SINCE, type ServerInfo } from "./s
 import { WorkspaceStatePublisher } from "./server/workspace-state";
 import { workspaceStates as statesOf, WORKSPACE_STATE_KEY } from "./shared/workspace-state";
 import { CHANGED_INSTRUCTIONS_HEADER, CODEX_PROMPT_MIN, atLeast, changedInstructions, codexVersion, promptRecordPath, withSystemPrompt, type BridgeTexts, type PromptDeps, type PromptRecord } from "./server/session-prompt";
-import { isAcp } from "./shared/provider-support";
+import { baseProvider, isAcp, providerKinds, setProviderKinds } from "./shared/provider-support";
 import { ReportWorkspaces, reportPlace } from "./server/report-send";
 type ServerInfoClient = { getLastServerInfoMessage?: () => ServerInfo };
 import { inboxAnswer } from "./server/etag";
@@ -156,7 +156,7 @@ import { jobAgentRunner, type JobPaseo } from "./server/job-agent";
 import { AiJobs } from "./server/ai-jobs";
 import { USAGE_FILE, readUsage } from "./server/usage-record";
 import { HOUR_MS } from "./shared/usage-record";
-import { turnCause, turnRow } from "./server/turn-usage";
+import { runningCost, turnCause, turnRow } from "./server/turn-usage";
 import { liveRankSources, Ranker, RANKER_ROLE_DEFAULT, SourceOffError } from "./server/ranker";
 import { MorningBrief, MorningBriefStore, mcpproxyChat } from "./server/morning-brief";
 import { matchPlan } from "./shared/morning-brief";
@@ -428,6 +428,7 @@ export default function contribute(server: PluginServerContext) {
       ? withDaemon(async client => (await client.fetchAgent(id))?.agent ?? null)
       : Promise.resolve(null),
     current: id => inbox.brief(id),
+    sealed: (id, briefId) => inbox.sealed(id, briefId),
     append: async (agentId, brief) => {
       if (!api) throw new Error("The plugin session isn't ready");
       await api.agents.ref(agentId).timeline.append({ type: "plugin", id: brief.id, kind: BRIEF_KIND, version: BRIEF_VERSION, data: brief });
@@ -650,7 +651,7 @@ export default function contribute(server: PluginServerContext) {
       return file ? turnPrint(file, gateway.workspaceCwds.get(w!.id)?.[0] ?? null) : null;
     },
     runLine: (agentId, say) => runLineFor(agentId, say),
-    hooksRun: provider => provider === "codex" ? codexHooks.hooksRun(codexHomeNow) : null,
+    hooksRun: provider => baseProvider(provider) === "codex" ? codexHooks.hooksRun(codexHomeNow) : null,
   });
   /**
    * Stores a field's pasted images, runs the action with their refs, and removes any the action didn't queue (a
@@ -894,8 +895,18 @@ export default function contribute(server: PluginServerContext) {
   // otherwise the stdio bridge for this launch only. FOLLOW_UP_TOOLS tells the hooks which names the agent has.
   let configCache: { mtimeMs: number; value: unknown } | null = null;
   const paseoConfig = async () => {
-    try { const path = join(paseoHome, "config.json"); const { mtimeMs } = await stat(path); if (configCache?.mtimeMs !== mtimeMs) configCache = { mtimeMs, value: JSON.parse(await readFile(path, "utf8")) }; return configCache.value as Parameters<typeof nativeToolsAvailable>[1]; } catch { return null; }
+    try {
+      const path = join(paseoHome, "config.json"); const { mtimeMs } = await stat(path);
+      if (configCache?.mtimeMs !== mtimeMs) {
+        configCache = { mtimeMs, value: JSON.parse(await readFile(path, "utf8")) };
+        // provider-kind-from-extends: a custom provider is the built-in one its `extends` chain reaches, for every check.
+        setProviderKinds(providerKinds(configCache.value as Parameters<typeof providerKinds>[0], process.env));
+      }
+      return configCache.value as Parameters<typeof nativeToolsAvailable>[1];
+    } catch { return null; }
   };
+  // Read once at start, so the turn-end checks and jobs know custom providers before any session opens.
+  void paseoConfig();
   // Wait for background jobs (folded in from paseo-wait): native tools for interactive Claude sessions.
   // Paseo 0.16 runs background jobs itself (features.agentBackgroundWork): Wait retires there (docs/wait.md).
   const hostBackgroundWork = hostFeature("agentBackgroundWork", () => withDaemon(async client => (client as ServerInfoClient).getLastServerInfoMessage?.()));
@@ -926,11 +937,11 @@ export default function contribute(server: PluginServerContext) {
     if (process.env.FOLLOW_UP_FORCE_STDIO !== "1" && nativeToolsAvailable(request, await paseoConfig())) {
       toolTransport = "native (Paseo's agent MCP)";
       const flags = { recovery, brief: !!brief && !recovery, root: root && !recovery, overseer: overseer && !recovery, off: agentText.featuresOff(await inboxSettings()) };
-      const env = { ...request.env, FOLLOW_UP_TOOLS: "native", FOLLOW_UP_PROVIDER: request.provider, ...(flags.root ? { FOLLOW_UP_ROOT: "1" } : {}), ...(flags.overseer ? { FOLLOW_UP_OVERSEER: "1" } : {}) };
+      const env = { ...request.env, FOLLOW_UP_TOOLS: "native", FOLLOW_UP_PROVIDER: baseProvider(request.provider), ...(flags.root ? { FOLLOW_UP_ROOT: "1" } : {}), ...(flags.overseer ? { FOLLOW_UP_OVERSEER: "1" } : {}) };
       if (/^[\w-]+$/.test(request.agentId)) await writeFile(join(directory, "hook-state", `native-${request.agentId}.json`), JSON.stringify({ instance: toolsInstance }), { mode: 0o600 }).catch(() => undefined);
       return { ...request, env, tools: [...request.tools, ...nativeTools(flags, live, invoke, workflowSummary([...knownRepos(await store.snapshot())].map(r => prWorkflow.agentMode(r))), agentId => changedLead?.(agentId) ?? Promise.resolve(null))] };
     }
-    return withSessionMcp({ ...request, env: { ...request.env, FOLLOW_UP_TOOLS: "stdio", FOLLOW_UP_PROVIDER: request.provider } }, directory, clientEntry(), paseoHome, recovery, process.env, brief, root, overseer, providers) as R;
+    return withSessionMcp({ ...request, env: { ...request.env, FOLLOW_UP_TOOLS: "stdio", FOLLOW_UP_PROVIDER: baseProvider(request.provider) } }, directory, clientEntry(), paseoHome, recovery, process.env, brief, root, overseer, providers) as R;
   };
   let compacted = false; let memoryWatch: { stop(): void } | null = null;
   const loop = async () => {
@@ -1557,8 +1568,8 @@ export default function contribute(server: PluginServerContext) {
     }
     return prStats.view(await statsRepos());
   });
-  // The Pull requests page (docs/prs.md#the-pull-requests-page). Loaded on its first ask, never at start-up, and it
-  // reads nothing until the page or its badge asks (invariant 328); its switch is asked before every read.
+  // The Pull requests page (docs/prs.md#the-pull-requests-page). Loaded on its first ask or the worker's first warm
+  // read (invariant 398); its switch is asked before every read, and off it never loads.
   let prInboxMade: Promise<import("./server/pr-inbox").PrInbox> | null = null;
   let avatarsMade: Promise<import("./server/avatars").Avatars> | null = null;
   // The page's read marks and sections land their last write at stop (made only once the page was used).
@@ -1583,6 +1594,7 @@ export default function contribute(server: PluginServerContext) {
       description: async key => { const m = await import("./server/gitlab"); return m.mrDescription(m.glabApi(), key); },
     },
     workspaceOf: async key => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.prs.some(p => p.key === key))?.id ?? null,
+    workspaceTitle: async id => (await store.snapshot()).workspaces.find(w => w.id === id)?.title ?? null,
     // Invariant 327: a tracked PR's merge, auto-merge and reviewers go through its workspace, so its panel, Home and
     // Needs you move with it; anything else goes through the page's own inventory, read fresh first.
     act: async (action, chain, heads, workspace, reviewers) => {
@@ -1597,6 +1609,17 @@ export default function contribute(server: PluginServerContext) {
       return actions.inboxAct(action, chain, heads, reviewers);
     },
   }));
+  // Invariant 398 (`the-pr-page-opens-on-its-last-list`): with the page on, the worker keeps its list warm every 10
+  // minutes (BADGE_MS) whether or not the page was opened, so it opens on its last list at once; the first warm waits
+  // PRS_WARM_DELAY_MS after start-up, outside the cold-start peak (the page reads its saved copy from disk meanwhile).
+  // Off, nothing loads or reads. Background work: it waits while the governor holds background work (invariant 2).
+  const PRS_WARM_MS = 10 * 60_000, PRS_WARM_DELAY_MS = 60_000;
+  let prsWarmTimer: ReturnType<typeof setTimeout> | null = null;
+  const warmPrs = async () => {
+    if (!stopped && !loadError && governor.allowsBackground() && await gate("prs:read")) await (await prInbox()).warm().catch(() => undefined);
+    if (!stopped) prsWarmTimer = setTimeout(() => void warmPrs(), PRS_WARM_MS);
+  };
+  void ready.then(() => { if (!stopped) prsWarmTimer = setTimeout(() => void warmPrs(), PRS_WARM_DELAY_MS); }, () => undefined);
   handle(rpc.prInboxRpc, async ({ fresh, wait }) => { await requireReady(); return (await prInbox()).read({ fresh, wait }); });
   handle(rpc.prInboxBadgeRpc, async () => { await requireReady(); return (await prInbox()).badge(); });
   handle(rpc.prDetailRpc, async ({ key, after, filesAfter, head }) => { await requireReady(); const p = await prInbox(); return after ? { key, body: "", images: {}, ...await p.threadsPage(key, after) } : filesAfter ? { key, body: "", images: {}, ...await p.filesPage(key, filesAfter) } : p.detail(key, { head }); });
@@ -1858,7 +1881,7 @@ export default function contribute(server: PluginServerContext) {
     const [{ invalid }, roles] = await Promise.all([agentSettings.load(), agentSettings.all()]);
     // Which providers are ACP comes from Paseo's config (a generic ACP agent has the developer's own id): Settings' line.
     const config = cat ? await paseoConfig() as Parameters<typeof isAcp>[1] : null;
-    const shown = cat ? { ...cat, providers: cat.providers.map(p => ({ ...p, acp: isAcp(p.id, config) })) } : null;
+    const shown = cat ? { ...cat, providers: cat.providers.map(p => ({ ...p, acp: isAcp(p.id, config), base: baseProvider(p.id) })) } : null;
     return { roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait(), outsideRuns: await outsideRuns.status() };
   };
   // What's new and Settings → General. Follow-up's own install comes from Paseo's plugin list, read once per worker.
@@ -2989,8 +3012,10 @@ export default function contribute(server: PluginServerContext) {
     gh: async (): Promise<GhResult> => {
       const state = await githubSetup().check();
       if (!state.on) return { error: state.off, message: "" };
-      const user = await githubApi().restAs(null, "user") as { login?: unknown } | null;
-      return { login: typeof user?.login === "string" ? user.login : "" };
+      // Every signed-in account, never only whichever gh has active (invariant 394); null only for an explicit token.
+      const listed = await githubApi().accounts().catch(() => [] as string[]);
+      const user = await githubApi().restAs(listed[0] ?? null, "user") as { login?: unknown } | null;
+      return { login: listed.length ? listed.join(", ") : typeof user?.login === "string" ? user.login : "" };
     },
     catalog: () => providerCatalog.read(),
     use: async () => {
@@ -3028,11 +3053,11 @@ export default function contribute(server: PluginServerContext) {
   const promptDeps: PromptDeps = {
     // A Codex session: Follow-up's hooks in the home it uses, and whether Codex runs them, asked before the session
     // opens (at most CODEX_OPEN_WAIT_MS; unknown keeps the hook, as before).
-    hooksRun: async request => request.provider === "codex" ? codexHooks.hooksRun(await askCodex()) : null,
+    hooksRun: async request => baseProvider(request.provider) === "codex" ? codexHooks.hooksRun(await askCodex()) : null,
     pending: (agentId, text) => turnEnd.pending(agentId, text),
     acp: async provider => isAcp(provider, await paseoConfig() as Parameters<typeof isAcp>[1]),
     hostSupports: hostPrompt,
-    providerSupports: async provider => provider === "claude" || provider === "codex" && await (codexPrompt ??= codexVersion().then(v => atLeast(v, CODEX_PROMPT_MIN))),
+    providerSupports: async provider => baseProvider(provider) === "claude" || baseProvider(provider) === "codex" && await (codexPrompt ??= codexVersion().then(v => atLeast(v, CODEX_PROMPT_MIN))),
     bridge: async () => agentText as BridgeTexts,
     // A provider without Follow-up's hook gets the tracked workspace's instructions in its system prompt: the text the
     // hook adds (shared/agent-text.mjs workspaceText), for this agent's role in the store as it is now.
@@ -3061,6 +3086,8 @@ export default function contribute(server: PluginServerContext) {
   };
   /** When each agent's current turn started, for the usage record's Follow-up-started turns (removed at its end). */
   const turnStarts = new Map<string, number>();
+  /** Each Follow-up-started turn's running cost total at its start (invariant 391), removed at its end. */
+  const turnCostAtStart = new Map<string, number>();
   const removers = [
     server.on("agent.permission_requested", async (event, { paseo }) => { trustApi = paseo; await trust.handle(event.agent, event.request as never).catch(() => undefined); }),
     // A switch turned back on from anywhere (Settings, set_display, another device): Dispatch's queued starts go on.
@@ -3068,23 +3095,35 @@ export default function contribute(server: PluginServerContext) {
     // The shared directory learns from events instead of polling Paseo (see DaemonDirectory). Registered first so the
     // handlers below read the patched rows.
     server.on("agent.turn_started", async event => gateway.directory.turnStarted(event.agent, event.turnId)),
-    server.on("agent.turn_started", async event => { turnEnd.turnStarted(event.agent.id, event.agent.provider); if (event.agent.provider === "codex") void codexHomeFor().then(home => codexHooks.refresh(home, codexUserHome)).catch(() => undefined); }),
+    server.on("agent.turn_started", async event => { turnEnd.turnStarted(event.agent.id, event.agent.provider); if (baseProvider(event.agent.provider) === "codex") void codexHomeFor().then(home => codexHooks.refresh(home, codexUserHome)).catch(() => undefined); }),
     server.on("agent.turn_ended", async event => gateway.directory.turnEnded(event.agent, event.outcome)),
     // A report workspace whose report ended is archived once its agent's turn ends (server/report-send.ts).
     // The sweep (in memory) also catches one a worker start couldn't archive before Paseo's handle was known.
     server.on("agent.turn_ended", async event => { await reportWorkspaces.turnEnded(event.agent.id).then(() => reportWorkspaces.sweep()).catch(() => undefined); }),
     // The usage record (invariant 203): a turn Follow-up started (an Auto-send repair, the Overseer, recovery) is one row,
     // with the usage Paseo's snapshot carries. One snapshot read, only for such a turn, while its agent is still live.
-    server.on("agent.turn_started", async event => { turnStarts.set(event.agent.id, Date.now()); }),
+    // Invariant 391: the agent's running cost total at the start of a turn Follow-up started, so the row prices the
+    // turn's own change. One snapshot read, only for such a turn (a batch just sent to it, or the Assistant).
+    server.on("agent.turn_started", async (event, { paseo }) => {
+      const now = Date.now(); turnStarts.set(event.agent.id, now); turnCostAtStart.delete(event.agent.id);
+      await ready;
+      if (stopped || loadError || !aiJobs.record) return;
+      const overseerAgentId = overseer ? (await overseer.state().catch(() => null))?.agentId ?? null : null;
+      if (!turnCause(await store.snapshot(), event.agent.id, { overseerAgentId, startedAt: now, now })) return;
+      const snap = await (paseo as unknown as { agents: { ref(id: string): { refresh(): Promise<{ agent?: { lastUsage?: Record<string, number> | null } } | null> } } }).agents.ref(event.agent.id).refresh().catch(() => null);
+      const total = runningCost(snap?.agent?.lastUsage);
+      if (total !== null && turnStarts.get(event.agent.id) === now) turnCostAtStart.set(event.agent.id, total);
+    }),
     server.on("agent.turn_ended", async (event, { paseo }) => {
       const startedAt = turnStarts.get(event.agent.id) ?? null; turnStarts.delete(event.agent.id);
+      const costBefore = turnCostAtStart.get(event.agent.id) ?? null; turnCostAtStart.delete(event.agent.id);
       await ready;
       if (stopped || loadError || !aiJobs.record) return;
       const overseerAgentId = overseer ? (await overseer.state().catch(() => null))?.agentId ?? null : null;
       const cause = turnCause(await store.snapshot(), event.agent.id, { overseerAgentId, startedAt, now: Date.now() });
       if (!cause) return;
       const snap = await (paseo as unknown as { agents: { ref(id: string): { refresh(): Promise<{ agent?: { model?: string | null; lastUsage?: Record<string, number> | null } } | null> } } }).agents.ref(event.agent.id).refresh().catch(() => null);
-      await aiJobs.record.append(turnRow(cause, { provider: event.agent.provider, model: snap?.agent?.model ?? null, lastUsage: snap?.agent?.lastUsage ?? null }, event.outcome, Date.now())).catch(() => undefined);
+      await aiJobs.record.append(turnRow(cause, { provider: event.agent.provider, model: snap?.agent?.model ?? null, lastUsage: snap?.agent?.lastUsage ?? null }, event.outcome, Date.now(), costBefore)).catch(() => undefined);
     }),
     server.on("agent.permission_requested", async event => gateway.directory.permissionRequested(event.agent.id, event.request as { id?: string })),
     server.on("agent.permission_resolved", async event => gateway.directory.permissionResolved(event.agent.id, event.requestId)),
@@ -3222,7 +3261,7 @@ export default function contribute(server: PluginServerContext) {
     restoreConsole();
     gateway.directory.onAgentsChanged = () => {};
     gateway.directory.onWorkspacesRead = () => {}; workspaceStates.stop();
-    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); if (dueTimer) clearInterval(dueTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
+    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.

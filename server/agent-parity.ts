@@ -72,7 +72,9 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   // on shows the estimate first (the dry run's `before`), like the opt-in sheet.
   // The Pull requests page (docs/prs.md#the-pull-requests-page): its sections, a PR's description, its batches and its
   // custom sections. pr_batch's dry run is the page's own plan (what runs, in what order, what is refused and why).
-  { name: "pr_inbox", rpc: "follow.pr-inbox", kind: "read", input: z.strictObject({ fresh: z.boolean().optional(), wait: z.literal(true).default(true) }), view: out => inboxForAgent(out, Date.now()) },
+  // query: the page's "/" search (invariant 379), the same function over the same rows; the server reads as usual.
+  { name: "pr_inbox", rpc: "follow.pr-inbox", kind: "read", input: z.strictObject({ fresh: z.boolean().optional(), wait: z.literal(true).default(true), query: z.string().max(200).optional() }),
+    toRpc: a => ({ ...(a.fresh !== undefined ? { fresh: a.fresh } : {}), wait: a.wait }), view: (out, a) => inboxForAgent(out, Date.now(), a.query) },
   // pr_detail reads the pane's one request (description and review threads, invariant 329); threads_after pages the
   // rest. pr_reply and pr_resolve run the pane's own Reply, Resolve and Unresolve (invariant 330), planned.
   { name: "pr_detail", rpc: "follow.pr-detail", kind: "read", input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), threads_after: z.string().min(1).max(500).optional(), files_after: z.string().min(1).max(500).optional() }),

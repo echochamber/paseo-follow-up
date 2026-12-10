@@ -45,6 +45,7 @@ const ONBOARDING_STEPS = JSON.parse((await fs.readFile(new URL("../shared/onboar
 import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp } from "./ui-home.mjs";
 import { seedOrder, seedClock } from "./seed-order.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
+import { isNodesRead, isPageSearch, nodesReply, rememberSearch } from "./split-search-stub.mjs";
 
 const exec = promisify(execFile);
 const argv = process.argv.slice(2);
@@ -52,7 +53,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-sections", "header-button", "prs-facts", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -2587,7 +2588,7 @@ async function seed({ call, home }) {
   if ((only.includes("keyboard-room") || only.includes("enter-send"))) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
   if (only.includes("needs-you-chips")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key) || NYC_STATES.includes(w)));
   if (only.includes("overseer-pane")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key)));
-  if (only.includes("day-message") || only.includes("overseer-panel") || only.includes("overseer-setup")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "email"].includes(w.key)));
+  if (only.includes("day-message") || only.includes("overseer-panel") || only.includes("overseer-panel-rows") || only.includes("overseer-setup")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "email"].includes(w.key)));
   // Geometry checks need one question, one repair and one permission row, not the full README inventory.
   // optimistic-answers needs one lone question and one chat card; the clock only moves forward (pn-one sits before the last needs-you states).
   if (only.includes("optimistic-answers")) specs.splice(0, specs.length, ...specs.filter(w => !NEEDS_YOU_STATES.includes(w) && !PICK_NOTES.includes(w) || ["ny-lone", "pn-one"].includes(w.key)));
@@ -4982,6 +4983,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("prs-undo")) await prsUndoShots({ shoot, call });
   if (only.includes("prs-markdown")) await prsMarkdownShots({ shoot, call });
   if (only.includes("prs-facts")) await prsFactsShots({ shoot, call });
+  if (only.includes("prs-instant")) await prsInstantShots({ shoot, call, cli, out });
   if (only.includes("prs-gitlab")) await prsGitlabShots({ shoot, call });
   if (only.includes("running-needs")) await runningNeedsShots({ shoot, call, seeded, home });
   if (only.includes("working-filter")) await workingFilterShots({ shoot, seeded });
@@ -5367,7 +5369,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("enter-send")) await enterSendShots({ shoot, call, home, out });
   if (only.includes("overseer-pane")) await overseerPaneShots({ shoot, call, home });
   if (only.includes("day-message")) await dayMessageShots({ shoot, call, home });
-  if (only.includes("overseer-panel")) await overseerPanelShots({ shoot, call, home });
+  if (only.includes("overseer-panel") || only.includes("overseer-panel-rows")) await overseerPanelShots({ shoot, call, home, rowsOnly: !only.includes("overseer-panel") });
   if (only.includes("overseer-setup")) await overseerSetupShots({ shoot, call, home });
   if (only.includes("search-wrap")) await searchWrapShots({ shoot, out });
   if (only.includes("strip-wrap")) await stripWrapShots({ shoot, out });
@@ -12694,10 +12696,47 @@ async function prSheetDetailShots({ shoot, billing }) {
   const bad = results.filter(r => !r.ok);
   if (bad.length) fail(`pr-sheet-detail: ${JSON.stringify(bad)}`);
 }
+/**
+ * prs-instant (invariant 398, `the-pr-page-opens-on-its-last-list`): the Pull requests page opened right after the
+ * worker restarts (a plugin reload) while GitHub's search is slow (PRS_SLOW_MS, as live's 10-20 s). The page draws its
+ * last list at once with when it was read; before 398 it sat on "Not read yet" for the whole search. Writes
+ * prs-instant.json (rows on screen, the header's words, ms from the page opening to its first rows).
+ */
+let PRS_SLOW_MS = 0;
+async function prsSlowHandle(req) {
+  if (PRS_SLOW_MS && req.path === "graphql" && /\bopen: search\(/.test(req.body?.query ?? "")) await new Promise(r => setTimeout(r, PRS_SLOW_MS));
+  return prsHandle(req);
+}
+async function prsInstantShots({ shoot, call, cli, out }) {
+  const results = [];
+  const url = () => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ "param.n": String(Date.now()) })}`;
+  const first = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of first.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  await call("follow.pr-inbox", { wait: true });
+  PRS_SLOW_MS = 20_000;
+  await new Promise(r => setTimeout(r, 1500));
+  await cli("plugin", "reload", "follow-up");
+  for (let i = 0; i < 60; i++) { try { await call("follow.pr-sections", {}); break; } catch { await new Promise(r => setTimeout(r, 500)); } }
+  const title = first.prs?.[0]?.title ?? "";
+  await shoot("prs-instant-desktop-light", DESKTOP, "light", async page => {
+    await page.setViewportSize(DESKTOP);
+    await openHome(page);
+    const t0 = Date.now();
+    await page.goto(url());
+    await page.getByText(/^(Updated .* ago|Not read yet)/).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+    const shown = await page.getByText(title, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 4000 }).then(() => Date.now() - t0, () => null);
+    await page.waitForTimeout(1200);
+    const text = await page.evaluate(() => document.body.innerText);
+    results.push({ shot: "prs-instant-desktop-light", rowsMs: shown, rowsShown: shown !== null, notReadYet: /Not read yet/.test(text), updated: (/Updated [^\n·]* ago/.exec(text) ?? [null])[0] });
+  });
+  PRS_SLOW_MS = 0;
+  await fs.writeFile(join(out, "prs-instant.json"), JSON.stringify(results, null, 2));
+}
 /** pr-sheet and gallery: only the PR detail's read (bodyHTML), so the sheet shows its description, nothing else moves. */
 function prsDetailOnly({ path, body }) {
   return path === "graphql" && typeof body?.query === "string" && /\bbodyHTML\b/.test(body.query) ? prsHandle({ path, body }) : undefined;
 }
+const PRS_KNOWN = new Map();
 /** The fake GitHub's handle for prs: the page's search and its descriptions; everything else falls through to the fixture gh. */
 function prsHandle({ path, body }) {
   // A file's patch: the REST files page (invariant 331).
@@ -12705,7 +12744,9 @@ function prsHandle({ path, body }) {
   if (files) return { status: 200, body: (PRS_FILES.get(Number(files[1])) ?? []).map(([filename, , additions, deletions]) => ({
     filename, additions, deletions, ...(filename.endsWith(".png") || filename.endsWith("README.md") ? {} : { patch: PRS_PATCHES[filename] ?? `@@ -1,3 +1,3 @@\n context\n-${filename} before\n+${filename} after` }) })) };
   if (path !== "graphql" || typeof body?.query !== "string") return undefined;
-  if (/\bopen: search\(/.test(body.query)) return { status: 200, body: prsSearchReply(body.variables) };
+  // Invariant 400: the search asks ids only and the PRs come by id; the fixture answers both from its whole nodes.
+  if (isPageSearch(body.query)) return { status: 200, body: rememberSearch(prsSearchReply(body.variables), PRS_KNOWN) };
+  if (isNodesRead(body.query)) return { status: 200, body: nodesReply(body.variables?.ids, PRS_KNOWN) };
   if (/\bbodyHTML\b/.test(body.query)) return { status: 200, body: prsDetailReply(Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1])) };
   if (/\bmutation\b/.test(body.query) && /ReviewThread/.test(body.query)) return { status: 200, body: prsThreadWrite(body.query, body.variables) };
   return undefined;
@@ -14824,7 +14865,7 @@ async function dayMessageShots({ shoot, call, home }) {
  * the reply box pinned. Then the chat card opens it too. Checks: no workspace twice (What's moving leaves out the main
  * task's workspace and every Needs-you one), nothing scrolls sideways. Every string and number is invented.
  */
-async function overseerPanelShots({ shoot, call, home }) {
+async function overseerPanelShots({ shoot, call, home, rowsOnly = false }) {
   const visible = l => l.filter({ visible: true }).first();
   const started = await call("follow.overseer-start", {});
   const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8").catch(() => "{}"));
@@ -14877,6 +14918,23 @@ async function overseerPanelShots({ shoot, call, home }) {
     const card = visible(page.getByRole("link", { name: /Open today's message$/ }));
     await card.waitFor({ timeout: 60_000 }); await card.click();
   };
+  // A row on the full-width page (`view=overseer`, the day's card) shows its row (invariant 387,
+  // a-panel-row-tap-shows-its-row): a desktop click on a main task opens Home with that workspace in the detail pane.
+  // 2026-12-10, live QA of 2.8.0-beta.0: the click only set a selection the page never draws, so nothing happened.
+  const auditRow = page => visible(page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: /Audit log export/ }));
+  await shoot("overseer-panel-row-before-light", DESKTOP, "light", async page => { await fromCard(page); await check(page, "row-before"); await auditRow(page).hover(); await page.waitForTimeout(400); });
+  await shoot("overseer-panel-row-opens-light", DESKTOP, "light", async page => {
+    await fromCard(page); await check(page, "row-opens");
+    await auditRow(page).click();
+    // Home: the list beside the row's detail pane, the panel gone from the screen.
+    await visible(page.getByPlaceholder("Search, or ask the Assistant")).waitFor({ timeout: 30_000 });
+    await page.waitForFunction(() => ![...document.querySelectorAll('[data-testid="follow-up-overseer-panel"]')].some(e => e.offsetParent), null, { timeout: 30_000 });
+    // The clicked row's workspace in the detail pane (the split's side), not just its title somewhere in Home's list.
+    await visible(page.getByTestId("follow-up-home-split-side").getByText("Audit log export", { exact: true })).waitFor({ timeout: 30_000 })
+      .catch(() => { throw new Error("row-opens: Home's detail pane doesn't show the clicked row's workspace"); });
+    await page.waitForTimeout(800);
+  });
+  if (rowsOnly) return;
   for (const theme of ["light", "dark"]) {
     await shoot(`overseer-panel-wide-${theme}`, DESKTOP, theme, async page => {
       // The sidebar view's Overseer row; a Paseo without sidebar views (no Default view setting) opens the same
@@ -15810,6 +15868,7 @@ try {
     ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overview-v4") || only.includes("overseer-setup") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
+    ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
     ...(only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-markdown") || only.includes("prs-facts") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
@@ -15860,7 +15919,7 @@ try {
     env.PATH = dirs.join(":");
   }
   // A plugin install builds the plugin, which takes minutes on a busy machine; everything else answers in seconds.
-  const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: args[1] === "install" ? 600000 : 120000, maxBuffer: 1 << 22 })).stdout);
+  const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: args[1] === "install" || args[1] === "reload" ? 600000 : 120000, maxBuffer: 1 << 22 })).stdout);
   const daemonLog = openSync(join(root, "daemon.log"), "a");
   crashed = async () => daemonCrashes(await fs.readFile(join(root, "daemon.log"), "utf8").catch(() => ""))[0] ?? null;
   daemon = spawnDaemon(["daemon", "run", "--home", home], { env, stdio: ["ignore", daemonLog, daemonLog] });

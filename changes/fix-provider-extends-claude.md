@@ -1,0 +1,1 @@
+- Agents on a custom provider that extends Claude Code or Codex now get each turn-end check once, and Compass and the other helpers run on them.

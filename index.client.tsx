@@ -44,6 +44,8 @@ import { contributeInboxCommands, markSidebarViewOffered } from "./client/inbox"
 import { setAppLocaleSource } from "./client/i18n";
 import type { BriefDeps } from "./client/brief";
 import { inboxSidebarView, registerSidebarSection, sidebarViewHost } from "./client/sidebar-view";
+import { OWN_VERSION } from "./shared/own-version";
+import { FLEET_CONTRACT } from "./shared/sidebar-hosts";
 import { contributeBrief } from "./client/brief";
 import { contributeDayCard } from "./client/daily-message";
 import { registerOpenOverseer } from "./client/source-setup";
@@ -192,7 +194,7 @@ export default function contribute(host: PluginClientContext) {
   };
   // The Overseer panel alone, full width (client/overseer-panel.tsx): the sidebar's Overseer row and the day card.
   const openOverseer = () => client.openScreen({ screenId: OVERVIEW, params: { view: "overseer", n: String(Date.now()) } });
-  const openItem = (key: string, extra: { question?: string } = {}) => client.openScreen({ screenId: OVERVIEW, params: { item: key, ...(extra.question ? { question: extra.question } : {}) } });
+  const openItem = (key: string, extra: { question?: string; at?: string } = {}) => client.openScreen({ screenId: OVERVIEW, params: { item: key, ...(extra.question ? { question: extra.question } : {}), ...(extra.at ? { at: extra.at } : {}) } });
   const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openQueue, openCatchUp, openStats, openPrs, openUsage, openHome: openOverview, openGroup, openItem, briefDeps, searchKey, newKey };
   // The Pull requests page (client/prs.tsx): its list, or Stats under its header switch.
   const PrsScreen = (props: PluginScreenProps) => {
@@ -338,8 +340,13 @@ export default function contribute(host: PluginClientContext) {
   if (views) { markSidebarViewOffered();
     const sidebar = inboxSidebarView(sources, openOverseer, openPanel, dockSide, searchKey);
     removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: sidebar }));
-    // Paseo mounts one copy's view; every copy (one per host) offers its own section to it (app-wide-surfaces-cover-every-host).
-    removers.push(registerSidebarSection({ workspaceIds: () => sources.paseo.all().map(w => w.id), subscribe: sources.paseo.subscribe, knownHost: notedHost, Body: sidebar.Body }));
+    // Paseo mounts one copy's view; every copy (one per host) offers its rows to its one list (one-list-covers-every-host).
+    // Its fleet entry (one-list-covers-every-host): its stores and its own host's actions, so the mounted view's one list
+    // acts on this host's rows through this copy.
+    removers.push(registerSidebarSection({ workspaceIds: () => sources.paseo.all().map(w => w.id), subscribe: sources.paseo.subscribe, knownHost: notedHost, Body: sidebar.Body,
+      contract: FLEET_CONTRACT, fleet: { sources, rpc: client.rpc.bind(client) as typeof client.rpc, paseo: client.paseo, openView: openPanel, dockSide },
+      // The newest copy on the page draws the whole view (version handoff).
+      version: OWN_VERSION, View: sidebar }));
   }
 
   const offPageHide = onPageHide(() => keepLastKnown());

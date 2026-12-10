@@ -1,0 +1,1 @@
+- The Pull requests page has a search: press / or the search icon to filter every section by title, number, author, repository or workspace name. A custom section's gear says its PRs also show above.
