@@ -106,6 +106,9 @@ export function TextImage({ alt, src, colors, linkColor, open, style }: { alt: s
   const [viewed, setViewed] = useState<ViewedImage | null>(null);
   const viewer = useImageViewer();
   const self = useRef<View>(null);
+  // The source can change under the same thumbnail (the PR pane draws a description's link, then its loaded data URL):
+  // what shows follows it, never the first source's outcome.
+  useEffect(() => { if (source.kind === "data") setShown(source.src); else if (source.kind !== "attachment") setShown(null); }, [source.kind, source.src]);
   useEffect(() => {
     if (source.kind !== "attachment") return;
     let live = true;
