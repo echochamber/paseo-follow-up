@@ -71,7 +71,7 @@ import { nextMessageInfo } from "./shared/task-rows";
 import { sendingOf } from "./shared/sending";
 import { Github } from "./server/github";
 import { PrStats } from "./server/pr-stats";
-import { ReviewerConfigStore, ReviewerSuggestions } from "./server/reviewer-config";
+import { ReviewerConfigStore, ReviewerSuggestions, lastAskedFromHistory } from "./server/reviewer-config";
 import { repoKey } from "./shared/reviewers";
 import { Graphite } from "./server/graphite";
 import { BrowserBridge } from "./server/browser-bridge";
@@ -1593,6 +1593,8 @@ export default function contribute(server: PluginServerContext) {
       list: async (host, since) => { const m = await import("./server/gitlab"); return m.listMine(m.glabApi(), host, since); },
       description: async key => { const m = await import("./server/gitlab"); return m.mrDescription(m.glabApi(), key); },
     },
+    // Add reviewers' third source (invariant 395): who Follow-up last asked per repository, from the state it holds.
+    lastAsked: async () => lastAskedFromHistory(await store.snapshot()),
     workspaceOf: async key => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.prs.some(p => p.key === key))?.id ?? null,
     workspaceTitle: async id => (await store.snapshot()).workspaces.find(w => w.id === id)?.title ?? null,
     // Invariant 327: a tracked PR's merge, auto-merge and reviewers go through its workspace, so its panel, Home and

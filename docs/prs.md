@@ -456,6 +456,21 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   it on GitHub), the pane's buttons, the stack's Merge stack and the batch bar for selected rows all run
   `follow.pr-batch`, which `pr_batch` runs too. A tracked PR goes through its workspace's PR actions; any other through
   `PrActions.inboxAct`, pinned to the head the row showed.
+- **Add reviewers in one click** (invariant 395, `add-reviewers-is-one-click-everywhere`; `shared/reviewer-preset.ts`).
+  Every row on No reviewers yet knows whom its click asks and says where they came from in its word ("Rin Quill, asked
+  on #3095"): the repository's saved list (Settings → Reviewers), else the default list, else the people last asked on
+  that repository, from the developer's newest other PR on the page with reviewers or Follow-up's own record of a
+  request (`lastAskedFromHistory` over the workspaces' PR actions, plus the page's own requests), whichever is newer,
+  at most `RECENT_MAX`, never the author or the developer. The worker's read carries the lists it asks from
+  (`PrInboxView.reviewers`, `lastAsked`), so the page, `pr_inbox` (`addReviewers`: whom and why) and the batch read one
+  answer (`reviewerPreset`). With nobody to suggest the button reads Pick reviewers… and opens the picker; the pane
+  keeps Pick others… beside Add reviewers. Bulk: the batch bar offers Add reviewers N for the selected rows that name
+  someone, and the No reviewers yet card's header Add reviewers to all N (`sectionAsks`); each PR asks its own people
+  (`batchPlan` runs carry `reviewers`), a PR with nobody is refused ("nobody to suggest: pick reviewers"), and one
+  Undo toast takes each back. Not used: GitHub's suggested reviewers (in the list read they timed the search out; per
+  PR about a second each and often empty) and CODEOWNERS (GitHub already asks code owners itself). 2026-12-10, the
+  developer: "for PRs with no reviewers assigned, make sure I can add (and bulk add) reviewers in one click"; the
+  row's click sent no names and failed on every repository without a saved list ("No reviewers set").
 - **Undo** (invariant 372; `shared/pr-undo.ts`): after Auto-merge, Turn off auto-merge, Ready for review, Mark as draft,
   Add reviewers or Pick reviewers…, one toast for the whole batch ("Auto-merge on for #12", "Reviewers asked on 3 PRs")
   offers Undo for 8 s (`UNDO_MS`, Follow-up's own ToastHost: Paseo's toast carries no button). Undo runs the inverse

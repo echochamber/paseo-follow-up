@@ -1,0 +1,1 @@
+- New: On the Pull requests page, Add reviewers asks in one click and says who: your saved reviewers, else the people last asked on that repository. Add them to every PR in No reviewers yet, or a selection, at once.
