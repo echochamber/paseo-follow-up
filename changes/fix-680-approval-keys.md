@@ -1,0 +1,1 @@
+- The Assistant no longer refuses to start work you approved because a model name or an agent id in the chat looked like a Linear key.

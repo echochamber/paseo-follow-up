@@ -1,3 +1,4 @@
+import { linearKeyMatches } from "../shared/about";
 import { randomBytes } from "node:crypto";
 import { readFile as fsReadFile, stat as fsStat } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
@@ -510,7 +511,7 @@ export class Compass {
       if (filter === "with-guests" && e.guests === 0) return [];
       const dayOf = zoned(t, clock.timeZone).day;
       // A meeting that names an issue ("APP-142 review") goes to that issue, as a note's own key would.
-      const key = /(?:^|[^A-Za-z0-9-])([A-Z][A-Z0-9]{1,9}-\d{1,7})(?![A-Za-z0-9])/.exec(e.title)?.[1] ?? null;
+      const key = linearKeyMatches(e.title)[0]?.key ?? null;
       return [{ ref: `${e.title}|${e.start}`, key, title: e.title, kind: "event" as const, link: e.url, at: new Date(now).toISOString(), quote: `${e.title} · ${e.start}`, until: dayOf, strength: "normal" as const }];
     });
     return this.applyRules(source, placeKey(place), role, items, index, false, COMPASS.calendarNotes, setCursor);
