@@ -134,6 +134,31 @@ export function mainTasks(needs: readonly Workstream[], others: readonly Workstr
   return out.slice(0, TASKS_MAX);
 }
 
+/**
+ * How many lines a panel line's meta shows (invariant 388, `a-panel-line-reads-as-its-row`): a main task's or What's
+ * moving's meta is its Home row's line, so it is clamped as Home's row clamps it (one line on a desktop, two on a
+ * phone). The whole line still reaches a screen reader.
+ */
+export const META_LINES = (compact: boolean): number => (compact ? 2 : 1);
+
+/**
+ * One source's failure for the day's warning line (invariant 389, `a-source-error-says-its-source-once`): the source
+ * named once (an error that already starts with it loses the repeat), its first line only, and an HTTP status in plain
+ * words. 2026-12-10, live QA of 2.8.0-beta.0: the line read "GitHub: GitHub HTTP 504".
+ */
+export function sourceErrorLine(label: string, error: unknown): string {
+  const raw = String((error as Error)?.message ?? error).split("\n")[0].replace(/\s+/g, " ").trim();
+  const m = /\bHTTP (\d{3})\b/.exec(raw);
+  if (m) {
+    const code = Number(m[1]);
+    const words = code === 429 ? "is limiting reads" : code === 401 || code === 403 ? "refused the read; sign in again" : code >= 500 ? "didn't answer" : "couldn't be read";
+    return `${label} ${words} (HTTP ${code})`;
+  }
+  const lead = label.toLowerCase();
+  const rest = raw.toLowerCase().startsWith(lead) ? raw.slice(label.length).replace(/^[\s:·-]+/, "") : raw;
+  return `${label}: ${rest.slice(0, 160) || "the read failed"}`;
+}
+
 /** What Open a workspace sends Dispatch: the item's source, and for a chat ask its short title as the workspace's name. */
 export function dispatchFor(a: Pick<ActionItem, "kind" | "source" | "title">): { source: string; title?: string } {
   return a.kind === "chat" ? { source: a.source, title: a.title.slice(0, 200) } : { source: a.source };

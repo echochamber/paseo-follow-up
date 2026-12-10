@@ -1,0 +1,1 @@
+- Code blocks in agent text have a Copy button, so a command an agent asks you to run is one click from your clipboard.

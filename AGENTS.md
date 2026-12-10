@@ -4403,6 +4403,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    developer's edit, and the dialog's rule line and counter (`renameStatusSchema.limits`); the prompt's examples fit the
    smallest pair, so no example breaks the rule it sits under. 2026-12-10, an outside
    contributor: 8 words was too long for their workspace list. Guarded by `tests/rename.test.ts`.
+362. **A command for the developer is one press from the clipboard** (`a-code-block-copies`). Every fenced code
+   block RichText lays out (a card's context, a reply, a Needs-you row, the Chat section) has a Copy button that copies
+   the whole block, a clamped one too (`CopyCode`, `client/rich-text.tsx`); a `plain` line has none. An agent puts a
+   command the developer runs in `needs_you`'s `context` as a ```` ```sh ```` block (the tool's text says so), so the
+   card shows it copyable without a field of its own and without reading the agent's reply. The sync reminder stays:
+   the workspace text asks for `sync_workspace` before the final reply, so the hold rarely
+   continues a turn after its reply, and the reply Follow-up records is never the bookkeeping one (`finishedReply`).
+   2026-12-10, an outside contributor: commands in agents' replies had to be selected by hand. Guarded by
+   `tests/copyable-commands.test.ts`, `tests/markdown.test.ts` and `tests/follow-up-text.test.ts`.
 365. **One Linear key matcher for free text** (`one-linear-key-matcher`). Every place that reads Linear keys out of
    prose, a title, a card, a meeting, a plan or the developer's message goes through `linearKeyMatches` /
    `linearKeysIn` (`shared/about.ts`), and branch names through `keysFromBranch`; nothing scans text with its own
@@ -4584,6 +4593,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    which draws the panel alone) Home with the row selected (`openItem` with `at`). Never a bare select on a page with no
    detail pane. 2026-12-10, live QA of 2.8.0-beta.0: on that page every such row did nothing on a desktop. Guarded by
    `tests/panel-row-shows-its-row.test.ts`.
+388. **A panel line reads as its row** (`a-panel-line-reads-as-its-row`). A main task's or What's moving's meta in the
+   Assistant panel is its Home row's line, clamped as the row clamps it (`META_LINES`, `shared/daily-message.ts`: one
+   line on a desktop, two on a phone); the whole line is the row's accessibility label. 2026-12-10, live QA of
+   2.8.0-beta.0: one main task's meta was a three-line paragraph about its workspace's agent, where Home's row shows one
+   line. Guarded by `tests/assistant-page-polish.test.ts`.
+389. **A source's error says its source once** (`a-source-error-says-its-source-once`). Every failure the day's message
+   collects (GitHub's review read, the chat read, the asks pick) goes through `sourceErrorLine`: the source named once,
+   the first line only, an HTTP status in plain words ("GitHub didn't answer (HTTP 504)"). Never a hand-built
+   "Label: raw" line. 2026-12-10, live QA of 2.8.0-beta.0: the warning line read "<source>: <source> HTTP 5xx".
+   Guarded by `tests/assistant-page-polish.test.ts`.
+390. **A row click never does nothing** (`a-row-click-never-does-nothing`). A sidebar-view row whose key the model no
+   longer has (it left between the draw and the click) opens what its key names (`rowTarget`, `shared/row-target.ts`:
+   its workspace's view or its agent), else shows "That row isn't on your list anymore." Never a silent return.
+   Guarded by `tests/assistant-page-polish.test.ts`.
 
 ## Bugs
 
