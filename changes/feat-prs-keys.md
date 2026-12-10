@@ -1,0 +1,1 @@
+- The Pull requests page works from the keyboard: J and K move, X and Shift+J/K select, M merges, A approves, Enter opens the pane, Esc closes it and G jumps sections. S shows the keys; P opens the page from Home.

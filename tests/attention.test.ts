@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { workspaceHeadline } from "../shared/headline";
-import { heldMerges, ago, headline, liveLine, mergeReady, needsYou, overviewStatus, prTone, stackBar, stackOrder } from "../shared/attention";
+import { heldMerges, ago, headline, liveLine, mergeReady, needsYou, overviewStatus, stackBar, stackOrder } from "../shared/attention";
+import { prTone } from "../shared/pr-tone";
 import { linkify } from "../shared/links";
 import { prLinksByNumber } from "../shared/presentation";
 import { clock, pr, snapshot, workspace } from "./fixtures";
@@ -98,7 +99,7 @@ test("headline, live line and pill read the same state", () => {
   // The line says why repairs wait, never "sends when the agent is idle" while it is idle.
   assert.equal(liveLine({ ...w, enable_auto_sends: true }, clock).text, "1 repair queued · going out now");
   assert.equal(liveLine({ ...w, enable_auto_sends: true, runtimeBusy: true }, clock).text, "1 repair queued · sends when the main agent's turn ends, so it isn't interrupted");
-  assert.equal(liveLine({ ...w, enable_auto_sends: true, sendWait: "stale" }, clock).text, "1 repair queued · you haven't messaged this agent lately, so it waits for you");
+  assert.equal(liveLine({ ...w, enable_auto_sends: true, sendWait: "stale" }, clock).text, "1 repair queued · this agent hasn't been in use lately, so it waits for you");
 });
 
 test("done workspaces read as shipped and sort into Done", () => {

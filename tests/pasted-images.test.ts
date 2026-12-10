@@ -84,7 +84,7 @@ test("a queued message keeps refs in queue.json, sends its images exactly once, 
   t.after(() => queue.stop());
   await queue.load();
   const refs = await store.save([png()]);
-  queue.enqueue({ id: "message:a1:m1", kind: "message", key: "agent:a1", ref: { agentId: "a1" }, messageId: "m1", text: "From the developer via Overseer: see the screenshot", images: refs, priority: "now", state: "queued" });
+  queue.enqueue({ id: "message:a1:m1", kind: "message", key: "agent:a1", ref: { agentId: "a1" }, messageId: "m1", text: "From the developer via the Assistant: see the screenshot", images: refs, priority: "now", state: "queued" });
   await queue.flush();
   const file = queueFileSchema.parse(JSON.parse(await readFile(join(root, QUEUE_FILE), "utf8")));
   assert.deepEqual(file.items[0]!.images, refs, "refs in queue.json");

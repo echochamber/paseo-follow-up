@@ -10,7 +10,7 @@ import { MODE } from "../shared/catch-up";
 test("the harness's Catch up entry matches every label Home gives the button", async () => {
   // @ts-expect-error: a plain .mjs helper without types
   const { CATCH_UP_ENTRY } = await import("../scripts/ui-home.mjs") as { CATCH_UP_ENTRY: RegExp };
-  for (const label of [MODE.buttonLabel(1), MODE.buttonLabel(3), MODE.buttonPlainLabel])
+  for (const label of [MODE.buttonLabel(1), MODE.buttonLabel(3), MODE.buttonNeedsLabel(1), MODE.buttonNeedsLabel(2), MODE.buttonPlainLabel])
     assert.match(label, CATCH_UP_ENTRY, `the entry pattern misses "${label}"`);
   assert.doesNotMatch(MODE.buttonLabel(2).replace("Catch up", "Catch up skipped"), CATCH_UP_ENTRY);
 });

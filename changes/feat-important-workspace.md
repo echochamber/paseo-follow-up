@@ -1,0 +1,1 @@
+- Mark a workspace important from its row menu. Its rows lead Needs you everywhere, right after anything blocked on you, and wear a small star so you can see why.

@@ -119,7 +119,7 @@ test("§5.2 rows 4–5: with no extraction (out of scope) and nothing stated, th
   const b = pickBrief({ extracted: null });
   assert.equal(b.source, "none"); assert.equal(b.kind, "unknown"); assert.equal(b.slim, true);
   assert.equal(b.ask, FALLBACK_ASK); assert.deepEqual(b.decisions, []); assert.deepEqual(b.moves, []);
-  assert.equal(b.sourceLine, null, "the ask already says nothing is guessed");
+  assert.equal(b.sourceLine, null, "the ask already points at the last message");
 });
 test("F7: a finish the agent states as done has no moves: nothing to sign off, one muted line", () => {
   const b = pickBrief({ agent: { ask: "Nothing needed. Daily plugin updates are scheduled for 09:30.", kind: "done" }, pr: prFacts });
@@ -693,6 +693,15 @@ test("prState reads the agent's newest open PR and only says merge-ready when it
   assert.equal(s.mergeable, true); assert.deepEqual(s.facts.map(f => f.label), ["Required checks pass", "Approved · no conflicts"]);
   assert.equal(prState(workspace({ prs: [pr({ snapshot: snapshot({ reviewDecision: "APPROVED", conflict: true }) })] }), ready.mainAgentId)!.mergeable, false);
   assert.equal(prState(null, "x"), null);
+});
+test("343: an event that names its PR shows that PR's facts, led by why the card is there", () => {
+  const conflict = pr({ key: "example/app#7", number: 7, snapshot: snapshot({ conflict: true }) });
+  const newest = pr({ key: "example/app#9", number: 9, snapshot: snapshot({ draft: true }) });
+  const w = workspace({ prs: [conflict, newest] });
+  const s = prState(w, w.mainAgentId, "Merge conflict to fix on #7")!;
+  assert.equal(s.number, 7, "the named PR, not the newest");
+  assert.equal(s.facts[0]!.label, "Conflicts with its base", "the reason leads the chips");
+  assert.equal(prState(w, w.mainAgentId)!.number, 9, "no PR named: the newest, as before");
 });
 
 // ---------- F7: "Nothing needed" and still-running turns don't flag ----------

@@ -75,6 +75,21 @@ test("live bug: an answer whose send timed out but arrived is never sent a secon
   assert.equal((await f.delivery()).state, "sent");
 });
 
+test("a send confirmed late tells the sent listener like one confirmed at once, marked as recovered", async t => {
+  const received: string[] = [];
+  const f = await setup(t, {
+    deliver: (_target, _text, messageId) => { received.push(messageId); return new Promise(() => undefined); },
+    arrived: async (_agent, messageId) => received.includes(messageId),
+  });
+  const told: { kinds: string[]; to: boolean; recovered: boolean }[] = [];
+  f.queue.onSent = (items, to, recovered) => { told.push({ kinds: items.map(i => i.kind), to: typeof to === "string" && to.length > 0, recovered: !!recovered }); };
+  await f.engine.answer(f.wid, "Q1", "A", undefined, "send"); void f.engine.idle();
+  await f.timers.fire(); await f.engine.idle();
+  await f.timers.fire(); await f.engine.idle();
+  assert.equal((await f.delivery()).state, "sent");
+  assert.deepEqual(told, [{ kinds: ["answer"], to: true, recovered: true }], "the arrival check found it: the listener hears it once");
+});
+
 test("a send that never left never fails: 15 s, 1 min, then every 5 min, and at once when the daemon comes back", async t => {
   let reachable = false; let calls = 0;
   const f = await setup(t, { deliver: async target => { calls++; if (!reachable) throw new DeliveryDeferred("Paseo unreachable"); return target.recipients[0]!; } });

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Batch, Task, Workspace } from "../shared/model";
-import { needsYou } from "../shared/attention";
+import { liveNeedItems, needsYou } from "../shared/attention";
 import { HEADLINE_WORD, repeatsRow, sayNew, workspaceHeadline } from "../shared/headline";
 import { prChip } from "../shared/home";
 import { ALREADY_ON_IT, heldStrip, messageStrip, repairRows } from "../shared/task-rows";
@@ -22,7 +22,7 @@ test("say-it-once: a person part's headline names what waits, never its own labe
     // The task still applies (a-person-part-leaves-with-its-task): #12 conflicts, or its checks fail.
     const open = prs(12).map(p => ({ ...p, snapshot: { ...p.snapshot!, ...(kind === "conflict" ? { conflict: true } : { failedChecks: ["e2e"] }) } }));
     const w = workspace({ prs: open, batches: [batch("b1", [task(kind, 12, `Fix ${kind} on example/app#12`)], { waitingOn: "The reviewer has to pick which migration order wins" })] });
-    const item = needsYou(w, clock).find(i => i.kind === "person")!;
+    const item = liveNeedItems(w, clock).find(i => i.kind === "person")!;
     assert.ok(item, kind);
     const h = workspaceHeadline([item])!;
     assert.equal(h.label, "Waits on a person");
@@ -37,7 +37,7 @@ test("say-it-once: a person part's headline names what waits, never its own labe
 test("say-it-once: a whole task held for a person names the task, not \"waits on a person, not the agent\"", () => {
   const t = task("checks", 14, "Fix failing required check e2e on example/app#14");
   const w = workspace({ prs: prs(14), batches: [batch("b1", [t], { humanOnly: true, result: "Only the infra owner can re-run the e2e runner" })], heldTasks: [{ task: t, held: "person" }] } as Partial<Workspace>);
-  const item = needsYou(w, clock).find(i => i.kind === "person")!;
+  const item = liveNeedItems(w, clock).find(i => i.kind === "person")!;
   assert.ok(item);
   const h = workspaceHeadline([item])!;
   assert.equal(h.line, "The failing checks on #14");

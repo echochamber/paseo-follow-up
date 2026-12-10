@@ -1,3 +1,4 @@
+import { realPrError } from "./pr-error";
 import { z } from "zod";
 import type { ListPr as Pr } from "./list";
 
@@ -8,12 +9,17 @@ import type { ListPr as Pr } from "./list";
  */
 export const USER_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 export const TEAM_SLUG = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
-export const REPO = /^[\w.-]+\/[\w.-]+$/;
+/** A GitLab username (`jane.doe`, `dev_ops`): GitLab has no team reviewers, so never a slash. */
+export const GITLAB_USER = /^[A-Za-z0-9_](?:[A-Za-z0-9_.-]{0,253}[A-Za-z0-9_])?$/;
+/** Whether a login can be asked to review in `repo`: a GitHub login or org/team, or on GitLab a username. */
+export const reviewerLoginFits = (login: string, gitlab: boolean) => gitlab ? GITLAB_USER.test(login) : USER_LOGIN.test(login) || TEAM_SLUG.test(login);
+/** A repository whose reviewers are set here: GitHub's `owner/name` or a GitLab project (suggestions stay GitHub-only). */
+export { REPO } from "./forge";
 export const MAX_REVIEWERS = 15;
 /** The default list's name in Settings → Reviewers: whole words, as the Repositories fold under it says them (P3-21). */
 export const DEFAULT_LIST = "Default for every repository";
 
-export const reviewerLoginSchema = z.string().trim().max(140).refine(v => USER_LOGIN.test(v) || TEAM_SLUG.test(v), "A reviewer is a GitHub login or an org/team slug.");
+export const reviewerLoginSchema = z.string().trim().max(255).refine(v => USER_LOGIN.test(v) || TEAM_SLUG.test(v) || GITLAB_USER.test(v), "A reviewer is a GitHub login, an org/team slug or a GitLab username.");
 export const reviewerEntrySchema = z.object({ login: reviewerLoginSchema, name: z.string().trim().max(80).nullish().transform(v => v || null) });
 export type ReviewerEntry = z.infer<typeof reviewerEntrySchema>;
 export const reviewerListSchema = z.array(reviewerEntrySchema).max(MAX_REVIEWERS);
@@ -54,8 +60,8 @@ export function resolveReviewers(config: ReviewerConfig, repo: string): { review
  * The add-reviewers ask, said one way on every surface (Follow-up's reviewers brief, the Needs-you item, the Home row):
  * "Add reviewers to #240: Ravi" with someone to suggest, else `fallback`. Invariant one-reviewers-ask-per-pr.
  */
-export const reviewersAsk = (number: number, names: readonly string[], fallback: string): string =>
-  names.length ? `Add reviewers to #${number}: ${names.join(" and ")}` : fallback;
+export const reviewersAsk = (ref: string, names: readonly string[], fallback: string): string =>
+  names.length ? `Add reviewers to ${ref}: ${names.join(" and ")}` : fallback;
 /** Who Follow-up suggests for a PR: the repository's (or default) reviewers, minus its author. */
 export const suggestedReviewers = (repo: string, author: string | null | undefined): string[] => withoutAuthor(configuredReviewers(repo), author).map(reviewerLabel);
 
@@ -77,6 +83,15 @@ export function allAssigned(logins: readonly string[], assigned: { requested: st
 }
 
 /**
+ * Whether this login's review request is already open (a person in `requested`, a team in `teams` by slug or org/slug).
+ * A finished review is no open request: asking again is a new request, and only new requests are what Undo takes back.
+ */
+export function alreadyAsked(login: string, assigned: { requested: string[]; teams: string[] }): boolean {
+  const l = login.replace(/^@/, "");
+  return isTeam(l) ? assigned.teams.some(t => sameLogin(t.replace(/^@/, ""), l.split("/")[1]!) || sameLogin(t.replace(/^@/, ""), l)) : assigned.requested.some(x => sameLogin(x, l));
+}
+
+/**
  * The config this process last loaded. The server sets it on load and on every save; the client sets it from
  * `follow.reviewers-config`. Shared code (Needs you, briefs) reads it through `configuredReviewers`.
  */
@@ -89,5 +104,5 @@ export function configuredReviewers(repo: string): ReviewerEntry[] { return reso
 
 export function noReviewers(pr: Pr): boolean {
   const s = pr.snapshot;
-  return !pr.error && !!s?.complete && s.state === "OPEN" && !!s.reviewers?.complete && !s.reviewers.requested.length && !s.reviewers.teams.length && !s.reviewers.reviewed.length;
+  return !realPrError(pr.error) && !!s?.complete && s.state === "OPEN" && !!s.reviewers?.complete && !s.reviewers.requested.length && !s.reviewers.teams.length && !s.reviewers.reviewed.length;
 }

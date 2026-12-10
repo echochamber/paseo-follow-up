@@ -152,7 +152,7 @@ function overseerHarness(dir: string, setting: () => { provider: string; model: 
   return { overseer, paseo, created, timelineReads };
 }
 
-test("Overseer: created with the configured model; a change offers a restart that hands off without waking it", async t => {
+test("Assistant: created with the configured model; a change offers a restart that hands off without waking it", async t => {
   const dir = await tempDir(t, "ov-settings-");
   let setting = { provider: "claude", model: null as string | null, thinking: null as string | null, mode: "bypassPermissions" as string | null };
   const h = overseerHarness(dir, () => setting);
@@ -169,13 +169,13 @@ test("Overseer: created with the configured model; a change offers a restart tha
   await h.overseer.restart(h.paseo);
   const second = h.created[1] as { config: Record<string, unknown>; prompt: string };
   assert.deepEqual([second.config.provider, second.config.modeId, second.config.thinkingOptionId], ["codex/gpt-6-luna", "full-access", "low"]);
-  assert.match(second.prompt, /Handoff from the previous Overseer, which the developer replaced to run on GPT-6-Luna/);
-  assert.deepEqual(h.timelineReads, [], "the unloaded old Overseer's timeline is never read");
+  assert.match(second.prompt, /Handoff from the previous Assistant, which the developer replaced to run on GPT-6-Luna/);
+  assert.deepEqual(h.timelineReads, [], "the unloaded old Assistant's timeline is never read");
   assert.equal((await h.overseer.agentInfo()).restart, false);
   assert.equal((await h.overseer.state()).generation, 2);
 });
 
-test("Overseer: an older state without a recorded agent counts as the default, so nobody gets a restart offer", async t => {
+test("Assistant: an older state without a recorded agent counts as the default, so nobody gets a restart offer", async t => {
   const dir = await tempDir(t, "ov-legacy-");
   await writeFile(join(dir, "overseer.json"), JSON.stringify({ version: 1, agentId: "old", workspaceId: "w0", startedAt: "2026-11-09T10:00:00Z", generation: 1, error: null }));
   const h = overseerHarness(dir, () => ({ provider: "claude", model: null, thinking: null, mode: "bypassPermissions" }));

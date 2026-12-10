@@ -95,6 +95,13 @@ export function shortcutCombos(preset: KeyPreset): string[] {
   return ["Cmd", "Ctrl"].map(mod => `${mod}+${shift ? "Shift+" : ""}${k}`);
 }
 
+/** The preset as a Paseo keybinding combo ("Mod+Shift+K"), the default of its action on Paseo 0.20+; null for None. */
+export function presetCombo(preset: KeyPreset): string | null {
+  if (preset === "none") return null;
+  const { key, shift } = KEYS[preset];
+  return `Mod+${shift ? "Shift+" : ""}${key.toUpperCase()}`;
+}
+
 /** The Settings → Display choices. */
 export function searchShortcutOptions(mac: boolean): { label: string; value: SearchShortcut }[] {
   return SEARCH_SHORTCUTS.map(value => ({ value, label: shortcutLabel(value, mac) ?? "None" }));
@@ -102,7 +109,7 @@ export function searchShortcutOptions(mac: boolean): { label: string; value: Sea
 
 /**
  * Every key combo Paseo's web app binds, read from its bundles (`combo:"…"` in the served web UI's index JS) of
- * 0.15.4, 0.16.x and 0.17.0-beta.1, the union (Mod expanded for both platforms).
+ * 0.15.4, 0.16.x, 0.17.0-beta.1 and 0.20.0, the union (Mod expanded for both platforms).
  * check:paseo-keys checks latest and beta manually; tests fail if a preset takes one of these.
  */
 export const PASEO_BOUND: readonly string[] = [
@@ -116,7 +123,7 @@ export const PASEO_BOUND: readonly string[] = [
   "Cmd+\\", "Cmd+]", "Ctrl+,", "Ctrl+.", "Ctrl+Alt+T", "Ctrl+B", "Ctrl+D", "Ctrl+Digit", "Ctrl+E", "Ctrl+K", "Ctrl+L",
   "Ctrl+N", "Ctrl+O", "Ctrl+P", "Ctrl+Shift+A", "Ctrl+Shift+B", "Ctrl+Shift+Backspace", "Ctrl+Shift+D",
   "Ctrl+Shift+E", "Ctrl+Shift+F", "Ctrl+Shift+G", "Ctrl+Shift+P", "Ctrl+Shift+T", "Ctrl+T", "Ctrl+W", "Ctrl+Z",
-  "Ctrl+[", "Ctrl+]", "Ctrl+`", "Enter", "Escape", "Shift+?", "Shift+Tab", "Space",
+  "Ctrl+[", "Ctrl+]", "Ctrl+`", "Ctrl+Tab", "Ctrl+Shift+Tab", "Alt+`", "Alt+Shift+`", "Enter", "Escape", "Shift+?", "Shift+Tab", "Space",
 ];
 
 // the-search-key-tries-the-sidebar-filter-first: the words that say what each press does, with the chosen key.

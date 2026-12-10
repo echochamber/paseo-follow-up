@@ -11,10 +11,11 @@ import { text, type Theme } from "./kit";
 import { mergedColor } from "./theme";
 import { PrLinksProvider, RichText } from "./rich-text";
 import { QuestionMoreContext } from "./more-context";
-import { CardLinkRow } from "./shown-cards";
+import { CardLinkRow } from "./card-link";
 import { CardHere } from "./card-data";
 import { useContext, useState } from "react";
 import { questionText } from "../shared/questions";
+import { refOf } from "../shared/forge";
 
 export function hostOf(url: string): string {
   try { return new URL(url).host.replace(/^www\./, ""); } catch { return ""; }
@@ -67,7 +68,7 @@ export function QuestionContext({ workspace: w, question: q, theme, dense = fals
     {!dense && pr && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Icon name="GitPullRequest" size={13} color={pr.snapshot?.state === "MERGED" ? mergedColor(c) : c.foregroundMuted} />
       {/* "#142" opens the PR (a-row-that-names-a-pr-opens-it-in-one-click). */}
-      <PrLinksProvider prs={prLinksByNumber([pr])}><RichText linkColor={c.foreground} numberOfLines={1} style={[t.meta, { flexShrink: 1 }]}>{`About #${pr.number}${pr.snapshot?.title ? ` · ${pr.snapshot.title}` : ""}`}</RichText></PrLinksProvider>
+      <PrLinksProvider prs={prLinksByNumber([pr])}><RichText linkColor={c.foreground} numberOfLines={1} style={[t.meta, { flexShrink: 1 }]}>{`About ${refOf(pr.repo, pr.number)}${pr.snapshot?.title ? ` · ${pr.snapshot.title}` : ""}`}</RichText></PrLinksProvider>
     </View>}
   </View>;
 }

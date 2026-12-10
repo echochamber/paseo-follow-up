@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { writeFile, chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
+import { variableErrorReply, variableErrors } from "./graphql-vars.mjs";
 
 /**
  * The GitHub every harness daemon talks to. Follow-up reads GitHub over in-process HTTPS (server/github-api.ts), so a
@@ -24,14 +25,24 @@ import { gzipSync } from "node:zlib";
  * and for paths outside a repository (`user`, `search/issues`), which the fixture `gh` can't answer.
  */
 /**
+ * `handleGraphql` (optional): `handle` sees POST /graphql too (body parsed, path "graphql"), so it can answer requests no
+ * single repository owns, such as the Pull requests page's search (server/pr-inbox.ts). Off by default, as before.
+ */
+/**
+ * Every GraphQL request is first checked as GitHub checks it: each variable has its declared JSON type and each required
+ * one is there (scripts/graphql-vars.mjs); one that fails gets GitHub's `errors` reply, never the fixture's data.
+ */
+/**
  * `logins` (optional): the accounts `gh auth status` reports signed in (Follow-up's own-repo rule reads them); none by
  * default, as before.
+ * `active` (optional): the account `gh auth token` answers for without `--user` (a `fixture-<owner>` name), as a host's
+ * active gh account; none by default, so a read as the active account fails as on a host with no gh login.
  */
-export async function fakeGithub({ dir, gh, owners = ["example"], handle, gzip = false, logins = [] }) {
+export async function fakeGithub({ dir, gh, owners = ["example"], handle, handleGraphql = false, gzip = false, logins = [], active = null }) {
   const tokenOf = owner => `fixture-token-${owner}`;
   const accountMap = join(dir, "gh-account-map"); const auth = join(dir, "gh-auth");
   await writeFile(accountMap, owners.map(o => `${o} fixture-${o}`).join("\n") + "\n");
-  await writeFile(auth, `#!/usr/bin/env node\nconst a = process.argv.slice(2); const u = a[a.indexOf("--user") + 1] || "";\nif (a[0] === "auth" && a[1] === "status") { for (const l of ${JSON.stringify(logins)}) console.log("github.com\\n  ✓ Logged in to github.com account " + l + " (keyring)"); process.exit(0); }\nif (a[0] !== "auth" || a[1] !== "token" || !u.startsWith("fixture-")) process.exit(1);\nconsole.log("fixture-token-" + u.slice(8));\n`);
+  await writeFile(auth, `#!/usr/bin/env node\nconst a = process.argv.slice(2); const u = a.includes("--user") ? a[a.indexOf("--user") + 1] || "" : ${JSON.stringify(active ?? "")};\nif (a[0] === "auth" && a[1] === "status") { for (const l of ${JSON.stringify(logins)}) console.log("github.com\\n  ✓ Logged in to github.com account " + l + " (keyring)"); process.exit(0); }\nif (a[0] !== "auth" || a[1] !== "token" || !u.startsWith("fixture-")) process.exit(1);\nconsole.log("fixture-token-" + u.slice(8));\n`);
   await chmod(auth, 0o700);
   const requests = [];
   const runGh = (repo, args) => new Promise(resolve => execFile(gh, args, { env: { ...process.env, GH_REPO: repo }, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => resolve({ error, stdout, stderr })));
@@ -46,7 +57,12 @@ export async function fakeGithub({ dir, gh, owners = ["example"], handle, gzip =
     try {
       let raw = ""; for await (const chunk of req) raw += chunk;
       const graphql = req.method === "POST" && req.url === "/graphql";
-      if (handle && !graphql) {
+      // GitHub checks every variable against the operation's declarations before anything answers it (graphql-vars.mjs).
+      if (graphql) {
+        const sent = JSON.parse(raw || "{}"); const wrong = variableErrors(sent.query, sent.variables);
+        if (wrong.length) { requests.push({ method: req.method, path: req.url, repo: null, refused: wrong }); return send(200, variableErrorReply(wrong)); }
+      }
+      if (handle && (!graphql || handleGraphql)) {
         const answer = await handle({ method: req.method, path: req.url.replace(/^\//, ""), body: raw ? JSON.parse(raw) : undefined, authorization: req.headers.authorization ?? null });
         if (answer) { requests.push({ method: req.method, path: req.url, repo: null }); return send(answer.status, answer.body ?? {}); }
       }

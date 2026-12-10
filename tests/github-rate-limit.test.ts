@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Github } from "../server/github";
 import { httpApi, type GithubApi } from "../server/github-api";
 import { clock, pr, snapshot } from "./fixtures";
+import { checkedApi } from "./support/checked-graphql";
 
 /**
  * 2026-11-12 08:48-09:02, live 2.0.1-beta.0: tomgrin10's GraphQL budget (5000/h per user, shared with gh, Graphite and
@@ -45,10 +46,10 @@ test("GitHub reads keep at most 4 requests in flight per token", async () => {
 test("a-github-limit-never-blanks-a-known-pr: a limited or failed read keeps every PR's last known status", async () => {
   for (const failure of ["limit", "error"] as const) {
     let graphql = 0;
-    const api: GithubApi = {
+    const api: GithubApi = checkedApi({
       graphql: async () => { graphql++; if (failure === "limit") return { errors: [{ type: "RATE_LIMIT", message: "API rate limit already exceeded" }] }; throw Object.assign(new Error("GitHub HTTP 502"), { status: 502 }); },
       rest: async () => [],
-    };
+    });
     const github = new Github(undefined, undefined, undefined, api, () => clock);
     // After a worker restart nothing is in memory: the last status is the stored snapshot.
     const open = pr({ key: "example/app#1", number: 1, snapshot: snapshot({ state: "OPEN", reviewDecision: "APPROVED" }) });
@@ -64,7 +65,7 @@ test("a-github-limit-never-blanks-a-known-pr: a limited or failed read keeps eve
 
 test("a merged PR whose status is known is never read again", async () => {
   let graphql = 0;
-  const api: GithubApi = { graphql: async () => { graphql++; return { data: { repository: null } }; }, rest: async () => [] };
+  const api: GithubApi = checkedApi({ graphql: async () => { graphql++; return { data: { repository: null } }; }, rest: async () => [] });
   const github = new Github(undefined, undefined, undefined, api, () => clock);
   const merged = pr({ key: "example/app#2", number: 2, snapshot: snapshot({ state: "MERGED" }) });
   const result = await github.observe([merged]);

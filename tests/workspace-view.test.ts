@@ -58,7 +58,7 @@ test("the side panel never draws the reply box, and its Chat section starts fold
   assert.match(panel, /reply=\{place !== "panel" && !dock\}/);
 });
 
-test("no pane offers to load an agent's chat: the Overseer's reads the Chat section's way, never loading it (invariant 1)", async () => {
+test("no pane offers to load an agent's chat: the Assistant's reads the Chat section's way, never loading it (invariant 1)", async () => {
   const { readdir } = await import("node:fs/promises");
   const dir = join(import.meta.dirname, "..", "client");
   for (const f of await readdir(dir, { recursive: true })) {
@@ -67,14 +67,13 @@ test("no pane offers to load an agent's chat: the Overseer's reads the Chat sect
     assert.doesNotMatch(code, /Load recent steps|Load the conversation|Load the Chat section/i, `${f} offers to load (wake) an agent to read its steps`);
     assert.doesNotMatch(code, /\buseTail\(/, `${f} reads a tail outside useTurn`);
   }
-  const home = await src("client/home.tsx");
-  const pane = home.slice(home.indexOf("function OverseerPane("), home.indexOf("const short = "));
-  assert.match(pane, /= useTurn\(agentId, true, 1, /, "the Overseer pane reads through useTurn (live when loaded, else its saved transcript)");
+  const pane = await src("client/overseer-panel.tsx");
+  assert.match(pane, /= useTurn\(agentId, true, 1, /, "the Assistant pane reads through useTurn (live when loaded, else its saved transcript)");
   assert.match(pane, /<TurnView turn=\{shown\} theme=\{theme\} compact=\{compact\} full \/>/, "and draws the Chat section's rows");
   assert.doesNotMatch(pane, /timeline\.(refetch|fetch)/, "never reads the daemon's timeline itself");
 });
 
-test("the Overseer pane's ask echo shows until the turn has it, capped rows included", async () => {
+test("the Assistant pane's ask echo shows until the turn has it, capped rows included", async () => {
   const { echoed } = await import("../shared/turn");
   const turn = (text: string) => ({ rows: [{ kind: "you" as const, text }], empty: false });
   assert.equal(echoed(turn("assign reviewers"), " assign reviewers "), true);

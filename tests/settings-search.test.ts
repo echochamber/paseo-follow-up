@@ -66,7 +66,7 @@ test("forgiving matching: case, word order, partial words, a typo, words people 
   assert.equal(top("composr pill")?.label, "Composer pill");
   assert.ok(labels("shortcut").includes("Search from anywhere"));
   assert.ok(labels("notifications").includes("Needs-you inbox"));
-  assert.ok(labels("model", 8).includes("Overseer"));
+  assert.ok(labels("model", 8).includes("Assistant"));
   assert.ok(labels("changelog").includes("Release notes"));
   assert.equal(top("ranker")?.label, "AI priority");
 });
@@ -90,7 +90,7 @@ test("action words are optional and lift switches: 'turn off the pill' finds the
 });
 
 test("a big feature's one switch is findable by its name (invariant 242, FeatureSwitch)", () => {
-  for (const [q, id] of [["turn off Dispatch", "new.dispatch"], ["Compass", "brief.compass"], ["disable compass", "brief.compass"], ["compass", "brief.compass"]] as const) {
+  for (const [q, id] of [["turn off Dispatch", "new.dispatch"], ["Sources", "brief.sources"], ["disable sources", "brief.sources"], ["sources", "brief.sources"]] as const) {
     const hit = top(q);
     assert.equal(hit?.id, id, q); assert.equal(hit?.kind, "switch", q);
   }

@@ -1,3 +1,4 @@
+import { viaGraphite } from "../shared/pr-actions";
 import { finishedTask } from "../shared/finished";
 import { useKept } from "./kept";
 import { LinkWorkspaceProvider } from "./open-link";
@@ -19,10 +20,10 @@ import { PeekHost } from "./turn-view";
 import { AgentCard, type ViewPlace } from "./agent-card";
 import { DockedPane } from "./docked-pane";
 import type { DockState } from "./dock";
-import { PermissionBlock, useAgentLive } from "./home";
+import { PermissionBlock, useAgentLive } from "./agent-live";
 import { AGENT_SHARE, layoutFor, placeCards, type Layout } from "../shared/workspace-layout";
 import { workspaceNow } from "../shared/now";
-import type { InboxRow } from "../shared/inbox";
+import { NO_SUBAGENTS, type InboxRow } from "../shared/inbox";
 import { BriefCard, type BriefDeps } from "./brief";
 import { briefAsks, liveBrief, type Brief } from "../shared/brief";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -39,7 +40,7 @@ import { Reveal, Skeleton } from "./motion";
 import { WorkspaceHeader } from "./header";
 import { ViewR } from "./view-r";
 import { HeadMore, ViewRHeader } from "./view-r-header";
-import { useNewView } from "./display";
+import { useNewView } from "./display-store";
 import { needsCount } from "../shared/view-r";
 import { allQuestions } from "../shared/outside-run";
 import { useLinkedSheets } from "./linked";
@@ -62,7 +63,7 @@ import { SpecRow, SpecSheet } from "./spec";
 import { LinkedItemsRow } from "./linked";
 import { mergedColor, tint } from "./theme";
 import { SummaryRow } from "./about";
-import { useSummariesOn } from "./display";
+import { useSummariesOn } from "./display-store";
 import { WhatsNewGate } from "./release-notes";
 import { SetupGate } from "./setup-gate";
 import { ViewSync } from "./view-store";
@@ -324,7 +325,7 @@ function WorkspaceCard({ workspace: w, theme, compact, openAgent, browserReady, 
         </View>
       </CardRow>
       {/* Graphite's merge-when-ready needs the browser companion; GitHub repositories use auto-merge and never see this. */}
-      {active && browserReady === false && w.prs.some(p => !settledForDisplay(p) && p.snapshot && p.snapshot.prWorkflow !== "github") && <CardRow theme={theme} compact={compact}>
+      {active && browserReady === false && w.prs.some(p => !settledForDisplay(p) && p.snapshot && viaGraphite(p)) && <CardRow theme={theme} compact={compact}>
         <View style={{ gap: 8 }}>
           <View style={{ gap: 2 }}>
             <Text style={t.label}>Merge when ready</Text>
@@ -552,6 +553,7 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
     more={sources ? <PanelMore w={w} sources={sources} theme={theme} compact={compact} openChat={navigation ? row => openRowChat(row, compact, chatOpeners(navigation, { openView, dockSide })) : undefined} openQuestion={setQuestion} openSettings={() => openSettings()} showMenu={setMoreMenu} /> : undefined} />;
   const running = useWorkspaceRunning(sources?.paseo ?? paseo, w.id);
   const rows = useInbox(inbox ?? NO_INBOX, () => inbox?.rows() ?? NO_ROWS);
+  const subagents = useInbox(inbox ?? NO_INBOX, () => inbox?.subagents() ?? NO_SUBAGENTS);
   // A pending permission is the developer's to answer: first in Needs you, with Allow and Deny; the agent's row says so.
   const permitting = workspaceNow(w, rows, now).filter(n => n.state.kind === "permission").map(n => n.agentId);
   const permissions = permitting.length ? { count: permitting.length, node: <>{permitting.map(id => <AgentPermissions key={id} agentId={id} theme={theme} compact={compact} />)}</> } : null;
@@ -623,7 +625,7 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
     const mainBrief = rows.find(r => r.agentId === w.mainAgentId)?.brief;
     return <View testID={`follow-up-view-${place}`} onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
       <PeekHost where={place === "panel" ? "panel" : "main"} theme={theme} compact={compact} openAgent={openAgent} names={agentName} enabled={place === "panel"}>
-        {guard("view", <ViewR inbox={inbox} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wideR} width={width} column={column} header={guard("header", rHead)} top={place === "home" ? top : undefined} jump={jump} rows={rows} openAgent={openAgent}
+        {guard("view", <ViewR inbox={inbox} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wideR} width={width} column={column} header={guard("header", rHead)} top={place === "home" ? top : undefined} jump={jump} rows={rows} subagents={subagents} openAgent={openAgent}
           browserReady={browser.data?.ready ?? false}
           parts={{ messages: guard("messages", <MessagesCard workspace={w} theme={theme} compact={compact} openAgent={openAgent} now={now} />), permissions: permissions?.node ?? null, permissionCount: permissions?.count ?? 0,
             brief: ask?.card ? { title: mainBrief?.ask || "The main agent asks", card: guard("brief", ask.card), ask: ask.brief } : null, editLinks: linkSheets.open, asked }} />)}

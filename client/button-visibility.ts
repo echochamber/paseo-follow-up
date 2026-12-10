@@ -1,5 +1,6 @@
 import type { PluginClientContext, PluginButtonRegistration } from "@getpaseo/plugin/client";
-import { displayValues, subscribeDisplay } from "./display";
+import { displayValues } from "./display-store";
+import { subscribeDisplay } from "./display-store";
 
 export function withButtonVisibility(client: PluginClientContext) {
   const entries = new Set<{ reconcile(): void; remove(): void }>();

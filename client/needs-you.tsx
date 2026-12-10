@@ -1,8 +1,9 @@
 import { allQuestions } from "../shared/outside-run";
 import { PagedRows } from "./paged-list";
 import { LinkWorkspaceProvider, openLinkQuietly } from "./open-link";
-import { sendButton } from "../shared/send-words";
+import { SendButton } from "./send-control";
 import { FINISH_ASK } from "../shared/status";
+import { sendOutcome } from "../shared/sending";
 import { View, type StyleProp, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
@@ -10,7 +11,8 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { resyncLists } from "./live-copies";
 import { alertActRpc, answerQuestionRpc, checkPrActionRpc, controlRpc, queueActionRpc, sendRpc } from "../shared/contracts";
-import { agentName, needsYou, workspaceSnoozed, type NeedItem } from "../shared/attention";
+import { agentName, ungroupedNeeds, waitingOnOthers, workspaceSnoozed, type NeedItem } from "../shared/attention";
+import { groupNeeds, memberItems, waitingLine } from "../shared/needs-group";
 import { laterLabel } from "./inbox";
 import { sameText } from "../shared/home";
 import type { ListWorkspace as Workspace } from "../shared/list";
@@ -37,6 +39,7 @@ import { reviewerClick, useHeldNeeds, useReviewerButtons } from "./reviewers-but
 import { mergeScope } from "../shared/merge-click";
 import { prLinksByNumber } from "../shared/presentation";
 import { deliveryStatus } from "../shared/queue";
+import { repoOfKey, refOf } from "../shared/forge";
 export { overviewKey, workspaceKey };
 
 function glyph(item: NeedItem, colors: Colors): { name: string; color: string } {
@@ -55,6 +58,7 @@ function glyph(item: NeedItem, colors: Colors): { name: string; color: string } 
     case "send": return { name: "Send", color: colors.statusWarning };
     case "merge": return { name: "GitMerge", color: colors.statusSuccess };
     case "reviewers": return { name: "UserPlus", color: colors.foregroundMuted };
+    case "group": return glyph(item.members[0]!, colors);
   }
 }
 
@@ -79,11 +83,8 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
   const retryTask = useMutation({ mutationFn: (taskKey: string) => control({ workspaceId: w.id, retryTask: taskKey }), onSuccess: () => { toast.show("Queued for the next message"); refresh(); actions.after?.(); }, onError: fail });
   // Say what actually happened to the batch: delivery can be deferred or unconfirmed without an error.
   const deliver = useMutation({ mutationFn: (batchId: string) => send({ workspaceId: w.id, batchId }), onSuccess: (result, batchId) => {
-    const b = result.batches.find(x => x.id === batchId);
-    if (!b || ["sent", "sending", "completed"].includes(b.state)) toast.show("Sent to the main agent", { variant: "success" });
-    else if (b.state === "uncertain") toast.show("Delivery wasn't confirmed. Check the agent before retrying.", { variant: "warning" });
-    else if (b.state === "pending") toast.show("Queued. It goes out when the agent is free.", { variant: "info" });
-    else toast.error(b.result || "The message couldn't be sent.");
+    const o = sendOutcome(result, batchId);
+    if (o.tone === "error") toast.error(o.text); else toast.show(o.text, { variant: o.tone });
     refresh(); actions.after?.();
   }, onError: fail });
   // Retry on a failed answer: the developer checked the chat, so the queue resends it now (shared/queue.ts).
@@ -103,7 +104,8 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
   const reviewerControl = useReviewerButtons(w);
   // a-clicked-row-holds-its-place: a row clicked here keeps its spot (with its outcome) after the next read drops it,
   // so a run of clicks down the list lands on the rows aimed at. A surface passing `rows` held them itself (the block).
-  const held = useHeldNeeds(w.id, rows ? [] : needsYou(w, now));
+  // Held before grouping (alike-asks-are-one-row), so a group keeps a clicked member's row while its request runs.
+  const held = groupNeeds(useHeldNeeds(w.id, rows ? [] : ungroupedNeeds(w, now)));
   const items = rows ?? held;
   const mergeControl = useMergeButtons(w);
   const dismiss = useDismiss();
@@ -126,7 +128,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       // The agent said only a person can move it: ask the reviewer again (the PR sheet's reviewers), or hand it back.
       // Only a part of it (one thread waits on the reviewer's call): the developer's first move is to read that part on the PR.
       case "person": if (item.part) return item.pr
-        ? <Button theme={theme} compact={compact} icon="ExternalLink" title={`Open #${item.pr.number}`} accessibilityLabel={`Open #${item.pr.number} to see ${item.detail || item.title}`} accessibilityHint="Opens in your browser" onPress={() => openLinkQuietly(item.pr!.url, { workspaceId: w.id })} />
+        ? <Button theme={theme} compact={compact} icon="ExternalLink" title={`Open ${item.pr.ref}`} accessibilityLabel={`Open ${item.pr.ref} to see ${item.detail || item.title}`} accessibilityHint="Opens in your browser" onPress={() => openLinkQuietly(item.pr!.url, { workspaceId: w.id })} />
         : null;
       return item.review && item.prKey && actions.openPr
         ? <Button theme={theme} compact={compact} icon="UserPlus" title="Ask for re-review" accessibilityLabel={`Ask for a re-review: ${item.title}`} onPress={() => actions.openPr!(item.prKey!, "reviewers")} />
@@ -148,12 +150,22 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
           {actions.openAgent && <Button theme={theme} compact={compact} kind="ghost" icon="MessageSquare" title="Open agent" accessibilityLabel={`Open the agent's chat to check for your ${item.questionId} answer`} onPress={() => { const q = allQuestions(w).find(x => x.id === item.questionId); actions.openAgent!(q?.askedBy ?? w.mainAgentId); }} />}
         </>;
       case "finish": return <Button theme={theme} compact={compact} kind="primary" icon="Send" title="Ask to finish" accessibilityLabel={`Ask to finish: ${FINISH_ASK}`} accessibilityHint={item.blocker ?? undefined} loading={deliver.isPending} disabled={busy || !!item.blocker} onPress={() => deliver.mutate(item.batchId)} />;
-      case "send": return <Button theme={theme} compact={compact} kind="primary" icon="Send" title={sendButton(item.what)} accessibilityLabel={`Send ${item.what} to ${agentName(w)}`} accessibilityHint={item.blocker ?? undefined} loading={deliver.isPending} disabled={busy || !!item.blocker} onPress={() => deliver.mutate(item.batchId)} />;
+      case "send": return <SendButton w={w} item={item} theme={theme} compact={compact} busy={busy} after={() => { refresh(); actions.after?.(); }} />;
       // One click merges what the button names (a-click-on-merge-merges); the sheet's confirm only when the scope can't be known.
       case "merge": return mergeControl(item.prKey, { theme, compact, fallback: actions.openPr ? () => actions.openPr!(item.prKey, "merge") : undefined }).button;
       // One click asks the people the row names (a-click-on-add-reviewers-asks); the sheet's picker only when nobody is set.
       case "reviewers": return reviewerControl(item.prKey, { theme, compact, after: actions.after, fallback: actions.openPr ? () => actions.openPr!(item.prKey, "reviewers") : undefined })?.button ?? null;
+      // alike-asks-are-one-row: one click does what each member's own button does, on every member not asked yet.
+      case "group": return groupAction(item);
     }
+  };
+  const groupAction = (item: Extract<NeedItem, { kind: "group" }>) => {
+    if (item.of !== "reviewers") return null;
+    const views = item.members.flatMap(m => { const v = m.kind === "reviewers" ? reviewerControl.view(m.prKey) : null; return v ? [v] : []; });
+    const left = views.filter(v => !v.done && !v.running);
+    const running = views.some(v => v.running);
+    return <Button theme={theme} compact={compact} icon={left.length || running ? "UserPlus" : "Check"} title={left.length || running ? `Add to ${item.members.length} PRs` : "Asked"}
+      accessibilityLabel={item.title} loading={running} disabled={busy || running || !left.length} onPress={() => { for (const v of left) v.run(); actions.after?.(); }} />;
   };
   // A second, quieter action after the primary and its PR link, so the link never wraps onto a line of its own.
   const secondary = (item: NeedItem) => item.kind === "person"
@@ -189,7 +201,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       // A stack's scope line and a blocker need the row's full width, so those rows put their button under the text.
       // So does a reviewers row: its one click asks the people its title names, so the title shows them in full. Reviewers
       // and merge rows also carry "Let the agent merge in <repo>" under the text (NoReviewLink).
-      const inline = compact && button && item.kind !== "send" && item.kind !== "finish" && !(item.kind === "retry" && !item.exhausted) && item.kind !== "person" && item.kind !== "reviewers" && item.kind !== "merge" && item.kind !== "stuck" && !(item.kind === "alert" && item.failed) && !scopeLine && !notice;
+      const inline = compact && button && item.kind !== "group" && item.kind !== "send" && item.kind !== "finish" && !(item.kind === "retry" && !item.exhausted) && item.kind !== "person" && item.kind !== "reviewers" && item.kind !== "merge" && item.kind !== "stuck" && !(item.kind === "alert" && item.failed) && !scopeLine && !notice;
       if (inline) return <CardRow key={item.key} theme={theme} compact first={index === 0 && flush} style={flush ? { paddingHorizontal: 0 } : undefined}>
         <RevealScope style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <View><Icon name={g.name} size={16} color={g.color} /></View>
@@ -212,12 +224,16 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
             {scopeLine && <RichText style={t.meta}>{scopeLine}</RichText>}
             {item.kind === "alert" && item.failed && <Text style={[t.small, { color: c.statusDanger }]}>{item.failed}</Text>}
             {item.kind === "question" && <QuestionState workspace={w} questionId={item.questionId} theme={theme} />}
-            {(item.kind === "reviewers" || item.kind === "merge") && <NoReviewLink repo={item.prKey.split("#")[0]} theme={theme} compact={compact} />}
+            {(item.kind === "reviewers" || item.kind === "merge") && <NoReviewLink repo={repoOfKey(item.prKey)} theme={theme} compact={compact} />}
             {(button || ((item.kind === "send" || item.kind === "finish") && item.blocker)) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 5 }}>
               {button}
               {(item.kind === "send" || item.kind === "finish") && item.blocker && <Text style={[t.small, { flexShrink: 1 }]}>{item.blocker}</Text>}
             </View>}
             {notice ?? asked}
+            {/* The group's one action stays under its title; the expand lists each PR below it, each still its own row. */}
+            {item.kind === "group" && <Fold theme={theme} compact={compact} show={`Show the ${item.members.length} PRs`} hide="Hide the PRs">
+              <NeedsYouList workspace={w} theme={theme} compact={compact} actions={actions} now={now} rows={item.members} />
+            </Fold>}
           </View>
           <View style={{ marginTop: -3, marginRight: flush ? 2 : -5 }}>{x}</View>
         </RevealScope>
@@ -254,20 +270,23 @@ export function NeedsYouBlock({ workspace: w, theme, compact, actions, now, brie
   permissions?: { count: number; node: ReactNode } | null;
 }) {
   useReviewerSettings(); // re-renders on a No review change, so the block's rows and count drop the asks at once
-  // Held before grouping: a clicked reviewers row keeps its place, and the brief it folds stays folded.
-  const live = needsYou(w, now);
-  const all = useHeldNeeds(w.id, live);
+  // Held before grouping: a clicked reviewers row keeps its place (in its group too), and the brief it folds stays folded.
+  const live = ungroupedNeeds(w, now);
+  const flat = useHeldNeeds(w.id, live);
+  const all = groupNeeds(flat);
   const block = needsYouBlock(all, brief && briefCard ? brief : null, allQuestions(w));
-  // The count is the rows still open or still in flight; a held row whose request is done is drawn as a receipt, not
-  // counted. Mid-run the number matches the rows on screen; once every held row is done the card says so.
-  const held = all.filter(i => !live.includes(i));
-  const inFlight = held.filter(i => i.kind === "reviewers" && reviewerClick(w.id, i.prKey)?.running).length;
+  // The count is the rows still open or still in flight; a row whose every member is held with its request done is
+  // drawn as a receipt, not counted. Mid-run the number matches the rows on screen; once every held row is done the card says so.
+  const liveKeys = new Set(live.map(i => i.key));
+  const spent = (i: NeedItem) => memberItems([i]).every(m => !liveKeys.has(m.key) && !(m.kind === "reviewers" && reviewerClick(w.id, m.prKey)?.running));
+  const held = flat.filter(i => !liveKeys.has(i.key));
   const asks = permissions?.count ?? 0;
-  const count = block.count - held.length + inFlight + asks;
+  const count = block.count - block.rows.filter(spent).length + asks;
   const asked = !count && held.length > 0 && held.every(i => i.kind === "reviewers");
   // An accordion: one question open at a time (the block's first by default); its header closes it again.
   const [openId, setOpenId] = useState<string | null | undefined>(undefined);
-  if (!block.count && !asks) return null; // held rows keep the block drawn after its last ask is done
+  const waiting = waitingOnOthers(w, now);
+  if (!block.count && !asks) return waiting.length ? <WaitingOnOthers workspace={w} items={waiting} theme={theme} compact={compact} actions={actions} now={now} style={style} /> : null; // held rows keep the block drawn after its last ask is done
   // In Later the block stays (its moves still work) but reads Later, without the attention border.
   const later = workspaceSnoozed(w, all, now) && w.snooze ? laterLabel(w.snooze.until, now) : null;
   return <Card theme={theme} compact={compact} icon={later ? "AlarmClock" : asked ? "Check" : "CircleAlert"} title={later ? `Later ${later}` : asked ? "Reviewers requested" : "Needs you"} tone={later || !count ? "plain" : "attention"} count={count || undefined} style={style}
@@ -278,7 +297,38 @@ export function NeedsYouBlock({ workspace: w, theme, compact, actions, now, brie
       : <QuestionAsk key={card.questionId} workspace={w} questionId={card.questionId} context={card.brief ? brief?.context ?? null : null} theme={theme} compact={compact} now={now} openAgent={actions.openAgent}
         open={openId === undefined ? card.expanded : openId === card.questionId} onToggle={() => setOpenId(id => (id === undefined ? (card.expanded ? card.questionId : null) : id) === card.questionId ? null : card.questionId)} />} />
     <NeedsYouList workspace={w} theme={theme} compact={compact} actions={actions} now={now} rows={block.rows} />
+    {!!waiting.length && <WaitingOnOthers workspace={w} items={waiting} theme={theme} compact={compact} actions={actions} now={now} inside />}
   </Card>;
+}
+
+/** A quiet "Show …" / "Hide …" link that opens its children in place (a group's members, the waiting line's rows). */
+function Fold({ theme, compact, show, hide, children, lead }: { theme: Theme; compact: boolean; show: string; hide: string; children: ReactNode; lead?: ReactNode }) {
+  const c = theme.colors; const t = text(c, compact);
+  const [open, setOpen] = useState(false);
+  return <View style={{ gap: 4 }}>
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={open ? hide : show} onPress={() => setOpen(o => !o)}
+      style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 44 : 24, alignSelf: "flex-start" }}>
+      {lead}
+      <Text style={[t.meta, { color: c.foregroundMuted }]}>{open ? hide : show}</Text>
+      <Icon name={open ? "ChevronUp" : "ChevronDown"} size={13} color={c.foregroundMuted} />
+    </Pressable>
+    {open && children}
+  </View>;
+}
+
+/**
+ * alike-asks-are-one-row: what waits on someone else (a reviewer, another person) is one quiet line at the end of Needs
+ * you, never counted: "3 waiting on others", which opens to the rows (each keeps Ask for re-review and Hand back).
+ * Without other asks it stands alone, outside the attention card.
+ */
+function WaitingOnOthers({ workspace: w, items, theme, compact, actions, now, inside = false, style }: { workspace: Workspace; items: readonly NeedItem[]; theme: Theme; compact: boolean; actions: NeedActions; now: number; inside?: boolean; style?: StyleProp<ViewStyle> }) {
+  const c = theme.colors;
+  const line = waitingLine(items.length)!;
+  return <View style={[{ paddingHorizontal: compact ? 16 : 14, paddingVertical: 6 }, inside ? { borderTopWidth: 1, borderTopColor: c.border } : null, style]}>
+    <Fold theme={theme} compact={compact} lead={<Icon name="Clock" size={13} color={c.foregroundMuted} />} show={line} hide={line}>
+      <NeedsYouList workspace={w} theme={theme} compact={compact} actions={actions} now={now} rows={items} flush />
+    </Fold>
+  </View>;
 }
 
 /** Folded, the header names what is first in the block: its first question or row, in the rows' own words. */

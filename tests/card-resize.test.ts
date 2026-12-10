@@ -50,7 +50,7 @@ const special = { View, Text, FlatList, useWindowDimensions: () => ({ width: 128
 for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`);
   const out = join(dir, "view.mjs");
   await build({
-    stdin: { contents: `export { WorkspaceView } from "./client/panel"; export { publishDisplay } from "./client/display";`, resolveDir: root, loader: "ts" },
+    stdin: { contents: `export { WorkspaceView } from "./client/panel"; export { publishDisplay } from "./client/display-store";`, resolveDir: root, loader: "ts" },
     bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "silent", jsx: "automatic",
     alias: { "react-native": stub, "@getpaseo/plugin/client/ui": stub, "@getpaseo/plugin/client": stub },
     external: ["react", "react/*", "zod", "@tanstack/*", "@getpaseo/plugin", "lucide-react-native"],

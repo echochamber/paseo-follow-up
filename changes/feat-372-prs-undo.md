@@ -1,0 +1,1 @@
+- On the Pull requests page, Auto-merge, Ready for review, Mark as draft and Add reviewers now show a toast with Undo for 8 seconds. Merge and Approve can't be taken back, so they have none.

@@ -3,7 +3,9 @@ import type { Obligation, Workspace } from "./model";
 import type { ListObligation, ListWorkspace } from "./list";
 import { deployState } from "./follow-up";
 import { blockedOnDeveloper, taskQuestion, waitsOnDeveloper } from "./questions";
-import { pendingAt } from "./task-trigger";
+import { refOf } from "./forge";
+// Type only: task-trigger reads dueLabel from here, so a value import back would make a cycle (invariant 357).
+import type { TaskTrigger } from "./task-trigger";
 
 // ---------- due by fact (invariant due-by-fact) ----------
 //
@@ -37,7 +39,7 @@ export type TaskDue = {
   label: string;
 };
 
-const ref = (w: Pick<ListWorkspace, "prs">, key: string) => { const p = w.prs.find(p => p.key === key); return p ? `#${p.number}` : key; };
+const ref = (w: Pick<ListWorkspace, "prs">, key: string) => { const p = w.prs.find(p => p.key === key); return p ? `${refOf(p.repo, p.number)}` : key; };
 const refs = (w: Pick<ListWorkspace, "prs">, keys: readonly string[]) => keys.map(k => ref(w, k)).join(", ");
 const time = (v?: string | null) => v && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
 /** "2026-11-25": the day, as the agent writes recheck. */
@@ -95,7 +97,7 @@ export function taskDue(o: ListObligation, w: Pick<ListWorkspace, "prs" | "quest
   const waiting = { key: "", fact: "", dueAt: null, due: false, label: `After ${refs(w, o.afterPrs)} ${stage === "merged" ? "merge" : "deploy"}${o.afterPrs.length === 1 ? "s" : ""}` };
   if (prs.some(p => !p?.snapshot?.complete)) return waiting;
   const closed = prs.find(p => p!.snapshot!.state === "CLOSED");
-  if (closed) return at(null, `closed:${o.afterPrs.join(",")}`, `#${closed.number} closed unmerged`);
+  if (closed) return at(null, `closed:${o.afterPrs.join(",")}`, `${refOf(closed.repo, closed.number)} closed unmerged`);
   if (prs.some(p => p!.snapshot!.state !== "MERGED")) return waiting;
   const merged = Math.max(...prs.map(p => time(p!.snapshot!.mergedAt) ?? 0));
   if (stage === "merged") return at(merged || null, `merged:${o.afterPrs.join(",")}`, `${refs(w, o.afterPrs)} merged`);
@@ -199,3 +201,6 @@ export function pruneBlocked(w: Workspace, id: string): boolean {
   if (w.batches.some(b => !b.settledAt && b.tasks.some(t => t.target === id))) return true;
   return (w.questions ?? []).some(q => q.taskId === id && !q.answer && !q.closed);
 }
+
+/** An at trigger still waiting to go out: not sent and not refused. */
+export function pendingAt(t: TaskTrigger | null | undefined): t is TaskTrigger & { at: string } { return t?.event === "at" && !!t.at && !t.queuedAt && !t.sentAt && !t.notSent; }

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { statsRecordSchema, STATS_PAGE_SIZE, type StatsRecord } from "../shared/pr-stats-records";
 import { WriteBehind, type WriteHealth } from "./write-behind";
+import { githubRepoSchema, isGithubRepo } from "../shared/forge";
 
 /**
  * PR statistics' records, one file per opted-in repository: `plugin-data/follow-up/stats/<owner>/<repo>.json`
@@ -21,11 +22,10 @@ export const STATS_RECORDS_MAX = 25_000;
 /** Allowed history windows in days (D7: 90 by default). */
 export const STATS_WINDOWS = [30, 90, 180] as const;
 export const STATS_WINDOW_DEFAULT = 90;
-const REPO = /^[\w.-]+\/[\w.-]+$/;
 
 const at = z.number().int().nonnegative();
 export const statsMetaSchema = z.object({
-  repo: z.string().regex(REPO),
+  repo: githubRepoSchema(),
   /** The repository's default branch, from the last page read (stack detection: a PR based elsewhere may be stacked). */
   defaultBranch: z.string().nullable(),
   /** The newest updatedAt an incremental walk has fully covered (epoch s); null before the first page. */
@@ -58,7 +58,7 @@ export function freshMeta(repo: string, windowDays = STATS_WINDOW_DEFAULT): Stat
 
 /** The file for a repository, or null for a name that isn't `owner/repo` (never a path outside `stats/`). */
 export function statsPath(directory: string, repo: string): string | null {
-  if (!REPO.test(repo) || repo.split("/").some(part => part === "." || part === "..")) return null;
+  if (!isGithubRepo(repo)) return null;
   const [owner, name] = repo.split("/");
   return join(directory, "stats", owner!, `${name}.json`);
 }

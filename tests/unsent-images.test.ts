@@ -20,7 +20,7 @@ type Node = { type: unknown; props: Record<string, any> };
 type Rendered = { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Rendered; act: (f: () => Promise<void> | void) => Promise<void> };
 const { QuestionBody } = await import("../client/questions");
-const { ReplyBox } = await import("../client/home") as { ReplyBox?: unknown };
+const { ReplyBox } = await import("../client/reply-box") as { ReplyBox?: unknown };
 const { BriefBody } = await import("../client/brief") as { BriefBody?: unknown };
 const { ImageField, useImageAttachments } = await import("../client/image-attach");
 const { unsentImages } = await import("../client/unsent-images");
@@ -105,7 +105,7 @@ test("a reply box's failed send keeps its words and images, even after it closes
   rpcCalls.length = 0; rpc.reply = supportOk;
   const sends: { text: string; images?: unknown[] }[] = [];
   let fail = true;
-  const box = () => createElement(ReplyBox, { theme, compact: false, agentName: "the Overseer", target: { kind: "overseer" },
+  const box = () => createElement(ReplyBox, { theme, compact: false, agentName: "the Assistant", target: { kind: "overseer" },
     onSend: async (text: string, images?: unknown[]) => { sends.push({ text, images }); if (fail) throw new Error("Paseo isn't reachable"); } });
   try {
     const first = await mount(box());
@@ -131,7 +131,7 @@ test("a reply box's failed send keeps its words and images, even after it closes
   } finally { rpc.reply = sentReply; }
 });
 
-test("Home's ask to the Overseer keeps its images until Paseo takes it", async () => {
+test("Home's ask to the Assistant keeps its images until Paseo takes it", async () => {
   const { keepUnsent, dropUnsent, OVERSEER_ASK_KEY } = await import("../client/unsent-images");
   keepUnsent(OVERSEER_ASK_KEY, [{ name: "chart.png", mimeType: "image/png", data: PNG }]);
   let seen = -1;

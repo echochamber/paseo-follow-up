@@ -1,4 +1,5 @@
 import { WATCH_DEFAULT_MS, parsePrRef } from "../shared/check-watch";
+import { forgeOf, repoOfKey, refOf, fullRefOf, prKeyOf } from "../shared/forge";
 import type { State, Workspace } from "../shared/model";
 import type { CheckWatches } from "./check-watches";
 import { githubOffText, type GithubOff } from "../shared/github-setup";
@@ -56,7 +57,10 @@ export async function waitForChecksAnswer(input: Input, deps: Deps): Promise<Ans
     else for (const ref of refs) { const key = keyFor(w, ref); if (key) n += await deps.watches.cancel(input.agentId, key); }
     return { text: n ? `Stopped waiting on ${n} PR${n === 1 ? "" : "s"}.` : "You weren't waiting on any of those.", waiting: [], done: [], notFollowed: [] };
   }
-  const off = await deps.githubOff?.();
+  // GitHub off says nothing about GitLab merge requests: a wait only on those goes on without gh.
+  const targets = refs.length ? refs.map(ref => keyFor(w, ref)) : w ? open(w).map(p => p.key) : [];
+  const gitlabOnly = targets.length > 0 && targets.every(key => !!key && forgeOf(repoOfKey(key)) === "gitlab");
+  const off = gitlabOnly ? null : await deps.githubOff?.();
   if (off) return githubOffChecksAnswer(off, input.prs);
   if (!w) {
     const advice = unseenAdvice(await deps.hostVersion());
@@ -70,13 +74,13 @@ export async function waitForChecksAnswer(input: Input, deps: Deps): Promise<Ans
     const parsed = parsePrRef(ref);
     if (!parsed) { notFollowed.push(ref); reasons.push(`"${ref}" isn't a PR URL, owner/repo#N or number.`); continue; }
     if (parsed.forge === "other") { notFollowed.push(ref); continue; }
-    const matches = parsed.repo ? w.prs.filter(p => p.key.toLowerCase() === `${parsed.repo}#${parsed.number}`.toLowerCase()) : w.prs.filter(p => p.number === parsed.number);
+    const matches = parsed.repo ? w.prs.filter(p => p.key.toLowerCase() === prKeyOf(parsed.repo!, parsed.number).toLowerCase()) : w.prs.filter(p => p.number === parsed.number);
     if (matches.length === 1) { keys.push(matches[0].key); continue; }
-    if (!parsed.repo) { notFollowed.push(ref); reasons.push(matches.length ? `#${parsed.number} is ambiguous here; use owner/repo#${parsed.number}.` : `#${parsed.number} isn't one of this workspace's PRs.`); continue; }
+    if (!parsed.repo) { notFollowed.push(ref); reasons.push(matches.length ? `${ref} is ambiguous here; name its repository too (owner/repo#N, or host/group/project!N).` : `${ref} isn't one of this workspace's PRs.`); continue; }
     // The caller's own PR, not registered yet: register it as register_pr would (its stack can be fixed later).
     if (deps.register) {
-      try { await deps.register(parsed.repo, parsed.number); keys.push(`${parsed.repo}#${parsed.number}`); continue; }
-      catch (error) { reasons.push(`${parsed.repo}#${parsed.number}: ${error instanceof Error ? error.message : String(error)}`); }
+      try { await deps.register(parsed.repo, parsed.number); keys.push(prKeyOf(parsed.repo, parsed.number)); continue; }
+      catch (error) { reasons.push(`${fullRefOf(parsed.repo, parsed.number)}: ${error instanceof Error ? error.message : String(error)}`); }
     }
     notFollowed.push(ref);
   }
@@ -112,6 +116,6 @@ export async function waitForChecksAnswer(input: Input, deps: Deps): Promise<Ans
 function keyFor(w: Workspace | undefined, ref: string): string | null {
   const parsed = parsePrRef(ref);
   if (!parsed) return null;
-  if (parsed.repo) return `${parsed.repo}#${parsed.number}`;
+  if (parsed.repo) return prKeyOf(parsed.repo, parsed.number);
   return w?.prs.find(p => p.number === parsed.number)?.key ?? null;
 }
