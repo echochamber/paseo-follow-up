@@ -222,7 +222,9 @@ test("an unread answer is a quiet Updates row, never Needs you or Catch up's dec
   assert.equal(needs[0].workspaceId, "w-a");
   assert.equal(needs[0].tier, ANSWER_TIER);
   assert.equal(needs[0].word, "Answer");
-  assert.equal(needs[0].line, "Question ctx-1?");
+  assert.equal(needs[0].line, "Because.");
+  const noAnswerText = buildHome({ rows: [], tracked: [a, b], paseo: [], now, questions: [q("ctx-4", "w-a", "chat", { answer: null })] });
+  assert.equal(noAnswerText.groups.find(g => g.id === "updates")!.items[0].line, "Question ctx-4?");
   const asking = model.byKey.get("ws:w-b")!;
   assert.notEqual(asking.group, "needs", "asking is never Needs you");
   assert.equal(asking.line, "Asking · Question ctx-2?");
