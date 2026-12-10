@@ -41,3 +41,18 @@ export function assignHostSections(hosts: readonly SidebarHost[], refs: readonly
   for (const s of ordered) if (!placed.has(s.key) && s.knownHost && known.has(s.knownHost) && !byHost.has(s.knownHost)) { byHost.set(s.knownHost, s.key); placed.add(s.key); }
   return hosts.map(host => ({ host, section: byHost.get(host.serverId) ?? null }));
 }
+
+/** What a plain host section says when it draws no rows. */
+export const HOST_UNREACHABLE = "Can't reach this host right now.";
+export const HOST_EMPTY = "No workspaces on this host.";
+/** How long an online host's list may take to arrive before an empty one counts as empty. */
+export const LIST_SETTLE_MS = 3_000;
+/**
+ * The line under a plain host section with no rows (app-wide-surfaces-cover-every-host): "empty" only when the host is
+ * online and has been long enough for its list to arrive; offline, connecting, in error or still loading, it can't say.
+ * `onlineForMs`: how long the section has seen the host online (0 when it just came online).
+ */
+export function hostListNote(status: string, rows: number, onlineForMs: number): string | null {
+  if (rows > 0) return null;
+  return status === "online" && onlineForMs >= LIST_SETTLE_MS ? HOST_EMPTY : HOST_UNREACHABLE;
+}

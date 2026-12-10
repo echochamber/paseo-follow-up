@@ -3,7 +3,7 @@ import * as sdk from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/client";
 import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ComponentType } from "react";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
-import { assignHostSections, type SidebarHost } from "../shared/sidebar-hosts";
+import { assignHostSections, hostListNote, LIST_SETTLE_MS, type SidebarHost } from "../shared/sidebar-hosts";
 import { CardBoundary } from "./card-boundary";
 import { AlertRows } from "./alert-rows";
 import { Platform, View } from "react-native";
@@ -255,20 +255,26 @@ export function HostSections(view: SidebarViewProps) {
         {open ? (Body
           // Another copy's list: its failure stays inside its own section.
           ? <CardBoundary theme={view.theme} compact={touch} name={`${host.label} section`} resetKey={section}><Body hostId={host.serverId} view={view} /></CardBoundary>
-          : <PlainRows hostId={host.serverId} view={view} />) : null}
+          : <PlainRows hostId={host.serverId} status={host.status} view={view} />) : null}
       </View>;
     })}
   </View>;
 }
 
 /** A host without a Follow-up copy here: its workspaces as plain rows, each opening on its own host. */
-function PlainRows({ hostId, view }: { hostId: string; view: SidebarViewProps }) {
+function PlainRows({ hostId, status, view }: { hostId: string; status: string; view: SidebarViewProps }) {
   const refs = sdk as unknown as RefSdk;
   const workspaces = refs.useWorkspaces({ hosts: [hostId] });
   const c = view.theme.colors;
+  // Since when this section has seen the host online: an empty list right after it connects may not have arrived yet.
+  const [onlineAt, setOnlineAt] = useState<number | null>(() => status === "online" ? Date.now() : null);
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => { setOnlineAt(status === "online" ? Date.now() : null); }, [status]);
+  useEffect(() => { if (onlineAt === null) return; const t = setTimeout(tick, LIST_SETTLE_MS); return () => clearTimeout(t); }, [onlineAt]);
+  const note = hostListNote(status, workspaces.length, onlineAt === null ? 0 : Date.now() - onlineAt);
   return <ScrollView style={{ flex: 1 }}>
     {workspaces.length ? workspaces.map(r => <PlainRow key={r.key} r={r} view={view} />)
-      : <Text style={{ color: c.foregroundMuted, fontSize: view.layout.compact ? 13 : 11, padding: 8 }}>No workspaces on this host.</Text>}
+      : <Text style={{ color: c.foregroundMuted, fontSize: view.layout.compact ? 13 : 11, padding: 8 }}>{note}</Text>}
   </ScrollView>;
 }
 
