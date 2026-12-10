@@ -1,1 +1,1 @@
-- Collapse structured Follow-up delivery envelopes in chat previews to clean summaries with a "Show raw" toggle.
+- In an agent's chat, an answer Follow-up delivered reads as the answer you gave. Show original shows the whole message the agent got.

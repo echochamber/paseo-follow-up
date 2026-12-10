@@ -181,9 +181,9 @@ function EnvelopeToggle({ full, hasRaw, compact, c, children }: { full: boolean;
   const [showRaw, setShowRaw] = useState(false);
   return <>
     {children(showRaw)}
-    {full && hasRaw && <Pressable accessibilityRole="button" accessibilityState={{ expanded: showRaw }} accessibilityLabel={showRaw ? "Hide raw delivery message" : "Show raw delivery message"}
+    {full && hasRaw && <Pressable accessibilityRole="button" accessibilityState={{ expanded: showRaw }} accessibilityLabel={showRaw ? "Hide the original message" : "Show the original message"}
       onPress={() => setShowRaw(!showRaw)} hitSlop={8} style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c), minHeight: compact ? 32 : undefined, justifyContent: "center", paddingHorizontal: 4, borderRadius: 4 })}>
-      <Text style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "500" }}>{showRaw ? "Hide raw" : "Show raw"}</Text>
+      <Text style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "500" }}>{showRaw ? "Hide original" : "Show original"}</Text>
     </Pressable>}
   </>;
 }
