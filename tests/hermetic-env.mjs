@@ -31,7 +31,8 @@ if (process.env.NODE_TEST_CONTEXT?.startsWith("child")) {
 {
   const { readFileSync } = await import("node:fs");
   const { spawnSync } = await import("node:child_process");
-  const proc = (() => { try { readFileSync("/proc/self/stat"); return true; } catch { return false; } })();
+  // HERMETIC_PROBE=ps takes the macOS path on Linux too (tests/test-run-ends.test.ts runs it there).
+  const proc = process.env.HERMETIC_PROBE !== "ps" && (() => { try { readFileSync("/proc/self/stat"); return true; } catch { return false; } })();
   const ps = (fields, pids) => {
     const r = spawnSync("ps", ["-o", fields, "-p", pids.join(",")], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" }, timeout: 5_000 });
     if (r.error || r.signal || (r.status !== 0 && r.status !== 1)) return null;

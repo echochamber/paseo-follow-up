@@ -55,3 +55,32 @@ test("npm test gives every test a timeout, so one that never settles fails", () 
   assert.doesNotMatch(script, /--test-force-exit/, "not --test-force-exit: it cancels markdown.test.ts's async tests");
   assert.match(script, /--import \.\/tests\/hermetic-env\.mjs/, "every file loads the leak guard");
 });
+
+test("without /proc, a ps probe that fails is no news: the run goes on; one that answers without the launcher stops it", { timeout: 60_000 }, async t => {
+  // macOS has no /proc, so the launcher watch asks `ps` once a second. A ps that failed (a timeout, a spawn error) once
+  // read as an empty answer, every launcher "gone", and stopped a healthy run. A fake ps passes calls through to the real
+  // one until the test flips it: to fail, or to answer with nobody.
+  const dir = await tempDir(t, "probe-");
+  const { writeFile, chmod } = await import("node:fs/promises");
+  const { execFileSync } = await import("node:child_process");
+  const real = execFileSync("sh", ["-c", "command -v ps"], { encoding: "utf8" }).trim();
+  const mode = join(dir, "mode");
+  await writeFile(join(dir, "ps"), `#!/bin/sh\ncase "$(cat '${mode}' 2>/dev/null)" in\n  fail) echo "ps: cannot run" >&2; exit 2 ;;\n  nobody) exit 1 ;;\nesac\nexec '${real}' "$@"\n`);
+  await chmod(join(dir, "ps"), 0o755);
+  const { NODE_TEST_CONTEXT: _ours, ...env } = process.env;
+  const run = async (flip: "fail" | "nobody") => {
+    await writeFile(mode, "");
+    const child = spawn(process.execPath, ["--import", "./tests/hermetic-env.mjs", "tests/fixtures/outlives-a-probe.mjs"],
+      { cwd: root, env: { ...env, HERMETIC_PROBE: "ps", PATH: `${dir}:${env.PATH}` }, stdio: ["ignore", "pipe", "pipe"] });
+    let out = ""; child.stdout.on("data", d => { out += d; }); child.stderr.on("data", d => { out += d; });
+    const exit = new Promise<{ code: number | null; signal: string | null }>(res => child.on("exit", (code, signal) => res({ code, signal })));
+    await until(() => out.includes("ready"), "the fixture started");
+    await writeFile(mode, flip);
+    return { ...await exit, out };
+  };
+  const failed = await run("fail");
+  assert.deepEqual([failed.code, /is gone/.test(failed.out), /survived/.test(failed.out)], [0, false, true], failed.out);
+  const nobody = await run("nobody");
+  assert.match(nobody.out, /is gone, so this run was killed/, "a probe that answers without the launcher still stops the run");
+  assert.doesNotMatch(nobody.out, /survived/);
+});

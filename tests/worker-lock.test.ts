@@ -181,3 +181,13 @@ test("worker lock: release removes our claim before yielding and preserves a rep
   await unlock();
   assert.equal(await readFile(lock, "utf8"), "123:replacement", "never remove a later worker's claim");
 });
+
+test("psFacts: a process's command line and start from ps, for hosts without /proc (macOS); null for no process", async () => {
+  const { psFacts } = await import("../server/store");
+  const me = psFacts(process.pid);
+  assert.ok(me, "ps knows this process");
+  assert.match(me.command, /node/, "its command line");
+  const started = Date.now() - process.uptime() * 1000;
+  assert.ok(me.started !== null && Math.abs(me.started - started) < 5_000, `started ${me.started} vs ${started}`);
+  assert.equal(psFacts(2 ** 22 + 7), null, "a pid nothing runs as");
+});
