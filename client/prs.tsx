@@ -36,7 +36,7 @@ import { saveReviewersRpc } from "../shared/contracts";
 import type { RowMenuItem } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
 import { useKept } from "./kept";
-import { ANCHOR_H, AnchorLine, Disc, Facts, GLYPH_ICON, MONO, PrDetailBody, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
+import { ANCHOR_GAP, ANCHOR_H, AnchorLine, Disc, Facts, GLYPH_ICON, MONO, PrDetailBody, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
 import { subjectOfInbox } from "../shared/pr-subject";
 import { ReviewButton, useQuoting } from "./pr-review";
 import { startEvent, type ReviewEvent } from "../shared/pr-review";
@@ -48,6 +48,7 @@ import {
   rowLabel, CUSTOM_MAX, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrInboxView, type PrSections, type Row, type Section, type SectionPref, type Tone,
   refuseWhy,
+  compactRef, rowSubLine, threadsShort,
 } from "../shared/pr-inbox";
 
 /**
@@ -445,8 +446,8 @@ function CursorMark({ ctx, row }: { ctx: RowCtx; row: Row }) {
 
 // ---------- header, sections column, count line ----------
 
-/** The page's two-way switch: the list or Stats (the name follows the forge's noun). */
-function ViewSwitch({ theme, compact, noun, view, onView }: { theme: Theme; compact: boolean; noun: string; view: "list" | "stats"; onView?: (v: "list" | "stats") => void }) {
+/** The page's two-way switch: List or Stats (the host bar and the heading already name the page; say it once). */
+function ViewSwitch({ theme, compact, view, onView }: { theme: Theme; compact: boolean; view: "list" | "stats"; onView?: (v: "list" | "stats") => void }) {
   const c = theme.colors;
   const seg = (v: "list" | "stats", label: string) => <Pressable key={v} accessibilityRole="tab" aria-selected={view === v} accessibilityState={{ selected: view === v }} onPress={() => onView?.(v)}
     style={state => ({ ...focusRing(focused(state), c), minHeight: compact ? 40 : 28, paddingHorizontal: compact ? 14 : 12, justifyContent: "center", borderRadius: 5,
@@ -454,7 +455,7 @@ function ViewSwitch({ theme, compact, noun, view, onView }: { theme: Theme; comp
     <Text style={{ color: view === v ? c.foreground : c.foregroundMuted, fontSize: compact ? 14 : 13, fontWeight: view === v ? "600" : "500" }}>{label}</Text>
   </Pressable>;
   return <View accessibilityRole="tablist" style={{ flexDirection: "row", padding: 2, gap: 2, borderRadius: 7, backgroundColor: withAlpha(c.foregroundMuted, isLight(c) ? 0.1 : 0.16), alignSelf: "flex-start" }}>
-    {seg("list", noun)}{seg("stats", "Stats")}
+    {seg("list", "List")}{seg("stats", "Stats")}
   </View>;
 }
 
@@ -476,7 +477,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSe
     <Icon name="ChevronDown" size={12} color={c.foregroundMuted} />
   </Pressable>;
   const metaText = <Text numberOfLines={1} style={[t.meta, { flexShrink: 1 }, warn ? { color: warnInk(c) } : null]}>{meta}</Text>;
-  const sw = <ViewSwitch theme={theme} compact={compact} noun={noun} view={view} onView={deps.onView} />;
+  const sw = <ViewSwitch theme={theme} compact={compact} view={view} onView={deps.onView} />;
   if (compact) return <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <View style={{ flex: 1, minWidth: 0 }}>{sw}</View>
@@ -747,10 +748,6 @@ function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: boolean }
 }
 
 
-function subLine(row: Row, oneRepo: boolean, via?: string) {
-  const p = row.pr;
-  return `${via ? `${via} · ` : ""}${p.author.name} · ${oneRepo ? "" : `${p.repo} `}${refOf(p.repo, p.number)}`;
-}
 
 /** The row's word: its outcome while an action runs or after it, else the section's word. */
 function rowWord(ctx: RowCtx, row: Row): { text: string; tone: Tone } {
@@ -848,9 +845,9 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction, section }: { ctx:
         <View style={{ flexDirection: "row", alignItems: "center", minWidth: 0, height: 16 }}>
           {!!word.text && <Text numberOfLines={1} style={{ flexShrink: 0, color: toneInk(c, word.tone), fontSize: 12, lineHeight: 16, fontWeight: o && !failed ? "600" : "400" }}>{word.text}</Text>}
           {row.stack && <MetaPart theme={theme} lead={!!word.text}><Icon name="Layers" size={12} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{`${row.stack.at}/${row.stack.of}`}</Text></MetaPart>}
-          {p.threads.total > 0 && <MetaPart theme={theme} lead={!!word.text || !!row.stack} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{`${p.threads.resolved}/${p.threads.total}`}</Text></MetaPart>}
+          {p.threads.total > 0 && <MetaPart theme={theme} lead={!!word.text || !!row.stack} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{threadsShort(p)}</Text></MetaPart>}
           {(!!word.text || !!row.stack || p.threads.total > 0) && <MetaDot theme={theme} />}
-          <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{subLine(row, inbox.oneRepo, inbox.matchedBy?.get(row.key))}</Text>
+          <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{rowSubLine(row, inbox.oneRepo, inbox.matchedBy?.get(row.key))}</Text>
         </View>
         {failed && <FailLine ctx={ctx} row={row} />}
       </View>
@@ -874,11 +871,11 @@ function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   const o = ctx.outcomes[row.key];
   const num = { fontSize: fs, lineHeight: lh, fontVariant: ["tabular-nums"] as ("tabular-nums")[] };
   const parts: ReactNode[] = [
-    <Text style={[num, { color: c.foregroundMuted }]}>{`${refOf(p.repo, p.number)}`}</Text>,
+    <Text style={[num, { color: c.foregroundMuted }]}>{compactRef(p, ctx.inbox.oneRepo)}</Text>,
     !!ctx.inbox.matchedBy?.get(row.key) && <Text numberOfLines={1} style={{ maxWidth: compact ? 190 : 180, color: c.foregroundMuted, fontSize: fs, lineHeight: lh }}>{ctx.inbox.matchedBy.get(row.key)}</Text>,
-    !!word.text && (o || narrowWord(row, false)) && <Text numberOfLines={1} style={{ maxWidth: compact ? (!o && word.tone === "muted" ? 190 : 150) : 180, color: toneInk(c, word.tone), fontSize: fs, lineHeight: lh, fontWeight: o ? "600" : "400" }}>{word.text}</Text>,
+    !!word.text && (o || narrowWord(row, false)) && <Text numberOfLines={1} style={{ maxWidth: compact ? 240 : 180, color: toneInk(c, word.tone), fontSize: fs, lineHeight: lh, fontWeight: o ? "600" : "400" }}>{word.text}</Text>,
     row.stack && <><Icon name="Layers" size={ic} color={c.foregroundMuted} /><Text style={[num, { color: c.foregroundMuted }]}>{`${row.stack.at}/${row.stack.of}`}</Text></>,
-    p.threads.total > 0 && <><Icon name="MessageSquare" size={ic} color={toneInk(c, threadsTone(p))} /><Text style={[num, { color: toneInk(c, threadsTone(p)) }]}>{`${p.threads.resolved}/${p.threads.total}`}</Text></>,
+    p.threads.total > 0 && <><Icon name="MessageSquare" size={ic} color={toneInk(c, threadsTone(p))} /><Text style={[num, { color: toneInk(c, threadsTone(p)) }]}>{threadsShort(p)}</Text></>,
     <View style={{ flexDirection: "row", marginHorizontal: -4 }}>{statusGlyphs(p, row.me).filter(g => !g.unknown).map(g => <GlyphIcon key={g.what} theme={theme} g={g} size={ic} />)}</View>,
     <Text style={[num, { color: c.foregroundMuted }]}>{age(p, now)}</Text>,
     p.additions + p.deletions > 0 && <Text style={num}><Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text> <Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text></Text>,
@@ -898,17 +895,19 @@ function NarrowRow({ ctx, row, first, section }: { ctx: RowCtx; row: Row; first:
   const trigger = usePrRowMenu(ctx, row);
   return <View ref={trigger.ref} collapsable={false} {...hw.props}><Pressable {...rowKeys(row, section)} accessibilityRole="button" accessibilityLabel={rowLabel(row, ctx.now)} aria-selected={open === row.key} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : ctx.openRow(row.key)}
     onLongPress={trigger.onLongPress} delayLongPress={trigger.onLongPress ? 450 : undefined}
-    style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: compact ? 12 : 10, paddingRight: compact ? 8 : 4, minHeight: compact ? 60 : 50, paddingVertical: compact ? 8 : 6,
+    style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: compact ? 12 : 10, paddingRight: compact ? 16 : 4, minHeight: compact ? 60 : 50, paddingVertical: compact ? 8 : 6,
       borderTopWidth: first ? 0 : 1, borderTopColor: withAlpha(c.border, 0.7), backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
     {state => <>
       <CursorMark ctx={ctx} row={row} />
       <Lead ctx={{ ...ctx, selecting: ctx.selecting || (!compact && hw.shown) }} row={row} size={compact ? 24 : 22} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text numberOfLines={1} style={{ color: merged ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: row.unread ? "600" : "500" }}>{p.title}</Text>
+        <Text numberOfLines={compact ? 2 : 1} style={{ color: merged ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: row.unread ? "600" : "500" }}>{p.title}</Text>
         <MetaLine ctx={ctx} row={row} />
         {ctx.outcomes[row.key]?.phase === "failed" && <FailLine ctx={ctx} row={row} />}
       </View>
-      <ActionCell ctx={ctx} row={row} show={row.restful || hw.shown || compact} />
+      {/* The same primary at rest on every size (docs/prs.md › Actions): a phone has no hover, so a hover-only one is
+          in the row's pane and menu there. */}
+      <ActionCell ctx={ctx} row={row} show={row.restful || hw.shown} />
       <MoreButton ctx={ctx} row={row} shown={hw.shown} />
     </>}
   </Pressable></View>;
@@ -1062,10 +1061,13 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
   const scroll = useRef<Measured & { scrollTo(o: { y: number; animated?: boolean }): void }>(null);
   const scrollY = useRef(0);
   const anchors: DetailAnchors = { description: useRef<View>(null), conversation: useRef<View>(null), files: useRef<View>(null) };
+  // The held line's drawn height (taller on a phone, where its links are 44 px, or when it wraps), so a jump lands
+  // with the section's heading below it, never under it.
+  const anchorH = useRef(ANCHOR_H);
   const jump = (to: Anchor) => {
     const target = anchors[to].current, root = scroll.current;
     if (!target || !root) return;
-    root.measureInWindow((_x, top) => target.measureInWindow((_tx, y) => root.scrollTo({ y: Math.max(0, scrollY.current + y - top - ANCHOR_H), animated: true })));
+    root.measureInWindow((_x, top) => target.measureInWindow((_tx, y) => root.scrollTo({ y: Math.max(0, scrollY.current + y - top - anchorH.current - ANCHOR_GAP), animated: true })));
   };
   // Esc closes the pane through the page's keys (invariant 370), so it closes the pane first, then the selection.
   const head = <View style={{ gap: 8, paddingHorizontal: compact ? 16 : 20, paddingTop: compact ? 12 : 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: c.border }}>
@@ -1081,7 +1083,7 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
   </View>;
   const rail = stack && stack.prs.length > 1 ? <StackRail ctx={ctx} row={row} prs={stack.prs} compact={compact} onSwitch={onSwitch} /> : null;
   const anchorLine = description.detail && (description.detail.threads.length > 0 || description.detail.files.length > 0)
-    ? <AnchorLine ctx={ctx} detail={description.detail} onJump={jump} /> : null;
+    ? <AnchorLine ctx={ctx} detail={description.detail} onJump={jump} onHeight={h => { anchorH.current = h; }} /> : null;
   const body = <ScrollView ref={scroll as never} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: phone ? 24 : 48 }} stickyHeaderIndices={anchorLine ? [1] : undefined}
     scrollEventThrottle={32} onScroll={(e: { nativeEvent: { contentOffset: { y: number } } }) => { scrollY.current = e.nativeEvent.contentOffset.y; }}>
     {head}
@@ -1150,7 +1152,7 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
     {(buttons.length > 0 || workspace || review) && <View style={{ flexDirection: "row", gap: 8 }}>
       {review}
       {buttons.slice(0, 2).map(b => <View key={b.title} style={{ flex: 1 }}><Button theme={theme} compact kind={b.primary ? "primary" : "secondary"} icon={b.icon} title={b.title} grow disabled={busy} onPress={b.run} /></View>)}
-      {workspace && <View style={{ flex: buttons.length || review ? undefined : 1 }}><Button theme={theme} compact kind="secondary" icon={workspace.icon} title={buttons.length || review ? (p.workspace ? "Workspace" : "Agent") : workspace.title} accessibilityLabel={workspace.title} grow={!buttons.length && !review} onPress={workspace.run} /></View>}
+      {workspace && <View style={{ flex: buttons.length || review ? undefined : 1 }}><Button theme={theme} compact kind="secondary" icon={workspace.icon} title={buttons.length || review ? (p.workspace ? "Workspace" : "Send to agent") : workspace.title} accessibilityLabel={workspace.title} grow={!buttons.length && !review} onPress={workspace.run} /></View>}
     </View>}
   </View>;
   return <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, paddingTop: 2 }}>
@@ -1198,7 +1200,7 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
           <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: m ? c.foregroundMuted : c.foreground, fontSize: compact ? 14 : 13, fontWeight: cur ? "600" : "400" }}>
             <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{`${refOf(p.repo, p.number)} `}</Text>{p.title}
           </Text>
-          {p.threads.total > 0 && !compact && <Text accessibilityLabel={threadsWords(p)} style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, fontVariant: ["tabular-nums"] }}>{`${p.threads.resolved}/${p.threads.total}`}</Text>}
+          {p.threads.total > 0 && !compact && <Text accessibilityLabel={threadsWords(p)} style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, fontVariant: ["tabular-nums"] }}>{threadsShort(p)}</Text>}
           <View style={{ paddingHorizontal: 7, paddingVertical: 1, borderRadius: 9, backgroundColor: withAlpha(pill.tone === "muted" ? c.foregroundMuted : ink, isLight(c) ? 0.12 : 0.18) }}>
             <Text numberOfLines={1} style={{ color: ink, fontSize: 11, lineHeight: 16, fontWeight: "600" }}>{pill.text}</Text>
           </View>

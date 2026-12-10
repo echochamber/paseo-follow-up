@@ -660,18 +660,31 @@ export function paneFacts(r: Row): Glyph[] {
   const head = mergeState(r).text;
   return statusGlyphs(r.pr, r.me).filter(g => !g.unknown && g.words !== head && !(g.what === "checks" && r.pr.checks.state !== "none") && !(g.what === "merge" && g.kind === "blocked" && reviewBlocks(r.pr)));
 }
+/** The reviewer state `reviewWords` already names for the decision ("Approved by Rin" names the approvers). */
+const namedState = (p: InboxPr): ReviewState | null => p.decision === "approved" ? "approved" : p.decision === "changes" ? "changes" : p.decision === "required" ? "waiting" : null;
 /** The reviewers a pane lists apart from the review line: those whose state `reviewWords` doesn't already name. */
 export function reviewersBesideWords(p: InboxPr): InboxPr["reviewers"] {
-  const named = p.decision === "approved" ? "approved" : p.decision === "changes" ? "changes" : p.decision === "required" ? "waiting" : null;
+  const named = namedState(p);
   return p.reviewers.filter(r => r.state !== named);
 }
+/**
+ * A reviewer's state word in the pane's Reviewers block, written in full ("Changes requested"), or null when the
+ * review decision already says it with who (`reviewWords`): the person stays listed, their state is said once.
+ */
+export function reviewerStateWord(r: InboxPr["reviewers"][number], p: InboxPr): string | null {
+  if (r.state === namedState(p)) return null;
+  return r.state === "approved" ? "Approved" : r.state === "changes" ? "Changes requested" : r.state === "commented" ? "Commented" : "Requested";
+}
 export const threadsTone = (p: InboxPr): Tone => p.threads.total > p.threads.resolved && p.threads.fromOthers ? "warning" : "muted";
-export const threadsWords = (p: InboxPr) => `${p.threads.resolved} of ${p.threads.total} threads resolved`;
+/** "2 open · 1 resolved": threads said the way the pane's Conversation says them (row label, pr_inbox). */
+export const threadsWords = (p: InboxPr) => { const open = p.threads.total - p.threads.resolved; return [open ? `${open} open` : "", p.threads.resolved ? `${p.threads.resolved} resolved` : ""].filter(Boolean).join(" · "); };
+/** The row's thread count: the open ones ("2 open"), as the pane's jump line counts them; "3 resolved" once none is open. */
+export const threadsShort = (p: InboxPr) => { const open = p.threads.total - p.threads.resolved; return open ? `${open} open` : `${p.threads.resolved} resolved`; };
 
 /** The row's words for a screen reader. */
 export function rowLabel(r: Row, now: number): string {
   const p = r.pr;
-  const parts = [`${refOf(p.repo, p.number)} ${p.title}`, `by ${p.author.name}`, r.word.text || SECTION_NAMES[r.section], ...statusGlyphs(p, r.me).filter(g => !g.unknown).map(g => g.words)];
+  const parts = [`${refOf(p.repo, p.number)} ${p.title}`, `by ${r.mine ? "you" : p.author.name}`, r.word.text || SECTION_NAMES[r.section], ...statusGlyphs(p, r.me).filter(g => !g.unknown).map(g => g.words)];
   if (p.threads.total) parts.push(threadsWords(p));
   if (r.stack) parts.push(`${r.stack.at} of ${r.stack.of} in its stack`);
   // GitLab's list has no line counts: none is said rather than "+0 −0".
@@ -806,11 +819,17 @@ export function batchOf(selected: readonly string[], inbox: Pick<Inbox, "rows" |
   }).filter(b => b.keys.length);
 }
 
-/** "2 can't merge: #2144 needs review, #2150 checks failed". */
+/** A refusal's reason as the batch bar says it: whose PR in a word ("not yours", "yours"), else its own words. */
+const shortWhy = (why: string) => /^someone else's \w+$/.test(why) ? "not yours" : /^your own \w+$/.test(why) ? "yours" : why.replace(/^is /, "");
+/**
+ * The PRs an action skips, each reason said once after its PRs: "Auto-merge skips #318, #2215 (not yours)",
+ * "Approve skips #2201 (yours), #2210 (already reviewed)".
+ */
 export function refusedLine(b: Pick<BatchAction, "action" | "refused">): string | null {
   if (!b.refused.length) return null;
-  const verb = b.action === "merge" ? "merge" : b.action === "approve" ? "be approved" : b.action === "send_fix" ? "send a fix" : "take auto-merge";
-  return `${b.refused.length} can't ${verb}: ${b.refused.map(r => `${prRef(r.key)} ${r.why}`).join(", ")}`;
+  const groups = new Map<string, string[]>();
+  for (const r of b.refused) { const why = shortWhy(r.why); groups.set(why, [...(groups.get(why) ?? []), prRef(r.key)]); }
+  return `${BAR_LABEL[b.action as keyof typeof BAR_LABEL] ?? b.action} skips ${[...groups].map(([why, refs]) => `${refs.join(", ")} (${why})`).join(", ")}`;
 }
 
 /** Rows shown before Load more. */
@@ -1104,6 +1123,18 @@ export function editLink(r: { mine: boolean; pr: Pick<InboxPr, "state" | "url" |
   const site = changeNoun([r.pr.repo]).site;
   return { label: `Edit on ${site}`, url: forgeOf(r.pr.repo) === "gitlab" ? `${r.pr.url}/edit` : r.pr.url };
 }
+/**
+ * The pane's Merge when ready switch: the developer's own open, ready PR they may merge, or someone else's only while
+ * it is on, so it can be turned off. A reviewer never sees a switch to auto-merge the author's PR.
+ */
+export const mergeWhenReadyShown = (r: Pick<Row, "mine" | "pr">) => r.pr.state === "OPEN" && !r.pr.draft && r.pr.canMerge && (r.mine || r.pr.autoMerge);
+/** A row's second line on a wide row: who (left out on the developer's own PR), the repository on a mixed page, #N. */
+export const rowSubLine = (row: Pick<Row, "mine" | "pr">, oneRepo: boolean, via?: string) => {
+  const p = row.pr;
+  return [via, row.mine ? "" : p.author.name, `${oneRepo ? "" : `${p.repo} `}${refOf(p.repo, p.number)}`].filter(Boolean).join(" · ");
+};
+/** A compact row's number: with a short repository name when the page mixes repositories ("web#318"). */
+export const compactRef = (p: Pick<InboxPr, "repo" | "number">, oneRepo: boolean) => `${oneRepo ? "" : p.repo.split("/").pop()}${refOf(p.repo, p.number)}`;
 /** The Reviewers block's Add: the developer's own open, ready PR, on a forge that can ask reviewers. */
 export const canAddReviewers = (r: Pick<Row, "mine" | "pr">) => r.mine && r.pr.state === "OPEN" && !r.pr.draft && canAsk(r.pr) && forgeActs(r.pr.repo, "add_reviewers");
 export type FoldedFact = { id: "checks" | "reviewers" | "linked" | "assignees"; label: string; text: string };
@@ -1115,13 +1146,42 @@ export type FoldedFact = { id: "checks" | "reviewers" | "linked" | "assignees"; 
 export function foldedFacts(p: InboxPr, d: (Pick<PrDetail, "linked"> & Partial<Pick<PrDetail, "assignees">>) | undefined, me: readonly string[] = []): FoldedFact[] {
   const out: FoldedFact[] = [];
   if (p.checks.state !== "none") out.push({ id: "checks", label: "Checks", text: checksWords(p.checks) });
-  const who = p.reviewers.map(r => `${reviewerName(r, me).split(" ")[0]} ${reviewerWord(r.state)}`);
+  // The decision's reviewers by name alone (Status says their state, `reviewWords`), the rest with theirs.
+  const first = (r: InboxPr["reviewers"][number]) => reviewerName(r, me).split(" ")[0];
+  const who = p.reviewers.map(r => reviewerStateWord(r, p) === null ? first(r) : `${first(r)} ${reviewerWord(r.state)}`);
   out.push({ id: "reviewers", label: "Reviewers", text: who.join(" · ") || "Nobody asked yet" });
   const linked = d?.linked ?? [];
-  const first = linked[0];
-  if (first) out.push({ id: "linked", label: "Linked", text: `${issueRef(first)}${first.title ? ` ${first.title}` : ""}${linked.length > 1 ? ` · +${linked.length - 1}` : ""}` });
+  const lead = linked[0];
+  if (lead) out.push({ id: "linked", label: "Linked", text: `${issueRef(lead)}${lead.title ? ` ${lead.title}` : ""}${linked.length > 1 ? ` · +${linked.length - 1}` : ""}` });
   const assigned = d?.assignees ?? [];
   if (assigned.length) out.push({ id: "assignees", label: "Assignees", text: assigned.map(a => a.name ?? a.login).join(", ") });
+  return out;
+}
+/**
+ * A linked issue's state in sentence case, as every other label on the page ("In Progress" → "In progress"); a word
+ * in capitals (an acronym) keeps them.
+ */
+export const issueStateWord = (status: string | null) => status && status.replace(/(\s)([A-Z])([a-z]+)/g, (_m, sp: string, a: string, rest: string) => `${sp}${a.toLowerCase()}${rest}`);
+/**
+ * A linked issue's colour (DESIGN.md: colour carries meaning): done is green, everything else pending (muted). Never
+ * the merged purple, which means a merged PR.
+ */
+export const issueTone = (t: PrIssue["tone"]): Tone => t === "done" ? "approved" : "muted";
+/** The sheet's reviewers (a tracked PR's snapshot: logins only): each with a name where the detail read knows one, and whether they reviewed. */
+export function sheetReviewers(r: { author?: string | null; requested: readonly string[]; teams: readonly string[]; reviewed: readonly string[]; complete: boolean } | undefined, d: { assignees?: readonly { login: string; name?: string }[]; threads?: readonly { comments: readonly { author: string; name?: string }[] }[] } | undefined): { login: string; name: string; state: "requested" | "reviewed"; team: boolean }[] {
+  if (!r?.complete) return [];
+  const names = new Map<string, string>();
+  for (const a of d?.assignees ?? []) if (a.name) names.set(a.login.toLowerCase(), a.name);
+  for (const t of d?.threads ?? []) for (const c of t.comments) if (c.name) names.set(c.author.toLowerCase(), c.name);
+  const out: { login: string; name: string; state: "requested" | "reviewed"; team: boolean }[] = [];
+  const seen = new Set<string>();
+  const add = (login: string, state: "requested" | "reviewed", team: boolean) => {
+    const k = `${team ? "team/" : ""}${login.toLowerCase()}`; if (seen.has(k)) return; seen.add(k);
+    out.push({ login, name: team ? login : names.get(login.toLowerCase()) ?? login, state, team });
+  };
+  for (const l of r.requested) add(l, "requested", false);
+  for (const t of r.teams) add(t, "requested", true);
+  for (const l of r.reviewed) add(l, "reviewed", false);
   return out;
 }
 /** How an issue reads on screen: a GitHub issue as its `#N` (prRef), a Linear issue as its key. */
