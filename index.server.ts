@@ -1570,8 +1570,8 @@ export default function contribute(server: PluginServerContext) {
     }
     return prStats.view(await statsRepos());
   });
-  // The Pull requests page (docs/prs.md#the-pull-requests-page). Loaded on its first ask, never at start-up, and it
-  // reads nothing until the page or its badge asks (invariant 328); its switch is asked before every read.
+  // The Pull requests page (docs/prs.md#the-pull-requests-page). Loaded on its first ask or the worker's first warm
+  // read (invariant 398); its switch is asked before every read, and off it never loads.
   let prInboxMade: Promise<import("./server/pr-inbox").PrInbox> | null = null;
   // The page's read marks and sections land their last write at stop (made only once the page was used).
   const prInboxFile = { flush: async () => { await (await prInboxMade)?.flush(); } };
@@ -1622,6 +1622,17 @@ export default function contribute(server: PluginServerContext) {
       return actions.inboxAct(action, chain, heads, reviewers);
     },
   }));
+  // Invariant 398 (`the-pr-page-opens-on-its-last-list`): with the page on, the worker keeps its list warm every 10
+  // minutes (BADGE_MS) whether or not the page was opened, so it opens on its last list at once; the first warm waits
+  // PRS_WARM_DELAY_MS after start-up, outside the cold-start peak (the page reads its saved copy from disk meanwhile).
+  // Off, nothing loads or reads. Background work: it waits while the governor holds background work (invariant 2).
+  const PRS_WARM_MS = 10 * 60_000, PRS_WARM_DELAY_MS = 60_000;
+  let prsWarmTimer: ReturnType<typeof setTimeout> | null = null;
+  const warmPrs = async () => {
+    if (!stopped && !loadError && governor.allowsBackground() && await gate("prs:read")) await (await prInbox()).warm().catch(() => undefined);
+    if (!stopped) prsWarmTimer = setTimeout(() => void warmPrs(), PRS_WARM_MS);
+  };
+  void ready.then(() => { if (!stopped) prsWarmTimer = setTimeout(() => void warmPrs(), PRS_WARM_DELAY_MS); }, () => undefined);
   handle(rpc.prInboxRpc, async ({ fresh, wait }) => { await requireReady(); return (await prInbox()).read({ fresh, wait }); });
   handle(rpc.prInboxBadgeRpc, async () => { await requireReady(); return (await prInbox()).badge(); });
   handle(rpc.prDetailRpc, async ({ key, after, filesAfter, head }) => { await requireReady(); const p = await prInbox(); return after ? { key, body: "", images: {}, ...await p.threadsPage(key, after) } : filesAfter ? { key, body: "", images: {}, ...await p.filesPage(key, filesAfter) } : p.detail(key, { head }); });
@@ -3254,7 +3265,7 @@ export default function contribute(server: PluginServerContext) {
     restoreConsole();
     gateway.directory.onAgentsChanged = () => {};
     gateway.directory.onWorkspacesRead = () => {}; workspaceStates.stop();
-    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); if (dueTimer) clearInterval(dueTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
+    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.

@@ -13,7 +13,10 @@ import { detailQuery } from "../server/pr-inbox";
 const ROOT = new URL("..", import.meta.url).pathname;
 
 /** Queries that declare a non-String variable and never go through `RepoApi.graphql`, each with why. Empty today. */
-const TYPED_ELSEWHERE: Record<string, string> = {};
+const TYPED_ELSEWHERE: Record<string, string> = {
+  // graphqlAs posts its variables as a JSON body, so the page's PR ids arrive as a list (invariant 400).
+  "server/pr-inbox.ts $ids": "graphqlAs",
+};
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap(f => {

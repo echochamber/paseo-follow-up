@@ -438,6 +438,11 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   Waiting on others, Waiting on the author, Drafts, Merging and recently merged (folded), then All and up to 6 custom
   sections (`set_pr_sections`). Each section keeps its sort, fold and hide per host (`pr-sections.json`). The sections
   column names each by its short name (`SECTION_NAV`), which wraps instead of being cut; a press shows only that section.
+  Needs your review holds someone else's PR only while it asks the developer's review (`needsYourReview`, invariant
+  399): asked, not a draft, not reviewed since its last push, and its review requirement not met. Once GitHub says
+  approved (or, with no requirement, someone else approved and no change request is open) it moves to Waiting on the
+  author with "Approved by Dana" and no Approve at rest; the sidebar's count, `pr_inbox` and the review requests read
+  the same rule.
   A stack sits whole in its lowest open PR's section, and each stacked row says its own state then the PR below it
   (`stackedWord`): "Ready · after #2220" in green only when it is approved, else "Needs review · after #2220" or
   "Checks failed · after #2220". A narrow row (pane open, phone) leaves out muted words that repeat its section, but
@@ -580,13 +585,20 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   it (`stackLines`, `refOf`, so GitLab reads `!N`). It only copies text; agents read the stack from `pr_inbox`.
 - **Stats** is the page's header switch: PR statistics ([pr-stats.md](pr-stats.md)) under the same header
   (`?view=stats`). Every way to PR stats opens it there while the page is on, including Home's older `?view=stats`.
-- **Reads** (invariant 328): nothing before the page is first opened, every 60 s while it is on screen, never while it
-  is hidden or off. The sidebar row's count reads the worker's copy every 10 minutes (`follow.pr-inbox-badge`). Under
+- **Reads** (invariants 328, 398): every 60 s while it is on screen, never while it is hidden. With the feature on, the
+  worker also reads every 10 minutes in the background (from a minute after start-up) and saves the last search to
+  `pr-inbox-cache.json`, so the page opens on its last list at once, even after a restart, and reads again in place. A
+  saved list is shown only for the accounts and custom filters it was read with. Every account is searched at once.
+  The sidebar row's count reads the worker's copy (`follow.pr-inbox-badge`). Off, nothing is read or saved. Under
   GitHub's reserve it waits and says until when.
+- **Ids first, then the PRs** (invariant 400): each account's read is an ids-only search, then the PRs' fields by id in
+  chunks of 20 (`nodes(ids:)`, in parallel, each retried once), so no request runs into GitHub's 10 s timeout. A chunk
+  that fails keeps its PRs' rows from the last read and the error line says so; under the reserve no chunk is read and
+  the rows stay until GitHub's reset. About a point per PR (63 for 59 PRs; the one search cost 138).
 - **One review-requested search** (invariant 373): the ranker, the daily message and Settings → Sources' Retry read
   the page's search (`PrInbox.reviewRequests`), never one of their own: its copy while under 10 minutes old
-  (`BADGE_MS`), else that same search once, joined with one in flight; Retry reads fresh. Before the page was opened,
-  or with the feature off, that read is GitHub only and never wakes the page or its badge (the copy is marked partial,
+  (`BADGE_MS`), else that same search once, joined with one in flight; Retry reads fresh. With the feature off, that
+  read is GitHub only and never wakes the page or its badge (the copy is marked partial,
   so the page reads again before it shows it). An account whose search fails keeps its rows from its last answer,
   and the page says so; an account list gh can't give fails the read, never a search as the active account
   (invariant 394). Measured with

@@ -102,7 +102,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335); acting on them through glab (invariant 336) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
-| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), Send fix for a tracked PR (invariant 397), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377), its search (invariant 379) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/pr-detail.tsx`, `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts`, `server/pr-send-fix.ts` | [prs](docs/prs.md#the-pull-requests-page) |
+| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), Send fix for a tracked PR (invariant 397), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377), its search (invariant 379), an approved PR leaving Needs your review (invariant 399) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/pr-detail.tsx`, `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts`, `server/pr-send-fix.ts` | [prs](docs/prs.md#the-pull-requests-page) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
@@ -117,13 +117,13 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Follow-up's usage page: its own model use by feature, the one cheaper setting per heavy line, Home's meter link, `usage_stats` | `shared/usage-stats.ts`, `client/usage-stats.tsx` | [usage](docs/usage.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-board.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/agent-live.tsx`, `client/reply-box.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `shared/composer-text.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `client/display-split.tsx`, `shared/split.ts`, `client/layout-notice.tsx`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/anywhere-actions.ts`, `client/key-badge.tsx`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts`, `client/current-row.tsx`, `shared/current-row.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
+| UI | `index.client.tsx`, `client/`, `client/fleet.ts` (one list over every host, invariant 356), `shared/own-version.ts` (this copy's version, for the handoff), `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `client/display-split.tsx`, `shared/split.ts`, `client/layout-notice.tsx`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/anywhere-actions.ts`, `client/key-badge.tsx`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts`, `client/current-row.tsx`, `shared/current-row.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/tool-name.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
 | Each workspace's sidebar word as Paseo workspace metadata (`follow-up.state`) and the client's presence marker | `shared/workspace-state.ts`, `server/workspace-state.ts`, `client/workspace-state.ts` | [workspace-state](docs/workspace-state.md) |
-| Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `scripts/graphql-vars.mjs`, `scripts/graphql-vars.d.mts`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
+| Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `scripts/graphql-vars.mjs`, `scripts/graphql-vars.d.mts`, `scripts/split-search-stub.mjs`, `scripts/split-search-stub.d.mts`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
 | Report an issue (shared module, Follow-up's adapter, the sheet) | `server/report-issue/index.ts`, `server/report-issue/redact.ts`, `server/report-issue/render.ts`, `server/report-issue/github.ts`, `server/report-issue/diagnostics.ts`, `server/report-issue/session.ts`, `shared/report-issue-sheet/index.ts` (vendored from paseo-plugin-kit), `server/report-issue-adapter.ts`, `server/report-send.ts`, `shared/report-send.ts`, `client/report-issue.tsx`, `scripts/fake-github.d.mts` | [report-issue](docs/report-issue.md) |
 | Moving a workspace's Follow-up state to another host (the bundle, export, import, moved; the two-daemon check) | `shared/workspace-transfer.ts`, `scripts/check-transfer.mjs` | [workspaces](docs/workspaces.md#moving-to-another-host) |
 | Releases | `changes/`, `CHANGELOG.md`, `scripts/release-notes.mjs`, `scripts/publish-npm.mjs`, `scripts/release-body.mjs`, `scripts/backfill-release-notes.mjs`, `scripts/check-release-note.mjs`, `.github/workflows/` | [releasing](docs/releasing.md) |
@@ -4015,12 +4015,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    since refuses it ("New commits on #N since you looked"), and Approve sends that head as the review's `commit_id`.
    Merges in a stack run base first (`batchPlan`), and a PR the developer can't merge is refused up front, never
    offered (invariant 8). Guarded by `tests/pr-inbox-server.test.ts` and `tests/pr-inbox.test.ts`.
-328. **The Pull requests page reads only when asked** (`the-pr-page-reads-only-when-asked`). Nothing reads GitHub for the
-   page before it is first opened in a worker's life, and nothing at all while its feature switch (`prs`, invariant 242)
-   is off. Open, it reads one search per GitHub account (`graphqlAs`) at most every 60 s while on screen
+328. **The Pull requests page reads only when asked** (`the-pr-page-reads-only-when-asked`). Superseded in part by
+   invariant 398: with the feature on, the worker keeps the page's list warm before it is opened. Nothing at all is read
+   while its feature switch (`prs`, invariant 242) is off. Open, it reads one search per GitHub account (`graphqlAs`) at most every 60 s while on screen
    (`refetchIntervalInBackground` off, so never while hidden), and stops under GitHub's reserve (invariant 60) with the
-   time it reads again on the page. The sidebar row's count reads the worker's copy every 10 minutes, which reads GitHub
-   for it only after the page was opened. A description and its images load only when its pane opens, and only images
+   time it reads again on the page. The sidebar row's count reads the worker's copy every 10 minutes. A description and its images load only when its pane opens, and only images
    GitHub signed (`SIGNED_HOSTS`, at most 5 MB, image bytes). Guarded by `tests/pr-inbox-server.test.ts`.
 329. **A PR's threads ride its description's read** (`pr-threads-ride-the-description-read`). The pane reads a PR's
    review threads (the first 50, 30 comments each) in the same GraphQL request as its description (`detailQuery`,
@@ -4349,18 +4348,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    hidden by a folded Quiet or the Active filter, and nothing pointed at it once scrolled off. Guarded by
    `tests/current-row.test.ts` and `scripts/screenshots.mjs --only sidebar-locate` (review only; writes
    `sidebar-locate-<before|after>.json`).
-356. **An app-wide surface covers every host** (`app-wide-surfaces-cover-every-host`). Each host runs its own copy of
-   Follow-up (its own bundle, sources and RPCs), but Paseo mounts an app-wide surface, the sidebar view, from one copy,
-   and its props name no host. Such a surface never draws only the copy Paseo mounted: with two hosts or more it draws
-   one section per host in the app's order (`useHosts`), each named and foldable, an offline host marked. Every copy
-   registers its own section on `globalThis` (`registerSidebarSection`, `client/sidebar-view.tsx`), and one pure rule
-   (`assignHostSections`, `shared/sidebar-hosts.ts`) says which copy draws which host, from the workspaces each copy's
-   host lists, then the host a surface gave it, so the answer is the same whichever copy is mounted and a host is
-   never drawn twice. A copy's section is its own list, bound to its own model, actions and host's refs, in its own
-   error boundary; a host with no copy here (no Follow-up, or a version before this rule) draws its workspaces as plain
-   rows that open on that host. Hosts are never merged into one list. One host draws as before. 2026-12-08 (the
-   multi-host audit): with two hosts, Needs you showed one arbitrary host's workspaces, hid every other host's, and
-   flipped host as hosts went offline and back. Guarded by `tests/sidebar-every-host.test.ts`.
+356. **One list covers every host** (`one-list-covers-every-host`, was `app-wide-surfaces-cover-every-host`). Each host
+   runs its own copy of Follow-up (its own bundle, sources and RPCs), but Paseo mounts an app-wide surface, the sidebar
+   view, from one copy, and its props name no host. With two hosts or more that view draws **one list**: every host's
+   rows in the same groups and sort as one host's view, counts summed, no host headers. Every copy registers its fleet
+   entry on `globalThis` (`registerSidebarSection` with `contract: FLEET_CONTRACT` and its stores and host-bound actions,
+   `client/sidebar-view.tsx`); `assignHostSections` (`shared/sidebar-hosts.ts`) still says which copy is which host,
+   the same whichever copy is mounted; and `createFleetSources` (`client/fleet.ts`) merges every compatible copy into
+   one `HomeSources` the unchanged list code reads. A host with no copy here (no Follow-up) adds its workspaces as plain
+   Quiet rows that open on that host; one whose copy registered without the contract (2.8.0-beta.0) does the same, with
+   one foot line saying it runs an older Follow-up. An offline host's rows stay as last seen, muted, with one foot line
+   "Can't reach <label>. Showing what it had at <time>." One host draws exactly as before: `fleetSourcesFor` returns the
+   copy's own sources object. 2026-12-08 (the multi-host audit): with two hosts, Needs you showed one arbitrary host's
+   workspaces; 2026-12-10, #627's fix drew one section per host, each half the sidebar whatever it held. Guarded by
+   `tests/sidebar-every-host.test.ts` and `tests/fleet-sidebar.test.ts`.
 357. **Modules import each other without a cycle** (`no-import-cycles`). In `client/` and `shared/` no module reaches
    itself through value imports. A cycle makes evaluation order depend on which module loads first, so a value read
    at one module's top level can still be in its temporal dead zone when the other side loads first. Type-only
@@ -4412,6 +4413,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    continues a turn after its reply, and the reply Follow-up records is never the bookkeeping one (`finishedReply`).
    2026-12-10, an outside contributor: commands in agents' replies had to be selected by hand. Guarded by
    `tests/copyable-commands.test.ts`, `tests/markdown.test.ts` and `tests/follow-up-text.test.ts`.
+363. **The merged list acts through the owner** (`fleet-sources-route-to-the-owner`). In the merged sidebar list every
+   action on a row reaches the host that owns it: the merged stores route anything about one workspace or agent to the
+   copy that lists it (sign-off, Later, dismiss, undo, the workspace view, the side panel), and every RPC a surface of
+   the mounted copy makes with a `workspaceId` or `agentId` another copy owns (the row menu, the chips, a question's
+   answer, a peek's read) goes through that copy's own client (`useRoutedRpc`, `ownerRpcFor`), and archive and pin
+   through that host's Paseo API (`ownerPaseoFor`). Ids are random per host, so the owner is never ambiguous; with no
+   merged list nothing is rerouted. **The newest copy draws the view** (version handoff): each copy registers its
+   `version` and whole `View`, and the mounted view draws the newest registered copy's (`newestCopy`, semver precedence;
+   missing or unparsable never wins, ties stay with the mounted copy), the next newest once its host leaves the page, and
+   itself inside a boundary when that view throws (`SidebarHandoff`). Guarded by `tests/fleet-sidebar.test.ts` and
+   `tests/sidebar-every-host.test.ts`.
+364. **A host label names only the others** (`a-host-label-names-only-the-others`). With two hosts or more a row's
+   secondary line carries its host's label (Paseo's own) unless it lives on the host holding most of the developer's
+   tracked workspaces (`labeledHosts`, `shared/sidebar-hosts.ts`), never decided by the route, so a row reads the same
+   wherever the developer is. One host: no label. Guarded by `tests/fleet-sidebar.test.ts`.
 365. **One Linear key matcher for free text** (`one-linear-key-matcher`). Every place that reads Linear keys out of
    prose, a title, a card, a meeting, a plan or the developer's message goes through `linearKeyMatches` /
    `linearKeysIn` (`shared/about.ts`), and branch names through `keysFromBranch`; nothing scans text with its own
@@ -4488,9 +4504,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`server/pr-inbox.ts`) is the only review-requested search Follow-up runs. The ranker, the daily message and
    Settings → Sources' Retry read it through `PrInbox.reviewRequests` (`liveRankSources`' `reviews`): the page's copy
    while under `BADGE_MS` (10 min) old, else that same search once, joined with one in flight (Retry reads fresh).
-   Invariant 328 still holds: the reader loads on its first ask, and before the page was opened or with the feature
-   off the read is GitHub only, never wakes the page or its badge, and marks its copy partial so the page reads again
-   before showing it. Under the reserve (invariant 60) it answers from the last copy. A failed search throws its own
+   With the page's feature off the read is GitHub only, never wakes the page or its badge, and marks its copy partial
+   so the page reads again before showing it (never saved, invariant 398). Under the reserve (invariant 60) it answers from the last copy. A failed search throws its own
    error (GitHub off reads as the source off), never "no requests"; an account that fails leaves the others' rows.
    2026-12-09, the developer: fewer GitHub calls matter most; the ranker's own hourly REST search per account ran
    beside the page's. Guarded by `tests/pr-shared-search.test.ts` (an hour of ticks on a fake GitHub, before and after).
@@ -4682,6 +4697,44 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    button. 2026-12-10, the developer: "make sure the pull requests is integrated to follow-up where it can"; the page
    offered only Open workspace, so a queued fix meant leaving the page for Home or the panel. Guarded by
    `tests/pr-send-fix.test.ts`.
+398. **The Pull requests page opens on its last list** (`the-pr-page-opens-on-its-last-list`). With the feature on,
+   opening the page draws the last list at once, with when it was read ("Updated 5m ago"), and reads again in place,
+   even right after the worker started (an install, a reload, an idle unload). The last full search is saved behind the
+   reply to `pr-inbox-cache.json` (`PrInbox.persist`, through `WriteBehind`): its copy and each account's last answer
+   (invariant 394's per-account rule survives a restart). A saved copy is shown only for the accounts and custom
+   section filters it was read with (`savedSig`); another account or filter drops it, never showing another list. The
+   worker keeps it warm (`PrInbox.warm`) every `BADGE_MS` from a minute after start-up, page opened or not, as
+   background work (it waits while the governor holds it); the badge reads on the same cadence. Off, nothing loads,
+   reads or is saved. The accounts' searches run side by side, so a read costs the slowest account, not their sum.
+   2026-12-10, on 2.8.0-beta.1: after every worker start the page sat on "Not read yet · Reading your pull requests
+   from GitHub…" for the whole first search, measured 16-20 s (two accounts searched one after the other, 6.5-10 s
+   each for the per-PR checks, threads and reviews of about 100 PRs), because the copy lived in memory only and nothing
+   read before the page opened. The other pages that draw GitHub data read stored copies already (PR statistics from
+   their records, invariant 68; Home's PR facts from the workspaces' snapshots). Guarded by
+   `tests/pr-page-instant.test.ts` and `tests/pr-inbox-server.test.ts`.
+399. **An approved PR leaves Needs your review** (`an-approved-pr-leaves-needs-your-review`). Someone else's PR asks
+   the developer's review only while its review requirement isn't met: one rule, `needsYourReview` (`shared/pr-inbox.ts`,
+   with `reviewMet`), read by the page's Needs your review (`sectionOf`), the sidebar's and Home's count (`reviewCount`),
+   `pr_inbox` and the review requests the ranker and the daily message read (`PrInbox.reviewRequests`, invariant 373).
+   It leaves once GitHub says the requirement is met (decision approved), or, on a repository with no requirement
+   (decision none), once someone else approved and no change request is open; two approvals or a code owner still owed
+   keep GitHub at required, so it stays. It then waits on its author: Waiting for author, "Approved by Dana", no Approve
+   at rest. 2026-12-10, the developer on 2.8.0-beta.1: Needs your review listed PRs someone else had already approved,
+   because the section read only the request and never the decision. Guarded by `tests/pr-approved-leaves-review.test.ts`.
+400. **A heavy account's page search never times out** (`a-heavy-account-never-times-out`). The Pull requests page
+   reads each account in two steps (`PrInbox.readAccount`): a search that asks ids only (1 point), then each PR's own
+   fields (checks, threads, reviews) by id, `nodes(ids:)` in chunks of at most `DETAIL_CHUNK` (20), in parallel, each
+   retried once (`detailsQuery`). A chunk that still fails keeps its PRs' rows from the account's last read, and the
+   page's error line says in one line that they are partly from the last read; no row vanishes. Before any chunk, the
+   search's own `rateLimit` decides: under the reserve (invariant 60's 20 %, less a point per chunk) no chunk is read,
+   every row stays as last read and the page waits until GitHub's reset, so the page never drains an account the
+   developer's own `gh` needs. A read costs what it reads, about a point per PR: one search asked first:100 and first:30
+   whatever came back (138 points). 2026-12-10 (2.8.0-beta.1 live QA): the larger account's one search ran into
+   GitHub's 10 s GraphQL timeout (HTTP 502/504 at about 11 s) about every other read and its rows dropped; the ids-only
+   search took about 1.3 s. Measured on the smaller account: 63 points a read (138 before), 4.5-6.9 s, slowest chunk
+   4.9 s, 0 of 9 chunks failed. Test stubs that answer the search with whole PRs get their `nodes(ids:)` reads from it
+   (`scripts/split-search-stub.mjs`, through `checkedApi`). A list saved before the split (invariant 398) has no node
+   ids, so a PR's last node is found by its key too. Guarded by `tests/pr-search-split.test.ts`.
 
 ## Bugs
 
