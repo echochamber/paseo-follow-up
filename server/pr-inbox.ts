@@ -212,6 +212,8 @@ export type PrInboxDeps = {
   now?: () => number;
   /** The tracked workspace that owns a PR key, if any: its actions go through that workspace (invariant 327). */
   workspaceOf: (key: string) => Promise<string | null>;
+  /** That workspace's name, which the page's search matches (invariant 379). */
+  workspaceTitle?: (workspaceId: string) => Promise<string | null>;
   /** The feature's switch: off reads nothing (invariant 242, 328). */
   on: () => boolean | Promise<boolean>;
   /** Runs one action on a chain (base first): the workspace's own path for a tracked PR, else PrActions.inboxAct. */
@@ -358,12 +360,20 @@ export class PrInbox {
       : waiting ? { prs: prev.prs.filter(p => isGithubRepo(p.repo)), logins: prev.logins.filter(l => !gh.has(l)), customKeys: prev.customKeys, customErrors: prev.customErrors ?? {}, error: prev.error, waitUntil: prev.waitUntil, githubFailure: prev.githubFailure }
       : await this.githubSearch(prev, since);
     const prs = [...github.prs, ...gitlab];
-    for (const p of gitlab) { const w = await this.d.workspaceOf(prKeyOf(p.repo, p.number)).catch(() => null); if (w) p.workspace = w; }
+    for (const p of gitlab) await this.owner(p);
     const logins = [...new Set([...github.logins, ...gitlabLogins])];
     this.cache = { prs, logins, gitlabLogins: [...new Set(gitlabLogins)], customKeys: github.customKeys, customErrors: github.customErrors ?? {}, at: this.now(), error: github.error ?? gitlabErrors[0] ?? null, waitUntil: github.waitUntil,
       ...!withGitlab ? { partial: true } : {}, ...github.githubFailure !== undefined ? { githubFailure: github.githubFailure } : {} };
     void this.prune(prs);
     return this.cache;
+  }
+  /** The tracked workspace a PR belongs to, and its name: the row's Open workspace and the page's search. */
+  private async owner(p: InboxPr): Promise<void> {
+    const w = await this.d.workspaceOf(prKeyOf(p.repo, p.number)).catch(() => null);
+    if (!w) return;
+    p.workspace = w;
+    const title = await this.d.workspaceTitle?.(w).catch(() => null);
+    if (title) p.workspaceTitle = title.slice(0, 200);
   }
   /**
    * GitHub's part of a read: one search per gh account. An account that fails leaves the others' rows; every account
@@ -395,7 +405,7 @@ export class PrInbox {
       }
       const prs = [...byKey.values()];
       if (failures.length && !prs.length) throw failures[0];
-      for (const p of prs) { const w = await this.d.workspaceOf(prKeyOf(p.repo, p.number)).catch(() => null); if (w) p.workspace = w; }
+      for (const p of prs) await this.owner(p);
       const customKeys = Object.fromEntries(customs.map((c, i) => [c.id, [...new Set(replies.flatMap(r => (r?.data?.[`c${i}`]?.nodes ?? []).map(keyOf)).filter((k): k is string => !!k))]]));
       const low = replies.map(r => r?.data?.rateLimit).find(rl => rl && typeof rl.remaining === "number" && typeof rl.limit === "number" && rl.remaining < rl.limit * RESERVE);
       // A custom section's filter GitHub refuses comes back as an error on its own alias (path ["c0"]) beside the rest

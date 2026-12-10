@@ -532,7 +532,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   what the row's button or the batch bar would (`keyBatch` over `batchOf`, the same `follow.pr-batch` path and
   `pr_batch` plan), and do nothing where no row offers it. The walk is Home's (`useListKeys`, invariant 27); the page
   adds its keys through the hook's `onExtra`, so they share its guards: never while typing, never under a menu or
-  dialog, only while focus is on the page. S (or the header's keyboard icon) shows the keys sheet, which lists only
+  dialog, only while focus is on the page. / opens the search (below). S (or the header's keyboard icon) shows the keys sheet, which lists only
   the keys that work right now, from `PRS_KEYS`. Every key is plain; none is a combo Paseo binds (`PASEO_BOUND`) and
   none means something else on Home. On Home, P opens this page while it is on (`homeKey`, `HOME_KEYS`).
 - **Row menu** (invariant 371; `shared/pr-menu.ts`): a row's ⋯ (beside its action on desktop, drawn while the pointer
@@ -559,6 +559,13 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   section's `filterError`. A new or changed filter is read at once (`filtersChanged`: the page reads again after the
   save, the worker searches on that read), and until its search lands the card and the sections column show a spinner
   where the count goes (`sectionTally`), never an empty count; `pr_inbox` marks it `reading`.
+- **Search** (invariant 379; `searchInbox` in `shared/pr-inbox.ts`): "/" or the header's search icon opens one field
+  under the header. It matches a PR's title, number (`#4101` or `4101`), author (name or login), repository and the
+  name of the tracked workspace it belongs to, with Home's matcher (`filterItems`), and filters the sections in place:
+  each keeps its matches, the counts follow, sections with none hide, All stays in the sections column so each hit shows once, a row found by its workspace's name says
+  "Workspace · <name>" on its second line, and the field says how many it found. Esc clears
+  and closes it. `pr_inbox` takes the same `query`. A custom section's PRs also stay in their built-in sections; the
+  gear's Edit filter… says so under the filter.
 - **Send to an agent** (the menu and the pane's actions row, where a tracked PR shows Open workspace instead): opens
   Dispatch's form with the PR's link as the source and "Fix review comments" (the developer's own with unresolved
   threads or changes requested), "Work on this PR" (the developer's own with nothing to fix) or "Review this PR"
