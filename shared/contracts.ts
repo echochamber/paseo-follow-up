@@ -448,7 +448,8 @@ export const prInboxBadgeRpc = defineRpc({ name: "follow.pr-inbox-badge", input:
 // The pane's read (invariant 329): the description and the first page of review threads; `after` reads only the next
 // page of threads (body and images empty). A reply, resolve or unresolve acts on one thread a read returned (invariant
 // 330); the plan is the dry run of pr_reply and pr_resolve, and the developer's click runs at once.
-export const prDetailRpc = defineRpc({ name: "follow.pr-detail", input: z.object({ key: prKeyInput, after: z.string().min(1).max(500).optional(), filesAfter: z.string().min(1).max(500).optional() }), output: prDetailSchema });
+// `head`: the head the caller knows (invariant 377); a kept read for another head is read again.
+export const prDetailRpc = defineRpc({ name: "follow.pr-detail", input: z.object({ key: prKeyInput, after: z.string().min(1).max(500).optional(), filesAfter: z.string().min(1).max(500).optional(), head: z.string().min(1).max(200).optional() }), output: prDetailSchema });
 // One changed file's patch, read when the pane opens the file (invariant 331); `filesAfter` above pages the file list.
 export const prPatchRpc = defineRpc({ name: "follow.pr-patch", input: z.object({ key: prKeyInput, path: z.string().min(1).max(1000) }), output: prPatchSchema });
 const threadInput = { key: prKeyInput, thread: z.string().trim().min(1).max(200), action: z.enum(THREAD_ACTIONS), body: z.string().max(REPLY_MAX).optional() };

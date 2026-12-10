@@ -65,6 +65,7 @@ const EXEMPT: [string, RegExp, string][] = [
   ["card-blocks.tsx", /\br\.text\b/, "runs shared/card-md.ts already parsed"],
   ["release-notes.tsx", /\br\.text\b/, "runs shared/changelog.ts already parsed"],
   ["prs.tsx", /\bg\.words\b/, "a PR status glyph's words, Follow-up's own (shared/pr-inbox.ts statusGlyphs: \"Checks failed: lint\")"],
+  ["pr-detail.tsx", /\bg\.words\b/, "a PR status glyph's words, Follow-up's own (shared/pr-inbox.ts statusGlyphs: \"Checks failed: lint\", the pane's Status fact)"],
   ["view-r.tsx", /\bd\.words\b/, "a dock tile's state, Follow-up's own counts (sectionSummary: \"1 to fix\", \"in review\")"],
 ];
 
