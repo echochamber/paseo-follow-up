@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Runner, RunInput } from "./ai-jobs";
+import { baseProvider } from "../shared/provider-support";
 
 /**
  * One-shot jobs on any Paseo provider: the job runs as a short-lived agent in a background workspace, so it never shows
@@ -41,7 +42,7 @@ export type JobAgentOptions = {
  * Belt and braces: a job that still asks for a permission fails and is archived (status "permission").
  */
 export function lockedConfig(provider: string): Record<string, unknown> {
-  return provider === "opencode" ? { providerOptions: { permission: "deny", auto_accept: false } } : {};
+  return baseProvider(provider) === "opencode" ? { providerOptions: { permission: "deny", auto_accept: false } } : {};
 }
 
 /** The provider string Paseo's agent config takes: "opencode/qwen3-coder", or the provider alone for its default model. */
