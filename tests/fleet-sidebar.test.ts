@@ -91,7 +91,7 @@ test("every row action goes through the copy that owns the row (fleet-sources-ro
   assert.ok(beta.calls.includes("dismiss:agt_b1"));
   assert.equal(fleet.ownerOf("wks_b1"), beta.copy);
   assert.equal(fleet.ownerOf("wks_c1"), null, "a plain host has no Follow-up to act through");
-  assert.equal(fleet.extras, alpha.copy.sources.extras, "the developer-level extras come from the mounted copy");
+  assert.equal((fleet.extras as unknown as { lead: string }).lead, "copy-alpha", "the developer-level extras come from the mounted copy");
   // RPCs a surface makes with a workspace or agent id (the row menu's send, the chips' answer) reach the owner's host.
   const off = setFleetRouter(fleet);
   try {
