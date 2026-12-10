@@ -15925,7 +15925,7 @@ try {
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
-    ...(only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-markdown") || only.includes("prs-facts") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+    ...(only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-markdown") || only.includes("prs-facts") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.
