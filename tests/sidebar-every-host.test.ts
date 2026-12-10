@@ -93,3 +93,35 @@ test("one list over every host: Follow-up hosts merged, a host without it as pla
     assert.ok(!texts.includes("dev-box") && !texts.includes("build-box"), "no host headers");
   } finally { await act(() => { r?.unmount(); }); offs.forEach(off => off()); }
 });
+
+test("a host with nothing adds nothing: no block, no header, no line, whether it is online, down, without Follow-up or older", async () => {
+  const quiet = [hosts[0]!, { serverId: "srv-beta", label: "build-box", status: "online" }, { serverId: "srv-gamma", label: "spare-box", status: "offline" }, { serverId: "srv-delta", label: "old-box", status: "online" }, { serverId: "srv-eps", label: "bare-box", status: "online" }];
+  // Only dev-box lists workspaces; build-box runs Follow-up with none, spare-box is down with none, old-box runs an
+  // older Follow-up with none, bare-box has no Follow-up and no workspaces.
+  stand.refHost.set({ hosts: quiet, workspaces: refs.slice(0, 2).map(r => ({ ...r, kind: "workspace", key: `${r.hostId}/${r.id}` })), titles: {} });
+  const own = copySources([{ id: "wks_a1", name: "acme checkout" }, { id: "wks_a2", name: "acme search" }]);
+  const fleetOf = (sources: unknown) => ({ sources: sources as never, rpc: (async () => null) as never, paseo: {} as never, openView() {}, dockSide() {} });
+  const Body = () => null;
+  const offs = [
+    registerSidebarSection({ workspaceIds: () => ["wks_a1", "wks_a2"], subscribe: () => () => undefined, knownHost: () => null, Body: Body as never, contract: FLEET_CONTRACT, fleet: fleetOf(own) }),
+    registerSidebarSection({ workspaceIds: () => [], subscribe: () => () => undefined, knownHost: () => "srv-beta", Body: Body as never, contract: FLEET_CONTRACT, fleet: fleetOf(copySources([])) }),
+    registerSidebarSection({ workspaceIds: () => [], subscribe: () => () => undefined, knownHost: () => "srv-delta", Body: Body as never }),
+  ];
+  const drawn: { names: string[]; foot: unknown }[] = [];
+  const Probe = ({ src, foot }: { src?: { sources: { paseo: { all(): { name: string }[] } } }; foot?: unknown }) => {
+    drawn.push({ names: (src?.sources.paseo.all() ?? []).map(w => w.name), foot });
+    return createElement(Text, null, "list");
+  };
+  const colors = new Proxy({}, { get: () => "#888888" });
+  const view = { theme: { colors } as never, layout: { compact: true } as never, active: { workspace: null, agent: null }, dismiss() {},
+    navigation: { openWorkspace() {}, openAgent() {}, openTerminal() {}, openProject() {} } };
+  let r: ReturnType<typeof create> | undefined;
+  try {
+    await act(() => { r = create(createElement(FleetList, { view, hosts: quiet, own, Body: Probe })); });
+    const last = drawn.at(-1)!;
+    assert.deepEqual([...last.names].sort(), ["acme checkout", "acme search"], "only the host with workspaces shows rows");
+    assert.equal(last.foot, null, "no foot line for hosts that show nothing");
+    const texts = r!.root.findAll(n => n.type === "Text" || n.type === Text).map(n => [n.props.children].flat().join(""));
+    assert.deepEqual([...new Set(texts)], ["list"], "nothing else is drawn: no host name, no empty block, no line");
+  } finally { await act(() => { r?.unmount(); }); offs.forEach(off => off()); }
+});

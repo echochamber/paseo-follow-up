@@ -278,9 +278,11 @@ export function FleetList({ view, hosts, own, Body }: { view: SidebarViewProps; 
   const fleet = useMemo(() => lead ? createFleetSources(lead, copies, hosts, plain) : null, [lead, copyKey, hostKey, plain]);
   useEffect(() => (fleet ? setFleetRouter(fleet) : undefined), [fleet]);
   const c = view.theme.colors, touch = view.layout.compact;
+  const rowsOn = (hostId: string) => (copies.find(x => x.hostId === hostId)?.sources.paseo.all().length ?? 0) + plainRefs.filter(r => r.hostId === hostId).length;
   const lines = [
-    ...hosts.filter(h => h.status !== "online").map(h => hostOfflineLine(h.label, lastOnline.get(h.serverId) ?? Date.now())),
-    ...older.map(h => `${h.label} runs an older Follow-up; update it to see its asks here.`),
+    // A host down says so only when it shows rows: a host with nothing adds nothing, not even a line.
+    ...hosts.filter(h => h.status !== "online" && rowsOn(h.serverId) > 0).map(h => hostOfflineLine(h.label, lastOnline.get(h.serverId) ?? Date.now())),
+    ...older.filter(h => rowsOn(h.serverId) > 0).map(h => `${h.label} runs an older Follow-up; update it to see its asks here.`),
   ];
   const foot = lines.length ? <View testID="follow-up-host-foot" style={{ paddingHorizontal: touch ? 12 : 8, paddingVertical: 6, borderTopWidth: 1, borderTopColor: c.border, gap: 2 }}>
     {lines.map(l => <Text key={l} style={{ color: c.foregroundMuted, fontSize: touch ? 13 : 11 }}>{l}</Text>)}

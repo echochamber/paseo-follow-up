@@ -5,7 +5,7 @@
 // Needs-you item through Follow-up's own RPCs.
 //
 //   PLAYWRIGHT_CORE=<dir> CHROMIUM=<bin> HARNESS_PASEO=0.16 ~/paseo-harness/tools/harness-slot \
-//     node scripts/check-multi-host.mjs [--follow-up both|a|b] [--out <dir>] [--pack <tgz>] [--keep]
+//     node scripts/check-multi-host.mjs [--follow-up both|a|b] [--out <dir>] [--pack <tgz>] [--viewport WxH] [--empty b] [--keep]
 //
 // --follow-up both (default): Home on A, Home on B's route, Paseo's sidebar, the "Follow-up: Needs you" sidebar view,
 //   a host-B workspace and its Follow-up side panel, an answer to B's question from the UI (read back from B's
@@ -61,6 +61,8 @@ const SEED = {
     { title: "Acme invoice PDFs", goal: "Attach invoice PDFs to receipt emails", need: { kind: "action", ask: "Send a test receipt from staging" } },
   ],
 };
+// --empty b: host B has nothing active (no workspaces), so it should add nothing to any list.
+if (arg("--empty") === "b") SEED.b = [];
 const TITLES = { a: SEED.a.map(w => w.title), b: SEED.b.map(w => w.title) };
 const byHost = titles => ({ a: titles.filter(t => TITLES.a.includes(t)), b: titles.filter(t => TITLES.b.includes(t)) });
 
@@ -155,7 +157,7 @@ try {
   const errorText = async () => (await page.locator("text=/error|failed|not available|disconnected|offline|unreachable|couldn.t/i").evaluateAll(els => els.filter(e => e.getBoundingClientRect().width > 0).map(e => (e.innerText || "").trim().slice(0, 160)))).filter(Boolean).slice(0, 8);
 
   async function step(id, what, work) {
-    const file = `${mode}-${id}${TAG}.png`; const entry = { id, what, shot: file };
+    const file = `${mode}${arg("--empty") ? "-empty" : ""}-${id}${TAG}.png`; const entry = { id, what, shot: file };
     const errorsBefore = consoleErrors.length;
     try { Object.assign(entry, (await work()) ?? {}); }
     catch (error) { entry.error = String(error.message ?? error).split("\n")[0].slice(0, 400); }
@@ -212,7 +214,7 @@ try {
     await settle(5000);
     return { commandFound: found };
   };
-  const [bQuestion] = SEED.b; const bTitle = bQuestion.title;
+  const [bQuestion] = SEED.b; const bTitle = bQuestion?.title ?? TITLES.a[0];
   const bQ1 = async () => (await readState(hosts.b))?.workspaces?.find(w => w.id === hosts.b.workspaces[0].workspaceId)?.questions?.find(q => q.id === "Q1") ?? null;
   const aQ1 = async () => (await readState(hosts.a))?.workspaces?.find(w => w.id === hosts.a.workspaces[0].workspaceId)?.questions?.find(q => q.id === "Q1") ?? null;
 
