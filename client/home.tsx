@@ -96,7 +96,7 @@ import { PrLinksProvider, RichText } from "./rich-text";
 import { TOAST_ANCHOR, ToastHost, useQuestionOpener } from "./toasts";
 import { openRowCopy, useDetailGate, useWorkspace } from "./workspace-data";
 import type { ListWorkspace } from "../shared/list";
-import { NEW_NAME } from "../shared/new-name";
+import { NEW_ICON, NEW_NAME } from "../shared/new-name";
 import { Field } from "./field";
 import { onDispatchSettled } from "./dispatch-toast";
 
@@ -409,13 +409,13 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     // The sources invite: a suggestion, last in Needs you and counted nowhere (shared/source-setup.ts countedAlerts).
     suggested={alerts.some(isInvite) ? <AlertRows theme={theme} compact={compact} alerts={alerts.filter(isInvite)} titleOf={titleOf} onDismissed={deps.sources.extras.refreshQueue} /> : undefined}
     afterNeeds={compact && model.needs > 0 && setupRow ? <><SetupOffer theme={theme} compact view={props.onboarding} /><FinishSetupLine theme={theme} compact /></> : undefined}
-    emptyAction={dispatchOn ? <Button theme={theme} compact={compact} kind="primary" icon="Plus" title={NEW_NAME} onPress={() => openNew()} /> : undefined}
+    emptyAction={dispatchOn ? <Button theme={theme} compact={compact} kind="primary" icon={NEW_ICON} title={NEW_NAME} onPress={() => openNew()} /> : undefined}
     top={<ListTop theme={theme} dense={compact} title={compact ? undefined : <ListHeader theme={theme} compact={compact} onSettings={deps.openSettings} onKeys={() => setKeysOpen(v => !v)} onStats={openStats} onPrs={openPrs} onNew={dispatchOn ? () => openNew() : undefined} newLabel={newLabel} newBadge={newBadge} />}>
       {/* zIndex: on web every View is its own stacking context, so the sort menu only paints and hit-tests above the
           strip and meters below if this row sits above them. */}
       <View style={{ zIndex: 2, flexDirection: "row", alignItems: "center", gap: compact ? 2 : 6, paddingLeft: compact ? 16 : 16, paddingRight: compact ? 6 : 16 }}>
         <SearchField theme={theme} omnibox={omnibox} dense={compact} onEnter={item => void pick(item)} anywhereKey={anywhereKey} sidebarView={sidebarView} />
-        {compact && dispatchOn && <IconButton theme={theme} compact icon="Plus" label={NEW_NAME} onPress={() => openNew()} />}
+        {compact && dispatchOn && <IconButton theme={theme} compact icon={NEW_ICON} label={NEW_NAME} onPress={() => openNew()} />}
         {!(compact && nothing) && <DisplayMenu theme={theme} mode={model.sort} onSort={deps.sources.extras.setSort} view={view} onView={deps.sources.extras.setView} projects={arranged.projects} labels={arranged.labels} rankedAt={model.rankedAt} touch={compact} rank={rank} onRerank={deps.sources.extras.rankNow} active={within} onActive={setActive} />}
         {compact && openPrs && <IconButton theme={theme} compact icon="GitPullRequest" label="Pull requests" onPress={openPrs} />}
         {compact && openStats && <IconButton theme={theme} compact icon="ChartNoAxesColumn" label="PR stats" onPress={openStats} />}
@@ -517,7 +517,7 @@ function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew,
       <VersionMark theme={theme} touch={compact} openSettings={onSettings} />
     </View>
     {/* New first, then the other header controls. */}
-    {onNew && <Button theme={theme} compact={compact} kind="secondary" icon="Plus" title={NEW_NAME} keyHint={newLabel ?? undefined} keyBadge={newBadge} accessibilityLabel={newLabel ? `${NEW_NAME} (${newLabel})` : `${NEW_NAME}`} onPress={onNew} />}
+    {onNew && <Button theme={theme} compact={compact} kind="secondary" icon={NEW_ICON} title={NEW_NAME} keyHint={newLabel ?? undefined} keyBadge={newBadge} accessibilityLabel={newLabel ? `${NEW_NAME} (${newLabel})` : `${NEW_NAME}`} onPress={onNew} />}
     {/* The keys sheet's way in for the mouse (S from the keyboard); desktop web, where the keys are. */}
     {onKeys && Platform.OS === "web" && <IconButton theme={theme} compact={compact} icon="Keyboard" label="Keys (S)" tooltip onPress={onKeys} />}
     {/* Shown once a repository has PR statistics (docs/pr-stats.md#where-it-opens-from). */}

@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from "react";
-import { useRpc, useSettings, type PluginClientContext, type PluginSidebarItemProps } from "@getpaseo/plugin/client";
-import { SettingsCard, SettingsSection, SettingsSwitch, SidebarRow, useToast } from "@getpaseo/plugin/client/ui";
-import { displayPreferences } from "../shared/display";
-import { errorText } from "./kit";
+import { useRpc, type PluginClientContext, type PluginSidebarItemProps } from "@getpaseo/plugin/client";
+import { SettingsSection, SidebarRow } from "@getpaseo/plugin/client/ui";
+import { text, type Theme } from "./kit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Text } from "./text";
 import { subscribeDisplay } from "./display";
 import { FeatureBody, FeatureSwitch, featureOnNow, useFeatureOn } from "./features";
 import { sidebarVisibility } from "./sidebar-visibility";
+import { PRS_ROW_POINTER, ROW_ICONS, ownedTitle } from "../shared/sidebar-rows";
 import { prInboxBadgeRpc } from "../shared/contracts";
 import { buildInbox, pageNoun, pageOffered, reviewCount, type PageNoun, type PrInboxView } from "../shared/pr-inbox";
 import { useEffect } from "react";
@@ -19,8 +19,8 @@ export const PRS_KEY = ["follow-up", "prs"];
 const BADGE_KEY = ["follow-up", "prs-badge"];
 /** The badge reads the worker's copy at most this often (the worker reads GitHub for it only after the page was opened). */
 const BADGE_MS = 10 * 60_000;
-/** The page's name before any read, and in Settings (the feature's own name; the settings index reads static labels). */
-export const PRS_NAME = "Pull requests";
+export { PRS_NAME } from "../shared/pr-inbox";
+import { PRS_NAME } from "../shared/pr-inbox";
 
 // The page's noun from its newest read (pageNoun): the screen's title and ⌘K's item follow it, so a GitLab-only
 // setup reads "Merge requests" there too. Before any read it is GitHub's.
@@ -75,7 +75,7 @@ export function PrsSidebarRow(enter: (openScreen: PluginSidebarItemProps["openSc
   return function FollowPrsRow({ openScreen, theme }: PluginSidebarItemProps) {
     const active = usePrsShown();
     const s = usePrsSummary();
-    return <SidebarRow icon="GitPullRequest" label={s.name} active={active} onPress={() => enter(openScreen)}
+    return <SidebarRow icon={ROW_ICONS.prs} label={s.name} active={active} onPress={() => enter(openScreen)}
       trailing={s.review ? <Text accessibilityLabel={`${s.review} need your review`} style={{ color: s.overDay ? theme.colors.statusWarning : theme.colors.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{String(s.review)}</Text> : undefined} />;
   };
 }
@@ -85,7 +85,7 @@ export function PrsSidebarRow(enter: (openScreen: PluginSidebarItemProps["openSc
  * feature switch (`prs`, invariant 242) are both on, live on every device.
  */
 export function contributePrsRow(client: Pick<PluginClientContext, "addSidebarHeaderItem" | "rpc">, enter: (openScreen: PluginSidebarItemProps["openScreen"]) => void) {
-  const row = sidebarVisibility(() => client.addSidebarHeaderItem({ id: "prs", title: PRS_NAME, Component: PrsSidebarRow(enter) }));
+  const row = sidebarVisibility(() => client.addSidebarHeaderItem({ id: "prs", title: ownedTitle(PRS_NAME), Component: PrsSidebarRow(enter) }));
   let rowOn = true;
   const sync = () => row.set(rowOn && prsEntryShown(featureOnNow("prs")));
   // Whether the host has anything to list comes from the badge's read (no GitHub read: the worker answers from its
@@ -101,23 +101,15 @@ export function contributePrsRow(client: Pick<PluginClientContext, "addSidebarHe
 }
 
 /**
- * Settings → Following → Pull requests: the page's one switch (invariant 242), then its sidebar row's. Both are Display
- * fields, so agents set them with `set_feature` and `set_display`.
+ * Settings → Following → Pull requests: the page's one switch (invariant 242). Its sidebar row's switch lives with
+ * every other Follow-up row in Settings → Chats & display → In the sidebar (invariant 332); this tab points there.
  */
-export function PrsSettings() {
-  const display = useSettings(displayPreferences); const toast = useToast();
-  const ready = display.status === "ready";
-  const row = ready ? (display.values as { enable_prs_sidebar_row?: boolean }).enable_prs_sidebar_row !== false : true;
-  const setRow = (enable_prs_sidebar_row: boolean) => {
-    if (display.status !== "ready") return;
-    void display.save({ ...display.values, enable_prs_sidebar_row }, display.revision).catch(e => toast.error(errorText(e)));
-  };
+export function PrsSettings({ theme, compact }: { theme: Theme; compact: boolean }) {
+  const t = text(theme.colors, compact);
   return <SettingsSection title="Pull requests">
     <FeatureSwitch id="prs" />
     <FeatureBody id="prs">
-      <SettingsCard>
-        <SettingsSwitch label="Pull requests in the sidebar" hint="A row under Follow-up that opens the page, with how many wait for your review." value={row} disabled={!ready || display.saving} onValueChange={setRow} />
-      </SettingsCard>
+      <Text style={[t.meta, { paddingHorizontal: 4 }]}>{PRS_ROW_POINTER}</Text>
     </FeatureBody>
   </SettingsSection>;
 }

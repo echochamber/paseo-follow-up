@@ -14,6 +14,7 @@ import { Text } from "./text";
 import { sharedRead } from "./shared-read";
 import { BRIEF_NUDGE_HINT, DEFAULT_OPEN_WORKSPACE_ON, headerButtonOpens, type HeaderButtonOpens, displayPreferences, displayRpc, newViewOn, trustCountText, type OpenWorkspaceOn } from "../shared/display";
 import { sidebarVisibility } from "./sidebar-visibility";
+import { SidebarRowsCard, SIDEBAR_ROWS_INFO, SIDEBAR_ROWS_PASEO } from "./sidebar-rows";
 import { appVisible, onVisible } from "./visibility";
 import { NEW_NAME } from "../shared/new-name";
 import { isLanguageChoice, languageOptions, languageRowShown, localesNow, SAME_AS_PASEO } from "../shared/i18n";
@@ -185,9 +186,12 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
       {settings.values.enable_inbox && !!share.data?.briefStats && <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>{briefShareText(share.data.briefStats)}</Text>}
       {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
     </SettingsSection>
+    <SettingsSection title="In the sidebar" info={SIDEBAR_ROWS_INFO}>
+      <SidebarRowsCard theme={theme} compact={compact} />
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>{SIDEBAR_ROWS_PASEO}</Text>
+    </SettingsSection>
     <SettingsSection title="Where it shows" info="Command-K (Ctrl-K on Windows and Linux) works whatever you hide here. Agents stay in Needs you until you sign them off or write to them; opening an agent doesn't clear it.">
       <SettingsCard>
-        <SettingsSwitch label="Sidebar item" hint="Opens Follow-up with Needs you first. Its badge counts the agents that need you." value={settings.values.showSidebar} disabled={settings.saving} onValueChange={(showSidebar) => save({ showSidebar })} />
         <SettingsSwitch label="Workspace header button" hint="An icon in each workspace header. A dot appears when that workspace needs you." value={settings.values.enable_header_button} disabled={settings.saving} onValueChange={(enable_header_button) => save({ enable_header_button })} />
         <SettingsSelect label="Header button opens" hint="Press it again to go back, or to close the side panel."
           value={headerButtonOpens(settings.values)} options={[{ value: "view", label: "Workspace view" }, { value: "side", label: "Side panel" }]} disabled={settings.saving || !settings.values.enable_header_button}

@@ -127,6 +127,9 @@ export const displayPreferences = defineSettings({
     // 2.4: the sidebar's New row (client/new-entry.tsx). Off removes the row; New stays on Home, in ⌘K and on its key
     // (new-row-is-optional). Settings → New work and setup's tour show it; set_display sets it.
     enable_new_sidebar_row: z.boolean().default(true),
+    // 2.8 (invariant 332): the sidebar's Catch up row (client/sidebar-rows.tsx). Off removes only the row, and the
+    // Needs-you count moves back to Follow-up's row (invariant 333). Settings → Chats & display → In the sidebar.
+    enable_catch_up_sidebar_row: z.boolean().default(true),
     // 2.7 (invariant 242, one-switch-per-big-feature, shared/features.mjs): Dispatch and Compass each have one switch,
     // at the top of their Settings tab. Off: none of the feature's background work, surfaces or tools; its settings and
     // records are kept. Set through follow.set-feature / set_feature (set_display takes them too).

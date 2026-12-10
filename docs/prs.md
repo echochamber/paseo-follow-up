@@ -415,8 +415,8 @@ the cold start's spawns and compares).
 
 ## The Pull requests page
 
-Since 2.8 Follow-up has a page of its own for pull requests: screen `prs`, opened from its sidebar row (under
-Follow-up and Dispatch, `enable_prs_sidebar_row`), Home's header icon, ⌘K "Follow-up: Pull requests" and agents'
+Since 2.8 Follow-up has a page of its own for pull requests: screen `prs`, opened from its sidebar row ("Follow-up: Pull requests",
+`enable_prs_sidebar_row`, switched in Settings → Chats & display → In the sidebar), Home's header icon, ⌘K "Follow-up: Pull requests" and agents'
 `pr_inbox`. One switch turns it off (`prs`, Settings → Following → Pull requests; invariant 242): then the row, the icon
 and the ⌘K item go, ⌘K offers "Follow-up: PR stats" again and the worker reads nothing for it. It says "merge requests"
 where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).

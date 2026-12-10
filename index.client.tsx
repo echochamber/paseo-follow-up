@@ -9,9 +9,10 @@ import { createNewKey, createSearchKey, followDisplayKeys, installSearchShortcut
 import { actionsHost, installAnywhereActions, SEARCH_KEYWORDS } from "./client/anywhere-actions";
 import { requestSearch } from "./client/search-focus";
 import { contributeNewRow } from "./client/new-entry";
+import { contributeCatchUpRow } from "./client/sidebar-rows";
 import { contributePrsRow, prsEntryShown, prsNoun, PRS_SCREEN, subscribePrsNoun, subscribePrsOffered } from "./client/prs-entry";
 import { PrsPage } from "./client/prs";
-import { NEW_NAME, OLD_NAMES } from "./shared/new-name";
+import { NEW_ICON, NEW_NAME, OLD_NAMES } from "./shared/new-name";
 import { closeNew, newShowing, openNew, setNewFallback, type NewRequest } from "./client/new";
 import { withButtonVisibility } from "./client/button-visibility";
 import { type PluginClientContext, type PluginButtonRegistration, type PluginScreenProps, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
@@ -180,6 +181,7 @@ export default function contribute(host: PluginClientContext) {
   const i18n = (client as { i18n?: { locale?: string; subscribe?: (listener: () => void) => () => void } }).i18n;
   setAppLocaleSource(() => i18n?.locale, typeof i18n?.subscribe === "function" ? listener => i18n.subscribe!.call(i18n, listener) : undefined);
   const removeDisplay = contributeDisplay(client, { id: "follow-up-overview", title: "Follow-up", Component: sidebarItem(sources, OVERVIEW, { openSettings: category => openSettings(category as SettingsCategory) }) });
+  const removeCatchUpRow = contributeCatchUpRow(client, sources, OVERVIEW, () => openCatchUp());
   const briefDeps: BriefDeps = {
     signOff: agentId => void inbox.signOff([agentId]), openNext,
     openAgent: agentId => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), open: agentId } }),
@@ -303,7 +305,7 @@ export default function contribute(host: PluginClientContext) {
     // Dispatch off (invariant 242): no ⌘K item until it's on again.
     if (!featureOnNow("dispatch")) return;
     const label = newKey.label();
-    removeNew = client.addCommandCenterItem({ id: "follow-up-new", title: label ? `Follow-up: ${NEW_NAME}… (${label})` : `Follow-up: ${NEW_NAME}…`, icon: "Plus", keywords: NEW_KEYWORDS, context: "global",
+    removeNew = client.addCommandCenterItem({ id: "follow-up-new", title: label ? `Follow-up: ${NEW_NAME}… (${label})` : `Follow-up: ${NEW_NAME}…`, icon: NEW_ICON, keywords: NEW_KEYWORDS, context: "global",
       onSelect({ openScreen }) { enterNew(openScreen); } });
   };
   if (!actions) {
@@ -346,7 +348,7 @@ export default function contribute(host: PluginClientContext) {
     keepLastKnown(); offPageHide(); endLastKnown(); endPresence();
     setReportFallback(null); setReportError(null); setNewFallback(null);
     stopped = true;
-    offActivity(); visibility.dispose(); removeDisplay(); offSettle(); store.stop(); inbox.stop();
+    offActivity(); visibility.dispose(); removeDisplay(); removeCatchUpRow(); offSettle(); store.stop(); inbox.stop();
     for (const r of removers) void r();
     for (const button of headers.values()) button.remove();
     await paseoWorkspaces.stop();
