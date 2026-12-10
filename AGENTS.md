@@ -123,7 +123,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/tool-name.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
 | Each workspace's sidebar word as Paseo workspace metadata (`follow-up.state`) and the client's presence marker | `shared/workspace-state.ts`, `server/workspace-state.ts`, `client/workspace-state.ts` | [workspace-state](docs/workspace-state.md) |
-| Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `scripts/graphql-vars.mjs`, `scripts/graphql-vars.d.mts`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
+| Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `scripts/graphql-vars.mjs`, `scripts/graphql-vars.d.mts`, `scripts/split-search-stub.mjs`, `scripts/split-search-stub.d.mts`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
 | Report an issue (shared module, Follow-up's adapter, the sheet) | `server/report-issue/index.ts`, `server/report-issue/redact.ts`, `server/report-issue/render.ts`, `server/report-issue/github.ts`, `server/report-issue/diagnostics.ts`, `server/report-issue/session.ts`, `shared/report-issue-sheet/index.ts` (vendored from paseo-plugin-kit), `server/report-issue-adapter.ts`, `server/report-send.ts`, `shared/report-send.ts`, `client/report-issue.tsx`, `scripts/fake-github.d.mts` | [report-issue](docs/report-issue.md) |
 | Moving a workspace's Follow-up state to another host (the bundle, export, import, moved; the two-daemon check) | `shared/workspace-transfer.ts`, `scripts/check-transfer.mjs` | [workspaces](docs/workspaces.md#moving-to-another-host) |
 | Releases | `changes/`, `CHANGELOG.md`, `scripts/release-notes.mjs`, `scripts/publish-npm.mjs`, `scripts/release-body.mjs`, `scripts/backfill-release-notes.mjs`, `scripts/check-release-note.mjs`, `.github/workflows/` | [releasing](docs/releasing.md) |
@@ -4710,6 +4710,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    keep GitHub at required, so it stays. It then waits on its author: Waiting for author, "Approved by Dana", no Approve
    at rest. 2026-12-10, the developer on 2.8.0-beta.1: Needs your review listed PRs someone else had already approved,
    because the section read only the request and never the decision. Guarded by `tests/pr-approved-leaves-review.test.ts`.
+400. **A heavy account's page search never times out** (`a-heavy-account-never-times-out`). The Pull requests page
+   reads each account in two steps (`PrInbox.readAccount`): a search that asks ids only (1 point), then each PR's own
+   fields (checks, threads, reviews) by id, `nodes(ids:)` in chunks of at most `DETAIL_CHUNK` (20), in parallel, each
+   retried once (`detailsQuery`). A chunk that still fails keeps its PRs' rows from the account's last read, and the
+   page's error line says in one line that they are partly from the last read; no row vanishes. Before any chunk, the
+   search's own `rateLimit` decides: under the reserve (invariant 60's 20 %, less a point per chunk) no chunk is read,
+   every row stays as last read and the page waits until GitHub's reset, so the page never drains an account the
+   developer's own `gh` needs. A read costs what it reads, about a point per PR: one search asked first:100 and first:30
+   whatever came back (138 points). 2026-12-10 (2.8.0-beta.1 live QA): the larger account's one search ran into
+   GitHub's 10 s GraphQL timeout (HTTP 502/504 at about 11 s) about every other read and its rows dropped; the ids-only
+   search took about 1.3 s. Measured on the smaller account: 63 points a read (138 before), 4.5-6.9 s, slowest chunk
+   4.9 s, 0 of 9 chunks failed. Test stubs that answer the search with whole PRs get their `nodes(ids:)` reads from it
+   (`scripts/split-search-stub.mjs`, through `checkedApi`). A list saved before the split (invariant 398) has no node
+   ids, so a PR's last node is found by its key too. Guarded by `tests/pr-search-split.test.ts`.
 
 ## Bugs
 
