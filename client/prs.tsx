@@ -21,12 +21,12 @@ import { Field } from "./field";
 import { copyText } from "@getpaseo/plugin/client/ui";
 import { RowMenu, useRowMenuTrigger, type DomNode, type MenuAnchor, type RowMenuOpen } from "./row-menu";
 import { runPrAction, runSectionAction } from "./row-actions";
-import { applySectionOp, checkSection, SECTION_WORDS, sectionMenu, type SectionOp } from "../shared/pr-sections";
+import { applySectionOp, checkSection, filtersChanged, SECTION_WORDS, sectionMenu, sectionTally, type SectionOp } from "../shared/pr-sections";
 import { Modal } from "@getpaseo/plugin/client/ui";
 import { DialogFrame } from "./dialog-frame";
-import { pushToast, runAction } from "./toast-store";
+import { dismissToast, pushToast, runAction, updateToast } from "./toast-store";
 import { ToastHost } from "./toasts";
-import { UNDO_MS, undoToast } from "../shared/pr-undo";
+import { UNDO_MS, undoFlow } from "../shared/pr-undo";
 import { openNew } from "./new";
 import { reviewerSettingsKey } from "./reviewers";
 import { setReviewerConfig } from "../shared/reviewers";
@@ -40,7 +40,7 @@ import { subjectOfInbox } from "../shared/pr-subject";
 /** Kept here too for tests that import it from the page (tests/pr-copy-line.test.ts). */
 export { CodeText } from "./pr-detail";
 import {
-  ago, age, batchOf, forgeActs, buildInbox, countLine, mergeState, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railPill, refusedLine,
+  ago, age, batchOf, forgeActs, buildInbox, countLine, mergeState, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railPill, refusedLine,
   editLink,
   rowLabel, CUSTOM_MAX, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrInboxView, type PrSections, type Row, type Section, type SectionPref, type Tone,
@@ -148,16 +148,23 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     const shown = OUTCOME_ACTION[action];
     if (shown) setPending(p => ({ ...p, ...Object.fromEntries(keys.map(k => [k, { action: shown, phase: "running" } as Outcome])) }));
     const clear = () => setPending(p => { const n = { ...p }; for (const k of keys) delete n[k]; return n; });
+    // Undo (invariant 372): one toast for the whole batch, whose Undo runs the inverse through follow.pr-batch. It
+    // shows at once (undoFlow), and the forge's answer narrows it to what changed. An Undo's own run offers no Undo.
+    const undoAction = (onUndo: () => void) => [{ label: "Undo", onPress: onUndo }];
+    const undo = undoing ? null : undoFlow(action, keys, {
+      push: (message, onUndo) => pushToast("success", message, undoAction(onUndo), { durationMs: UNDO_MS, keep: true }),
+      update: (id, message, onUndo) => { updateToast(id, "success", message, undoAction(onUndo), { durationMs: UNDO_MS, keep: true }); },
+      dismiss: dismissToast,
+      run: (a, k, who) => act(a, k, who, true),
+    });
     batch({ action, keys, ...(reviewers?.length ? { reviewers } : {}) }).then(async r => {
       if (r.refused.length) toast.show(r.refused.length === 1 ? r.refused[0]!.why : `${r.refused.length} weren't changed: ${r.refused[0]!.why}`, { variant: "warning" });
-      // Undo (invariant 372): one toast for the whole batch, whose Undo runs the inverse through follow.pr-batch.
-      // An Undo's own run offers no Undo of its own.
-      const undo = undoing ? null : undoToast(action, r.results);
-      if (undo) pushToast("success", undo.message, [{ label: "Undo", onPress: () => { for (const run of undo.runs) act(run.action, run.keys, run.reviewers, true); } }], { durationMs: UNDO_MS, keep: true });
+      undo?.settle(r.results);
       // The server's outcome (follow.pr-inbox `outcomes`) takes over from the local "running" once it's read.
       await cache.invalidateQueries({ queryKey: PRS_KEY });
       clear();
     }, e => {
+      undo?.settle([]);
       toast.error(errorText(e));
       if (shown) setPending(p => ({ ...p, ...Object.fromEntries(keys.map(k => [k, { action: shown, phase: "failed", reason: errorText(e) } as Outcome])) }));
     });
@@ -177,7 +184,8 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     let next: PrSections;
     try { next = applySectionOp(v.sections, op); } catch (e) { toast.error(errorText(e)); return; }
     setView({ ...v, sections: next });
-    saveSections(next).then(saved => { const now = cache.getQueryData<PrInboxView>(PRS_KEY); if (now) setView({ ...now, sections: saved }); },
+    // A new or changed filter is searched on the next read, so read now: its section shows its count in seconds.
+    saveSections(next).then(saved => { const now = cache.getQueryData<PrInboxView>(PRS_KEY); if (now) setView({ ...now, sections: saved }); if (filtersChanged(v.sections, saved)) void cache.invalidateQueries({ queryKey: PRS_KEY }); },
       e => { toast.error(errorText(e)); void cache.invalidateQueries({ queryKey: PRS_KEY }); });
   };
   const savePref = (id: string, patch: SectionPref) => editSections({ op: "pref", id, patch });
@@ -472,15 +480,16 @@ function SectionsColumn({ ctx, focus, onFocus }: { ctx: RowCtx; focus: string | 
   const { theme, inbox } = ctx; const c = theme.colors;
   const item = (s: Section) => {
     const active = focus === s.id;
-    const muted = (!s.count && !s.filterError) || s.hidden;
+    const tally = sectionTally(s);
+    const muted = tally === 0 || s.hidden;
     const press = () => s.hidden ? ctx.savePref(s.id, { hidden: false }) : onFocus(active ? null : s.id);
-    return <Pressable key={s.id} accessibilityRole="button" aria-selected={active} accessibilityLabel={`${s.name}, ${s.filterError ? SECTION_WORDS.refused : s.count}${s.hidden ? ", hidden. Show it" : ""}`} onPress={press}
+    return <Pressable key={s.id} accessibilityRole="button" aria-selected={active} accessibilityLabel={`${s.name}, ${tally === "refused" ? SECTION_WORDS.refused : tally === "reading" ? SECTION_WORDS.reading(s.custom?.filter ?? "") : tally}${s.hidden ? ", hidden. Show it" : ""}`} onPress={press}
       style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 8, minHeight: 30, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 6, backgroundColor: active ? c.surface2 : hovered(state) ? c.surface1 : "transparent" })}>
       <Text numberOfLines={2} style={{ flex: 1, minWidth: 0, color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, lineHeight: 18, fontWeight: active ? "600" : "400" }}>{s.nav}</Text>
       {s.hidden ? <Icon name="EyeOff" size={12} color={c.foregroundMuted} />
-        // A refused filter never reads as "0 match" (invariant 375); one not searched yet shows no count.
-        : s.filterError ? <Icon name="CircleAlert" size={12} color={c.statusDanger} />
-        : s.reading ? null : <Text style={{ color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{s.count}</Text>}
+        // A refused filter never reads as "0 match" (invariant 375); one not searched yet spins, never an empty count.
+        : tally === "refused" ? <Icon name="CircleAlert" size={12} color={c.statusDanger} />
+        : <Tally theme={theme} tally={tally} size={12} />}
     </Pressable>;
   };
   return <View accessibilityLabel="Sections" style={{ width: COLUMN_W, borderRightWidth: 1, borderRightColor: c.border, paddingHorizontal: 8, paddingTop: 20, gap: 1 }}>
@@ -568,6 +577,15 @@ function pageGrid(sections: readonly Section[], ctx: RowCtx): Grid {
   };
 }
 
+/** A section's count beside its name: the number, or a spinner while its search hasn't run yet (never an empty count). */
+function Tally({ theme, tally, size }: { theme: Theme; tally: ReturnType<typeof sectionTally>; size: number }) {
+  const c = theme.colors;
+  if (tally === "refused") return null;
+  if (tally === "reading") return <Icon name="LoaderCircle" size={size} color={c.foregroundMuted} />;
+  return <Text style={{ color: c.foregroundMuted, fontSize: size, fontVariant: ["tabular-nums"] }}>{tally}</Text>;
+}
+const tallyWords = (s: Section) => { const t = sectionTally(s); return t === "refused" ? SECTION_WORDS.refused : t === "reading" ? SECTION_WORDS.reading(s.custom?.filter ?? "") : String(t); };
+
 function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Section; wide: boolean; grid: Grid }) {
   const { theme } = ctx; const c = theme.colors;
   const [all, setAll] = useState(false);
@@ -576,10 +594,10 @@ function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Secti
   const muted = section.id === "merging";
   return <View accessibilityLabel={section.name} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, overflow: "hidden" }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 12, paddingRight: 6, minHeight: 38, backgroundColor: withAlpha(c.foregroundMuted, isLight(c) ? 0.04 : 0.06), borderBottomWidth: folded ? 0 : 1, borderBottomColor: c.border }}>
-      <Pressable accessibilityRole="button" aria-expanded={!folded} accessibilityLabel={`${section.name}, ${section.count}`} onPress={() => ctx.savePref(section.id, { folded: !folded })} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32 }}>
+      <Pressable accessibilityRole="button" aria-expanded={!folded} accessibilityLabel={`${section.name}, ${tallyWords(section)}`} onPress={() => ctx.savePref(section.id, { folded: !folded })} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32 }}>
         <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={13} color={c.foregroundMuted} />
         <Text accessibilityRole="header" style={{ color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>{section.name}</Text>
-        {!section.filterError && !section.reading && <Text style={{ color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{section.count}</Text>}
+        <Tally theme={theme} tally={sectionTally(section)} size={12} />
         {section.custom && <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, fontFamily: MONO, marginLeft: 4 }}>{section.custom.filter}</Text>}
       </Pressable>
       {!folded && section.sort !== "updated" && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{SORTS[section.sort]}</Text>}
@@ -604,7 +622,7 @@ const LEAD_W = 46;
  * "Merge" leaves the rest to the title instead of a fixed 136 px.
  */
 function actionWidth(rows: readonly Row[], ctx: RowCtx): number {
-  const labels = rows.map(r => { const o = ctx.outcomes[r.key]; return o ? (o.phase === "failed" ? "Retry" : outcomeWord(o).text) : r.primary?.label ?? ""; });
+  const labels = rows.map(r => { const o = ctx.outcomes[r.key]; return o ? outcomeButton(o).label : r.primary?.label ?? ""; });
   const longest = Math.max(0, ...labels.map(l => l.length));
   return Math.min(COL.action!, Math.max(64, 4 + 20 + 18 + Math.ceil(longest * 6.8)));
 }
@@ -663,12 +681,12 @@ function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: boolean }
   const { theme, compact, outcomes } = ctx; const c = theme.colors;
   const o = outcomes[row.key];
   if (o) {
-    const w = outcomeWord(o);
-    if (w.running) return <SmallButton theme={theme} compact={compact} title={w.text} spinning disabled onPress={() => undefined} />;
+    // The row's word says what it's doing or did (outcomeWord); the cell never says it again (outcomeButton).
+    const w = outcomeWord(o); const b = outcomeButton(o);
+    if (b.spinning) return <SmallButton theme={theme} compact={compact} title={b.label} spinning disabled onPress={() => undefined} />;
     if (o.phase === "failed") return <SmallButton theme={theme} compact={compact} title="Retry" icon="RotateCcw" onPress={() => ctx.retry(row, o.action)} />;
-    return <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: compact ? 44 : 28 }}>
-      <Icon name={o.action === "merge" ? "GitMerge" : "Check"} size={13} color={toneInk(c, w.tone)} />
-      <Text style={{ color: toneInk(c, w.tone), fontSize: 12, fontWeight: "600" }}>{w.text}</Text>
+    return <View accessibilityLabel={w.text} style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", minHeight: compact ? 44 : 28 }}>
+      <Icon name={o.action === "merge" ? "GitMerge" : "Check"} size={14} color={toneInk(c, w.tone)} />
     </View>;
   }
   if (!row.primary || !show) return null;
@@ -758,7 +776,7 @@ function WideRow({ ctx, row, first, cols, widths, hoverAction, section }: { ctx:
         {p.reviewers.length > 3 && <Text style={{ color: c.foregroundMuted, fontSize: 11 }}>{`+${p.reviewers.length - 3}`}</Text>}
       </View>;
       case "status": return <View key={k} style={{ width: COL.status, flexDirection: "row", justifyContent: "center", gap: 3 }}>
-        {statusGlyphs(p).map(g => <GlyphIcon key={g.what} theme={theme} g={g} />)}
+        {statusGlyphs(p, row.me).map(g => <GlyphIcon key={g.what} theme={theme} g={g} />)}
       </View>;
       case "changes": return <Text key={k} style={{ width: COL.changes, textAlign: "right", fontSize: 12, fontVariant: ["tabular-nums"], opacity: floating ? 0 : 1 }}>
         {p.additions + p.deletions > 0 && <><Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text><Text style={{ color: c.foregroundMuted }}>{" "}</Text><Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text></>}
@@ -810,7 +828,7 @@ function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
     !!word.text && (word.tone !== "muted" || o) && <Text numberOfLines={1} style={{ maxWidth: compact ? 150 : 180, color: toneInk(c, word.tone), fontSize: fs, lineHeight: lh, fontWeight: o ? "600" : "400" }}>{word.text}</Text>,
     row.stack && <><Icon name="Layers" size={ic} color={c.foregroundMuted} /><Text style={[num, { color: c.foregroundMuted }]}>{`${row.stack.at}/${row.stack.of}`}</Text></>,
     p.threads.total > 0 && <><Icon name="MessageSquare" size={ic} color={toneInk(c, threadsTone(p))} /><Text style={[num, { color: toneInk(c, threadsTone(p)) }]}>{`${p.threads.resolved}/${p.threads.total}`}</Text></>,
-    <View style={{ flexDirection: "row", marginHorizontal: -4 }}>{statusGlyphs(p).filter(g => !g.unknown).map(g => <GlyphIcon key={g.what} theme={theme} g={g} size={ic} />)}</View>,
+    <View style={{ flexDirection: "row", marginHorizontal: -4 }}>{statusGlyphs(p, row.me).filter(g => !g.unknown).map(g => <GlyphIcon key={g.what} theme={theme} g={g} size={ic} />)}</View>,
     <Text style={[num, { color: c.foregroundMuted }]}>{age(p, now)}</Text>,
     p.additions + p.deletions > 0 && <Text style={num}><Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text> <Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text></Text>,
   ].filter(Boolean);
@@ -851,10 +869,10 @@ function PhoneSection({ ctx, section }: { ctx: RowCtx; section: Section }) {
   const folded = section.folded;
   return <View style={{ marginTop: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 4 }}>
-      <Pressable accessibilityRole="button" aria-expanded={!folded} accessibilityLabel={`${section.name}, ${section.count}`} onPress={() => ctx.savePref(section.id, { folded: !folded })} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}>
+      <Pressable accessibilityRole="button" aria-expanded={!folded} accessibilityLabel={`${section.name}, ${tallyWords(section)}`} onPress={() => ctx.savePref(section.id, { folded: !folded })} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}>
         <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={14} color={c.foregroundMuted} />
         <Text accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1, color: section.id === "merging" ? c.foregroundMuted : c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{section.name}</Text>
-        {!section.filterError && !section.reading && <Text style={{ color: c.foregroundMuted, fontSize: 13, fontVariant: ["tabular-nums"] }}>{section.count}</Text>}
+        <Tally theme={theme} tally={sectionTally(section)} size={13} />
       </Pressable>
       <GearButton ctx={ctx} section={section} />
     </View>

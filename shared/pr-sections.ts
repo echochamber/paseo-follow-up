@@ -140,3 +140,12 @@ export const SECTION_WORDS = {
   githubOnly: "This searches GitHub only, so GitLab merge requests never show in it.",
   example: ["repo:example/app label:billing", "label:billing"],
 };
+
+/** Whether a sections change gives a search something new to find: a custom section added, removed or refiltered. */
+export function filtersChanged(before: PrSections, after: PrSections): boolean {
+  return JSON.stringify(before.custom) !== JSON.stringify(after.custom);
+}
+/** What a section's count shows: its number, "reading" while its search hasn't run yet (never an empty 0), or "refused". */
+export function sectionTally(s: { count: number; reading?: boolean; filterError?: string }): number | "reading" | "refused" {
+  return s.filterError ? "refused" : s.reading ? "reading" : s.count;
+}

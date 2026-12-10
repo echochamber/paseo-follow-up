@@ -6,7 +6,7 @@ import { isGithubOff } from "../shared/github-setup";
 import { sniffImageType, MAX_IMAGE_BYTES } from "../shared/images";
 import { changeNoun, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
 import type { Pr } from "../shared/model";
-import { checkSections } from "../shared/pr-sections";
+import { checkSections, filtersChanged } from "../shared/pr-sections";
 import {
   BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, mineOf, prKey, prSectionsSchema, threadRefusal, threadWhere,
   type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type PrFile, type PrPatch, type PrCheck, type ReviewThread, type ThreadAction, type ThreadPlan,
@@ -425,7 +425,7 @@ export class PrInbox {
     const before = await this.sections();
     this.sectionsValue = parsed; this.sectionsStore!.set(parsed);
     // A new or changed filter is one more alias in the next search: read again on the page's next ask.
-    if (JSON.stringify(before.custom) !== JSON.stringify(parsed.custom) && this.cache) this.cache = { ...this.cache, at: 0 };
+    if (filtersChanged(before, parsed) && this.cache) this.cache = { ...this.cache, at: 0 };
     return parsed;
   }
 
