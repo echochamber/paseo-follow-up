@@ -14888,7 +14888,9 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false }) {
     // Home: the list beside the row's detail pane, the panel gone from the screen.
     await visible(page.getByPlaceholder("Search, or ask the Assistant")).waitFor({ timeout: 30_000 });
     await page.waitForFunction(() => ![...document.querySelectorAll('[data-testid="follow-up-overseer-panel"]')].some(e => e.offsetParent), null, { timeout: 30_000 });
-    if (!await page.getByText("Audit log export", { exact: true }).filter({ visible: true }).count()) throw new Error("row-opens: Home doesn't show the row's workspace");
+    // The clicked row's workspace in the detail pane (the split's side), not just its title somewhere in Home's list.
+    await visible(page.getByTestId("follow-up-home-split-side").getByText("Audit log export", { exact: true })).waitFor({ timeout: 30_000 })
+      .catch(() => { throw new Error("row-opens: Home's detail pane doesn't show the clicked row's workspace"); });
     await page.waitForTimeout(800);
   });
   if (rowsOnly) return;
