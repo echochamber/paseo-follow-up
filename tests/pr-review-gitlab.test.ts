@@ -147,6 +147,16 @@ test("gitlab-box-png-only: a box on a JPEG uploads nothing; the note embeds the 
   assert.equal(JSON.parse(lines[1]!.replace(/^ {2}input: /, "")).note, `![Delivery log](/uploads/${SECRET}/log.png)\n\n**In the image above (top right, about a third of the width):** Show the next retry time here too.\n<!-- follow-up:box v1 image=1 x=0.6 y=0.1 w=0.3 h=0.2 -->`);
 });
 
+test("gitlab-box-png-only: a PNG past 4K (3840 × 2160) isn't drawn on: no upload, the original and the box in words", async t => {
+  const dir = await tempDir(t, "follow-gl-big-");
+  const { reviews, writes } = await lab(dir, { image: writePng({ width: 3841, height: 2160, colorType: 0, bitDepth: 1, sample: () => [1] }) });
+  await reviews.act({ key: KEY, op: "add", image: 1, box: BOX, body: "Show the next retry time here too.", head: "head31" }, DEVELOPER);
+  await reviews.act({ key: KEY, op: "submit", event: "comment" }, DEVELOPER);
+  const lines = await writes();
+  assert.ok(!lines.some(l => l.includes("--form")), "no upload: the daemon never holds a picture past 4K in memory");
+  assert.equal(JSON.parse(lines[1]!.replace(/^ {2}input: /, "")).note, `![Delivery log](/uploads/${SECRET}/log.png)\n\n**In the image above (top right, about a third of the width):** Show the next retry time here too.\n<!-- follow-up:box v1 image=1 x=0.6 y=0.1 w=0.3 h=0.2 -->`);
+});
+
 test("before GitLab 19.7 every draft the developer has goes: the box says so first; Approve publishes, then approves pinned", async t => {
   const dir = await tempDir(t, "follow-gl-old-");
   const { reviews, writes } = await lab(dir, { version: "19.6.2-ee", drafts: 2 });

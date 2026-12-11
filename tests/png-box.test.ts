@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { drawBoxOnPng } from "../server/png-box";
+import { BOX_MAX_PIXELS, drawBoxOnPng } from "../server/png-box";
 import { readRgba, writePng, type PngSpec } from "./support/png";
 
 // Invariant 411: a box on a GitLab upload goes as the same PNG with the box drawn into its pixels (Node's zlib only, no
@@ -9,8 +9,8 @@ const BOX = { x: 0.6, y: 0.1, w: 0.3, h: 0.2 }; // 640×360: x 384-576, y 36-108
 const AMBER = [0xf5, 0xa5, 0x24, 255], DARK = [0x1a, 0x1a, 0x1a, 255];
 const spec = (s: Partial<PngSpec> & Pick<PngSpec, "colorType" | "sample">): PngSpec => ({ width: 640, height: 360, ...s });
 
-test("gitlab-box-is-a-png: the box is drawn into the picture's own pixels, amber over a dark edge, nothing else changes", () => {
-  const out = drawBoxOnPng(writePng(spec({ colorType: 2, sample: (x, y) => [x % 256, y % 256, 7] })), BOX);
+test("gitlab-box-is-a-png: the box is drawn into the picture's own pixels, amber over a dark edge, nothing else changes", async () => {
+  const out = await drawBoxOnPng(writePng(spec({ colorType: 2, sample: (x, y) => [x % 256, y % 256, 7] })), BOX);
   assert.ok(out, "a PNG takes the box");
   const img = readRgba(out!);
   assert.deepEqual([img.width, img.height], [640, 360]);
@@ -23,7 +23,7 @@ test("gitlab-box-is-a-png: the box is drawn into the picture's own pixels, amber
   assert.deepEqual(img.at(10, 300), [10, 44, 7, 255]);
 });
 
-test("gitlab-box-is-a-png: every colour type and bit depth a PNG can have reads right, interlaced too", () => {
+test("gitlab-box-is-a-png: every colour type and bit depth a PNG can have reads right, interlaced too", async () => {
   const cases: [string, PngSpec, number[]][] = [
     ["grey 8", spec({ colorType: 0, sample: () => [128] }), [128, 128, 128, 255]],
     ["grey 1-bit", spec({ colorType: 0, bitDepth: 1, sample: (x) => [x % 2] }), [255, 255, 255, 255]],
@@ -34,22 +34,36 @@ test("gitlab-box-is-a-png: every colour type and bit depth a PNG can have reads 
     ["RGB interlaced", spec({ colorType: 2, interlace: true, sample: (x, y) => [x % 256, y % 256, 7] }), [11, 44, 7, 255]],
   ];
   for (const [name, s, want] of cases) {
-    const out = drawBoxOnPng(writePng(s), BOX);
+    const out = await drawBoxOnPng(writePng(s), BOX);
     assert.ok(out, name);
     const img = readRgba(out!);
     assert.deepEqual(img.at(11, 300), want, name);
     assert.deepEqual(img.at(383, 72), AMBER, `${name}: the box`);
   }
-  const odd = readRgba(drawBoxOnPng(writePng({ width: 13, height: 7, colorType: 2, interlace: true, sample: (x, y) => [x * 10, y * 30, 1] }), { x: 0, y: 0, w: 1, h: 1 })!);
+  const odd = readRgba((await drawBoxOnPng(writePng({ width: 13, height: 7, colorType: 2, interlace: true, sample: (x, y) => [x * 10, y * 30, 1] }), { x: 0, y: 0, w: 1, h: 1 }))!);
   assert.deepEqual(odd.at(6, 3), [60, 90, 1, 255], "Adam7 with sizes that leave passes short");
 });
 
-test("gitlab-box-is-a-png: anything it can't read safely is null (the comment keeps the original image and words)", () => {
+test("gitlab-box-is-a-png: anything it can't read safely is null (the comment keeps the original image and words)", async () => {
   const good = writePng(spec({ colorType: 2, sample: () => [1, 2, 3] }));
-  assert.equal(drawBoxOnPng(Buffer.from("not a png at all"), BOX), null);
-  assert.equal(drawBoxOnPng(good.subarray(0, good.length - 30), BOX), null, "truncated");
+  assert.equal(await drawBoxOnPng(Buffer.from("not a png at all"), BOX), null);
+  assert.equal(await drawBoxOnPng(good.subarray(0, good.length - 30), BOX), null, "truncated");
   const huge = Buffer.from(good); huge.writeUInt32BE(100_000, 16); huge.writeUInt32BE(100_000, 20);
-  assert.equal(drawBoxOnPng(huge, BOX), null, "a header that claims 10 billion pixels is refused before anything is allocated");
+  assert.equal(await drawBoxOnPng(huge, BOX), null, "a header that claims 10 billion pixels is refused before anything is allocated");
   const bad = Buffer.from(good); bad[24] = 3; // RGB at 3 bits: not a PNG combination
-  assert.equal(drawBoxOnPng(bad, BOX), null);
+  assert.equal(await drawBoxOnPng(bad, BOX), null);
+});
+
+test("gitlab-box-is-a-png: 4K (3840 × 2160) is the largest picture drawn on; past it null, so the daemon's memory stays small", async () => {
+  const flat = (width: number, height: number) => writePng({ width, height, colorType: 0, bitDepth: 1, sample: () => [1] });
+  assert.equal(BOX_MAX_PIXELS, 3840 * 2160);
+  assert.ok(await drawBoxOnPng(flat(3840, 2160), BOX), "a 4K screenshot takes the box");
+  assert.equal(await drawBoxOnPng(flat(3841, 2160), BOX), null, "one column more");
+  assert.equal(await drawBoxOnPng(flat(2160, 3841), BOX), null, "a tall one past it too");
+});
+
+test("gitlab-box-is-a-png: (de)compression runs off the event loop (zlib's async inflate and deflate)", async () => {
+  const pending = drawBoxOnPng(writePng(spec({ colorType: 2, sample: () => [1, 2, 3] })), BOX);
+  assert.ok(pending instanceof Promise, "drawBoxOnPng returns a promise");
+  assert.ok(await pending);
 });
