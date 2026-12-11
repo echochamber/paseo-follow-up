@@ -7,6 +7,7 @@
  * commit, or, when the developer has a pending review they started on github.com, `submitPullRequestReview` on it
  * (GitHub keeps one pending review per person per PR), so its comments go along.
  */
+import { cacheAge } from "../shared/cache-age";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -97,7 +98,7 @@ export class PrReviews {
   }
   private gitlabRead(key: string, fresh: boolean) {
     const hit = this.labRead.get(key);
-    if (!fresh && hit && this.now() - hit.at < GITLAB_DRAFTS_KEEP_MS) return hit.mr;
+    if (!fresh && hit && cacheAge(this.now(), hit.at) < GITLAB_DRAFTS_KEEP_MS) return hit.mr;
     const mr = this.d.gitlab!().then(g => g.read(key));
     this.labRead.set(key, { at: this.now(), mr }); void mr.catch(() => this.labRead.delete(key));
     return mr;

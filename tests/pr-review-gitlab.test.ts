@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { checkedApi } from "./support/checked-graphql";
 import { Gitlab, GITLAB_PUSHED_SINCE, glabApi, glabApproveArgs, glabBytes, glabRun } from "../server/gitlab";
 import { GithubWriteError } from "../server/github";
 import { GitlabReview, glabJsonArgs, glabUploadArgs, takesIds, versionOf } from "../server/gitlab-review";
@@ -68,7 +69,7 @@ async function lab(dir: string, o: Lab = {}) {
   };
   const gitlab = new Gitlab(glabApi(env), Date.now, undefined, failing, glabBytes(env));
   const reader = new GitlabReview(gitlab);
-  const reviews = trackPersistence(dir, new PrReviews({ dir, now: () => NOW, graphql: async () => { throw new Error("no GitHub here"); },
+  const reviews = trackPersistence(dir, new PrReviews({ dir, now: () => NOW, graphql: checkedApi({ graphql: async () => { throw new Error("no GitHub here"); } }).graphql,
     kept: () => ({ body: BODY, pending: null }), gitlab: async () => reader }));
   const writes = async () => (await readFile(log, "utf8").catch(() => "")).split("\n").filter(l => /--method|^ {2}(input|form):/.test(l));
   return { reviews, gitlab, writes, log };
@@ -218,8 +219,8 @@ test("gitlab-description-images-load: a project's uploads load through glab, cap
   assert.deepEqual(gitlabImages(REPO, BODY), { [`/uploads/${SECRET}/log.png`]: `https://${REPO}/uploads/${SECRET}/log.png` });
   const dir = await tempDir(t, "follow-gl-image-");
   const asked: string[] = [];
-  const inbox = new PrInbox({ dir, api: {} as never, repoApi: {} as never, on: async () => true,
-    gitlab: { hosts: () => [HOST], list: async () => ({ login: "kai.dev", prs: [], bodies: {} }), image: async (host: string, api: string, max: number) => { asked.push(`${host} ${api} ${max}`); return png(); } } } as never);
+  const inbox = trackPersistence(dir, new PrInbox({ dir, api: {} as never, repoApi: {} as never, on: async () => true,
+    gitlab: { hosts: () => [HOST], list: async () => ({ login: "kai.dev", prs: [], bodies: {} }), image: async (host: string, api: string, max: number) => { asked.push(`${host} ${api} ${max}`); return png(); } } } as never));
   const out = await inbox.image(`https://${REPO}/uploads/${SECRET}/log.png`);
   assert.match(out.dataUrl, /^data:image\/png;base64,/);
   assert.deepEqual(asked, [`${HOST} projects/platform%2Fapp/uploads/${SECRET}/log.png 5242880`]);
