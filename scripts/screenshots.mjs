@@ -12879,6 +12879,12 @@ function prsGlFixture() {
     [`${host} ${open}&assignee_username=${u}&per_page=100`]: [authored[0]],
     [`${host} merge_requests?scope=all&state=merged&author_username=${u}&updated_after=${day}&per_page=100`]: [mr(60, { mine: true, state: "merged", title: "Log export failures with the job id", branch: "fix/export-log", status: "mergeable" })],
     [`${host} ${open}&approved_by_usernames%5B%5D=${u}&per_page=100`]: [],
+    // The review box's read of !61 (invariants 409, 410): the MR, its approvals, one draft the developer started on
+    // GitLab, and a host older than 19.7, so the box says that draft goes too.
+    [`${host} projects/platform%2Fweb%2Fapp/merge_requests/61`]: mr(61, { title: "Retry webhook deliveries on 5xx", branch: "feat/webhook-retry", reviewers: [u], body: "Retries a delivery up to three times on a 5xx.\n\n- backs off exponentially\n- keeps the order per endpoint" }),
+    [`${host} projects/platform%2Fweb%2Fapp/merge_requests/61/approvals`]: { user_can_approve: true, user_has_approved: false, approved_by: [] },
+    [`${host} projects/platform%2Fweb%2Fapp/merge_requests/61/draft_notes?per_page=100`]: [{ id: 901, note: "Check the jitter here." }],
+    [`${host} version`]: { version: "19.6.2-ee" },
   };
 }
 async function prsGitlabShots({ shoot, call }) {
@@ -12901,6 +12907,13 @@ async function prsGitlabShots({ shoot, call }) {
     await page.setViewportSize(vp); await openHome(page); await page.goto(url(params));
     await visible(page.getByText(wait)).waitFor({ timeout: 60_000 }); await page.waitForTimeout(600);
   };
+  // --prs-gitlab-before: the page as it was before Approve and reviews on GitLab (no review box to open).
+  const before = argv.includes("--prs-gitlab-before");
+  const MR_KEY = `${GL_REPO}#61`;
+  if (!before) {
+    await call("follow.pr-review-act", { key: MR_KEY, op: "discard" }).catch(() => {});
+    await call("follow.pr-review-act", { key: MR_KEY, op: "add", quote: { exact: "keeps the order per endpoint" }, body: "Does a retry wait for the deliveries queued after it?" });
+  }
   for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     await shoot(`prs-gl-${tag}-list-${size}-${theme}`, vp, theme, async page => { await open(page, vp, {}, "Cap export retries at five attempts"); await check(page, `prs-gl-${tag}-list-${size}-${theme}`); });
     await shoot(`prs-gl-${tag}-mr-${size}-${theme}`, vp, theme, async page => {
@@ -12910,10 +12923,26 @@ async function prsGitlabShots({ shoot, call }) {
         await visible(page.getByRole("button", { name: /Retry webhook deliveries on 5xx/ })).click();
         await visible(page.getByText("keeps the order per endpoint")).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
       }
-      // Absent, not broken: a merge request's pane has no Approve, Conversation or Files.
-      const absent = await page.evaluate(() => ({ approve: [...(document.querySelector('[data-testid="follow-up-pr-pane"]') ?? document).querySelectorAll('[role="button"]')].some(b => b.getBoundingClientRect().width > 0 && /^Approve$/.test(b.getAttribute("aria-label") ?? b.textContent ?? "")), conversation: !!document.querySelector('[data-testid="follow-up-pr-conversation"]') }));
+      // Absent, not broken: a merge request's pane has no Conversation or Files; since invariant 410 its review button
+      // is there ("Submit review · 1" with the comment the run added), before it no Approve at all.
+      const absent = await page.evaluate(() => ({ approve: [...(document.querySelector('[data-testid="follow-up-pr-pane"]') ?? document).querySelectorAll('[role="button"]')].some(b => b.getBoundingClientRect().width > 0 && /^(Approve|Submit review)/.test(b.getAttribute("aria-label") ?? b.textContent ?? "")), conversation: !!document.querySelector('[data-testid="follow-up-pr-conversation"]') }));
       await check(page, `prs-gl-${tag}-mr-${size}-${theme}`);
-      results.push({ shot: `prs-gl-${tag}-mr-${size}-${theme}-absent`, ...absent, error: absent.approve || absent.conversation ? "GitHub-only control on a merge request" : null });
+      results.push({ shot: `prs-gl-${tag}-mr-${size}-${theme}-absent`, ...absent, error: absent.conversation ? "Conversation on a merge request" : before ? (absent.approve ? "Approve before invariant 409" : null) : (absent.approve ? null : "no review button on a merge request") });
+    });
+    if (before) continue;
+    // The review box on a merge request (invariant 410): the comment, "and 1 you started on GitLab", Approve.
+    await shoot(`prs-gl-${tag}-review-${size}-${theme}`, vp, theme, async page => {
+      if (size === "phone") await open(page, vp, { item: MR_KEY }, "keeps the order per endpoint");
+      else {
+        await open(page, vp, {}, "Retry webhook deliveries on 5xx");
+        await visible(page.getByRole("button", { name: /Retry webhook deliveries on 5xx/ })).click();
+        await visible(page.getByText("keeps the order per endpoint")).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+      }
+      await visible(page.getByRole("button", { name: /Submit review/ })).click();
+      await visible(page.getByText(/you started on GitLab/)).waitFor({ timeout: 30_000 }); await page.waitForTimeout(600);
+      const text = await page.evaluate(() => document.body.innerText);
+      await check(page, `prs-gl-${tag}-review-${size}-${theme}`);
+      results.push({ shot: `prs-gl-${tag}-review-${size}-${theme}-box`, started: /1 comment you started on GitLab/.test(text), comment: text.includes("Does a retry wait"), error: /1 comment you started on GitLab/.test(text) && text.includes("Does a retry wait") ? null : "review box without its comment or GitLab's drafts" });
     });
   }
   await fs.writeFile(join(out, `prs-gitlab-${tag}.json`), JSON.stringify(results, null, 2));
