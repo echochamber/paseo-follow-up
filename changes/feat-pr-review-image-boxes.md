@@ -1,0 +1,2 @@
+- Comment on an image in a pull request's description: open it, draw a box around what you mean (or comment on the whole image), and it goes with your review, the image shown again with the box described in words.
+- Sent reviews now show in the pull request's Conversation, with the boxes Follow-up drew shown on their images and quotes that jump to their place in the description.

@@ -7,13 +7,13 @@ import type { ListKeyEvent } from "./list-keys";
 import { batchOf, type BatchAction, type Inbox } from "./pr-inbox";
 import { prRef } from "./forge";
 
-export type PrsKeyAction = "search" | "walk" | "edge" | "section" | "open" | "select" | "extend" | "merge" | "approve" | "comment" | "close" | "clear" | "keys";
+export type PrsKeyAction = "search" | "walk" | "edge" | "section" | "open" | "select" | "extend" | "merge" | "approve" | "comment" | "box" | "close" | "clear" | "keys";
 
 /**
  * Every key the page handles, in the sheet's order. `combos` in Paseo's spelling, checked against PASEO_BOUND
  * (tests/prs-keys.test.ts); `when` is the state the key works in, and the sheet lists a key only then.
  */
-export const PRS_KEYS: readonly { key: string; what: string; action: PrsKeyAction; combos: readonly string[]; when?: "rows" | "sections" | "pane" | "selection" | "merge" | "approve" | "quote" }[] = [
+export const PRS_KEYS: readonly { key: string; what: string; action: PrsKeyAction; combos: readonly string[]; when?: "rows" | "sections" | "pane" | "selection" | "merge" | "approve" | "quote" | "image" }[] = [
   { key: "↑ ↓ / J K", what: "Move through the list", action: "walk", combos: ["ArrowUp", "ArrowDown", "J", "K"], when: "rows" },
   { key: "Home / End", what: "First or last row", action: "edge", combos: ["Home", "End"], when: "rows" },
   { key: "G", what: "Next section", action: "section", combos: ["G"], when: "sections" },
@@ -25,6 +25,8 @@ export const PRS_KEYS: readonly { key: string; what: string; action: PrsKeyActio
   { key: "A", what: "Approve", action: "approve", combos: ["A"], when: "approve" },
   // Text selected in the pane's description (invariant 384): C opens the comment composer under it, as its button does.
   { key: "C", what: "Comment on the selected text", action: "comment", combos: ["C"], when: "quote" },
+  // A description image open in the pane's viewer: B drops a box, arrows move it, ⇧ arrows resize it, Enter comments.
+  { key: "B", what: "Draw a box on the image", action: "box", combos: ["B"], when: "image" },
   { key: "Esc", what: "Close the pane", action: "close", combos: ["Escape"], when: "pane" },
   { key: "Esc", what: "Clear the selection", action: "clear", combos: ["Escape"], when: "selection" },
   { key: "/", what: "Search the list", action: "search", combos: ["/"], when: "rows" },
@@ -104,6 +106,7 @@ export type PrsKeysState = {
   rows: number; sections: number; pane: boolean; selected: number;
   merge: BatchAction | null; approve: BatchAction | null;
   /** Text is selected in the pane's description: C comments on it. */ quote?: boolean;
+  /** A description image is open in the pane's viewer: B draws a box on it. */ image?: boolean;
   /** The cursor's row when nothing is selected (M and A name it). */
   cursor: string | null;
 };
@@ -123,6 +126,7 @@ export function prsKeysSheet(s: PrsKeysState): { title: string; keys: { key: str
       case "merge": return !!s.merge;
       case "approve": return !!s.approve;
       case "quote": return !!s.quote;
+      case "image": return !!s.image;
     }
   };
   const named = (k: typeof PRS_KEYS[number]) => {
@@ -131,7 +135,7 @@ export function prsKeysSheet(s: PrsKeysState): { title: string; keys: { key: str
     return s.selected > 0 ? b.label : `${k.what} ${b.keys.length === 1 ? prRef(b.keys[0]!) : `${b.keys.length}`}`;
   };
   const shown = PRS_KEYS.filter(works);
-  const acts = new Set<PrsKeyAction>(["merge", "approve", "comment", "close", "clear"]);
+  const acts = new Set<PrsKeyAction>(["merge", "approve", "comment", "box", "close", "clear"]);
   const rows = (keep: boolean) => shown.filter(k => acts.has(k.action) === keep).map(k => ({ key: k.key, what: named(k) }));
   return [
     { title: "In the list", keys: rows(false) },
@@ -141,3 +145,6 @@ export function prsKeysSheet(s: PrsKeysState): { title: string; keys: { key: str
 
 /** C on a selection in the pane's description (invariant 384): plain c only, never while typing. */
 export const commentKey = (e: ListKeyEvent, typing: boolean): boolean => !typing && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "c";
+
+/** B in the pane's image viewer (invariant 386): plain b only, never while typing (the composer's field). */
+export const boxKey = (e: ListKeyEvent, typing: boolean): boolean => !typing && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "b";

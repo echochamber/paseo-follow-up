@@ -313,7 +313,11 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
   `gh auth token --user` like the real host. `harnessEnv` points `FOLLOW_UP_GITHUB_API` at a closed port by default,
   so a daemon never reads the real api.github.com. 2026-11-11: check-install's fake `gh` was bypassed after reads
   moved to HTTPS and the v2.0.0-rc.3 publish failed; `tests/harness-env.test.ts` fails on a script that fakes `gh` for
-  a daemon without this.
+  a daemon without this. On loopback the worker also fetches a PR description's signed images from that fake (`/_signed/<host>/<path>`,
+  `harnessImages` in `index.server.ts`; a handle answers `{ raw, type }` for bytes), so `screenshots.mjs --only prs-review`
+  draws #2210's invented delivery-log screenshot as GitHub would, and its boxes (invariant 386): drawn in the viewer at
+  1440 (a drag, then B and the arrows), pending under the image, sent and read back in Conversation, and the phone's
+  viewer and docked composer, light and dark.
 - **A fake GitHub checks variables as GitHub does.** Every GraphQL request a fake answers is first checked against
   the operation's own declarations (`scripts/graphql-vars.mjs`: `$number: Int!` must arrive as a number, `String!` as
   a string, a required one must be there) and refused with GitHub's `errors` reply otherwise: `scripts/fake-github.mjs`,

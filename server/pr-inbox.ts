@@ -8,8 +8,8 @@ import { changeNoun, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../
 import type { Pr } from "../shared/model";
 import { checkSections, filtersChanged } from "../shared/pr-sections";
 import {
-  BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, batchPlan, buildInbox, inboxInputOf, mineOf, prKey, prSectionsSchema, threadRefusal, threadWhere,
-  type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type PrFile, type PrPatch, type PrCheck, type ReviewThread, type ThreadAction, type ThreadPlan,
+  BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, REVIEWS_PAGE, REVIEW_BODY_MAX, batchPlan, buildInbox, inboxInputOf, mineOf, prKey, prSectionsSchema, threadRefusal, threadWhere,
+  type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type PrFile, type PrPatch, type PrCheck, type ReviewThread, type SubmittedReview, type ThreadAction, type ThreadPlan,
   needsYourReview,
 } from "../shared/pr-inbox";
 import type { ReviewComments } from "../shared/pr-workflow";
@@ -93,6 +93,7 @@ export const detailsQuery = `query($ids: [ID!]!) {
  */
 export const detailQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { body bodyHTML headRefOid headRefName viewerDidAuthor
   reviews(states: [PENDING], first: 5) { nodes { id body viewerDidAuthor comments { totalCount } } }
+  submitted: reviews(states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED], last: ${REVIEWS_PAGE}) { nodes { id body state url submittedAt author { login ... on User { name } } } }
   reviewThreads(first: ${THREADS_PAGE}) { ${THREAD_FIELDS} }
   files(first: ${FILES_PAGE}) { ${FILE_FIELDS} }
   ${FACT_FIELDS} } } }`;
@@ -741,7 +742,7 @@ export class PrInbox {
       const mr = this.cache?.prs.find(p => prKey(p) === key);
       // A tracked merge request the list never read (the workspace sheet after a restart): read its description once.
       if (!this.bodies.has(key) && this.d.gitlab?.description) this.bodies.set(key, await this.d.gitlab.description(key));
-      return { key, body: this.bodies.get(key) ?? "", images: {}, ...(mr ? { mine: mineOf(mr, this.cache?.logins ?? []) } : {}), threads: [], threadsTotal: 0, threadsCursor: null, files: [], filesTotal: 0, filesCursor: null,
+      return { key, body: this.bodies.get(key) ?? "", images: {}, ...(mr ? { mine: mineOf(mr, this.cache?.logins ?? []) } : {}), threads: [], threadsTotal: 0, threadsCursor: null, reviews: [], files: [], filesTotal: 0, filesCursor: null,
         assignees: (mr?.assignees ?? []).map(login => ({ login })), linked: await this.linkedOf(key, mr?.headRef ?? "", []), checks: [], checksTotal: 0 };
     }
     const ref = this.githubRef(key);
@@ -758,9 +759,10 @@ export class PrInbox {
     const pr = reply?.data?.repository?.pullRequest;
     if (!pr) throw new Error(`${changeNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
     const threads = threadsOf(pr.reviewThreads);
+    const reviews = reviewsOf(pr.submitted);
     const { closing, ...facts } = factsOf(pr);
     const branch = String(pr.headRefName ?? known?.headRef ?? "");
-    const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...threads, ...filesOf(pr.files), ...facts, linked: await this.linkedOf(key, branch, closing),
+    const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...threads, reviews, ...filesOf(pr.files), ...facts, linked: await this.linkedOf(key, branch, closing),
       ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}) };
     this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value, branch, closing, pending: pendingOf(pr) });
     if (this.details.size > 50) this.details.delete(this.details.keys().next().value!);
@@ -956,6 +958,14 @@ const firstError = (reply: Node): string | null => { const m = reply?.errors?.[0
 function commentOf(c: Node): ReviewThread["comments"][number] {
   const login = c.author?.login ?? "ghost";
   return { id: String(c.id ?? ""), author: login, ...(c.author?.name ? { name: String(c.author.name) } : {}), body: String(c.body ?? ""), at: ms(c.createdAt), url: String(c.url ?? "") };
+}
+/** Sent reviews with words, oldest first (invariant 386); a body is kept up to REVIEW_BODY_MAX. */
+export function reviewsOf(conn: Node | undefined): SubmittedReview[] {
+  const STATE: Record<string, SubmittedReview["state"]> = { APPROVED: "approved", CHANGES_REQUESTED: "changes_requested", COMMENTED: "commented", DISMISSED: "dismissed" };
+  return (conn?.nodes ?? []).filter((n: Node) => n && typeof n.id === "string" && STATE[n.state] && String(n.body ?? "").trim()).map((n: Node) => ({
+    id: n.id, author: String(n.author?.login ?? "ghost"), ...(n.author?.name ? { name: String(n.author.name) } : {}), state: STATE[n.state]!,
+    body: String(n.body).slice(0, REVIEW_BODY_MAX), at: ms(n.submittedAt), url: String(n.url ?? ""),
+  })).sort((a: SubmittedReview, b: SubmittedReview) => a.at - b.at);
 }
 /** One page of review threads as the pane's. */
 export function threadsOf(conn: Node | undefined): Pick<PrDetail, "threads" | "threadsTotal" | "threadsCursor"> {

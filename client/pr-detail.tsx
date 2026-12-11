@@ -10,14 +10,14 @@ import { isLight, mergedColor, withAlpha, type Colors } from "./theme";
 import { usePagedList } from "./paged-list";
 import { ReviewerPicker } from "./reviewers";
 import { RichText } from "./rich-text";
-import { ReviewDescription } from "./pr-review";
+import { ReviewBodyView, ReviewDescription } from "./pr-review";
 import { changeNoun, forgeOf, parsePrKey } from "../shared/forge";
 import { prDetailRpc, prImageRpc, prPatchRpc, prThreadRpc } from "../shared/contracts";
 import { Field } from "./field";
 import { useKept } from "./kept";
 import { useAvatar } from "./face";
 import {
-  ago, bodyMarkdown, conversation, conversationCount, initials, threadRefusal, threadWhere, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES,
+  ago, bodyMarkdown, conversation, conversationCount, REVIEW_STATE_WORDS, type SubmittedReview, initials, threadRefusal, threadWhere, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES,
   canAddReviewers, checksInOrder, checksUrl, checksWords, foldedFacts, issueRef, reviewerName, paneFacts,
   type BatchKind, type FoldedFact, type Outcome, type PrCheck, type PrIssue, type Row, type Tone,
   type PrDetail, type PrFile, type PatchLine, type Reviewer, type ReviewThread, type ThreadAction,
@@ -33,7 +33,8 @@ import { fileTotals, type PrSubject } from "../shared/pr-subject";
  * and row actions, the sheet its workspace's checks, repairs and merge controls.
  */
 export type DetailCtx = { theme: Theme; compact: boolean; now: number; openLink: (url: string) => void };
-export type Description = { enabled: boolean; body: string | null; loading: boolean; error: unknown; detail: PrDetail | undefined; queryKey: readonly unknown[] };
+export type Description = { enabled: boolean; body: string | null; loading: boolean; error: unknown; detail: PrDetail | undefined; queryKey: readonly unknown[];
+  /** Each loaded image's data URL by the source the body writes (the review's boxes and its read-back draw them). */ shown?: Record<string, string> };
 export type DetailAnchors = Record<Anchor, RefObject<View | null>>;
 
 /** At this inner width and over, the facts stand in a column beside the reading (the pane's 720 less its padding). */
@@ -58,13 +59,13 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
   const github = forgeOf(s.repo) === "github";
   const reading = description.enabled ? <View style={{ flex: 1, minWidth: 0, maxWidth: 760, gap: 18 }}>
     <View ref={anchors?.description} collapsable={false}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
-      {description.body ? github && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} style={t.body} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
+      {description.body ? github && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} raw={description.detail.body} shown={description.shown ?? {}} style={t.body} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
         : description.loading ? <Text style={[t.body, { color: c.foregroundMuted }]}>Reading the description…</Text>
         : description.error ? <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
         : <Text style={[t.body, { color: c.foregroundMuted }]}>No description.</Text>}
     </Block></View>
     {/* Threads and files are GitHub's only for now: a merge request's detail has its description (absent, not empty). */}
-    {description.detail && github && <View ref={anchors?.conversation} collapsable={false}><Conversation ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} /></View>}
+    {description.detail && github && <View ref={anchors?.conversation} collapsable={false}><Conversation ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} shown={description.shown} /></View>}
     {description.detail && github && <View ref={anchors?.files} collapsable={false}><Files ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} /></View>}
   </View> : null;
   const beside = wide && !!reading;
@@ -106,7 +107,7 @@ export function useDescription(s: PrSubject, enabled = true): Description {
   }, [detail.data, images.data]);
   // Off (invariant 328), a warm cache still draws nothing: what shows never depends on what was read before.
   if (!enabled) return { enabled, body: null, loading: false, error: null, detail: undefined, queryKey };
-  return { enabled, body, loading: detail.isPending, error: detail.error, detail: detail.data, queryKey };
+  return { enabled, body, loading: detail.isPending, error: detail.error, detail: detail.data, queryKey, shown: images.data ?? {} };
 }
 
 /**
@@ -126,7 +127,7 @@ export const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
  * Resolve; resolved ones fold. A write updates the read in place (no read again), and the list reads again for its
  * threads column. Resolve and Unresolve move the thread at once and move it back with a toast if GitHub refuses.
  */
-export function Conversation({ ctx, s, detail, queryKey }: { ctx: DetailCtx; s: PrSubject; detail: PrDetail; queryKey: readonly unknown[] }) {
+export function Conversation({ ctx, s, detail, queryKey, shown = {} }: { ctx: DetailCtx; s: PrSubject; detail: PrDetail; queryKey: readonly unknown[]; shown?: Record<string, string> }) {
   const { theme, compact } = ctx; const c = theme.colors;
   const queryClient = useQueryClient(); const toast = useToast();
   const write = useRpc(prThreadRpc); const read = useRpc(prDetailRpc);
@@ -158,12 +159,14 @@ export function Conversation({ ctx, s, detail, queryKey }: { ctx: DetailCtx; s: 
     } catch (error) { toast.error(`Couldn't read more threads: ${errorText(error)}`); }
     finally { setPaging(false); }
   };
-  if (!detail.threads.length) return null;
+  const reviews = detail.reviews ?? [];
+  if (!detail.threads.length && !reviews.length) return null;
   return <View accessibilityLabel="Conversation" testID="follow-up-pr-conversation" style={{ gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
       <Text accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>Conversation</Text>
-      <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{conversationCount(detail.threads, detail.threadsTotal)}</Text>
+      <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{conversationCount(detail.threads, detail.threadsTotal, reviews.length)}</Text>
     </View>
+    {reviews.map(r => <SentReviewCard key={r.id} ctx={ctx} s={s} review={r} description={detail.body} shown={shown} />)}
     {open.map(t => <ThreadCard key={t.id} ctx={ctx} s={s} thread={t} onAct={act} />)}
     {resolved.length > 0 && <Pressable accessibilityRole="button" aria-expanded={showResolved} accessibilityLabel={`${resolved.length} resolved ${resolved.length === 1 ? "thread" : "threads"}, ${showResolved ? "shown" : "folded"}`} onPress={() => setShowResolved(v => !v)}
       style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: compact ? 44 : 28, paddingHorizontal: 4, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
@@ -192,7 +195,7 @@ export function AnchorLine({ ctx, detail, onJump, onHeight }: { ctx: DetailCtx; 
   const open = conversation(detail.threads).open.length;
   const items: { to: Anchor; label: string; count?: number }[] = [
     { to: "description", label: "Description" },
-    ...(detail.threads.length ? [{ to: "conversation" as const, label: "Conversation", count: open }] : []),
+    ...(detail.threads.length || detail.reviews?.length ? [{ to: "conversation" as const, label: "Conversation", count: open }] : []),
     ...(detail.files.length ? [{ to: "files" as const, label: "Files", count: detail.filesTotal || detail.files.length }] : []),
   ];
   return <View accessibilityRole="toolbar" accessibilityLabel="Jump to" onLayout={e => onHeight?.(e.nativeEvent.layout.height)} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, minHeight: ANCHOR_H, paddingHorizontal: compact ? 12 : 16, backgroundColor: c.surface0, borderBottomWidth: 1, borderBottomColor: c.border }}>
@@ -318,6 +321,29 @@ export function CodeText({ text, code, cap, color }: { text: string; code: boole
   </Text>;
 }
 
+/**
+ * A review someone sent, with its words (invariant 386): who, the verdict and when, then the body with Follow-up's
+ * sections drawn back (ReviewBodyView). Open on GitHub for the rest (replies to a review live there).
+ */
+function SentReviewCard({ ctx, s, review: r, description, shown }: { ctx: DetailCtx; s: PrSubject; review: SubmittedReview; description: string; shown: Record<string, string> }) {
+  const { theme, compact, now } = ctx; const c = theme.colors; const tx = text(c, compact);
+  const who = reviewerName({ login: r.author, name: r.name }, s.me ?? []);
+  const tone = r.state === "approved" ? c.statusSuccess : r.state === "changes_requested" ? c.statusDanger : c.foregroundMuted;
+  const glyph = r.state === "approved" ? "CircleCheck" : r.state === "changes_requested" ? "FileDiff" : "MessageSquare";
+  return <View accessibilityLabel={`Review by ${who}, ${REVIEW_STATE_WORDS[r.state]}`} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: c.surface1, borderBottomWidth: 1, borderBottomColor: c.border }}>
+      <Disc theme={theme} name={r.name ?? r.author} login={r.author} repo={s.repo} size={20} />
+      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 13, fontWeight: "600" }}>{who}<Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` · ${ago(now - r.at)}`}</Text></Text>
+      <Icon name={glyph} size={13} color={tone} />
+      <Text style={{ color: tone, fontSize: 12, fontWeight: "600" }}>{REVIEW_STATE_WORDS[r.state].replace(/^./, m => m.toUpperCase())}</Text>
+      {r.url ? <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${changeNoun([s.repo]).site}`} tooltip onPress={() => ctx.openLink(r.url)} /> : null}
+    </View>
+    <View style={{ paddingHorizontal: 12, paddingVertical: 10 }}>
+      <ReviewBodyView c={c} style={tx.body} body={r.body} description={description} shown={shown} />
+    </View>
+  </View>;
+}
+
 function ThreadCard({ ctx, s, thread: t, onAct }: { ctx: DetailCtx; s: PrSubject; thread: ReviewThread; onAct: (t: ReviewThread, action: ThreadAction, body?: string) => Promise<boolean> }) {
   const { theme, compact, now } = ctx; const c = theme.colors; const tx = text(c, compact);
   // The reply field and its words survive a view rebuild (invariant 184).
@@ -346,7 +372,7 @@ function ThreadCard({ ctx, s, thread: t, onAct }: { ctx: DetailCtx; s: PrSubject
       {t.comments.map((m, i) => <View key={m.id} style={{ flexDirection: "row", gap: 8 }}>
         <Disc theme={theme} name={m.name ?? m.author} login={m.author} repo={s.repo} size={20} />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 13, fontWeight: "600" }}>{m.name ?? m.author}<Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` · ${ago(now - m.at)}`}</Text></Text>
+          <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 13, fontWeight: "600" }}>{reviewerName({ login: m.author, name: m.name }, s.me ?? [])}<Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` · ${ago(now - m.at)}`}</Text></Text>
           <RichText markdown={c} style={tx.body}>{bodyMarkdown(m.body)}</RichText>
           {i === 0 && t.more > 0 && <Pressable accessibilityRole="link" onPress={() => ctx.openLink(first!.url || s.url)} style={{ alignSelf: "flex-start", minHeight: compact ? 44 : 24, justifyContent: "center" }}>
             <Text style={{ color: c.foregroundMuted, fontSize: 12, textDecorationLine: "underline" }}>{`${t.more} more on ${site}`}</Text>

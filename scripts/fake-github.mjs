@@ -73,6 +73,7 @@ export async function fakeGithub({ dir, gh, owners = ["example"], handle, handle
       }
       if (handle && (!graphql || handleGraphql)) {
         const answer = await handle({ method: req.method, path: req.url.replace(/^\//, ""), body: raw ? JSON.parse(raw) : undefined, authorization: req.headers.authorization ?? null });
+        if (answer?.raw) { requests.push({ method: req.method, path: req.url, repo: null }); res.writeHead(answer.status, { "content-type": answer.type ?? "application/octet-stream" }); res.end(answer.raw); return; }
         if (answer) { requests.push({ method: req.method, path: req.url, repo: null }); return send(answer.status, answer.body ?? {}); }
       }
       const body = graphql ? JSON.parse(raw) : null;

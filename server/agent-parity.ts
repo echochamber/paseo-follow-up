@@ -21,8 +21,8 @@ import { noteActionBase } from "../shared/compass";
 import { boundDone, newestFirst, pageInput } from "../shared/paged";
 import { compareVersions } from "../shared/version";
 import { githubRepoSchema, prKeySchema } from "../shared/forge";
-import { QUOTE_MAX, REVIEW_EVENTS, REVIEW_OPS, reviewForAgent } from "../shared/pr-review";
-import { BATCH_ACTIONS, BATCH_KEYS_MAX, REPLY_MAX, inboxForAgent, prSectionsSchema, threadsForAgent, filesForAgent, patchForAgent, factsForAgent } from "../shared/pr-inbox";
+import { QUOTE_MAX, REVIEW_EVENTS, REVIEW_IMAGES_MAX, REVIEW_OPS, boxSchema, reviewForAgent } from "../shared/pr-review";
+import { BATCH_ACTIONS, BATCH_KEYS_MAX, REPLY_MAX, inboxForAgent, prSectionsSchema, threadsForAgent, reviewsForAgent, filesForAgent, patchForAgent, factsForAgent } from "../shared/pr-inbox";
 
 /**
  * Agent parity, part 2 (1.4.0-beta.21): tools that are a developer RPC one-to-one. A read runs the RPC's handler; a
@@ -53,6 +53,7 @@ export type RpcTool = {
 
 /** pr_review's arguments as the pane's request: an agent's quote is the words alone (the server finds their place). */
 const reviewArgs = (a: Record<string, any>) => ({ key: a.key, op: a.op, ...(a.quote ? { quote: { exact: a.quote, prefix: "", suffix: "" } } : {}),
+  ...(a.image !== undefined ? { image: a.image } : {}), ...(a.box ? { box: a.box } : {}),
   ...(a.body !== undefined ? { body: a.body } : {}), ...(a.id ? { id: a.id } : {}), ...(a.event ? { event: a.event } : {}), ...(a.summary !== undefined ? { summary: a.summary } : {}) });
 const id = z.string().trim().min(1).max(200);
 const repo = githubRepoSchema();
@@ -84,7 +85,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "pr_detail", rpc: "follow.pr-detail", kind: "read", input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), threads_after: z.string().min(1).max(500).optional(), files_after: z.string().min(1).max(500).optional() }),
     toRpc: a => a.threads_after ? { key: a.key, after: a.threads_after } : a.files_after ? { key: a.key, filesAfter: a.files_after } : { key: a.key },
     view: (out, a) => a.threads_after ? { key: out.key, threads: threadsForAgent(out) } : a.files_after ? { key: out.key, files: filesForAgent(out) }
-      : { key: out.key, body: out.body, ...factsForAgent(out), threads: threadsForAgent(out), files: filesForAgent(out), ...(out.review && (out.review.comments.length || out.review.summary || out.review.onGithub) ? { review: reviewForAgent(out.review) } : {}) } },
+      : { key: out.key, body: out.body, ...factsForAgent(out), threads: threadsForAgent(out), ...(out.reviews?.length ? { reviews: reviewsForAgent(out) } : {}), files: filesForAgent(out), ...(out.review && (out.review.comments.length || out.review.summary || out.review.onGithub) ? { review: reviewForAgent(out.review) } : {}) } },
   // pr_patch reads one changed file's patch, as the pane does when the file opens (invariant 331).
   { name: "pr_patch", rpc: "follow.pr-patch", kind: "read", input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), path: z.string().min(1).max(1000) }), view: out => patchForAgent(out) },
   { name: "pr_reply", rpc: "follow.pr-thread", kind: "planned", before: { rpc: "follow.pr-thread-plan", input: a => ({ key: a.key, thread: a.thread, action: "reply", body: a.body }) },
@@ -93,7 +94,8 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), thread: id, resolved: z.boolean().default(true), ...confirm }), toRpc: a => ({ key: a.key, thread: a.thread, action: a.resolved === false ? "unresolve" : "resolve" }) },
   // pr_review writes and sends the review on a PR's description (invariants 384, 385), the pane's own path, planned.
   { name: "pr_review", rpc: "follow.pr-review-act", kind: "planned", before: { rpc: "follow.pr-review-plan", input: a => reviewArgs(a) },
-    input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), op: z.enum(REVIEW_OPS), quote: z.string().trim().min(1).max(QUOTE_MAX).optional(), body: z.string().trim().min(1).max(REPLY_MAX).optional(),
+    input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox."), op: z.enum(REVIEW_OPS), quote: z.string().trim().min(1).max(QUOTE_MAX).optional(),
+      image: z.number().int().min(1).max(REVIEW_IMAGES_MAX).optional(), box: boxSchema.strict().optional(), body: z.string().trim().min(1).max(REPLY_MAX).optional(),
       id: z.string().min(1).max(64).optional(), event: z.enum(REVIEW_EVENTS).optional(), summary: z.string().max(REPLY_MAX).optional(), ...confirm }), toRpc: a => reviewArgs(a) },
   { name: "pr_batch", rpc: "follow.pr-batch", kind: "planned", before: { rpc: "follow.pr-batch-plan", input: a => ({ action: a.action, keys: a.keys, ...(a.reviewers ? { reviewers: a.reviewers } : {}) }) },
     input: z.strictObject({ action: z.enum(BATCH_ACTIONS), keys: z.array(prKeySchema("Use owner/repo#number keys from pr_inbox.")).min(1).max(BATCH_KEYS_MAX), reviewers: z.array(reviewerLoginSchema).min(1).max(MAX_REVIEWERS).optional(), ...confirm })

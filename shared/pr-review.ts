@@ -8,7 +8,7 @@
  * GitHub calls are server/pr-review.ts; the pane is client/pr-review.tsx.
  */
 import { z } from "zod";
-import { markdownText } from "./markdown";
+import { imageAt, markdownText } from "./markdown";
 import { bodyMarkdown, REPLY_MAX } from "./pr-inbox";
 import { forgeOf, refOf, parsePrKey } from "./forge";
 
@@ -30,8 +30,21 @@ export const SUMMARY_MAX = REPLY_MAX;
 
 export const quoteSchema = z.object({ exact: z.string().min(1).max(QUOTE_MAX), prefix: z.string().max(QUOTE_CONTEXT * 2).default(""), suffix: z.string().max(QUOTE_CONTEXT * 2).default("") });
 export type Quote = z.infer<typeof quoteSchema>;
+/** A box on an image, as fractions of its width and height from the top left (design §3, part 2). */
+const fraction = z.number().min(0).max(1);
+export const boxSchema = z.object({ x: fraction, y: fraction, w: fraction, h: fraction });
+export type Box = z.infer<typeof boxSchema>;
+/** Images one description can be commented on (the pane loads at most 12; the rest stay link chips). */
+export const REVIEW_IMAGES_MAX = 50;
+/**
+ * A comment on a description image: its place (1-based, in description order), its alt words and its source as the
+ * body writes it (never the signed bodyHTML URL, which expires), and a box, or none for the whole image.
+ */
+export const imageRefSchema = z.object({ index: z.number().int().min(1).max(REVIEW_IMAGES_MAX), alt: z.string().max(300), src: z.string().min(1).max(2000), box: boxSchema.optional() });
+export type ImageRef = z.infer<typeof imageRefSchema>;
+/** One pending comment: on quoted text (`quote`) or on an image (`image`), never both. */
 export const reviewCommentSchema = z.object({
-  id: z.string().min(1).max(64), quote: quoteSchema, body: z.string().min(1).max(REPLY_MAX), at: z.number(),
+  id: z.string().min(1).max(64), quote: quoteSchema.optional(), image: imageRefSchema.optional(), body: z.string().min(1).max(REPLY_MAX), at: z.number(),
   /** "developer", or "agent:<id>" for an agent's (planned and confirmed) comment. */
   by: z.string().max(200),
   /** The agent's title, for the card's "Added by …". */
@@ -65,6 +78,8 @@ export const reviewActSchema = z.object({
   key: z.string().min(1).max(300), op: z.enum(REVIEW_OPS),
   /** add: the quoted text (with its context); an agent gives `exact` only, which must be in the description. */
   quote: quoteSchema.optional(),
+  /** add: the description image (1-based) the comment is on, instead of a quote; add, edit: its box (none: the whole image). */
+  image: z.number().int().min(1).max(REVIEW_IMAGES_MAX).optional(), box: boxSchema.optional(),
   /** add, edit: the comment's words. */ body: z.string().max(REPLY_MAX).optional(),
   /** edit, remove: which comment. */ id: z.string().min(1).max(64).optional(),
   /** submit: the verdict; summary: the review's top text (submit may carry it too). */
@@ -159,16 +174,26 @@ export function blockOfQuote(blocks: readonly { plain: string }[], q: Quote): nu
   return blocks.length - 1;
 }
 
+/** Which block holds an image (by its source as the body writes it); -1 when it isn't in the description any more. */
+export const blockOfImage = (blocks: readonly { source: string }[], src: string): number => blocks.findIndex(b => b.source.includes(src));
+
 // ---------- the body GitHub gets ----------
 
 /** A quote as Markdown: every line under `> ` (GitHub's Quote reply). */
 export const quoteMarkdown = (exact: string) => exact.trim().split("\n").map(l => l.trim() ? `> ${l.trimEnd()}` : ">").join("\n");
 export const REVIEW_RULE = "\n\n---\n\n";
 
-/** The comments in description order (a quote no longer there goes last, oldest first). */
-export function inDescriptionOrder<C extends Pick<ReviewComment, "quote" | "at">>(comments: readonly C[], description: string): C[] {
+/** A comment's place in the description (folded offset), or -1 when its text or image isn't there any more. */
+export function placeIn(c: Pick<ReviewComment, "quote" | "image">, description: string, text = descriptionText(description)): number {
+  if (c.quote) return locateQuote(text, c.quote);
+  const img = c.image ? imageIn(description, c.image) : null;
+  return img ? img.at : -1;
+}
+
+/** The comments in description order (a quote or image no longer there goes last, oldest first). */
+export function inDescriptionOrder<C extends Pick<ReviewComment, "quote" | "image" | "at">>(comments: readonly C[], description: string): C[] {
   const text = descriptionText(description);
-  const at = new Map(comments.map(c => [c, locateQuote(text, c.quote)] as const));
+  const at = new Map(comments.map(c => [c, placeIn(c, description, text)] as const));
   return [...comments].sort((a, b) => {
     const x = at.get(a)!; const y = at.get(b)!;
     if (x < 0 || y < 0) return x < 0 && y < 0 ? a.at - b.at : x < 0 ? 1 : -1;
@@ -176,13 +201,110 @@ export function inDescriptionOrder<C extends Pick<ReviewComment, "quote" | "at">
   });
 }
 
+// ---------- images ----------
+
+/** The description's images in order: each one's place (1-based), alt words, source as written, and folded offset. */
+export function descriptionImages(body: string): { index: number; alt: string; src: string; at: number }[] {
+  const md = bodyMarkdown(body); const out: { index: number; alt: string; src: string; at: number }[] = [];
+  for (let i = md.indexOf("!["); i >= 0 && out.length < REVIEW_IMAGES_MAX; i = md.indexOf("![", i + 2)) {
+    if (i > 0 && md[i - 1] === "\\") continue;
+    const img = imageAt(md, i); if (!img) continue;
+    out.push({ index: out.length + 1, alt: img.alt, src: img.src, at: fold(markdownText(md.slice(0, i))).length });
+  }
+  return out;
+}
+/** Where a comment's image is now: found by its source (images move when the description changes), else null. */
+export function imageIn(description: string, ref: Pick<ImageRef, "src">) {
+  return descriptionImages(description).find(i => i.src === ref.src) ?? null;
+}
+
+const round = (n: number) => String(Math.round(n * 1000) / 1000);
+/** Where a box sits, in plain words: "the top right", "the middle", "the left side". */
+export function boxWhere(b: Box): string {
+  const cx = b.x + b.w / 2; const cy = b.y + b.h / 2;
+  const v = cy < 1 / 3 ? "top" : cy > 2 / 3 ? "bottom" : "middle";
+  const h = cx < 1 / 3 ? "left" : cx > 2 / 3 ? "right" : "center";
+  if (v === "middle") return h === "center" ? "the middle" : `the ${h} side`;
+  return `the ${v} ${h === "center" ? "middle" : h}`;
+}
+/** A box as words people can follow on github.com: "top right, about a third of the width". */
+export function areaWords(b: Box): string {
+  if (b.w >= 0.9 && b.h >= 0.9) return "most of the image";
+  const size = b.w < 0.2 ? "a small area" : b.w < 0.42 ? "about a third of the width" : b.w < 0.6 ? "about half the width" : b.w < 0.9 ? "most of the width" : "the full width";
+  return `${boxWhere(b).replace(/^the /, "")}, ${size}`;
+}
+/** A box kept inside the image (a drag past the edge stops at it); null when it is too small to mean an area. */
+export function fitBox(b: Box): Box | null {
+  const x = Math.min(Math.max(b.x, 0), 1); const y = Math.min(Math.max(b.y, 0), 1);
+  const w = Math.min(Math.max(b.w, 0), 1 - x); const h = Math.min(Math.max(b.h, 0), 1 - y);
+  return w < 0.01 || h < 0.01 ? null : { x, y, w, h };
+}
+/** The hidden marker Follow-up reads back to draw the box (GitHub doesn't show HTML comments). */
+export const boxMarker = (image: number, box?: Box) =>
+  `<!-- follow-up:box v1 image=${image}${box ? ` x=${round(box.x)} y=${round(box.y)} w=${round(box.w)} h=${round(box.h)}` : ""} -->`;
+const MARKER = /<!--\s*follow-up:box v1 image=(\d+)(?: x=([\d.]+) y=([\d.]+) w=([\d.]+) h=([\d.]+))?\s*-->/;
+export function parseBoxMarker(text: string): { image: number; box?: Box } | null {
+  const m = MARKER.exec(text); if (!m) return null;
+  const image = Number(m[1]);
+  if (!m[2]) return { image };
+  const box = boxSchema.safeParse({ x: Number(m[2]), y: Number(m[3]), w: Number(m[4]), h: Number(m[5]) });
+  return box.success ? { image, box: box.data } : { image };
+}
+/** The width the image is embedded at in a review body. */
+export const REVIEW_IMAGE_WIDTH = 360;
+const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+/** One image comment's section: the image again (its own source, small), the box in words, the words, the marker. */
+export function imageSection(image: ImageRef, words: string, index = image.index): string {
+  const lead = image.box ? `**In the image above, ${areaWords(image.box)}:**` : "**On the image above:**";
+  return `<img src="${attr(image.src)}" width="${REVIEW_IMAGE_WIDTH}" alt="${attr(image.alt)}">\n\n${lead} ${words.trim()}\n${boxMarker(index, image.box)}`;
+}
+/** How a comment is named in the review box and the composer: its quote, or the image and where on it. */
+export function commentWhere(c: Pick<ReviewComment, "quote" | "image">): string {
+  if (c.quote) return `“${fold(c.quote.exact)}”`;
+  const name = c.image?.alt && !/^image$/i.test(c.image.alt) ? c.image.alt : `Image ${c.image?.index ?? ""}`.trim();
+  return c.image?.box ? `${name} · box at ${boxWhere(c.image.box)}` : `${name} · whole image`;
+}
+
+// ---------- reading a sent review back ----------
+
+export type ReviewSection =
+  | { kind: "text"; markdown: string }
+  | { kind: "quote"; quote: string; words: string }
+  | { kind: "box"; image: number; src: string; alt: string; box?: Box; words: string };
+/**
+ * A submitted review's body as sections the pane draws: Follow-up's image sections (read by their marker) draw the
+ * box on the image, a quoted section can jump to its place in the description, anything else is plain Markdown.
+ */
+/** A box section's words without their lead ("**In the image above, the top right:**"): the pane draws the box itself. */
+export const drawnWords = (words: string) => words.replace(/^\*\*(?:In|On) the image above[^*]*:\*\*\s*/, "");
+
+export function reviewSections(body: string): ReviewSection[] {
+  return body.split(/\n\n---\n\n/).map((part): ReviewSection => {
+    const marker = parseBoxMarker(part);
+    const img = /<img\b[^>]*\bsrc="([^"]+)"[^>]*>/i.exec(part);
+    if (marker && img) {
+      const alt = /\balt="([^"]*)"/i.exec(img[0])?.[1] ?? "";
+      const unattr = (s: string) => s.replace(/&lt;/g, "<").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+      const words = part.replace(img[0], "").replace(MARKER, "").trim();
+      return { kind: "box", image: marker.image, src: unattr(img[1]!), alt: unattr(alt), ...(marker.box ? { box: marker.box } : {}), words };
+    }
+    const lines = part.split("\n"); let n = 0;
+    while (n < lines.length && /^>/.test(lines[n]!)) n++;
+    if (n > 0 && n < lines.length) return { kind: "quote", quote: lines.slice(0, n).map(l => l.replace(/^> ?/, "")).join("\n").trim(), words: lines.slice(n).join("\n").trim() };
+    return { kind: "text", markdown: part.trim() };
+  }).filter(s => s.kind !== "text" || s.markdown);
+}
+
 /**
  * The review's body as GitHub gets it (design §1, option A): the summary, then one section per comment in description
  * order (the quote, then the words), rules between. A pending review's own body (started on github.com) follows the
  * summary, so nothing written there is lost.
  */
-export function reviewBody(summary: string, comments: readonly Pick<ReviewComment, "quote" | "body" | "at">[], description: string, pendingBody = ""): string {
-  const parts = [summary.trim(), pendingBody.trim(), ...inDescriptionOrder(comments, description).map(c => `${quoteMarkdown(c.quote.exact)}\n\n${c.body.trim()}`)].filter(Boolean);
+export function reviewBody(summary: string, comments: readonly Pick<ReviewComment, "quote" | "image" | "body" | "at">[], description: string, pendingBody = ""): string {
+  const section = (c: Pick<ReviewComment, "quote" | "image" | "body">) => c.image
+    ? imageSection(c.image, c.body, imageIn(description, c.image)?.index ?? c.image.index)
+    : `${quoteMarkdown(c.quote?.exact ?? "")}\n\n${c.body.trim()}`;
+  const parts = [summary.trim(), pendingBody.trim(), ...inDescriptionOrder(comments, description).map(section)].filter(Boolean);
   return parts.join(REVIEW_RULE);
 }
 
@@ -221,15 +343,24 @@ export function reviewView(key: string, d: ReviewDraft | undefined, description:
   const text = description === null ? null : descriptionText(description);
   return {
     key, summary: d?.summary ?? "", head: d?.head ?? "", onGithub,
-    comments: inDescriptionOrder(d?.comments ?? [], description ?? "").map(c => ({ ...c, found: text === null ? true : locateQuote(text, c.quote) >= 0 })),
+    comments: inDescriptionOrder(d?.comments ?? [], description ?? "").map(c => {
+      if (text === null) return { ...c, found: true };
+      if (!c.image) return { ...c, found: !!c.quote && locateQuote(text, c.quote) >= 0 };
+      // An image keeps its comment when it moves; its place follows it.
+      const now = imageIn(description!, c.image);
+      return { ...c, ...(now ? { image: { ...c.image, index: now.index } } : {}), found: !!now };
+    }),
   };
 }
 
 /** pr_detail's `review`: the unsent comments and summary, bounded. */
 export function reviewForAgent(v: ReviewView) {
   return {
-    comments: v.comments.map(c => ({ id: c.id, quote: c.quote.exact.length > 300 ? `${c.quote.exact.slice(0, 300)}…` : c.quote.exact, body: c.body.length > 1500 ? `${c.body.slice(0, 1500)}…` : c.body, by: c.by,
-      ...(c.found ? {} : { gone: "This text isn't in the description anymore; it still sends with its quote." }) })),
+    comments: v.comments.map(c => ({ id: c.id,
+      ...(c.quote ? { quote: c.quote.exact.length > 300 ? `${c.quote.exact.slice(0, 300)}…` : c.quote.exact } : {}),
+      ...(c.image ? { image: c.image.index, alt: c.image.alt, ...(c.image.box ? { box: c.image.box, area: areaWords(c.image.box) } : { area: "the whole image" }) } : {}),
+      body: c.body.length > 1500 ? `${c.body.slice(0, 1500)}…` : c.body, by: c.by,
+      ...(c.found ? {} : { gone: c.image ? `This image (${c.image.alt}) isn't in the description anymore; it still sends with its image.` : "This text isn't in the description anymore; it still sends with its quote." }) })),
     summary: v.summary, onGithub: v.onGithub,
   };
 }

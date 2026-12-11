@@ -16,10 +16,13 @@ export type PrSubject = {
   updatedAt: number;
   /** Totals for the Files heading; without them it sums the files read. */
   additions?: number; deletions?: number;
+  /** The developer's logins, so Conversation says "You" for their own reviews and comments (from the inbox row). */
+  me?: readonly string[];
 };
 
-export const subjectOfInbox = (p: InboxPr): PrSubject => ({
+export const subjectOfInbox = (p: InboxPr, me?: readonly string[]): PrSubject => ({
   key: prKeyOf(p.repo, p.number), repo: p.repo, number: p.number, url: p.url, headSha: p.headSha, updatedAt: p.updatedAt, additions: p.additions, deletions: p.deletions,
+  ...(me ? { me } : {}),
 });
 
 /**
