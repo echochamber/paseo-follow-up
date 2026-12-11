@@ -15,7 +15,7 @@ test("gitlab-box-is-a-png: the box is drawn into the picture's own pixels, amber
   const img = readRgba(out!);
   assert.deepEqual([img.width, img.height], [640, 360]);
   assert.deepEqual(img.at(383, 72), AMBER, "the left edge");
-  assert.deepEqual(img.at(480, 37), AMBER, "the top edge");
+  assert.deepEqual(img.at(480, 35), AMBER, "the top edge");
   assert.deepEqual(img.at(381, 72), DARK, "the dark edge outside it");
   assert.deepEqual(img.at(385, 72), DARK, "and inside it");
   assert.deepEqual(img.at(387, 72), [387 % 256, 72, 7, 255], "inside the box: the picture");

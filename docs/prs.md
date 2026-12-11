@@ -600,23 +600,24 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   like `pr_reply`), and `pr_detail` returns `review`. Image files in Files come later (the design's part 3).
 - **Reviews on a GitLab merge request** (invariants 409, 410, 411; `server/gitlab-review.ts`, loaded on demand like the
   rest of GitLab, invariant 335): the same comments, box, review box and `pr_review`. The pane's one read is the MR, its
-  approvals (`user_can_approve`, `user_has_approved`), the developer's draft notes, and GitLab's version and user
+  approvals (`user_has_approved`), the developer's draft notes, and GitLab's version and user
   (each cached an hour per host). Submit, through glab (invariant 336):
 
   | Step | glab |
   | --- | --- |
   | Each comment, in description order | `glab api --method POST …/merge_requests/<iid>/draft_notes --input <json>` with `note` only (no position); the JSON body keeps glab from reading `:branch` or `@file` in the words |
-  | A box on a GitLab upload | read the image (`GET projects/<id>/uploads/<secret>/<file>`, image bytes only, at most 5 MB), draw the box on it as an SVG (`boxedSvg`), `POST projects/<id>/uploads --form file=@<svg>`, and the note embeds the new upload, then "**In the box drawn above (area):**", the words and the marker (`gitlabNote`) |
+  | A box on a GitLab upload | read the image (`GET projects/<id>/uploads/<secret>/<file>`, image bytes only, at most 5 MB). A PNG: draw the box into its pixels (`drawBoxOnPng`, `server/png-box.ts`, Node's zlib only), `POST projects/<id>/uploads --form file=@<name>-box.png`, and the note embeds the new upload, then "**In the box drawn above (area):**", the words and the marker (`gitlabNote`). Any other type: no upload; the note embeds the original, then "**In the image above (area):**", the words and the marker |
   | Publish | `POST …/draft_notes/bulk_publish` with `note` (the summary), `reviewer_state` (`reviewed` for Comment, `requested_changes`; none for Approve) and, on GitLab 19.7 and later, `ids` with only ours |
   | Approve | then `POST …/approve -f sha=<head>`, unless the developer already approved |
 
   An older GitLab publishes every draft the developer has, so the review box says "and N you started on GitLab" and
   the plan lists them. A failed draft deletes the ones made before it and keeps everything local; a publish that may
   have landed reads the drafts back. An approval refused after the publish keeps the comments sent and says so in the
-  toast ("The review was sent, but GitLab didn't take the approval: …"). Your own merge request takes Approve only where the project allows it
-  (`user_can_approve`), and never Request changes. The toast says Open on GitLab. Not built: the pane's Conversation
-  on GitLab (sent reviews aren't read back there, so a box isn't redrawn on its image), and whether GitLab draws the
-  SVG upload inline is unverified on a live host; the words and the marker stand without it.
+  toast ("The review was sent, but GitLab didn't take the approval: …"). Approve is always sent, your own merge request too: GitLab decides,
+  and a refusal shows its own words ("GitLab refused it: …"); its approvals read (`user_can_approve`) decides nothing,
+  since gitlab.com answers false for authors it lets approve. Your own merge request never takes Request changes. The toast says Open on GitLab. Not built: the pane's Conversation
+  on GitLab (sent reviews aren't read back there, so a box isn't redrawn on its image). An SVG is never uploaded:
+  gitlab.com serves one as an `application/octet-stream` attachment, which a browser won't draw.
 - **Boxes on description images** (invariant 386; `client/image-viewer.tsx` `DrawMode`, `shared/image-fit.ts`): in the
   pane a description image (one GitHub signed and the pane loaded) opens in the viewer's drawing mode. On desktop the
   pointer is a crosshair over the image; drag a box and the composer opens beside it (left of it when the right has no
