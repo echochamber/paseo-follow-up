@@ -583,7 +583,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   `locateQuote`), so they survive a reload and every device shows them; nothing reaches GitHub until Submit. A quote no
   longer in the description says "This text isn't in the description anymore" and still sends. The pane's **Approve**
   is a split button (`ReviewButton`): one click approves while nothing is written; its chevron offers Request changes…
-  and Comment…; once a comment or a summary is written it reads **Submit review · N** and opens the **review box** (a
+  and Comment…; once a comment or a summary is written it reads **Submit review · N** (docked under a phone's pane, **Submit · N**, so the count always shows, `submitShort`) and opens the **review box** (a
   popover; a sheet on a phone): each comment (a click goes to it), Summary, Comment / Approve / Request changes, Submit
   and Discard review (two clicks). It starts on Approve where the developer's review is asked and on Comment on their own
   PR, where Approve and Request changes are off with GitHub's reason. **Submit** sends one review (design option A,

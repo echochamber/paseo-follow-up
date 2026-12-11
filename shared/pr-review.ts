@@ -384,7 +384,7 @@ export function sentWords(key: string, event: ReviewEvent, comments: number): st
   const verb = event === "approve" ? `Approved ${ref}` : event === "request_changes" ? `Asked for changes on ${ref}` : `Commented on ${ref}`;
   return comments ? `${verb} with ${comments} ${comments === 1 ? "comment" : "comments"}` : verb;
 }
-export { submitLabel, unsentWhy } from "./pr-inbox";
+export { submitLabel, submitShort, unsentWhy } from "./pr-inbox";
 /**
  * The line under the review box's comments for comments the developer started on the forge itself, which go with this
  * review: GitHub's pending review, or GitLab's draft notes on a host before 19.7, whose publish sends all of them.

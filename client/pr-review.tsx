@@ -21,7 +21,7 @@ import { changeNoun, forgeOf } from "../shared/forge";
 import { bodyMarkdown } from "../shared/pr-inbox";
 import { commentKey } from "../shared/prs-keys";
 import {
-  EVENT_LABEL, QUOTE_MAX, REVIEW_EVENTS, blockOfImage, startedOn, blockOfQuote, boxWhere, commentWhere, descriptionBlocks, descriptionImages, descriptionText, drawnWords, fold, locateQuote, reviewSections, quoteOf, reviewRefusal, sentWords, startEvent, submitLabel,
+  EVENT_LABEL, QUOTE_MAX, REVIEW_EVENTS, blockOfImage, startedOn, blockOfQuote, boxWhere, commentWhere, descriptionBlocks, descriptionImages, descriptionText, drawnWords, fold, locateQuote, reviewSections, quoteOf, reviewRefusal, sentWords, startEvent, submitLabel, submitShort,
   type Quote, type ReviewAct, type ReviewEvent, type ReviewView,
 } from "../shared/pr-review";
 import type { PrSubject } from "../shared/pr-subject";
@@ -325,7 +325,7 @@ export function ReviewButton({ ctx, pr, approve, dock = false, open, setOpen, bu
   const n = (review?.comments.length ?? 0);
   const written = n > 0 || !!review?.summary.trim();
   const main = written || !approve
-    ? <Button theme={theme} compact={dock} kind="primary" icon={written ? "Send" : "MessageSquare"} title={written ? submitLabel(n) : "Comment…"} grow={dock} onPress={() => setOpen(startEvent(pr))} />
+    ? <Button theme={theme} compact={dock} kind="primary" icon={written ? "Send" : "MessageSquare"} title={written ? (dock ? submitShort(n) : submitLabel(n)) : "Comment…"} accessibilityLabel={written ? submitLabel(n) : undefined} grow={dock} onPress={() => setOpen(startEvent(pr))} />
     : <Button theme={theme} compact={dock} kind="primary" icon="Check" title="Approve" grow={dock} disabled={busy} onPress={approve} />;
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 2, ...(dock ? { flex: 1 } : {}) }}>
     <View style={dock ? { flex: 1 } : undefined}>{main}</View>
