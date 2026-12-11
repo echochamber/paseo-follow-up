@@ -36,7 +36,7 @@ export class PrActions {
   settle = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
   /** Re-derives a workspace's queued tasks inside the write that records a merge (Engine.settleTasks). */
   settleTasks: (w: Workspace) => void = () => undefined;
-  constructor(private store: Store, private github: Pick<Github, "observe"> & Partial<Pick<Github, "requestReviewers" | "merge" | "autoMerge" | "retarget" | "offNow" | "writeOffNow" | "approve" | "ready" | "removeReviewers">>, private graphite: Pick<Graphite, "merge" | "invalidate">, readonly browser: BrowserBridge, private now = Date.now, private reviewersFor: (repo: string) => ReviewerEntry[] = repo => askedFor(repo, null).reviewers) {}
+  constructor(private store: Store, private github: Pick<Github, "observe"> & Partial<Pick<Github, "requestReviewers" | "merge" | "autoMerge" | "retarget" | "offNow" | "writeOffNow" | "approve" | "unapprove" | "ready" | "removeReviewers">>, private graphite: Pick<Graphite, "merge" | "invalidate">, readonly browser: BrowserBridge, private now = Date.now, private reviewersFor: (repo: string) => ReviewerEntry[] = repo => askedFor(repo, null).reviewers) {}
 
   private async fresh(workspaceId: string): Promise<Workspace> {
     const saved = findWorkspace(await this.store.snapshot(), workspaceId); active(saved);
@@ -204,7 +204,8 @@ export class PrActions {
   }
   private async executeInbox(action: InboxAction, chain: Pr[], heads: Record<string, string>, logins?: string[]) {
     if (!chain.length) throw new Error("Nothing to act on.");
-    await this.needGithub(INBOX_WORDS[action], true);
+    // A GitLab merge request is never gated by GitHub's off state (invariant 336).
+    await this.needGithub(INBOX_WORDS[action], true, chain.at(-1)!.repo);
     this.graphite.invalidate();
     const observed = await this.github.observe(chain);
     const prs = chain.map(p => { const o = observed.get(p.key); return { ...p, error: o ? o.error : p.error, snapshot: o?.snapshot ?? p.snapshot }; });
@@ -221,6 +222,11 @@ export class PrActions {
           if (s.draft) throw new Error("A draft can't be approved.");
           await gh.approve(target, heads[target.key] ?? s.head);
           return { state: "submitted" as const, result: `Approved ${refOf(target.repo, target.number)}.` };
+        case "unapprove":
+          // Approve's Undo on GitLab (invariant 409); GitHub can't take an approval back.
+          if (!gh.unapprove) throw new Error("Taking an approval back isn't available here.");
+          await gh.unapprove(target);
+          return { state: "submitted" as const, result: `Took your approval of ${refOf(target.repo, target.number)} back.` };
         case "ready":
           if (!gh.ready) throw new Error("Marking ready isn't available here.");
           if (!s.draft) return { state: "submitted" as const, result: `${refOf(target.repo, target.number)} is already ready for review.` };
@@ -449,8 +455,8 @@ export class PrActions {
 }
 
 /** What the Pull requests page can do to a PR in no workspace (`inboxAct`). */
-export type InboxAction = "merge" | "approve" | "auto_merge" | "auto_merge_off" | "ready" | "draft" | "add_reviewers" | "remove_reviewers";
-const INBOX_WORDS: Record<InboxAction, string> = { merge: "Merging", approve: "Approving", auto_merge: "Auto-merge", auto_merge_off: "Turning auto-merge off", ready: "Marking ready", draft: "Marking as draft", add_reviewers: "Adding reviewers", remove_reviewers: "Taking back review requests" };
+export type InboxAction = "merge" | "approve" | "unapprove" | "auto_merge" | "auto_merge_off" | "ready" | "draft" | "add_reviewers" | "remove_reviewers";
+const INBOX_WORDS: Record<InboxAction, string> = { merge: "Merging", approve: "Approving", unapprove: "Taking an approval back", auto_merge: "Auto-merge", auto_merge_off: "Turning auto-merge off", ready: "Marking ready", draft: "Marking as draft", add_reviewers: "Adding reviewers", remove_reviewers: "Taking back review requests" };
 /**
  * Where an action's PRs come from (invariant 327): a tracked workspace (today's path, keyed by its id) or the Pull
  * requests page's search (PRs in no workspace).

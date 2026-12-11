@@ -8,7 +8,7 @@ import { PrReviews, type PrReviewsDeps } from "../server/pr-review";
 import { DEVELOPER, agentActor } from "../shared/actor";
 import {
   areaWords, blockOfQuote, boxMarker, boxWhere, commentWhere, descriptionBlocks, descriptionImages, descriptionText, fitBox, imageSection, locateQuote, parseBoxMarker, quoteOf, reviewBody, reviewForAgent,
-  drawnWords, reviewRefusal, reviewSections, reviewView, sentWords, submitLabel, unsentWhy,
+  drawnWords, reviewRefusal, reviewSections, reviewView, sentWords, submitLabel, submitShort, unsentWhy,
 } from "../shared/pr-review";
 import { batchPlan, buildInbox, conversationCount, type InboxPr } from "../shared/pr-inbox";
 import { KEY_BOX, boxAt, boxFromDrag, composerSpot, coverRect, nudgeBox } from "../shared/image-fit";
@@ -155,7 +155,9 @@ test("your own PR: Comment only, in GitHub's words; a failure keeps everything a
   await assert.rejects(r.act({ key: KEY, op: "submit", event: "comment" }, DEVELOPER), /GitHub didn't take the review: Something went wrong/);
   assert.deepEqual(await r.counts(), { [KEY]: 1 });
   assert.equal(reviewRefusal({ key: KEY, event: "comment", mine: false, open: true, pinned: "a", head: "a", comments: 0, onGithub: 0, summary: " " }), "Write a comment or a summary first.");
-  assert.equal(reviewRefusal({ key: "gitlab.example.com/acme/app#4", event: "comment", mine: false, open: true, pinned: "", head: "", comments: 1, onGithub: 0, summary: "" })?.includes("GitLab"), true);
+  // GitLab reviews are built (invariant 410, tests/pr-review-gitlab.test.ts): the same rules, GitLab's words.
+  assert.equal(reviewRefusal({ key: "gitlab.example.com/acme/app#4", event: "comment", mine: false, open: true, pinned: "", head: "", comments: 1, onGithub: 0, summary: "" }), null);
+  assert.equal(reviewRefusal({ key: "gitlab.example.com/acme/app#4", event: "comment", mine: false, open: false, pinned: "", head: "", comments: 1, onGithub: 0, summary: "" }), "This merge request isn't open any more.");
 });
 
 test("a review started on github.com goes along: submitPullRequestReview on it, with its words", async t => {
@@ -205,6 +207,16 @@ const pr = (o: Partial<InboxPr> = {}): InboxPr => ({
   threads: { resolved: 0, total: 0, fromOthers: false }, reviewers: [{ login: "kai-dev", state: "waiting" }], requested: "you", yourReview: null,
   decision: "required", checks: { state: "passed", passed: 3, failed: 0, running: 0, failedNames: [] }, mergeable: "clean", canMerge: true, autoMerge: false, inQueue: false,
   ...o,
+});
+
+test("the review button docked on a phone keeps its count: Submit · N, under 12 characters to 99 comments", () => {
+  // 2026-12-11 (the GitLab renders): at 390 wide the docked "Submit review · 1" read "Submit review…", the count cut.
+  assert.equal(submitShort(1), "Submit · 1");
+  for (const n of [1, 9, 12, 99]) {
+    assert.ok(submitShort(n).endsWith(`· ${n}`), "the count is the label's end, never cut first");
+    assert.ok(submitShort(n).length <= 11, `fits beside Send to agent: ${submitShort(n)}`);
+    assert.ok(submitShort(n).length < submitLabel(n).length);
+  }
 });
 
 test("unsent-comments-never-go-behind-your-back: Approve skips a PR with unsent comments and says why; its row reads Submit review · N", () => {

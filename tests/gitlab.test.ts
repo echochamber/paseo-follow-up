@@ -270,15 +270,17 @@ test("GitLab PRs never ship through Graphite, and wait_for_checks follows them",
 });
 
 /** Files that may name ./gitlab in a runtime import: only github.ts's dynamic one. */
-test("gitlab-reads-load-on-demand: nothing imports server/gitlab.ts statically", async () => {
+test("gitlab-reads-load-on-demand: nothing imports server/gitlab.ts (or the GitLab review, invariant 410) statically", async () => {
   const walk = async (dir: string): Promise<string[]> => (await Promise.all((await readdir(join(ROOT, dir), { withFileTypes: true })).map(e => e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]))).flat();
-  const files = [...await walk("server"), ...await walk("shared"), "index.server.ts"].filter(f => /\.(?:ts|mjs)$/.test(f) && !f.endsWith("gitlab.ts"));
+  // server/gitlab-review.ts is GitLab code itself, loaded only by a dynamic import: it may import the GitLab module.
+  const files = [...await walk("server"), ...await walk("shared"), "index.server.ts"].filter(f => /\.(?:ts|mjs)$/.test(f) && !f.endsWith("gitlab.ts") && !f.endsWith("gitlab-review.ts"));
   const found: string[] = [];
   for (const file of files) {
     const text = await readFile(join(ROOT, file), "utf8");
-    for (const line of text.split("\n")) if (/from\s+["']\.\.?\/(?:server\/)?gitlab["']/.test(line) && !/^\s*import\s+type\b/.test(line)) found.push(`${relative(ROOT, join(ROOT, file))}: ${line.trim()}`);
+    for (const line of text.split("\n")) if (/from\s+["']\.\.?\/(?:server\/)?gitlab(?:-review)?["']/.test(line) && !/^\s*import\s+type\b/.test(line)) found.push(`${relative(ROOT, join(ROOT, file))}: ${line.trim()}`);
   }
   assert.deepEqual(found, []);
+  assert.match(await readFile(join(ROOT, "index.server.ts"), "utf8"), /import\("\.\/server\/gitlab-review"\)/);
   assert.match(await readFile(join(ROOT, "server/github.ts"), "utf8"), /import\("\.\/gitlab"\)/);
 });
 

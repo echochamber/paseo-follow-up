@@ -4,7 +4,7 @@ import { z } from "zod";
 import { cacheAge } from "../shared/cache-age";
 import { isGithubOff } from "../shared/github-setup";
 import { sniffImageType, MAX_IMAGE_BYTES } from "../shared/images";
-import { changeNoun, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
+import { changeNoun, gitlabUpload, gitlabUploadOfUrl, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
 import type { Pr } from "../shared/model";
 import { checkSections, filtersChanged } from "../shared/pr-sections";
 import {
@@ -278,7 +278,9 @@ export type PrInboxDeps = {
   lastAsked?: () => LastAsked | Promise<LastAsked>;
   gitlab?: { hosts(): readonly string[] | Promise<readonly string[]>; list(host: string, since: number): Promise<{ login: string | null; prs: InboxPr[]; bodies: Record<string, string> }>;
     /** One merge request's description, for a tracked one the list never read (invariant 377). */
-    description?(key: string): Promise<string> };
+    description?(key: string): Promise<string>;
+    /** A file uploaded to a project at `host` (a description image), its raw bytes through glab (invariant 411). */
+    image?(host: string, api: string, max: number): Promise<Uint8Array> };
 };
 
 export class PrInbox {
@@ -742,7 +744,9 @@ export class PrInbox {
       const mr = this.cache?.prs.find(p => prKey(p) === key);
       // A tracked merge request the list never read (the workspace sheet after a restart): read its description once.
       if (!this.bodies.has(key) && this.d.gitlab?.description) this.bodies.set(key, await this.d.gitlab.description(key));
-      return { key, body: this.bodies.get(key) ?? "", images: {}, ...(mr ? { mine: mineOf(mr, this.cache?.logins ?? []) } : {}), threads: [], threadsTotal: 0, threadsCursor: null, reviews: [], files: [], filesTotal: 0, filesCursor: null,
+      const body = this.bodies.get(key) ?? "";
+      // Invariant 411: the project's own uploads load through glab (follow.pr-image), as GitHub's signed images do.
+      return { key, body, images: gitlabImages(lab.repo, body), ...(mr ? { mine: mineOf(mr, this.cache?.logins ?? []) } : {}), threads: [], threadsTotal: 0, threadsCursor: null, reviews: [], files: [], filesTotal: 0, filesCursor: null,
         assignees: (mr?.assignees ?? []).map(login => ({ login })), linked: await this.linkedOf(key, mr?.headRef ?? "", []), checks: [], checksTotal: 0 };
     }
     const ref = this.githubRef(key);
@@ -928,10 +932,17 @@ export class PrInbox {
   /** One signed description image as a data: URL: only GitHub's signed hosts, only image bytes, at most 5 MB. Nothing is stored. */
   async image(url: string): Promise<{ dataUrl: string }> {
     let u: URL; try { u = new URL(url); } catch { throw new Error("Not an image link."); }
-    if (u.protocol !== "https:" || !SIGNED_HOSTS.includes(u.hostname)) throw new Error("Only images GitHub signed load here; open the others in the browser.");
-    const response = await (this.d.fetchImage ?? fetch)(u.toString(), { redirect: "error" });
-    if (!response.ok) throw new Error(`GitHub answered ${response.status} for the image.`);
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    // A GitLab project's upload on a host Follow-up follows (invariant 411): read through glab, the same caps.
+    const hosts = !SIGNED_HOSTS.includes(u.hostname) && this.d.gitlab?.image ? new Set((await this.d.gitlab.hosts()).map(h => h.toLowerCase())) : null;
+    const lab = hosts ? gitlabUploadOfUrl(url, h => hosts.has(h.toLowerCase())) : null;
+    if (!lab && (u.protocol !== "https:" || !SIGNED_HOSTS.includes(u.hostname))) throw new Error("Only images GitHub signed or a GitLab project's uploads load here; open the others in the browser.");
+    let bytes: Uint8Array;
+    if (lab) bytes = await this.d.gitlab!.image!(lab.host, lab.api, MAX_IMAGE_BYTES).catch((e: unknown) => { throw new Error(`GitLab didn't give the image: ${(e as Error).message}`); });
+    else {
+      const response = await (this.d.fetchImage ?? fetch)(u.toString(), { redirect: "error" });
+      if (!response.ok) throw new Error(`GitHub answered ${response.status} for the image.`);
+      bytes = new Uint8Array(await response.arrayBuffer());
+    }
     if (bytes.byteLength > MAX_IMAGE_BYTES) throw new Error("The image is over 5 MB.");
     const type = sniffImageType(bytes.subarray(0, 16));
     if (!type) throw new Error("That link isn't an image.");
@@ -996,6 +1007,15 @@ export function asPr(key: string, parent: string | null): Pr {
   return { key, repo: ref.repo, number: ref.number, stack: "Pull requests page", parent, disposition: null, snapshot: null, error: null };
 }
 
+/** A merge request's description images that are its project's uploads, by source as written → their GitLab link (invariant 411). */
+export function gitlabImages(repo: string, body: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of body.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)>?[^)]*\)|<img\b[^>]*\bsrc=["']([^"']+)["']/gi)) {
+    const src = m[1] ?? m[2]!; const up = gitlabUpload(repo, src);
+    if (up && !(src in out)) out[src] = up.url;
+  }
+  return out;
+}
 /**
  * Pairs each image in the markdown body with the URL GitHub put in bodyHTML for it, in order. Only signed hosts are
  * kept; when the counts differ (an image GitHub dropped), nothing is paired, so nothing is fetched by a guess.

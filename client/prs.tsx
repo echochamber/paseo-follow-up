@@ -1113,8 +1113,7 @@ function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
   const b: PaneButton[] = [];
   const add = (action: BatchKind, x: PaneButton) => { if (forgeActs(p.repo, action)) b.push(x); };
   if (p.state !== "OPEN") return b;
-  // Approve is the review button's (ReviewButton) on GitHub, split with its other verdicts (invariant 384).
-  if (row.section === "review" && forgeOf(p.repo) !== "github") add("approve", { title: "Approve", icon: "Check", primary: true, run: () => ctx.act("approve", [row.key]) });
+  // Approve is the review button's (ReviewButton), split with its other verdicts, on GitHub and GitLab (invariants 384, 410).
   // Auto-merge is the Status block's "Merge when ready" switch, never a second button here.
   if (row.section === "ready" && row.primary?.action === "merge") add("merge", { title: row.primary.label, icon: "GitMerge", primary: true, run: () => ctx.act("merge", [row.key]) });
   if (row.section === "noreviewers" && row.primary?.action === "add_reviewers") {
@@ -1143,7 +1142,7 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
   </View>;
   // The review button (invariant 384): Approve split with Request changes… and Comment…, Submit review · N once written.
   const reviewTarget = { key: row.key, repo: p.repo, headSha: p.headSha, url: p.url, mine: row.mine, review: row.section === "review", open: p.state === "OPEN" };
-  const reviewOn = forgeOf(p.repo) === "github" && p.state === "OPEN" && (row.section === "review" || !!row.reviewing);
+  const reviewOn = forgeActs(p.repo, "approve") && p.state === "OPEN" && (row.section === "review" || !!row.reviewing);
   const review = reviewOn ? <ReviewButton ctx={{ theme, compact: dock || compact, openLink: ctx.openLink }} pr={reviewTarget} dock={dock} busy={busy}
     approve={row.section === "review" && !row.mine ? () => ctx.act("approve", [row.key]) : null}
     open={ctx.reviewing?.key === row.key ? ctx.reviewing.event : null} setOpen={e => ctx.openReview(row.key, e)} /> : null;

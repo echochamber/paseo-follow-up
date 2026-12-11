@@ -173,14 +173,20 @@ test("the write funnel: Github hands a GitLab merge request's writes to the on-d
     retarget: async (p, base) => { handed.push(`retarget ${p.number} ${base}`); },
     requestReviewers: async (p, logins) => { handed.push(`reviewers ${p.number} ${logins.join(",")}`); },
     removeReviewers: async (p, logins) => { handed.push(`unreview ${p.number} ${logins.join(",")}`); },
+    approve: async (p, head) => { handed.push(`approve ${p.number} ${head}`); },
+    unapprove: async p => { handed.push(`unapprove ${p.number}`); },
+    readNow: async () => ({}), bytesNow: async () => Buffer.alloc(0), writeOn: async () => "",
   });
   await github.merge(mr(18), { method: null, head: "h" });
   await github.autoMerge(mr(18), { enable: false });
   await github.retarget(mr(18), "main");
   await github.requestReviewers(mr(18), ["jane.doe"]);
   await github.removeReviewers(mr(18), ["jane.doe"]);
+  await github.approve(mr(18), "h");
+  await github.unapprove(mr(18));
   await github.merge(pr(), { method: null, head: "h" });
-  assert.deepEqual(handed, ["merge 18 null h", "auto 18 false", "retarget 18 main", "reviewers 18 jane.doe", "unreview 18 jane.doe"]);
+  assert.deepEqual(handed, ["merge 18 null h", "auto 18 false", "retarget 18 main", "reviewers 18 jane.doe", "unreview 18 jane.doe", "approve 18 h", "unapprove 18"]);
+  await assert.rejects(github.unapprove(pr()), /GitHub can't take an approval back/);
   assert.deepEqual(ran, [["pr", "merge", "1", "--squash", "--match-head-commit", "h"]], "GitHub keeps gh, its squash default when nothing is saved");
 });
 

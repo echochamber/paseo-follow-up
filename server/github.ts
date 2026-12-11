@@ -266,7 +266,7 @@ export class Github {
    * The GitLab module for a write on a GitLab merge request (`glab api …/merge`, `glab mr update`), loaded on demand like its reader
    * (invariant 335): every write funnels through here, so pr-actions never imports GitLab code. Tests replace it.
    */
-  gitlabWriter: () => Promise<Pick<Gitlab, "merge" | "autoMerge" | "retarget" | "requestReviewers" | "removeReviewers">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));
+  gitlabWriter: () => Promise<Pick<Gitlab, "merge" | "autoMerge" | "retarget" | "requestReviewers" | "removeReviewers" | "approve" | "unapprove" | "readNow" | "bytesNow" | "writeOn">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));
   /**
    * Merge one PR in a plain-GitHub repository, or a GitLab merge request. `method` null: GitHub's squash default; on
    * GitLab, no strategy flag, so the project's own squash setting applies.
@@ -280,8 +280,14 @@ export class Github {
     return this.write(autoMergeArgs(pr.number, o.enable ? { ...o, method: o.method ?? "squash" } : o), pr.repo, "GitHub did not confirm the auto-merge change. Check state before trying again.");
   }
   /** Approve a PR, pinned to the head the developer saw (`commit_id`): a push since is never approved (the Pull requests page). */
-  approve(pr: Pick<Pr, "repo" | "number">, head: string): Promise<void> {
+  async approve(pr: Pick<Pr, "repo" | "number">, head: string): Promise<void> {
+    if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).approve(pr, head);
     return this.write(["api", "--method", "POST", `repos/${pr.repo}/pulls/${pr.number}/reviews`, "-f", "event=APPROVE", "-f", `commit_id=${head}`], pr.repo, "GitHub did not confirm the approval. Check state before trying again.");
+  }
+  /** Take the developer's approval back: GitLab only (invariant 409); GitHub can't take an approval back. */
+  async unapprove(pr: Pick<Pr, "repo" | "number">): Promise<void> {
+    if (forgeOf(pr.repo) !== "gitlab") throw new Error("GitHub can't take an approval back.");
+    return (await this.gitlabWriter()).unapprove(pr);
   }
   /** Ready for review, or back to draft (`undo`). */
   ready(pr: Pick<Pr, "repo" | "number">, undo = false): Promise<void> {

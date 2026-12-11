@@ -77,6 +77,7 @@ const EXEMPT: Record<string, string> = {
   "server/daemon.ts": "a recovery context file, written once per recovery batch",
   "server/cards.ts": "media a card shows, one content-addressed file written once (never mutated), not a JSON store; cards.json is a JsonFileStore (row above)",
   "server/image-store.ts": "pasted images, one file written once per image (write-once, never mutated), not a JSON store",
+  "server/gitlab-review.ts": "one temporary SVG per boxed image, written for glab's upload and removed right after; not a store",
   "server/history-cache.ts": "one write per discovery pass that found new history (tens of KB), not per mutation",
   "server/job-agent.ts": "an AI job's prompt file, once per job",
   "server/memory.ts": "heartbeat.json's memory field (under 1 KB), once a minute",

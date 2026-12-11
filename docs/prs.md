@@ -112,7 +112,9 @@ old or newer (`REFRESH_REUSE_MS`) instead of reading it again, so the reserve go
 
 `wait_for_checks` follows GitLab merge requests from these reads. The PR sheet links the
 merge request on GitLab (never Graphite, `viaGraphite`). Tests use `tests/fixtures/fake-glab.mjs` with
-`tests/fixtures/glab/` (`tests/gitlab.test.ts`).
+`tests/fixtures/glab/` (`tests/gitlab.test.ts`). The fake answers per method too (`"<host> <METHOD> <path>"`),
+logs each JSON body (`--input`) and upload (`--form`), answers raw bytes (`{"$file": path}`) and counts new ids
+(`{"$next": "id"}`), which `tests/pr-review-gitlab.test.ts` uses for draft notes, uploads and approvals.
 
 ### Acting on GitLab merge requests
 
@@ -137,6 +139,9 @@ repository):
 | When ready off | `glab api --method POST projects/<id>/merge_requests/<iid>/cancel_merge_when_pipeline_succeeds` |
 | Retarget a stacked MR | `glab mr update <iid> --target-branch <trunk>` after its parent merges, when GitLab didn't |
 | Add reviewers | `glab mr update <iid> --reviewer +<username>` (usernames only; GitLab has no team reviewers) |
+| Approve | `glab api --method POST …/merge_requests/<iid>/approve -f sha=<head>` (invariant 409): a push since is GitLab's 409, "New commits on it since you looked, so nothing was approved. Look again first." (`GITLAB_PUSHED_SINCE`) |
+| Undo Approve | `glab api --method POST …/merge_requests/<iid>/unapprove` (`pr_batch unapprove`, GitLab only) |
+| Submit a review | one `POST …/draft_notes` per comment, then `POST …/draft_notes/bulk_publish` (invariant 410; see [GitLab reviews](#reviews-on-a-gitlab-merge-request)) |
 
 The merge method is the repository's saved one: squash sends `squash=true`; merge, rebase or none saved sends nothing,
 so the project's own merge method and squash setting apply. Auto-merge needs no repository switch (`autoMergeAllowed`). A refusal is
@@ -158,8 +163,7 @@ request's unresolved discussions through `glab api`, and a checks line and polli
 (`checksLineFor`, `pollsGitlab`). `register_pr` takes the merge request's `url` in place of `repo` and `number`, and
 submissions count `glab mr create`'s URL line as ownership evidence (`server/submissions.ts`). Still GitHub-only, each
 said where its control would be: Graphite, merge queues and deploy checks (Settings → Shipping PRs' row: "aren't on
-GitLab yet"), PR statistics ("PR statistics aren't on GitLab yet."), reviewer suggestions, and approving from
-Follow-up (no forge has that action). Guarded by `tests/gitlab-writes.test.ts`.
+GitLab yet"), PR statistics ("PR statistics aren't on GitLab yet."), and reviewer suggestions. Guarded by `tests/gitlab-writes.test.ts`.
 
 ## Without GitHub (optional integration)
 
@@ -430,8 +434,9 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   authored, asked to review, assigned, merged in the last day, and the open ones they approved, read from each GitLab
   host of a repository Follow-up follows with a few `glab api` list reads (`listMine`, `server/gitlab.ts`, loaded on the
   first list). With GitLab and no GitHub sign-in the page is still offered, as "Merge requests". A GitLab row has
-  Merge, Auto-merge and Add reviewers (through glab); approving and draft or ready aren't built for GitLab yet, so those
-  buttons are absent (`FORGE_ACTIONS`). Its pane shows the description from the list, without Conversation or Files,
+  Merge, Auto-merge, Add reviewers and Approve with Undo (through glab, invariant 409); draft or ready aren't built for
+  GitLab yet, so those buttons are absent (`FORGE_ACTIONS`). Its pane shows the description from the list with the
+  review box (invariant 410) and its uploaded images (invariant 411), without Conversation or Files,
   and its row leaves the checks and review slots blank (no dash) and draws no threads or line counts, which GitLab's
   list doesn't give.
 - **Sections** (`shared/pr-inbox.ts`, invariant 326): Needs your review, Returned to you, Ready to merge, No reviewers,
@@ -498,7 +503,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   through `follow.pr-batch` (`UNDO_OF`): auto_merge ↔ auto_merge_off, ready ↔ draft, add_reviewers → remove_reviewers,
   which takes back exactly who each PR was asked (the batch answers `reviewers` per PR; GitHub `DELETE
   …/requested_reviewers`, GitLab `glab mr update --reviewer -login`). An agent undoes the same way: each inverse is a
-  `pr_batch` action with the same plan → confirm. Merge and Approve have no Undo. A batch's plan reads the page's own
+  `pr_batch` action with the same plan → confirm. On GitLab Approve's toast offers Undo too, which is `unapprove`
+  (invariant 409). Merge has no Undo, nor has Approve on GitHub. A batch's plan reads the page's own
   writes for `WRITE_KEEP_MS` (`afterWrite`), since GitHub's search lags a write and a row read as before would refuse
   the Undo ("auto-merge is off"); the rows stay as read, so none jumps section under the developer. The toast shows the
   moment the action is pressed (`undoFlow`), naming every PR the batch asked for, and the forge's answer narrows it to
@@ -577,7 +583,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   `locateQuote`), so they survive a reload and every device shows them; nothing reaches GitHub until Submit. A quote no
   longer in the description says "This text isn't in the description anymore" and still sends. The pane's **Approve**
   is a split button (`ReviewButton`): one click approves while nothing is written; its chevron offers Request changes…
-  and Comment…; once a comment or a summary is written it reads **Submit review · N** and opens the **review box** (a
+  and Comment…; once a comment or a summary is written it reads **Submit review · N** (docked under a phone's pane, **Submit · N**, so the count always shows, `submitShort`) and opens the **review box** (a
   popover; a sheet on a phone): each comment (a click goes to it), Summary, Comment / Approve / Request changes, Submit
   and Discard review (two clicks). It starts on Approve where the developer's review is asked and on Comment on their own
   PR, where Approve and Request changes are off with GitHub's reason. **Submit** sends one review (design option A,
@@ -591,8 +597,26 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   **Submit review · N** and opens the pane's review box; batch Approve, `A` and `pr_batch approve` skip it and say why
   ("has 2 comments not sent", `unsentWhy`). Agents: `pr_review` (planned; its plan shows the exact body GitHub gets and
   any refusal; an agent's quote must be in the description as written; refused where Review comments is Fix only or Off,
-  like `pr_reply`), and `pr_detail` returns `review`. Image files in Files and GitLab come later (the design's parts 3
-  and 4).
+  like `pr_reply`), and `pr_detail` returns `review`. Image files in Files come later (the design's part 3).
+- **Reviews on a GitLab merge request** (invariants 409, 410, 411; `server/gitlab-review.ts`, loaded on demand like the
+  rest of GitLab, invariant 335): the same comments, box, review box and `pr_review`. The pane's one read is the MR, its
+  approvals (`user_can_approve`, `user_has_approved`), the developer's draft notes, and GitLab's version and user
+  (each cached an hour per host). Submit, through glab (invariant 336):
+
+  | Step | glab |
+  | --- | --- |
+  | Each comment, in description order | `glab api --method POST …/merge_requests/<iid>/draft_notes --input <json>` with `note` only (no position); the JSON body keeps glab from reading `:branch` or `@file` in the words |
+  | A box on a GitLab upload | read the image (`GET projects/<id>/uploads/<secret>/<file>`, image bytes only, at most 5 MB), draw the box on it as an SVG (`boxedSvg`), `POST projects/<id>/uploads --form file=@<svg>`, and the note embeds the new upload, then "**In the box drawn above (area):**", the words and the marker (`gitlabNote`) |
+  | Publish | `POST …/draft_notes/bulk_publish` with `note` (the summary), `reviewer_state` (`reviewed` for Comment, `requested_changes`; none for Approve) and, on GitLab 19.7 and later, `ids` with only ours |
+  | Approve | then `POST …/approve -f sha=<head>`, unless the developer already approved |
+
+  An older GitLab publishes every draft the developer has, so the review box says "and N you started on GitLab" and
+  the plan lists them. A failed draft deletes the ones made before it and keeps everything local; a publish that may
+  have landed reads the drafts back. An approval refused after the publish keeps the comments sent and says so in the
+  toast ("The review was sent, but GitLab didn't take the approval: …"). Your own merge request takes Approve only where the project allows it
+  (`user_can_approve`), and never Request changes. The toast says Open on GitLab. Not built: the pane's Conversation
+  on GitLab (sent reviews aren't read back there, so a box isn't redrawn on its image), and whether GitLab draws the
+  SVG upload inline is unverified on a live host; the words and the marker stand without it.
 - **Boxes on description images** (invariant 386; `client/image-viewer.tsx` `DrawMode`, `shared/image-fit.ts`): in the
   pane a description image (one GitHub signed and the pane loaded) opens in the viewer's drawing mode. On desktop the
   pointer is a crosshair over the image; drag a box and the composer opens beside it (left of it when the right has no

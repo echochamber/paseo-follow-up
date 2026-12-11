@@ -1606,6 +1606,8 @@ export default function contribute(server: PluginServerContext) {
       },
       list: async (host, since) => { const m = await import("./server/gitlab"); return m.listMine(m.glabApi(), host, since); },
       description: async key => { const m = await import("./server/gitlab"); return m.mrDescription(m.glabApi(), key); },
+      // Invariant 411: a description image that is the project's upload, read through the one GitLab module (its pace).
+      image: async (host, api, max) => (await github.gitlabWriter()).bytesNow(host, api, max),
     },
     // Add reviewers' third source (invariant 395): who Follow-up last asked per repository, from the state it holds.
     lastAsked: () => lastAsked(),
@@ -1651,10 +1653,14 @@ export default function contribute(server: PluginServerContext) {
   // A review written on a PR's description (invariants 384, 385): per-host drafts, sent as one GitHub review.
   let prReviewsMade: Promise<import("./server/pr-review").PrReviews> | null = null;
   const prReviews = () => prReviewsMade ??= import("./server/pr-review").then(async ({ PrReviews }) => {
-    const github = githubApi();
-    return new PrReviews({ dir: directory, graphql: (repo, query, variables) => github.graphql(repo, query, variables), reviewComments: repo => prWorkflow.reviewComments(repo),
-      kept: key => prInboxKept?.kept(key) ?? null, sent: (key, event) => prInboxKept?.reviewSent(key, event) });
+    const repoApi = githubApi();
+    return new PrReviews({ dir: directory, graphql: (repo, query, variables) => repoApi.graphql(repo, query, variables), reviewComments: repo => prWorkflow.reviewComments(repo),
+      kept: key => prInboxKept?.kept(key) ?? null, sent: (key, event) => prInboxKept?.reviewSent(key, event),
+      // Invariant 410: a GitLab review goes through the same GitLab module as every other GitLab write (one pace per
+      // host), loaded on the first GitLab review only (invariant 335).
+      gitlab: () => gitlabReviewMade ??= Promise.all([import("./server/gitlab-review"), github.gitlabWriter()]).then(([m, lab]) => new m.GitlabReview(lab)) });
   });
+  let gitlabReviewMade: Promise<import("./server/gitlab-review").GitlabReview> | null = null;
   let prInboxKept: import("./server/pr-inbox").PrInbox | null = null;
   handle(rpc.prInboxRpc, async ({ fresh, wait }) => { await requireReady(); return (await prInbox()).read({ fresh, wait }); });
   handle(rpc.prInboxBadgeRpc, async () => { await requireReady(); return (await prInbox()).badge(); });

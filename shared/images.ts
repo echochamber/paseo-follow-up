@@ -75,6 +75,38 @@ export function sniffImageType(head: Uint8Array): ImageType | null {
 }
 
 /**
+ * An image's size in pixels from its header, without decoding it (PNG's IHDR, GIF's screen, JPEG's first SOF, WebP's
+ * VP8/VP8L/VP8X): what a box drawn over it needs. Null when the header doesn't say.
+ */
+export function imageSize(b: Uint8Array): { width: number; height: number } | null {
+  const type = sniffImageType(b.subarray(0, 16));
+  const u16 = (i: number, le = false) => le ? b[i]! | b[i + 1]! << 8 : b[i]! << 8 | b[i + 1]!;
+  const u24le = (i: number) => b[i]! | b[i + 1]! << 8 | b[i + 2]! << 16;
+  const ok = (width: number, height: number) => width > 0 && height > 0 ? { width, height } : null;
+  if (type === "image/png" && b.length >= 24) return ok((b[16]! << 24 | b[17]! << 16 | b[18]! << 8 | b[19]!) >>> 0, (b[20]! << 24 | b[21]! << 16 | b[22]! << 8 | b[23]!) >>> 0);
+  if (type === "image/gif" && b.length >= 10) return ok(u16(6, true), u16(8, true));
+  if (type === "image/jpeg") {
+    for (let i = 2; i + 9 < b.length;) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const marker = b[i + 1]!;
+      if (marker === 0xff) { i++; continue; }
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { i += 2; continue; }
+      // SOF0-15, less DHT (c4), JPG (c8) and DAC (cc): the frame header carries height then width.
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return ok(u16(i + 7), u16(i + 5));
+      i += 2 + u16(i + 2);
+    }
+    return null;
+  }
+  if (type === "image/webp" && b.length >= 30) {
+    const chunk = String.fromCharCode(b[12]!, b[13]!, b[14]!, b[15]!);
+    if (chunk === "VP8 ") return ok(u16(26, true) & 0x3fff, u16(28, true) & 0x3fff);
+    if (chunk === "VP8L") { const bits = (b[21]! | b[22]! << 8 | b[23]! << 16 | b[24]! << 24) >>> 0; return ok((bits & 0x3fff) + 1, (bits >>> 14 & 0x3fff) + 1); }
+    if (chunk === "VP8X") return ok(u24le(24) + 1, u24le(27) + 1);
+  }
+  return null;
+}
+
+/**
  * What can take an image (server/image-support.ts decides; follow.image-support asks). `reason` is the field's line:
  * "<Provider> can't take images; remove them to send."
  */
