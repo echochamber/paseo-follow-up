@@ -244,7 +244,9 @@ filter bar, above Pinned, one wrapping row of status badges ("12 Needs you", "4 
 same one-group filter Home's strip sets (HomeList's `filter`), its badge then shows an × and a second tap clears it.
 The counts are `arrangedCounts` (`shared/home-arrange.ts`): Display's filters applied, pinned rows counted in their
 group, raised issues in Needs you, so each equals the rows its tap lists (`ArrangedHome.byGroup`, which the filter
-lists from too); Home's strip reads the same counts (`tests/status-badges.test.ts`). Its Sort
+lists from too); Home's strip reads the same counts (`tests/status-badges.test.ts`). Home's strip also makes
+"N to archive" a filter (`HomeFilter` "archivable"): the rows ready to archive from the same `byGroup`, under a
+"Ready to archive" header that folds under its own key (`ARCHIVABLE_FOLD`), never Quiet's. Its Sort
 page ends with one footer line,
 `rankFooter` in `shared/ranker.ts`: when the ranking last ran ("Ranked 1h ago"), "Not ranked yet", "Ranking now" before
 the first run, or a failed run's short reason. It never shows a run's cost (agents read it from `rank_status`).

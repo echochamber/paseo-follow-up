@@ -89,3 +89,30 @@ test("the sidebar's results say what a search covers: every workspace, past Disp
   assert.match(sidebar, /searchFooter\(homeViewFiltered\(display\) \|\| within !== "any", touch\)/, "Display's filters include Active");
   assert.doesNotMatch(sidebar, /Filtering this list/, "the old in-place wording is gone");
 });
+
+// The status strip's "to archive" filter (#727): it lists what Display's filters kept (arranged.byGroup), counted as
+// shown, and folds under its own key, never Quiet's (pressing it once folded Quiet for good).
+const archivableModel = () => ({ groups: [
+  { id: "needs", title: "Needs you", items: [{ key: "ws:n1", group: "needs", readyToArchive: false }] },
+  { id: "quiet", title: "Quiet", items: [{ key: "ws:q1", group: "quiet", readyToArchive: true }, { key: "ws:q2", group: "quiet", readyToArchive: true }, { key: "ws:q3", group: "quiet", readyToArchive: false }] },
+], needs: 1, running: 0, byKey: new Map(), hold: null, sort: "priority", rankedAt: null, priorities: new Map(), activityKnown: false });
+const archivableBase = (closed: string[] = []) => ({ closed: new Set(closed), openProjects: new Set(), pages: {}, results: null, hits: null, filter: "archivable", overseer: false, touch: false, afterNeeds: false });
+const shownKeys = (entries: ReturnType<typeof listEntries>) => entries.filter(e => e.type === "row").map(e => (e as { s: { key: string } }).s.key);
+
+test("to-archive filter: Display's filters apply, and its header counts the rows shown", () => {
+  const model = archivableModel();
+  // Display hides ws:q2 (say, a label filter): arranged.byGroup keeps only ws:n1 and ws:q1.
+  const arranged = { byGroup: [model.groups[0], { ...model.groups[1], items: [model.groups[1].items[0]] }], pinned: null, sections: [], projects: [], labels: [], hidden: 1, inactive: 0, outsideFocus: 0 };
+  const entries = listEntries({ model, arranged, ...archivableBase() } as unknown as ListEntriesInput);
+  assert.deepEqual(shownKeys(entries), ["ws:q1"]);
+  const head = entries.find(e => e.type === "header") as { count: number } | undefined;
+  assert.equal(head?.count, 1);
+});
+
+test("to-archive filter folds under its own key, not Quiet's", () => {
+  const model = archivableModel();
+  const head = listEntries({ model, ...archivableBase() } as unknown as ListEntriesInput).find(e => e.type === "header") as { fold?: string; group: string } | undefined;
+  assert.equal(head?.fold, "archivable", "the header toggles its own fold");
+  assert.deepEqual(shownKeys(listEntries({ model, ...archivableBase(["quiet"]) } as unknown as ListEntriesInput)), ["ws:q1", "ws:q2"], "Quiet folded leaves it open");
+  assert.deepEqual(shownKeys(listEntries({ model, ...archivableBase(["archivable"]) } as unknown as ListEntriesInput)), [], "its own fold closes it");
+});

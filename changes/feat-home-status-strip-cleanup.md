@@ -1,1 +1,1 @@
-- Hide zero-count buckets in the Home status strip, make the "to archive" count clickable to filter archivable workspaces, use muted styling for plain finished turns without "No ask stated" filler, and prefix clock-time snoozes with "Until".
+- Home's "N to archive" count is now a filter: press it to list just the workspaces ready to archive. Clock-time snoozes read "Until 18:00", and a priority note from Paseo itself no longer carries a "Paseo" chip.

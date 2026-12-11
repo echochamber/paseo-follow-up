@@ -486,7 +486,7 @@ export function StatusStrip({ theme, model, counts: given, filter, onFilter, tou
     </Pressable>;
   };
   const chips = <>
-    {STRIP.filter(s => counts[s.id] > 0 || filter === s.id).map(s => chip(s.id, s.label, counts[s.id], filter === s.id, () => onFilter(filter === s.id ? null : s.id), s.id === "needs" && counts.needs ? c.statusWarning : s.id === "updates" ? c.foregroundMuted : undefined))}
+    {STRIP.filter(s => !touch || counts[s.id] > 0 || filter === s.id).map(s => chip(s.id, s.label, counts[s.id], filter === s.id, () => onFilter(filter === s.id ? null : s.id), s.id === "needs" && counts.needs ? c.statusWarning : s.id === "updates" ? c.foregroundMuted : undefined))}
     {(counts.later > 0 || filter === "later") && chip("later", "Later", counts.later, filter === "later", () => onFilter(filter === "later" ? null : "later"))}
     {/* Clickable filter for workspaces ready to archive; keeps the phone 44 touch box height. */}
     {(counts.archivable > 0 || filter === "archivable") && chip("archivable", "to archive", counts.archivable, filter === "archivable", () => onFilter(filter === "archivable" ? null : "archivable"), counts.archivable ? c.statusSuccess : undefined, "strip-archivable")}

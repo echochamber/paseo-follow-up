@@ -75,7 +75,7 @@ test("nothing-hides-past-the-edge: no client view scrolls sideways unless it say
   assert.deepEqual(found, [], "a row that doesn't fit wraps (invariant 8: chips go on their own wrapping line)");
 });
 
-test("desktop StatusStrip hides zero-count buckets and makes N to archive clickable", async () => {
+test("desktop StatusStrip keeps zero counts (muted, never hidden) and makes N to archive a filter chip", async () => {
   const sparse = { raised: 0, groups: [{ id: "needs", items: items(2) }, { id: "quiet", items: items(1, { readyToArchive: true }) }] };
   const picked: unknown[] = [];
   let r!: ReturnType<typeof create>;
@@ -84,16 +84,11 @@ test("desktop StatusStrip hides zero-count buckets and makes N to archive clicka
   });
   const labels = r.root.findAll(n => n.props.accessibilityRole === "button").map(n => String(n.props.accessibilityLabel));
   assert.ok(labels.some(l => l.startsWith("Needs you, 2")), "non-zero group shown");
-  assert.ok(labels.some(l => l.startsWith("to archive, 1")), "archive chip is clickable button");
-  assert.ok(!labels.some(l => l.startsWith("Updates, 0") || l.startsWith("Working, 0") || l.startsWith("Sending, 0")), "zero-count buckets hidden on desktop");
+  assert.ok(labels.some(l => l.startsWith("Updates, 0")), "a zero count stays on desktop, muted, so the line doesn't jump");
+  assert.ok(labels.some(l => l.startsWith("to archive, 1")), "archive count is a button");
   const archBtn = r.root.findAll(n => n.props.testID === "strip-archivable" && typeof n.props.onPress === "function")[0];
   await act(() => { (archBtn!.props.onPress as () => void)(); });
   assert.deepEqual(picked, ["archivable"]);
-  const filteredEntries = listEntries({
-    model: { groups: [{ id: "needs", title: "Needs you", items: [{ key: "ws:n1", group: "needs", readyToArchive: false }] as never }, { id: "quiet", title: "Quiet", items: [{ key: "ws:q1", group: "quiet", readyToArchive: true }, { key: "ws:q2", group: "quiet", readyToArchive: false }] as never }], needs: 1, running: 0, byKey: new Map(), hold: null, sort: "priority", rankedAt: null, priorities: new Map(), activityKnown: false },
-    closed: new Set(), openProjects: new Set(), pages: {}, results: null, hits: null, filter: "archivable", overseer: false, touch: false, afterNeeds: false,
-  });
-  assert.deepEqual(filteredEntries.filter(e => e.type === "row").map(e => (e as { s: { key: string } }).s.key), ["ws:q1"]);
 });
 
 test("PriorityLine drops redundant Paseo chip while preserving external source chips", async () => {
