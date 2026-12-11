@@ -1,2 +1,2 @@
-- A box on a GitLab merge request's image now shows in the published comment: Follow-up draws it into a copy of the picture GitLab can display. On a JPEG, GIF or WebP, or a picture larger than 4K, the comment shows the original picture and says where the box is.
+- A box on a GitLab merge request's image now shows in the published comment, drawn into a copy of the picture. On a JPEG, GIF, WebP or a picture past 4K, the comment shows the original and says where the box is.
 - Approve in a GitLab review is always sent, and when GitLab says no you see its own reason, instead of Follow-up refusing up front when GitLab could have taken it.
