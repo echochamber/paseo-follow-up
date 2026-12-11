@@ -606,7 +606,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   | Step | glab |
   | --- | --- |
   | Each comment, in description order | `glab api --method POST …/merge_requests/<iid>/draft_notes --input <json>` with `note` only (no position); the JSON body keeps glab from reading `:branch` or `@file` in the words |
-  | A box on a GitLab upload | read the image (`GET projects/<id>/uploads/<secret>/<file>`, image bytes only, at most 5 MB). A PNG: draw the box into its pixels (`drawBoxOnPng`, `server/png-box.ts`, Node's zlib only), `POST projects/<id>/uploads --form file=@<name>-box.png`, and the note embeds the new upload, then "**In the box drawn above (area):**", the words and the marker (`gitlabNote`). Any other type: no upload; the note embeds the original, then "**In the image above (area):**", the words and the marker |
+  | A box on a GitLab upload | read the image (`GET projects/<id>/uploads/<secret>/<file>`, image bytes only, at most 5 MB). A PNG up to 4K (3840 × 2160 pixels): draw the box into its pixels (`drawBoxOnPng`, `server/png-box.ts`, Node's zlib only, async), `POST projects/<id>/uploads --form file=@<name>-box.png`, and the note embeds the new upload, then "**In the box drawn above (area):**", the words and the marker (`gitlabNote`). Any other type, or a PNG past 4K: no upload; the note embeds the original, then "**In the image above (area):**", the words and the marker |
   | Publish | `POST …/draft_notes/bulk_publish` with `note` (the summary), `reviewer_state` (`reviewed` for Comment, `requested_changes`; none for Approve) and, on GitLab 19.7 and later, `ids` with only ours |
   | Approve | then `POST …/approve -f sha=<head>`, unless the developer already approved |
 

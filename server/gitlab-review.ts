@@ -124,7 +124,7 @@ export class GitlabReview {
     const type = sniffImageType(bytes.subarray(0, 16));
     if (!type) return null;
     if (type !== "image/png") return { markdown: originalImage(img), drawn: false };
-    const boxed = drawBoxOnPng(bytes, img.box);
+    const boxed = await drawBoxOnPng(bytes, img.box);
     if (!boxed) return { markdown: originalImage(img), drawn: false };
     const dir = await mkdtemp(join(tmpdir(), "follow-up-box-"));
     try {

@@ -1,18 +1,23 @@
 /**
  * A box drawn into a PNG's own pixels (invariant 411, `gitlab-box-is-a-png`): the GitLab review's image comment uploads
- * the description's PNG again with the box on it, so GitLab stores and serves a plain image. Node's zlib only, no
- * dependency: read the PNG (every colour type and bit depth, Adam7 too), draw the box like the pane does (amber over a
- * dark edge), write it back as 8-bit RGBA. Anything it can't read safely is null, and the comment keeps the original
+ * the description's PNG again with the box on it, so GitLab stores and serves a plain image. Node's zlib only (async,
+ * off the event loop), no dependency, at most 4K: read the PNG (every colour type and bit depth, Adam7 too), draw the
+ * box like the pane does (amber over a dark edge), write it back as 8-bit RGBA. Anything it can't read safely is null, and the comment keeps the original
  * image and the box in words. Loaded only with server/gitlab-review.ts (invariant 335).
  */
-import { deflateSync, inflateSync } from "node:zlib";
+import { promisify } from "node:util";
+import { deflate as deflateCb, inflate as inflateCb } from "node:zlib";
 import type { Box } from "../shared/pr-review";
+
+// zlib's async forms: (de)compression runs on libuv's pool, not the shared daemon's event loop.
+const inflate = promisify(inflateCb), deflate = promisify(deflateCb);
 
 /** The box's ink: the pending amber the pane draws boxes in, over a dark edge so it reads on light and dark pictures. */
 export const BOX_INK: readonly [number, number, number] = [0xf5, 0xa5, 0x24];
 export const BOX_EDGE: readonly [number, number, number] = [0x1a, 0x1a, 0x1a];
-/** The largest picture drawn on (4096 × 4096): past it the comment keeps the original image, nothing is allocated. */
-export const BOX_MAX_PIXELS = 4096 * 4096;
+/** The largest picture drawn on (4K, 3840 × 2160 pixels, about 33 MB as RGBA in the shared daemon): past it the comment
+ * keeps the original image and the box in words, nothing is allocated. */
+export const BOX_MAX_PIXELS = 3840 * 2160;
 
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
@@ -25,7 +30,7 @@ type Header = { width: number; height: number; depth: number; type: number; inte
 type Decoded = { width: number; height: number; rgba: Buffer };
 
 /** The PNG as 8-bit RGBA, or null (not a PNG, a bad chunk, too big, or an image the format doesn't allow). */
-export function decodePng(png: Buffer): Decoded | null {
+export async function decodePng(png: Buffer): Promise<Decoded | null> {
   if (png.length < 33 || SIGNATURE.some((b, i) => png[i] !== b)) return null;
   let off = 8; let h: Header | null = null; let plte: Buffer | null = null; let trns: Buffer | null = null; const idat: Buffer[] = []; let end = false;
   while (off + 12 <= png.length && !end) {
@@ -52,7 +57,7 @@ export function decodePng(png: Buffer): Decoded | null {
   const rowBytes = (w: number) => Math.ceil((w * ch * depth) / 8);
   const expected = passes.reduce((n, p) => n + (rowBytes(p.w) + 1) * p.h, 0);
   let raw: Buffer;
-  try { raw = inflateSync(Buffer.concat(idat), { maxOutputLength: expected }); } catch { return null; }
+  try { raw = await inflate(Buffer.concat(idat), { maxOutputLength: expected }); } catch { return null; }
   if (raw.length < expected) return null;
   const rgba = Buffer.alloc(width * height * 4);
   const max = (1 << Math.min(depth, 8)) - 1;
@@ -95,7 +100,7 @@ export function decodePng(png: Buffer): Decoded | null {
 }
 
 /** 8-bit RGBA as a PNG: one IDAT, each row filtered Sub (small for screenshots and photos alike). */
-export function encodePng({ width, height, rgba }: Decoded): Buffer {
+export async function encodePng({ width, height, rgba }: Decoded): Promise<Buffer> {
   const stride = width * 4; const raw = Buffer.alloc((stride + 1) * height);
   for (let y = 0; y < height; y++) {
     const o = y * (stride + 1); raw[o] = 1;
@@ -107,7 +112,7 @@ export function encodePng({ width, height, rgba }: Decoded): Buffer {
     return Buffer.concat([head, data, tail]);
   };
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4); ihdr[8] = 8; ihdr[9] = 6;
-  return Buffer.concat([Buffer.from(SIGNATURE), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+  return Buffer.concat([Buffer.from(SIGNATURE), chunk("IHDR", ihdr), chunk("IDAT", await deflate(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
 
 /** Paints the band of thickness `t` centred on the box's edges: every pixel whose centre is inside the outer and not the inner. */
@@ -125,10 +130,10 @@ function band(img: Decoded, r: { x: number; y: number; w: number; h: number }, t
 }
 
 /** The PNG with the box drawn in (fractions of the image from its top left), or null when it can't be read safely. */
-export function drawBoxOnPng(png: Buffer, box: Box): Buffer | null {
-  const img = decodePng(png); if (!img) return null;
+export async function drawBoxOnPng(png: Buffer, box: Box): Promise<Buffer | null> {
+  const img = await decodePng(png); if (!img) return null;
   const stroke = Math.max(3, Math.round(Math.min(img.width, img.height) / 150));
   const r = { x: box.x * img.width, y: box.y * img.height, w: box.w * img.width, h: box.h * img.height };
   band(img, r, stroke + 2, BOX_EDGE); band(img, r, stroke, BOX_INK);
-  return encodePng(img);
+  return await encodePng(img);
 }

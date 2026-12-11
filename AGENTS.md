@@ -4864,7 +4864,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    projects/:id/uploads/:secret/:filename`, `PrInbox.image`, `gitlabUploadOfUrl`), only on a known GitLab host, only
    image bytes and at most 5 MB, held in memory, never stored. A box on a PNG goes as a new upload: the same
    PNG with the box drawn into its pixels (`drawBoxOnPng`, `server/png-box.ts`: Node's zlib only, every colour type,
-   bit depth and Adam7, at most 4096 × 4096), posted to `POST projects/:id/uploads`, and its note embeds that upload,
+   bit depth and Adam7, zlib's async inflate and deflate so the daemon's event loop isn't held, at most 4K: 3840 ×
+   2160 pixels; past it the note keeps the original image and the box in words), posted to `POST
+   projects/:id/uploads`, and its note embeds that upload,
    then "In the box drawn above", the area in words and the box marker (`gitlabNote`, invariant 386). Any other type
    (JPEG, GIF, WebP) is embedded as it is, unchanged and not uploaded again, with "In the image above", the area in
    words and the marker. An SVG wrapper is never uploaded: gitlab.com serves an SVG upload as
