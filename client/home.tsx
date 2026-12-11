@@ -226,9 +226,12 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const searchKey = deps.searchKey;
   const anywhereKey = useSyncExternalStore(searchKey?.subscribe ?? noSubscribe, searchKey?.label ?? noLabel, searchKey?.label ?? noLabel);
   const sidebarView = useSidebarViewActive();
+  const [showAllDesktop, setShowAllDesktop] = useState(false);
+  const lastDetailRef = useRef<string | null>(null);
   useSlashToFocus(omnibox, params.view !== "log" && params.view !== "catchup" && params.view !== "stats" && params.view !== "usage" && params.view !== "queue");
   const [filter, setFilter] = useState<HomeGroupId | null>(null);
   const [selected, setSelected] = useState<string | null>(() => params.item ?? (params.select ? `agent:${params.select}` : null));
+  if (selected && selected !== OVERSEER_KEY) lastDetailRef.current = selected;
   const openAgentRow = useMemo(() => navigation ? (row: InboxRow) => navigation.openAgent({ agentId: row.agentId }) : undefined, [navigation]);
   // A created-workspace card in chat: open that workspace, then its Follow-up tab.
   const openWorkspaceRelay = useMemo(() => navigation ? (workspaceId: string) => {
@@ -421,13 +424,14 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     const s = resolve(key); if (s) openFull(s);
   };
   openRef.current = openKey;
+  const focusedOnly = sidebarView && !compact && !filter && !showAllDesktop;
   // S: Home's keys (desktop web), from the one list (shared/home-keys.ts).
   // The merged list's foot lines (a host down, a host on an older Follow-up), as under the sidebar view's list.
   const hostFoot = deps.hostLines?.length ? <FleetFoot lines={deps.hostLines} theme={theme} touch={compact} inset={compact ? undefined : 16} /> : null;
   const list = <HomeList model={model} theme={theme} dense={compact} touch={compact} selectedKey={shownKey} onSelect={onSelect}
     keys={{ mode: "select", onOpen: openKey, onKeys: () => setKeysOpen(v => !v), scope: homeRef, claimBody: true,
       onExtra: e => { if (homeKey(e, false, !!openPrs) !== "prs" || e.repeat) return false; openPrs!(); return true; } }}
-    results={omnibox.results} activeResult={omnibox.active} onResult={item => void pick(item)} filter={filter} arranged={arranged} view={view} facts={facts} overseer={overseer} asking={asking} menu={rowMenu} onSendNow={sendNow} onChip={onChip}
+    results={omnibox.results} activeResult={omnibox.active} onResult={item => void pick(item)} filter={filter} arranged={arranged} view={view} facts={facts} overseer={sidebarView && !compact ? null : overseer} asking={asking} menu={rowMenu} onSendNow={sendNow} onChip={onChip} onlyGroups={focusedOnly ? ["needs", "updates"] : null}
     // Phones: the host header already says Follow-up, so no "Home" title row; search, sort and settings share one row and
     // the meters move to the end of the list.
     footer={omnibox.results ? undefined : compact
@@ -443,7 +447,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     suggested={alerts.some(isInvite) ? <AlertRows theme={theme} compact={compact} alerts={alerts.filter(isInvite)} titleOf={titleOf} onDismissed={deps.sources.extras.refreshQueue} /> : undefined}
     afterNeeds={compact && model.needs > 0 && setupRow ? <><SetupOffer theme={theme} compact view={props.onboarding} /><FinishSetupLine theme={theme} compact /></> : undefined}
     emptyAction={dispatchOn ? <Button theme={theme} compact={compact} kind="primary" icon={NEW_ICON} title={NEW_NAME} onPress={() => openNew()} /> : undefined}
-    top={<ListTop theme={theme} dense={compact} title={compact ? undefined : <ListHeader theme={theme} compact={compact} onSettings={deps.openSettings} onKeys={() => setKeysOpen(v => !v)} onStats={openStats} onPrs={openPrs} onNew={dispatchOn ? () => openNew() : undefined} newLabel={newLabel} newBadge={newBadge} />}>
+    top={<ListTop theme={theme} dense={compact} title={compact ? undefined : <ListHeader theme={theme} compact={compact} onSettings={deps.openSettings} onKeys={() => setKeysOpen(v => !v)} onStats={openStats} onPrs={openPrs} onNew={dispatchOn && !sidebarView ? () => openNew() : undefined} newLabel={newLabel} newBadge={newBadge} overseerMode={sidebarView && overseer ? { active: selected === OVERSEER_KEY, onToggle: want => setSelected(want ? OVERSEER_KEY : lastDetailRef.current) } : undefined} />}>
       {/* zIndex: on web every View is its own stacking context, so the sort menu only paints and hit-tests above the
           strip and meters below if this row sits above them. */}
       <View style={{ zIndex: 2, flexDirection: "row", alignItems: "center", gap: compact ? 2 : 6, paddingLeft: compact ? 16 : 16, paddingRight: compact ? 6 : 16 }}>
@@ -462,7 +466,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
       </View>}
       <View style={{ paddingHorizontal: 16 }}><LayoutNotice theme={theme} query={omnibox.layoutHint} dense={compact} /></View>
       {!omnibox.results && dispatchRows}
-      {!compact && !omnibox.results && <StatusStrip theme={theme} model={model} counts={stripCounts} filter={filter} onFilter={setFilter} touch={compact} dense={compact} />}
+      {!compact && !omnibox.results && <StatusStrip theme={theme} model={model} counts={stripCounts} filter={filter} onFilter={setFilter} touch={compact} dense={compact} focusedToggle={sidebarView ? { showAll: showAllDesktop, onToggle: () => { setFilter(null); setShowAllDesktop(v => !v); } } : undefined} />}
       {!compact && !omnibox.results && <UsageMeters theme={theme} sources={deps.sources} dense={compact} hold={!!model.hold} onUsage={deps.openUsage} />}
       {!compact && !omnibox.results && <><SetupOffer theme={theme} compact={compact} view={props.onboarding} /><FinishSetupLine theme={theme} compact={compact} /></>}
     </ListTop>}
@@ -517,7 +521,7 @@ function HomeSplit({ theme, main, detail }: { theme: Theme; main: ReactNode; det
 const HOME_DETAIL_MIN_PX = 360;
 const HOME_LIST_MIN_PX = 480;
 
-function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew, newLabel, newBadge }: { theme: Theme; compact: boolean; onSettings: () => void; onKeys?: () => void; onStats?: () => void; onPrs?: () => void; onNew?: () => void; newLabel?: string | null; newBadge?: ReactElement | null }) {
+function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew, newLabel, newBadge, overseerMode }: { theme: Theme; compact: boolean; onSettings: () => void; onKeys?: () => void; onStats?: () => void; onPrs?: () => void; onNew?: () => void; newLabel?: string | null; newBadge?: ReactElement | null; overseerMode?: { active: boolean; onToggle: (overseer: boolean) => void } }) {
   const c = theme.colors;
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 }}>
     {/* Home first, the version second: a muted caption on the title's line, never a control beside the cog. */}
@@ -525,6 +529,15 @@ function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew,
       <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: compact ? 17 : 15, fontWeight: "600" }}>Home</Text>
       <VersionMark theme={theme} touch={compact} openSettings={onSettings} />
     </View>
+    {overseerMode && <View accessibilityRole="tablist" style={{ flexDirection: "row", alignItems: "center", padding: 2, borderRadius: 7, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
+      {([["Detail", false], ["Assistant", true]] as const).map(([label, want]) => {
+        const active = overseerMode.active === want;
+        return <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => overseerMode.onToggle(want)}
+          style={s => ({ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5, backgroundColor: active ? c.surface0 : (s as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
+          <Text style={{ fontSize: 12, fontWeight: active ? "600" : "400", color: active ? c.foreground : c.foregroundMuted }}>{label}</Text>
+        </Pressable>;
+      })}
+    </View>}
     {/* New first, then the other header controls. */}
     {onNew && <Button theme={theme} compact={compact} kind="secondary" icon={NEW_ICON} title={NEW_NAME} keyHint={newLabel ?? undefined} keyBadge={newBadge} accessibilityLabel={newLabel ? `${NEW_NAME} (${newLabel})` : `${NEW_NAME}`} onPress={onNew} />}
     {/* The keys sheet's way in for the mouse (S from the keyboard); desktop web, where the keys are. */}

@@ -1,0 +1,1 @@
+- Focus desktop Home on Needs you and Updates with an All toggle when Follow-up's sidebar is active, and move Assistant/Overseer into a Detail/Assistant header switch.

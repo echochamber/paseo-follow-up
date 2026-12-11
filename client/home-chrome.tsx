@@ -202,7 +202,7 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
 
 /** Home's search wordings, longest first: a phone's half-width field shows the longest that fits (invariant 153). */
 export const searchPlaceholder = (askOn: boolean, dense: boolean): readonly string[] => askOn
-  ? [dense ? "Search or ask the Assistant" : "Search, or ask the Assistant", "Search or ask", "Search"]
+  ? ["Filter or jump to a workspace...", "Filter workspaces", "Search"]
   : ["Search workspaces, branches, PRs", "Search workspaces", "Search"];
 
 /**
@@ -460,9 +460,10 @@ const STRIP: { id: HomeGroupId; label: string }[] = [
  * Counts for each group, always visible. A count filters the list to its group; the active one shows an × and
  * tapping it (or "All") goes back. Zero counts are muted, never hidden, so the line doesn't jump.
  */
-export function StatusStrip({ theme, model, counts: given, filter, onFilter, touch, dense }: { theme: Theme; model: HomeModel;
+export function StatusStrip({ theme, model, counts: given, filter, onFilter, touch, dense, focusedToggle }: { theme: Theme; model: HomeModel;
   /** The counts as the list shows them (useHomeCounts, invariant 249). */ counts: HomeCounts;
-  filter: HomeGroupId | null; onFilter: (g: HomeGroupId | null) => void; touch: boolean; dense: boolean }) {
+  filter: HomeGroupId | null; onFilter: (g: HomeGroupId | null) => void; touch: boolean; dense: boolean;
+  focusedToggle?: { showAll: boolean; onToggle: () => void } }) {
   const c = theme.colors;
   const counts = given;
   const chip = (key: string, label: string, n: number | null, selected: boolean, onPress: () => void, tone?: string) => {
@@ -485,6 +486,7 @@ export function StatusStrip({ theme, model, counts: given, filter, onFilter, tou
     </Pressable>;
   };
   const chips = <>
+    {!touch && focusedToggle && chip("all-toggle", "All", null, focusedToggle.showAll && !filter, focusedToggle.onToggle)}
     {STRIP.filter(s => !touch || counts[s.id] > 0 || filter === s.id).map(s => chip(s.id, s.label, counts[s.id], filter === s.id, () => onFilter(filter === s.id ? null : s.id), s.id === "needs" && counts.needs ? c.statusWarning : s.id === "updates" ? c.foregroundMuted : undefined))}
     {counts.later > 0 && chip("later", "Later", counts.later, filter === "later", () => onFilter(filter === "later" ? null : "later"))}
     {/* On a phone it sits in the chips' 44 row (a box, not a lineHeight, which a large font would scale), so a wrapped line keeps the strip's rhythm. */}

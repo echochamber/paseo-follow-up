@@ -89,3 +89,15 @@ test("the sidebar's results say what a search covers: every workspace, past Disp
   assert.match(sidebar, /searchFooter\(homeViewFiltered\(display\) \|\| within !== "any", touch\)/, "Display's filters include Active");
   assert.doesNotMatch(sidebar, /Filtering this list/, "the old in-place wording is gone");
 });
+
+test("Focused Inbox limits grouped entries to Needs you and Updates while keeping explicit filter and search whole", () => {
+  const { model, index } = fixture();
+  const base = { model, closed: new Set(), openProjects: new Set(), pages: {}, briefLine: undefined, results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false } as unknown as ListEntriesInput;
+  const focused = listEntries({ ...base, onlyGroups: ["needs", "updates"] });
+  assert.ok(focused.some(e => e.type === "header" && e.group === "needs"));
+  assert.ok(!focused.some(e => e.type === "header" && e.group === "waiting"));
+  const explicit = listEntries({ ...base, filter: "waiting", onlyGroups: ["needs", "updates"] });
+  assert.ok(explicit.some(e => e.type === "header" && e.group === "waiting"));
+  const searched = listEntries({ ...base, results: homeSearchResults(index, "usage", { now: NOW }), onlyGroups: ["needs", "updates"] });
+  assert.ok(searched.some(e => e.type === "result" && e.item.key === "ws:reports"));
+});

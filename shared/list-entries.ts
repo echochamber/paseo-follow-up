@@ -77,6 +77,8 @@ export type ListEntriesInput = {
    * asked for, so neither adds it.
    */
   current?: string | null;
+  /** Desktop Focused Inbox: when set (and no search or explicit filter is active), only these groups are drawn. */
+  onlyGroups?: readonly HomeGroupId[] | null;
 };
 export function listEntries(input: ListEntriesInput): Entry[] {
   const out = drawEntries(input);
@@ -134,7 +136,7 @@ function placeFiltered(out: Entry[], s: Workstream, model: HomeModel, arranged: 
   return list;
 }
 
-function drawEntries({ model, closed, openProjects, pages, results, hits, filter, overseer, touch, afterNeeds, suggested = false, arranged = null, overseerInResults = false, current = null }: ListEntriesInput): Entry[] {
+function drawEntries({ model, closed, openProjects, pages, results, hits, filter, overseer, touch, afterNeeds, suggested = false, arranged = null, overseerInResults = false, current = null, onlyGroups = null }: ListEntriesInput): Entry[] {
   const out: Entry[] = [];
   // the-current-row-is-always-drawn: a fold, page or cap that hides the current row still draws it.
   const live = !results && !hits && !filter ? current : null;
@@ -188,6 +190,7 @@ function drawEntries({ model, closed, openProjects, pages, results, hits, filter
   const groups = (raised || suggest) && !base.some(g => g.id === "needs") ? [{ id: "needs" as const, title: GROUP_TITLE.needs, items: [] as Workstream[], count: 0 }, ...base] : base;
   for (const g of groups) {
     if (filter && g.id !== filter) continue;
+    if (!filter && !hits && onlyGroups && !onlyGroups.includes(g.id)) continue;
     const open = !!filter || !!hits || !closed.has(g.id);
     const extra = g.id === "needs" && !hits ? raised : 0;
     // Phones with one group filtered: the chip above already says "N Needs you ×"; no header repeating it.
@@ -231,5 +234,6 @@ function drawEntries({ model, closed, openProjects, pages, results, hits, filter
   // Only when the list has nothing at all: raised issues (Needs you's own rows) are something.
   else if (filter && !hits && !out.some(e => e.type === "row" || e.type === "raised" || e.type === "suggested")) out.push({ type: "label", key: "l:empty", text: `Nothing in ${GROUP_TITLE[filter]} right now.` });
   else if (!filter && !hits && (arrange ? !arrange.sections.length && !arrange.pinned?.length : model.groups.every(g => !g.items.length)) && !raised) out.push(arrange?.hidden ? { type: "label", key: "l:filtered", text: "No workspace matches these filters." } : { type: "empty", key: "l:nothing" });
+  else if (!filter && !hits && onlyGroups && !out.some(e => e.type === "row" || e.type === "raised" || e.type === "backlog")) out.push({ type: "label", key: "l:focused-empty", text: "Nothing in Needs you or Updates right now." });
   return out;
 }
