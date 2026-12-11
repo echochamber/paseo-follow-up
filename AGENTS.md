@@ -102,7 +102,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335); acting on them through glab (invariant 336) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
-| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), Add reviewers in one click and in bulk (invariant 395), Send fix for a tracked PR (invariant 397), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377), its search (invariant 379), an approved PR leaving Needs your review (invariant 399) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/pr-detail.tsx`, `shared/avatars.ts`, `server/avatars.ts`, `client/face.tsx` (faces, invariant 393), `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts`, `shared/reviewer-preset.ts`, `server/pr-send-fix.ts`; reviews written on the description (invariants 384, 385, `pr_review`), boxes on its images and sent reviews read back (invariant 386; `client/image-viewer.tsx`'s drawing mode, `shared/image-fit.ts`): `shared/pr-review.ts`, `server/pr-review.ts`, `client/pr-review.tsx` | [prs](docs/prs.md#the-pull-requests-page) |
+| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), Add reviewers in one click and in bulk (invariant 395), Send fix for a tracked PR (invariant 397), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377), its search (invariant 379), an approved PR leaving Needs your review (invariant 399) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/pr-detail.tsx`, `shared/avatars.ts`, `server/avatars.ts`, `client/face.tsx` (faces, invariant 393), `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts`, `shared/reviewer-preset.ts`, `server/pr-send-fix.ts`; reviews written on the description (invariants 384, 385, `pr_review`), boxes on its images and sent reviews read back (invariant 386; `client/image-viewer.tsx`'s drawing mode, `shared/image-fit.ts`): `shared/pr-review.ts`, `server/pr-review.ts`, `client/pr-review.tsx`; the same review on a GitLab merge request as draft notes, Approve there with Undo, and its description images (invariants 409, 410, 411): `server/gitlab-review.ts` | [prs](docs/prs.md#the-pull-requests-page) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
@@ -4116,7 +4116,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    same way (invariant 336).
    Guarded by `tests/gitlab.test.ts` (a fake glab, `FOLLOW_UP_GLAB_BIN`, over `tests/fixtures/glab/`).
 336. **GitLab writes go through glab** (`gitlab-writes-go-through-glab`). The developer's Merge, When ready, a stacked
-   merge request's retarget and Add reviewers act on a GitLab MR through `glab api --method PUT …/merge` (Merge and When
+   merge request's retarget, Add reviewers, Approve and its Undo (invariant 409) and a review's draft notes (invariant
+   410) act on a GitLab MR through `glab api --method PUT …/merge` (Merge and When
    ready, pinned to the reviewed head with `sha`; never `glab mr merge`, whose `--auto-merge` merged at once on
    gitlab.com) and `glab mr update` with `--repo <project URL>` (and `glab api` to turn auto-merge off), argument arrays, in the reader's environment (no update check, `GITLAB_HOST` for a host with a port). They run only on a
    click or an agent's confirmed tool, like GitHub's (invariant 6). Every write goes through `Github`'s write funnel,
@@ -4255,9 +4256,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    read per merge request. The reader loads on the first list, so a GitHub-only host never loads it (invariant 335); a
    host with GitLab and no GitHub sign-in still gets the page, titled "Merge requests" (`pageNoun`). What GitLab can't
    do here is absent, never broken (`FORGE_ACTIONS`, `forgeActs`): a GitLab row has Merge, Auto-merge and Add reviewers
-   through glab (invariant 336), no Approve, Ready for review or Back to draft (its review row's action is Open, a
-   batch's refusal says "not on GitLab yet"), and its pane shows the description from the list read (no request) with
-   no Conversation or Files. GitLab's list says nothing of pipelines, required approvals, threads or line counts, so
+   through glab (invariant 336), Approve with Undo (invariant 409), no Ready for review or Back to draft (a batch's
+   refusal says "not on GitLab yet"), and its pane shows the description from the list read (no request), with the
+   review box (invariant 410) and no Conversation or Files. GitLab's list says nothing of pipelines, required approvals, threads or line counts, so
    those slots are blank (`Glyph.unknown`), never a dash or "+0 −0", and nothing says them aloud. A host that fails keeps its last rows and says GitLab. Guarded by
    `tests/pr-inbox-gitlab.test.ts` (a fake glab).
 348. **No chat in the side panel** (`no-chat-in-the-side-panel`). The workspace view in the side panel sits beside the
@@ -4498,7 +4499,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    offers Undo for `UNDO_MS` (8 s); Undo runs the inverse (`UNDO_OF`, `shared/pr-undo.ts`) through `follow.pr-batch`,
    so `pr_batch` takes every inverse with the same plan → confirm. Add reviewers' Undo is `remove_reviewers` with
    exactly the logins that PR was asked (the batch answers them), never anyone else's request or a review already
-   given. Merge and Approve have no Undo: a merge is final and GitHub can't take an approval back. A batch's plan reads
+   given. Merge has no Undo, a merge is final, and neither has Approve on GitHub, which can't take an approval back; on GitLab
+   Approve's Undo is `unapprove` (invariant 409). A batch's plan reads
    the page's own writes for `WRITE_KEEP_MS` (`afterWrite`), so a search that still reads the old state never refuses
    the Undo; the rows stay as read, so none jumps section under the developer. Guarded by `tests/pr-undo.test.ts`.
 373. **One review-requested search** (`one-review-requested-search`). The Pull requests page's GraphQL search
@@ -4625,7 +4627,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    once: the submit records it on the PR's row (`PrInbox.reviewSent`), kept over GitHub's lagging search for
    `WRITE_KEEP_MS`, so the PR leaves Needs your review (invariant 399) and every count drops before GitHub catches up.
    2026-12-10, the developer: "select text in a PR description and comment on it right there … the comments collect as
-   a review, submitted once". Guarded by `tests/pr-review.test.ts` and `tests/pr-review-leaves-review.test.ts`.
+   a review, submitted once". On a GitLab merge request the same review goes as draft notes (invariant 410). Guarded by `tests/pr-review.test.ts`
+   and `tests/pr-review-leaves-review.test.ts`.
 385. **Unsent comments never go behind the developer's back** (`unsent-comments-never-go-behind-your-back`). A PR with
    unsent review comments is never approved without them: its row's button reads "Submit review · N" and opens the
    pane's review box, and batch Approve, `A` and `pr_batch approve` skip it with "has N comments not sent"
@@ -4831,6 +4834,38 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    are the drift check's. Guarded by `tests/scale-budget.test.ts` (no fixture window fires any verdict; a window wholly
    on either image group or on a new image stays quiet; +6 MB on the known image and ±12 MB on every image fire; the
    job log names each reading's image and the image that moved).
+
+409. **Approve on GitLab is pinned to the head and can be taken back** (`gitlab-approve-pinned-and-undoable`). A
+   GitLab merge request's Approve (the row, the pane, the batch bar, `A`, `pr_batch approve`) is `POST
+   …/merge_requests/:iid/approve` with `sha` set to the head the developer saw (`glabApproveArgs`, `server/gitlab.ts`),
+   so a push since is refused ("New commits on it since you looked, so nothing was approved. Look again first.",
+   GitLab's 409), never an approval of code nobody saw. Its toast offers Undo for 8 s (invariant 372), which is
+   `unapprove` (`POST …/unapprove`, a `pr_batch` action of its own, GitLab only), and both write through glab
+   (invariant 336). Whether the developer may approve comes from GitLab, not a rule of ours: the review box reads
+   `user_can_approve` from the MR's approvals, so a project with `merge_requests_author_approval` on lets the author
+   approve their own MR and one with it off refuses up front ("This project doesn't let you approve your own merge
+   request."). Guarded by `tests/pr-review-gitlab.test.ts`, `tests/pr-undo.test.ts` and `tests/gitlab-writes.test.ts`.
+410. **A GitLab review is draft notes, published once** (`gitlab-review-is-draft-notes`). Description comments on a
+   GitLab merge request use the same store, box and `pr_review` as GitHub's (invariant 384). Submit creates one draft
+   note per comment, in description order, with no position (GitLab has no thread on a quote), each note's text sent
+   as a JSON body (`--input`) so glab never reads it as a placeholder or a file, then publishes them in one
+   `draft_notes/bulk_publish` with the summary as `note` and the verdict as `reviewer_state` (`reviewed`,
+   `requested_changes`), so GitLab sends one notification. On GitLab 19.7 and later it passes `ids` with only ours, so
+   drafts the developer started on GitLab stay theirs; an older host publishes every draft, so the review box says so
+   before Submit ("and N you started on GitLab", `startedOn`) and the plan names them. Approve publishes, then approves
+   with `sha` (invariant 409); an approval refused after the comments went says so as a warning and keeps the comments
+   sent, never re-sends them. A failure before the publish deletes the drafts it made and keeps everything local; a
+   publish that may have landed reads the drafts back before deciding. The plan shows exactly the notes GitLab gets
+   (`gitlabPlanBody`). The pane has no Conversation on GitLab yet: sent reviews are not read back there. Guarded by
+   `tests/pr-review-gitlab.test.ts` (a fake glab).
+411. **GitLab description images load through glab, and a box goes as an image** (`gitlab-description-images`). A
+   GitLab description's `/uploads/…` images are read for the pane through the developer's glab (`GET
+   projects/:id/uploads/:secret/:filename`, `PrInbox.image`, `gitlabUploadOfUrl`), only on a known GitLab host, only
+   image bytes and at most 5 MB, held in memory, never stored. A box on such an image goes as a new upload: the image
+   with the box drawn on it (`boxedSvg`, an SVG wrapping the image and a rect), posted to `POST projects/:id/uploads`,
+   and its note embeds that upload, then the area in words and the box marker (`gitlabNote`, invariant 386). When the
+   image can't be read or uploaded the note falls back to the original image and the words. Guarded by
+   `tests/pr-review-gitlab.test.ts`.
 
 ## Bugs
 

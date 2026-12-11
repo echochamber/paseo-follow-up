@@ -35,7 +35,13 @@ minute to start, halved when GitLab answers with a rate limit. Your Refresh, age
 that pace, a Refresh within 30 seconds of a merge request's last read reuses that read, and a rate limit's own retry
 time is honoured. The Summary reads a linked merge request's title and description with one `glab api` read,
 never through GitHub. Merge, When ready and turning When ready off (`glab api`), retargeting a stacked merge request
-and Add reviewers (`glab mr update`) run only from your click or a plan you confirmed, like on GitHub. Every call is
+and Add reviewers (`glab mr update`), Approve and its Undo, and a review's draft notes and their publish (`glab api`) run only
+from your click or a plan you confirmed, like on GitHub. A review with a box on a description image uploads one new
+file to that project: the image with the box drawn on it, as an SVG (`POST projects/:id/uploads`). To show a GitLab
+description's uploaded images in the pane, and to draw that box, Follow-up reads each image through glab (`GET
+projects/:id/uploads/…`): image bytes only, at most 5 MB, held in memory for that answer and never stored. The review
+box reads your draft notes on the merge request, its approvals, your GitLab user and the host's version, the last two
+at most once an hour. Every call is
 an argument list run without a shell, outside any git checkout, with glab's update check and usage telemetry off
 (`GLAB_CHECK_UPDATE=false`, `GLAB_SEND_TELEMETRY=false`), so glab talks only to that GitLab host. Nothing about GitLab loads or runs on a host with no GitLab project or merge
 request.
