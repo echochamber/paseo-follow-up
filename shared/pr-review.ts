@@ -259,32 +259,18 @@ export function imageSection(image: ImageRef, words: string, index = image.index
   const lead = image.box ? `**In the image above, ${areaWords(image.box)}:**` : "**On the image above:**";
   return `<img src="${attr(image.src)}" width="${REVIEW_IMAGE_WIDTH}" alt="${attr(image.alt)}">\n\n${lead} ${words.trim()}\n${boxMarker(index, image.box)}`;
 }
-/** The box's color on an uploaded GitLab image: the pending amber the pane draws boxes in, with a dark edge for contrast. */
-export const BOX_INK = "#f5a524";
+/** A description image embedded again as GitLab markdown (its own upload, unchanged): a box on it goes in words. */
+export const originalImage = (image: Pick<ImageRef, "alt" | "src">) => `![${image.alt.replace(/[[\]\n]/g, " ").trim()}](${image.src})`;
 /**
- * The image with its box drawn on it, as one SVG GitLab stores as an upload (invariant 410, design open question 1): the
- * picture itself inside (a data: URI, so the file stands alone; a browser draws an SVG in an <img> without fetching
- * anything), the box over it in pixels of the image, with a dark edge so it reads on light and dark pictures.
+ * One comment as a GitLab draft note (invariants 410, 411): a quote and the words, or an image comment. With `uploaded`
+ * (GitLab markdown for the image) and a box: `drawn`, the PNG with its box drawn into it, says "In the box drawn above";
+ * otherwise (the original image, a type Follow-up doesn't draw on) "In the image above", the box only in words. Without
+ * `uploaded` (not one of the project's uploads, or a whole-image comment) it is the GitHub section (the image again from
+ * its own source, the area in words). Every image note keeps Follow-up's marker.
  */
-export function boxedSvg(type: string, base64: string, size: { width: number; height: number }, box: Box): string {
-  const { width: w, height: h } = size;
-  const px = (n: number) => String(Math.round(n * 10) / 10);
-  const stroke = Math.max(3, Math.round(Math.min(w, h) / 150));
-  const r = { x: box.x * w, y: box.y * h, w: box.w * w, h: box.h * h };
-  const rect = (color: string, width: number) => `<rect x="${px(r.x)}" y="${px(r.y)}" width="${px(r.w)}" height="${px(r.h)}" rx="${stroke}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`
-    + `<image width="${w}" height="${h}" href="data:${type};base64,${base64}" xlink:href="data:${type};base64,${base64}"/>`
-    + rect("#1a1a1a", stroke + 2) + rect(BOX_INK, stroke) + "</svg>";
-}
-/**
- * One comment as a GitLab draft note (invariant 410): a quote and the words, or an image comment. With `uploaded` (the
- * markdown GitLab returned for the image with its box drawn on it) the note shows that image and says "In the box
- * drawn above"; without (the image isn't one of the project's uploads, or a whole-image comment) it is the GitHub
- * section (the image again from its own source, the area in words). Every image note keeps Follow-up's marker.
- */
-export function gitlabNote(c: Pick<ReviewComment, "quote" | "image" | "body">, index: number | undefined, uploaded?: string | null): string {
+export function gitlabNote(c: Pick<ReviewComment, "quote" | "image" | "body">, index: number | undefined, uploaded?: string | null, drawn = true): string {
   if (!c.image) return `${quoteMarkdown(c.quote?.exact ?? "")}\n\n${c.body.trim()}`;
-  if (uploaded && c.image.box) return `${uploaded}\n\n**In the box drawn above (${areaWords(c.image.box)}):** ${c.body.trim()}\n${boxMarker(index ?? c.image.index, c.image.box)}`;
+  if (uploaded && c.image.box) return `${uploaded}\n\n**In the ${drawn ? "box drawn" : "image"} above (${areaWords(c.image.box)}):** ${c.body.trim()}\n${boxMarker(index ?? c.image.index, c.image.box)}`;
   return imageSection(c.image, c.body, index ?? c.image.index);
 }
 
@@ -345,8 +331,11 @@ export function reviewBody(summary: string, comments: readonly Pick<ReviewCommen
  */
 export function gitlabPlanBody(repo: string, summary: string, comments: readonly Pick<ReviewComment, "quote" | "image" | "body" | "at">[], description: string, event: ReviewEvent, theirs = 0): string {
   const notes = inDescriptionOrder(comments, description).map((c, i) => {
-    const boxed = c.image?.box && gitlabUpload(repo, c.image.src) ? "![the image with the box drawn on it](uploaded on Submit)" : null;
-    return `Note ${i + 1} (its own discussion):\n${gitlabNote(c, c.image ? imageIn(description, c.image)?.index : undefined, boxed)}`;
+    // Only a PNG gets the box drawn in (read on Submit; the plan goes by its name), anything else is embedded as it is.
+    const upload = c.image?.box && gitlabUpload(repo, c.image.src);
+    const drawn = !!upload && /\.png$/i.test(c.image!.src);
+    const shown = upload ? drawn ? "![the image with the box drawn on it](uploaded on Submit)" : originalImage(c.image!) : null;
+    return `Note ${i + 1} (its own discussion):\n${gitlabNote(c, c.image ? imageIn(description, c.image)?.index : undefined, shown, drawn)}`;
   });
   const state = event === "comment" ? "reviewed" : event === "request_changes" ? "requested_changes" : null;
   const publish = [`Publish ${comments.length} ${comments.length === 1 ? "note" : "notes"}${theirs ? ` and the ${theirs} you started on GitLab` : ""}`,
@@ -360,17 +349,15 @@ export type ReviewFacts = {
   key: string; event: ReviewEvent; mine: boolean | undefined; open: boolean;
   /** The head the review is pinned to, and the PR's head now. */ pinned: string; head: string;
   comments: number; onGithub: number; summary: string;
-  /** GitLab: whether its approvals read says the developer may approve (`user_can_approve`); unknown before Submit. */
-  canApprove?: boolean;
 };
 /** Why a review can't be sent like this, in plain words; null when it can. */
 export function reviewRefusal(f: ReviewFacts): string | null {
   const repo = parsePrKey(f.key)?.repo ?? "";
   const lab = forgeOf(repo) === "gitlab"; const one = changeNoun([repo]).one;
   if (!f.open) return `This ${one} isn't open any more.`;
-  // GitLab lets a project allow approving your own merge request (merge_requests_author_approval): its own answer
-  // (`canApprove`, read at Submit) decides there, never a blanket no (invariant 410).
-  if (f.event === "approve" && (lab ? f.canApprove === false : f.mine)) return lab ? (f.mine ? "This project doesn't let you approve your own merge request." : "GitLab doesn't let you approve this merge request.") : "You can't approve your own pull request.";
+  // GitLab decides Approve itself: it is sent, and a refusal shows GitLab's own words (invariant 409). Its approvals
+  // read (`user_can_approve`) is no answer: gitlab.com says false for an author it then lets approve.
+  if (f.event === "approve" && !lab && f.mine) return "You can't approve your own pull request.";
   if (f.mine && f.event === "request_changes") return `You can't request changes on your own ${one}.`;
   if (f.event !== "comment" && f.pinned && f.head && f.pinned !== f.head) return "Commits were pushed since you looked. Read them first, or send it as Comment.";
   // GitHub needs words for Comment and Request changes.

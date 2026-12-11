@@ -7,12 +7,14 @@
  * uploaded. So Submit sends, all through glab argument arrays (invariant 336):
  *
  * 1. one draft note per comment, in description order (`POST …/draft_notes`, no `position`): the quote and the words,
- *    or, for a box on one of the project's uploaded images, that image with the box drawn on it, uploaded first
- *    (`POST projects/:id/uploads`, `--form file=@…`; an SVG that wraps the picture, `boxedSvg`);
+ *    or, for a box on one of the project's uploaded images: a PNG with the box drawn into its pixels, uploaded first
+ *    (`POST projects/:id/uploads`, `--form file=@…`; `drawBoxOnPng`, Node's zlib only); any other type embedded as it
+ *    is, the box only in words (invariant 411);
  * 2. `POST …/draft_notes/bulk_publish` with the summary (`note`), `reviewer_state` (reviewed or requested_changes) and,
  *    on GitLab 19.7 and later, `ids`: only Follow-up's drafts. Before 19.7 GitLab publishes every draft the developer
  *    has on the merge request, so the review box says so first ("and 2 you started on GitLab");
- * 3. for Approve, `POST …/approve` pinned to the head the developer saw (`sha`, invariant 409).
+ * 3. for Approve, `POST …/approve` pinned to the head the developer saw (`sha`, invariant 409), always sent: GitLab
+ *    decides, and its refusal is shown in its own words.
  *
  * Note text goes in a JSON body (`--input <file>`), never a glab field, so nothing in it is read as a placeholder
  * (`:branch`) or a file (`@notes.txt`). A failure before the publish deletes the drafts it made and keeps every comment;
@@ -22,8 +24,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitlabMrApi, gitlabParts, gitlabProjectApi, gitlabUpload, parsePrKey, prUrl, refOf } from "../shared/forge";
-import { MAX_IMAGE_BYTES, IMAGE_EXTENSIONS, imageSize, sniffImageType } from "../shared/images";
-import { boxedSvg, gitlabNote, imageIn, inDescriptionOrder, type ReviewComment, type ReviewEvent } from "../shared/pr-review";
+import { MAX_IMAGE_BYTES, sniffImageType } from "../shared/images";
+import { drawBoxOnPng } from "./png-box";
+import { gitlabNote, imageIn, inDescriptionOrder, originalImage, type ReviewComment, type ReviewEvent } from "../shared/pr-review";
 import { GithubWriteError } from "./github";
 import { glabArgs, type Gitlab } from "./gitlab";
 
@@ -33,8 +36,8 @@ export type GitlabLab = Pick<Gitlab, "readNow" | "bytesNow" | "writeOn" | "appro
 /** The merge request as Submit reads it, once: never guessed from the list. */
 export type GitlabMrForReview = {
   open: boolean; head: string; mine: boolean | undefined; body: string; url: string;
-  /** GitLab's own answer (`user_can_approve`, or already approved): it follows merge_requests_author_approval. */
-  canApprove: boolean | undefined; approved: boolean;
+  /** The developer already approved it (Approve then sends nothing more). */
+  approved: boolean;
   /** Draft notes the developer already has on it in GitLab: they go along when the host can't publish only some. */
   drafts: number;
   /** Whether bulk_publish takes `ids` (GitLab 19.7 and later). */
@@ -102,32 +105,34 @@ export class GitlabReview {
       open: mr.state === "opened" || mr.state === "locked", head: mr.sha, body: typeof mr.description === "string" ? mr.description : "",
       url: typeof mr.web_url === "string" && mr.web_url ? mr.web_url : prUrl(repo, number),
       mine: me && author ? me.toLowerCase() === author.toLowerCase() : undefined,
-      canApprove: approvals ? approvals.user_can_approve === true || approvals.user_has_approved === true : undefined,
       approved: approvals?.user_has_approved === true,
       drafts: Array.isArray(drafts) ? drafts.length : 0, only: takesIds(version),
     };
   }
 
   /**
-   * The image with its box drawn on it, uploaded to the project: GitLab's markdown for it, or null when it can't be (not
-   * one of the project's uploads, over 5 MB, not an image, a size its header doesn't give). Null keeps the comment as
-   * words, never a failure.
+   * The image comment's picture (invariant 411): for a PNG among the project's uploads, the same picture with the box
+   * drawn into its pixels, uploaded (`drawn`); for any other image type the original as it is, the box only in words.
+   * Null when it can't be read or uploaded (not one of the project's uploads, over 5 MB, not an image): the comment keeps
+   * the original image and words, never a failure.
    */
-  async boxedUpload(repo: string, c: Pick<ReviewComment, "image">): Promise<string | null> {
+  async boxedUpload(repo: string, c: Pick<ReviewComment, "image">): Promise<{ markdown: string; drawn: boolean } | null> {
     const img = c.image; if (!img?.box) return null;
     const up = gitlabUpload(repo, img.src); if (!up) return null;
     const bytes = await this.lab.bytesNow(gitlabParts(repo).host, up.api, MAX_IMAGE_BYTES).catch(() => null);
     if (!bytes) return null;
-    const type = sniffImageType(bytes.subarray(0, 16)); const size = imageSize(bytes);
-    if (!type || !size) return null;
+    const type = sniffImageType(bytes.subarray(0, 16));
+    if (!type) return null;
+    if (type !== "image/png") return { markdown: originalImage(img), drawn: false };
+    const boxed = await drawBoxOnPng(bytes, img.box);
+    if (!boxed) return { markdown: originalImage(img), drawn: false };
     const dir = await mkdtemp(join(tmpdir(), "follow-up-box-"));
     try {
-      const name = `${(img.alt || "image").replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "image"}-${IMAGE_EXTENSIONS[type]}-box.svg`;
-      const file = join(dir, name);
-      await writeFile(file, boxedSvg(type, bytes.toString("base64"), size, img.box), { mode: 0o600 });
+      const file = join(dir, `${(img.alt || "image").replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "image"}-box.png`);
+      await writeFile(file, boxed, { mode: 0o600 });
       const out = await this.lab.writeOn(repo, glabUploadArgs(repo, file), "GitLab did not confirm the image upload.", "nothing was sent");
       const md = (JSON.parse(out) as Node)?.markdown;
-      return typeof md === "string" && md ? md : null;
+      return typeof md === "string" && md ? { markdown: md, drawn: true } : null;
     } catch { return null; }
     finally { await rm(dir, { recursive: true, force: true }).catch(() => undefined); }
   }
@@ -149,7 +154,7 @@ export class GitlabReview {
       if (write) {
         for (const [i, c] of ordered.entries()) {
           const uploaded = c.image?.box ? await this.boxedUpload(repo, c) : null;
-          const note = gitlabNote(c, c.image ? imageIn(mr.body, c.image)?.index : undefined, uploaded);
+          const note = gitlabNote(c, c.image ? imageIn(mr.body, c.image)?.index : undefined, uploaded?.markdown, uploaded?.drawn);
           try {
             const out = await this.lab.writeOn(repo, glabJsonArgs(repo, "POST", gitlabMrApi(repo, number, "/draft_notes"), await body(`note-${i}.json`, { note })),
               "GitLab did not confirm a comment of the review.", "nothing was sent");

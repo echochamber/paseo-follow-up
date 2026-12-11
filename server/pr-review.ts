@@ -23,8 +23,8 @@ import {
 type Node = Record<string, any>;
 import type { ReviewComments as ReviewCommentsMode } from "../shared/pr-workflow";
 
-/** The PR as Submit reads it, once: never guessed from the list. `canApprove`: GitLab's own answer (invariant 410). */
-export type PrForReview = { id: string; open: boolean; head: string; mine: boolean | undefined; body: string; pending: PendingReview | null; canApprove?: boolean };
+/** The PR as Submit reads it, once: never guessed from the list. */
+export type PrForReview = { id: string; open: boolean; head: string; mine: boolean | undefined; body: string; pending: PendingReview | null };
 /** What PrReviews needs of server/gitlab-review.ts, loaded on demand (invariant 335). */
 export type GitlabReviewer = Pick<import("./gitlab-review").GitlabReview, "read" | "submit">;
 /** How long a GitLab read for the review box's "you started on GitLab" line is kept. */
@@ -124,7 +124,7 @@ export class PrReviews {
       if (!this.d.gitlab) throw new Error("Reviews on GitLab merge requests aren't available on this host.");
       const mr = await this.gitlabRead(key, true);
       // A host before 19.7 publishes every draft the developer has there: they go along, as GitHub's pending review does.
-      return { id: key, open: mr.open, head: mr.head, mine: mr.mine, body: mr.body, pending: mr.only || !mr.drafts ? null : { id: "", comments: mr.drafts, body: "" }, ...(mr.canApprove === undefined ? {} : { canApprove: mr.canApprove }) };
+      return { id: key, open: mr.open, head: mr.head, mine: mr.mine, body: mr.body, pending: mr.only || !mr.drafts ? null : { id: "", comments: mr.drafts, body: "" } };
     }
     if (!ref || !isGithubRepo(ref.repo)) throw new Error("Not a pull request key.");
     const [owner, name] = ref.repo.split("/");
@@ -159,7 +159,7 @@ export class PrReviews {
       const lab = forgeOf(parsePrKey(a.key)?.repo ?? "") === "gitlab";
       return { ...base, event, head: pinned, onGithub: pr.pending?.comments ?? 0,
         body: lab ? gitlabPlanBody(parsePrKey(a.key)!.repo, summary, d?.comments ?? [], pr.body, event, pr.pending?.comments ?? 0) : reviewBody(summary, d?.comments ?? [], pr.body, pr.pending?.body),
-        refused: blocked ?? local ?? reviewRefusal({ key: a.key, event, mine: pr.mine, open: pr.open, pinned, head: pr.head, comments: d?.comments.length ?? 0, onGithub: pr.pending?.comments ?? 0, summary, ...(pr.canApprove === undefined ? {} : { canApprove: pr.canApprove }) }) };
+        refused: blocked ?? local ?? reviewRefusal({ key: a.key, event, mine: pr.mine, open: pr.open, pinned, head: pr.head, comments: d?.comments.length ?? 0, onGithub: pr.pending?.comments ?? 0, summary }) };
     }
     return { ...base, onGithub: this.d.kept?.(a.key)?.pending?.comments ?? 0, refused: blocked ?? local };
   }
@@ -229,7 +229,7 @@ export class PrReviews {
     const event: ReviewEvent = a.event ?? "comment";
     const summary = a.summary ?? draft.summary;
     const pinned = a.head ?? draft.head ?? pr.head;
-    const why = reviewRefusal({ key: a.key, event, mine: pr.mine, open: pr.open, pinned: pinned || pr.head, head: pr.head, comments: draft.comments.length, onGithub: pr.pending?.comments ?? 0, summary, ...(pr.canApprove === undefined ? {} : { canApprove: pr.canApprove }) });
+    const why = reviewRefusal({ key: a.key, event, mine: pr.mine, open: pr.open, pinned: pinned || pr.head, head: pr.head, comments: draft.comments.length, onGithub: pr.pending?.comments ?? 0, summary });
     if (why) throw new Error(why);
     if (forgeOf(parsePrKey(a.key)!.repo) === "gitlab") {
       // Invariant 410: draft notes, one publish with the verdict's state, then Approve pinned to the head seen.
